@@ -28,6 +28,7 @@ struct SearchView: View {
     @State private var searchResults: [SearchResult] = []
     @State private var matchingSuggestions: [String] = []
     @State private var isSearching = false
+    @State private var showSourceDiscovery = false
 
     private var activityRecords: [SearchActivityRecord] {
         var byID: [String: SearchActivityRecord] = [:]
@@ -149,6 +150,10 @@ struct SearchView: View {
         }
         .background(Theme.backdrop)
         .onSubmit { recents.record(searchText) }
+        .sheet(isPresented: $showSourceDiscovery) {
+            SourceDiscoveryView()
+                .environmentObject(sourceStore)
+        }
         .task(id: searchTaskID) {
             isSearching = true
             if !searchText.trimmed.isEmpty {
@@ -208,6 +213,24 @@ struct SearchView: View {
                 }
             }
             .pickerStyle(.menu)
+            if scope == .sources {
+                Section {
+                    Button {
+                        showSourceDiscovery = true
+                    } label: {
+                        Label("Discover source repositories on GitHub", systemImage: "magnifyingglass")
+                    }
+                    Button {
+                        environment.pendingRoute = .sources
+                    } label: {
+                        Label("Manage your sources", systemImage: "folder")
+                    }
+                } header: {
+                    Text("Source discovery")
+                } footer: {
+                    Text("GitHub results are unverified candidates; review and validate each feed before adding.")
+                }
+            }
             SearchFiltersView(
                 sortOrder: sortOrderSelection,
                 installedOnly: $installedOnly,

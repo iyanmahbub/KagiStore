@@ -42,6 +42,28 @@ final class SourcePersistenceTests: XCTestCase {
         XCTAssertFalse(record.hasCustomDisplayName)
     }
 
+    func testDiscoveryProvenancePersistsAndLegacyRecordsMigrate() throws {
+        let repository = URL(string: "https://github.com/Publisher/Feed")!
+        let record = SourceRecord(
+            feedURL: URL(string: "https://api.github.com/repos/Publisher/Feed/releases")!,
+            origin: .discovered,
+            discoveryProvider: "GitHub",
+            discoveryReference: repository)
+        let restored = try JSONDecoder().decode(
+            SourceRecord.self,
+            from: JSONEncoder().encode(record))
+        XCTAssertEqual(restored.origin, .discovered)
+        XCTAssertEqual(restored.discoveryProvider, "GitHub")
+        XCTAssertEqual(restored.discoveryReference, repository)
+
+        let legacy = try JSONDecoder().decode(
+            SourceRecord.self,
+            from: Data(#"{"feedURL":"https://feeds.example/old.json"}"#.utf8))
+        XCTAssertEqual(legacy.origin, .userAdded)
+        XCTAssertNil(legacy.discoveryProvider)
+        XCTAssertNil(legacy.discoveryReference)
+    }
+
     func testCustomSourceNamePersistsAcrossRefreshMetadata() throws {
         let record = SourceRecord(
             feedURL: URL(string: "https://feeds.example/custom.json")!,
@@ -91,6 +113,9 @@ final class SourcePersistenceTests: XCTestCase {
 
         await store.addSource(url: URL(string: "file:///tmp/not-a-feed.json")!)
         XCTAssertTrue(store.records.isEmpty)
+        XCTAssertNotNil(store.importError)
+        await store.addSource(url: URL(string: "http://sources.example/feed.json")!)
+        XCTAssertTrue(store.records.isEmpty, "new sources require HTTPS")
         XCTAssertNotNil(store.importError)
 
         let originalURL = URL(string: "https://sources.example/feed.json")!

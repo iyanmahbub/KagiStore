@@ -52,6 +52,25 @@ final class HTTPRedirectRequestPolicyTests: XCTestCase {
         XCTAssertEqual(redirected.value(forHTTPHeaderField: "Authorization"), "Bearer scoped")
     }
 
+    func testPublicInternetPolicyRejectsLocalAndNumericAddressAliases() {
+        let publicInternet = HTTPRedirectRequestPolicy(rejectPrivateNetworkDestinations: true)
+        for raw in [
+            "https://127.0.0.1/feed",
+            "https://0x7f.0.0.1/feed",
+            "https://router.local/feed",
+            "https://metadata/feed",
+        ] {
+            XCTAssertNil(
+                publicInternet.redirectedRequest(
+                    URLRequest(url: URL(string: raw)!),
+                    from: URL(string: "https://feed.example.test/source.json")), raw)
+        }
+        XCTAssertNotNil(
+            publicInternet.redirectedRequest(
+                URLRequest(url: URL(string: "https://cdn.example.test/feed.json")!),
+                from: URL(string: "https://feed.example.test/source.json")))
+    }
+
     func testRedirectRejectsUnsupportedSchemesAndUserInfo() {
         let file = URLRequest(url: URL(string: "file:///tmp/feed.json")!)
         XCTAssertNil(

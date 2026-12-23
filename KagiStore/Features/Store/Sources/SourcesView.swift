@@ -23,6 +23,9 @@ struct SourcesView: View {
     @State private var scannerDenied = false
     @State private var showDirectInstall = false
     @State private var editingSource: SourceRecord?
+    @State private var showDiscovery = false
+    @State private var pendingRemovals: [SourceRecord] = []
+    @State private var showRemoveConfirmation = false
 
     private var visibleRecords: [SourceRecord] {
         guard favoritesOnly else { return sourceStore.records }
@@ -52,7 +55,13 @@ struct SourcesView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.accent)
-                        .disabled(newSourceURL.isEmpty)
+                        .disabled(newSourceURL.isEmpty || sourceStore.isValidatingSource)
+                    }
+                    Button {
+                        showDiscovery = true
+                    } label: {
+                        Label("Discover sources on GitHub", systemImage: "magnifyingglass")
+                            .font(.subheadline)
                     }
                     Button {
                         showDirectInstall = true
@@ -95,7 +104,10 @@ struct SourcesView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(visibleRecords) { record in
-                        SourceRow(record: record, editingSource: $editingSource)
+                        SourceRow(record: record, editingSource: $editingSource) {
+                            pendingRemovals = [record]
+                            showRemoveConfirmation = true
+                        }
                     }
                     .onMove { offsets, destination in
                         // Drag order applies to the full list; the filter
@@ -104,9 +116,8 @@ struct SourcesView: View {
                         sourceStore.moveSource(from: offsets, to: destination)
                     }
                     .onDelete { offsets in
-                        for offset in offsets where visibleRecords.indices.contains(offset) {
-                            sourceStore.removeSource(id: visibleRecords[offset].feedURL)
-                        }
+                        pendingRemovals = offsets.compactMap { visibleRecords.indices.contains($0) ? visibleRecords[$0] : nil }
+                        showRemoveConfirmation = !pendingRemovals.isEmpty
                     }
                 } header: {
                     HStack {
@@ -196,10 +207,31 @@ struct SourcesView: View {
             .sheet(isPresented: $showDirectInstall) {
                 GitHubInstallSheet()
             }
+            .sheet(isPresented: $showDiscovery) {
+                SourceDiscoveryView()
+                    .environmentObject(sourceStore)
+            }
             .sheet(item: $editingSource) { record in
                 SourceEditorSheet(record: record) { url, name in
                     await sourceStore.updateSource(id: record.feedURL, url: url, displayName: name)
                 }
+            }
+            .confirmationDialog(
+                pendingRemovals.count == 1
+                    ? "Remove \(pendingRemovals.first?.displayName ?? "source")?"
+                    : "Remove \(pendingRemovals.count) sources?",
+                isPresented: $showRemoveConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Remove", role: .destructive) {
+                    for record in pendingRemovals {
+                        sourceStore.removeSource(id: record.feedURL)
+                    }
+                    pendingRemovals = []
+                }
+                Button("Cancel", role: .cancel) { pendingRemovals = [] }
+            } message: {
+                Text("This removes the source and its cached feed from KagiStore. No app is uninstalled.")
             }
         }
     }
@@ -272,12 +304,17 @@ struct SourcesView: View {
                         }
                     }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Import") {
-                            Task { await sourceStore.importList(importText) }
+                        Button(sourceStore.isImporting ? "Importing…" : "Import") {
+                            let list = importText
+                            Task {
+                                await sourceStore.importList(list)
+                                showImportSheet = false
+                            }
                             importText = ""
-                            showImportSheet = false
                         }
-                        .disabled(importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(
+                            importText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || sourceStore.isImporting)
                     }
                 }
         }
@@ -305,6 +342,7 @@ struct SourcesView: View {
 private struct SourceRow: View {
     let record: SourceRecord
     @Binding var editingSource: SourceRecord?
+    let onRemove: () -> Void
     @EnvironmentObject private var sourceStore: SourceStore
 
     var body: some View {
@@ -347,6 +385,9 @@ private struct SourceRow: View {
                         Label("Refresh source", systemImage: "arrow.clockwise")
                     }
                     .disabled(!record.isEnabled || sourceStore.refreshingSourceIDs.contains(record.feedURL))
+                    Button(role: .destructive, action: onRemove) {
+                        Label("Remove source…", systemImage: "trash")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .foregroundStyle(.secondary)
@@ -360,6 +401,15 @@ private struct SourceRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            HStack(spacing: 4) {
+                Image(systemName: originIcon)
+                Text(originLabel)
+                if let reference = trustedDiscoveryReference {
+                    Link("Repository", destination: reference)
+                }
+            }
+            .font(.caption2)
+            .foregroundStyle(.tertiary)
             // One line when there is room (iPhone sheet); stacked
             // when the row lives in a narrow iPad sidebar column.
             ViewThatFits(in: .horizontal) {
@@ -392,6 +442,31 @@ private struct SourceRow: View {
             }
             .disabled(!record.isEnabled || sourceStore.refreshingSourceIDs.contains(record.feedURL))
         }
+    }
+
+    private var originLabel: String {
+        switch record.origin {
+        case .builtIn: "Built-in source"
+        case .discovered: "Discovered via \(record.discoveryProvider ?? "GitHub")"
+        case .imported: "Imported source"
+        case .userAdded: "Added by you"
+        }
+    }
+
+    private var originIcon: String {
+        record.origin == .discovered ? "sparkle.magnifyingglass" : "person.crop.circle"
+    }
+
+    private var trustedDiscoveryReference: URL? {
+        guard record.origin == .discovered,
+            let reference = record.discoveryReference,
+            reference.scheme?.lowercased() == "https",
+            reference.host?.lowercased() == "github.com",
+            reference.user == nil, reference.password == nil,
+            reference.query == nil,
+            reference.path.split(separator: "/", omittingEmptySubsequences: true).count == 2
+        else { return nil }
+        return reference
     }
 
     @ViewBuilder

@@ -176,7 +176,8 @@ public final class ReleaseFeedResolver: @unchecked Sendable {
                 versionString: Self.normalize(tag: release.tagName),
                 date: release.publishedAt,
                 localizedDescription: release.body,
-                links: links)
+                links: links,
+                channel: release.prerelease ? "prerelease" : nil)
         }
     }
 

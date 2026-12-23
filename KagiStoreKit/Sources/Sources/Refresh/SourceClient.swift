@@ -17,6 +17,27 @@ public struct SourceFetchResult: Sendable {
     }
 }
 
+private struct GitHubRepositorySearchResponse: Decodable {
+    struct Repository: Decodable {
+        struct Owner: Decodable { let login: String }
+        struct License: Decodable { let spdxID: String?; enum CodingKeys: String, CodingKey { case spdxID = "spdx_id" } }
+        let fullName: String
+        let description: String?
+        let topics: [String]?
+        let language: String?
+        let stars: Int
+        let updatedAt: String?
+        let license: License?
+        let archived: Bool
+        let owner: Owner
+        private enum CodingKeys: String, CodingKey {
+            case fullName = "full_name", description, topics, language
+            case stars = "stargazers_count", updatedAt = "updated_at", license, archived, owner
+        }
+    }
+    let items: [Repository]
+}
+
 /// Bounds total and per-host source-feed requests, and removes cancelled
 /// requests from the wait queue so abandoned refreshes do not accumulate.
 actor SourceHostRequestLimiter {
@@ -201,12 +222,12 @@ public final class SourceClient: @unchecked Sendable {
     private let log: StoreLog
 
     public init(
-        http: HTTPClient = URLSessionHTTPClient(),
+        http: HTTPClient? = nil,
         parser: SourceManifestParser = SourceManifestParser(),
         cacheDirectory: URL? = nil,
         log: StoreLog = .shared
     ) {
-        self.http = http
+        self.http = http ?? URLSessionHTTPClient(redirectPolicy: .publicInternet)
         self.parser = parser
         if let cacheDirectory {
             self.cacheDirectory = cacheDirectory
@@ -235,6 +256,85 @@ public final class SourceClient: @unchecked Sendable {
         return result.source
     }
 
+    /// Searches GitHub's live public repository catalog for potential
+    /// AltStore/SideStore publishers. Results are untrusted candidates, not
+    /// validated feeds and are never persisted by this method.
+    public func searchGitHubRepositories(query rawQuery: String) async throws -> [SourceDiscoveryCandidate] {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count <= 100,
+            !query.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+        else { throw SourceDiscoveryError.invalidQuery }
+
+        let searchTerm = query.isEmpty
+            ? "topic:altstore-source"
+            : "\(query) altstore source in:name,description,readme"
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.github.com"
+        components.path = "/search/repositories"
+        components.queryItems = [
+            URLQueryItem(name: "q", value: searchTerm),
+            URLQueryItem(name: "sort", value: "stars"),
+            URLQueryItem(name: "order", value: "desc"),
+            URLQueryItem(name: "per_page", value: "30"),
+        ]
+        guard let url = components.url else { throw SourceDiscoveryError.invalidQuery }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        do {
+            let (data, response) = try await http.data(for: request, maximumSize: 2 * 1_024 * 1_024)
+            guard response.url?.scheme?.lowercased() == "https",
+                response.url?.host?.lowercased() == "api.github.com"
+            else { throw SourceDiscoveryError.catalogUnavailable }
+            guard response.statusCode == 200 else {
+                if response.statusCode == 403 || response.statusCode == 429
+                    || response.statusCode >= 500
+                {
+                    throw SourceDiscoveryError.catalogUnavailable
+                }
+                throw StoreError.httpStatus(code: response.statusCode, url: "https://api.github.com/search/repositories")
+            }
+            do {
+                try SourceJSONDocumentSafety.validate(
+                    data, maximumByteCount: 2 * 1_024 * 1_024, maximumNestingDepth: 32)
+            } catch {
+                throw SourceDiscoveryError.malformedCatalog
+            }
+            let decoded: GitHubRepositorySearchResponse
+            do {
+                decoded = try JSONDecoder().decode(GitHubRepositorySearchResponse.self, from: data)
+            } catch {
+                throw SourceDiscoveryError.malformedCatalog
+            }
+            guard decoded.items.count <= 30 else { throw SourceDiscoveryError.malformedCatalog }
+            return try decoded.items.map { item in
+                let parts = item.fullName.split(separator: "/", omittingEmptySubsequences: false)
+                guard parts.count == 2,
+                    parts[0].caseInsensitiveCompare(item.owner.login) == .orderedSame,
+                    let repository = try? GitHubRepository(item.fullName),
+                    repository.owner.caseInsensitiveCompare(item.owner.login) == .orderedSame
+                else { throw SourceDiscoveryError.unsupportedRepository }
+                return SourceDiscoveryCandidate(
+                    repository: repository,
+                    summary: item.description,
+                    topics: item.topics ?? [],
+                    language: item.language,
+                    stars: item.stars,
+                    updatedAt: item.updatedAt,
+                    license: item.license?.spdxID,
+                    isArchived: item.archived)
+            }
+        } catch let error as SourceDiscoveryError {
+            throw error
+        } catch let error as StoreError {
+            if case .responseTooLarge = error { throw SourceDiscoveryError.malformedCatalog }
+            throw SourceDiscoveryError.catalogUnavailable
+        } catch {
+            throw SourceDiscoveryError.catalogUnavailable
+        }
+    }
+
     /// Fetches a source and explicitly reports when offline content came from
     /// the last accepted cache entry rather than a fresh or conditional response.
     public func fetchWithStatus(
@@ -249,6 +349,12 @@ public final class SourceClient: @unchecked Sendable {
         _ record: SourceRecord,
         allowCacheFallback: Bool
     ) async throws -> SourceFetchResult {
+        do {
+            _ = try SourceURLIdentity.normalizedURL(record.feedURL, requireHTTPS: false)
+        } catch {
+            throw StoreError.preconditionFailed(
+                "The source URL is not a safe public HTTP(S) endpoint.")
+        }
         var request = URLRequest(url: record.feedURL)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         applyGitHubAuthorization(&request)

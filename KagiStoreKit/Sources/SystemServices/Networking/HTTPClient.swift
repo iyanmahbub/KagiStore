@@ -63,6 +63,14 @@ public extension HTTPClient {
     }
 }
 
+/// Redirect handling selected by a client. `publicInternet` rejects redirects
+/// to IP literals, local names and single-label hosts; it never relaxes the
+/// HTTPS downgrade or cross-origin credential stripping rules.
+public enum URLSessionRedirectPolicy: Sendable, Equatable {
+    case standard
+    case publicInternet
+}
+
 /// The production client, built on `URLSession`.
 ///
 /// Requests carry a stable User-Agent so feed operators can identify
@@ -79,7 +87,8 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
     public init(
         timeout: TimeInterval = 30,
         userAgent: String = URLSessionHTTPClient.defaultUserAgent,
-        configuration: URLSessionConfiguration? = nil
+        configuration: URLSessionConfiguration? = nil,
+        redirectPolicy: URLSessionRedirectPolicy = .standard
     ) {
         let config = configuration ?? URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
@@ -88,7 +97,8 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
         config.waitsForConnectivity = false
         self.session = URLSession(
             configuration: config,
-            delegate: URLSessionRedirectDelegate(),
+            delegate: URLSessionRedirectDelegate(
+                rejectPrivateNetworkDestinations: redirectPolicy == .publicInternet),
             delegateQueue: nil)
     }
 

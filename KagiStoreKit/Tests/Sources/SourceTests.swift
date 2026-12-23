@@ -453,6 +453,23 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(SourceListCodec.detectFormat("https://a.test/x"), .text)
     }
 
+    func testImportBoundsDocumentSizeAndNetworkRequests() {
+        let oversized = String(repeating: "x", count: SourceListCodec.maximumDocumentBytes + 1)
+        XCTAssertThrowsError(try SourceListCodec.importList(oversized, format: .text)) { error in
+            guard case SourceListCodec.ListError.documentTooLarge = error else {
+                return XCTFail("expected documentTooLarge, got \(error)")
+            }
+        }
+        let tooMany = (0...SourceListCodec.maximumEntries).map {
+            "https://source\($0).example/feed.json"
+        }.joined(separator: "\n")
+        XCTAssertThrowsError(try SourceListCodec.importList(tooMany, format: .text)) { error in
+            guard case SourceListCodec.ListError.tooManyEntries = error else {
+                return XCTFail("expected tooManyEntries, got \(error)")
+            }
+        }
+    }
+
     func testImportRejectsGarbage() {
         XCTAssertThrowsError(try SourceListCodec.importList("", format: .text)) { error in
             guard case SourceListCodec.ListError.emptyDocument = error else {

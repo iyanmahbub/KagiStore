@@ -134,6 +134,13 @@ public struct AppSource: Codable, Identifiable, Hashable, Sendable {
 
 /// A source the user has added, plus its state in the local catalog.
 public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
+    public enum Origin: String, Codable, Hashable, Sendable {
+        case builtIn
+        case discovered
+        case imported
+        case userAdded
+    }
+
     public var id: URL { feedURL }
     /// Where the feed is fetched from.
     public let feedURL: URL
@@ -159,13 +166,19 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     public var lastChange: SourceChangeSummary?
     /// Pinned to the top of the source list; favorites sort first.
     public var isFavorite: Bool
+    /// Where this record entered the catalog; old records migrate as user-added.
+    public var origin: Origin
+    /// Discovery provider and publisher URL are informational provenance only.
+    public var discoveryProvider: String?
+    public var discoveryReference: URL?
 
     public init(
         feedURL: URL, displayName: String? = nil, hasCustomDisplayName: Bool? = nil,
         isEnabled: Bool = true, sortOrder: Int = 0, lastRefreshed: Date? = nil,
         lastChecked: Date? = nil, lastError: String? = nil,
         failureStreak: Int = 0, lastChange: SourceChangeSummary? = nil,
-        isFavorite: Bool = false
+        isFavorite: Bool = false, origin: Origin = .userAdded,
+        discoveryProvider: String? = nil, discoveryReference: URL? = nil
     ) {
         self.feedURL = feedURL
         self.displayName = displayName ?? feedURL.host ?? feedURL.absoluteString
@@ -178,11 +191,15 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
         self.failureStreak = failureStreak
         self.lastChange = lastChange
         self.isFavorite = isFavorite
+        self.origin = origin
+        self.discoveryProvider = discoveryProvider
+        self.discoveryReference = discoveryReference
     }
 
     private enum CodingKeys: String, CodingKey {
         case feedURL, displayName, hasCustomDisplayName, isEnabled, sortOrder,
-            lastRefreshed, lastChecked, lastError, failureStreak, lastChange, isFavorite
+            lastRefreshed, lastChecked, lastError, failureStreak, lastChange, isFavorite,
+            origin, discoveryProvider, discoveryReference
     }
 
     /// Reads records saved before the provenance fields existed.
@@ -211,5 +228,8 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
             SourceChangeSummary.self,
             forKey: .lastChange)
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        origin = try container.decodeIfPresent(Origin.self, forKey: .origin) ?? .userAdded
+        discoveryProvider = try container.decodeIfPresent(String.self, forKey: .discoveryProvider)
+        discoveryReference = try container.decodeIfPresent(URL.self, forKey: .discoveryReference)
     }
 }

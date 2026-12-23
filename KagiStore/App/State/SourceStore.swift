@@ -8,6 +8,12 @@ import Foundation
 import SwiftUI
 import KagiStoreKit
 
+struct ValidatedSourceCandidate: Sendable {
+    let feedURL: URL
+    let source: AppSource
+    let validatedAt: Date
+}
+
 /// Owns the user's source list and the merged catalog.
 ///
 /// Persistence is a small JSON file next to the configuration; fetching
@@ -20,6 +26,8 @@ final class SourceStore: ObservableObject {
     @Published private(set) var catalogRevision: UInt64 = 0
     @Published private(set) var recordsRevision: UInt64 = 0
     @Published private(set) var isRefreshing = false
+    @Published private(set) var isValidatingSource = false
+    @Published private(set) var isImporting = false
     @Published private(set) var refreshingSourceIDs: Set<URL> = []
     @Published private(set) var lastRefreshErrors: [String: String] = [:]
     @Published private(set) var persistenceError: String?
@@ -103,6 +111,16 @@ final class SourceStore: ObservableObject {
             if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
             return lhs.sortOrder < rhs.sortOrder
         }
+        var identities = Set<String>()
+        for record in restored {
+            guard let identity = try? SourceURLIdentity.identity(
+                for: record.feedURL, requireHTTPS: false),
+                identities.insert(identity).inserted
+            else {
+                throw StoreError.preconditionFailed(
+                    "The source backup contains an unsafe or duplicate feed identity.")
+            }
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let encoded = try encoder.encode(restored)
@@ -139,88 +157,244 @@ final class SourceStore: ObservableObject {
 
     // MARK: - List management
 
+    func searchDiscoveredSources(_ query: String) async throws -> [SourceDiscoveryCandidate] {
+        try await client.searchGitHubRepositories(query: query)
+    }
+
+    func containsSource(_ url: URL) -> Bool {
+        guard let identity = try? SourceURLIdentity.identity(for: url, requireHTTPS: false) else {
+            return true
+        }
+        return records.contains {
+            (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
+        }
+    }
+
+    /// Fetches and parses a source without adding a persisted SourceRecord.
+    /// The response is still untrusted; only a bounded, installable feed is accepted.
+    func validateSource(url: URL) async throws -> ValidatedSourceCandidate {
+        let feedURL: URL
+        do {
+            feedURL = try SourceURLIdentity.canonicalFeedURL(url, requireHTTPS: true)
+        } catch {
+            throw SourceDiscoveryError.invalidFeedURL
+        }
+        guard !isValidatingSource else {
+            throw SourceDiscoveryError.validationInProgress
+        }
+        isValidatingSource = true
+        defer { isValidatingSource = false }
+        let result = try await client.fetchWithStatus(
+            SourceRecord(feedURL: feedURL), allowCacheFallback: false)
+        guard !result.usedCachedFallback else {
+            throw SourceDiscoveryError.freshValidationRequired
+        }
+        try Self.validateCompatibleFeed(result.source)
+        return ValidatedSourceCandidate(
+            feedURL: feedURL, source: result.source, validatedAt: Date())
+    }
+
+    @discardableResult
+    func addValidatedSource(
+        _ validation: ValidatedSourceCandidate,
+        origin: SourceRecord.Origin = .discovered,
+        discoveryProvider: String? = nil,
+        discoveryReference: URL? = nil
+    ) async -> Bool {
+        let validationAge = Date().timeIntervalSince(validation.validatedAt)
+        guard validationAge >= 0, validationAge <= 15 * 60,
+            let canonical = try? SourceURLIdentity.canonicalFeedURL(
+                validation.feedURL, requireHTTPS: true),
+            canonical == validation.feedURL,
+            validation.source.id == validation.feedURL
+        else {
+            importError = "This source validation is stale or does not match its feed URL. Validate it again."
+            return false
+        }
+        guard let identity = try? SourceURLIdentity.identity(
+            for: validation.feedURL, requireHTTPS: false),
+            !records.contains(where: {
+                (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
+            })
+        else {
+            importError = "That source is already in your list."
+            return false
+        }
+        do {
+            try Self.validateCompatibleFeed(validation.source)
+        } catch {
+            importError = Self.validationMessage(for: error)
+            return false
+        }
+        importError = nil
+        let now = validation.validatedAt
+        records.append(
+            SourceRecord(
+                feedURL: validation.feedURL,
+                displayName: Self.safeDisplayName(
+                    validation.source.name, fallback: validation.feedURL.host ?? "Source"),
+                hasCustomDisplayName: false,
+                sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1,
+                lastRefreshed: now,
+                lastChecked: now,
+                origin: origin,
+                discoveryProvider: discoveryProvider,
+                discoveryReference: discoveryReference))
+        save()
+        await rebuildCatalogAsync()
+        save()
+        return true
+    }
+
     func addSource(url: URL) async {
-        let feedURL = normalizedFeedURL(url)
-        guard Self.isValidFeedURL(feedURL) else {
-            importError = "Enter a valid HTTP or HTTPS source URL with a host."
+        guard let key = try? SourceURLIdentity.identity(for: url, requireHTTPS: true) else {
+            importError = "Use a public HTTPS URL without credentials, private-network hosts, or authentication query parameters."
             return
         }
-        guard !records.contains(where: { $0.feedURL == feedURL }) else {
+        guard !records.contains(where: {
+            (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == key
+        }) else {
             importError = "That source is already in your list."
             return
         }
-        importError = nil
-        let record = SourceRecord(
-            feedURL: feedURL,
-            sortOrder: (records.map(\.sortOrder).max() ?? -1) + 1)
-        records.append(record)
-        save()
-        await refresh(record)
-        await rebuildCatalogAsync()
-        // Persist the provenance the refresh just recorded.
-        save()
+        do {
+            let validation = try await validateSource(url: url)
+            _ = await addValidatedSource(validation, origin: .userAdded)
+        } catch {
+            importError = Self.validationMessage(for: error)
+        }
     }
 
     private func normalizedFeedURL(_ url: URL) -> URL {
-        if url.host?.lowercased() == "github.com",
-            let repository = try? GitHubRepository(url.absoluteString)
-        {
-            return repository.releasesAPIURL
-        }
-        return url
+        (try? SourceURLIdentity.canonicalFeedURL(url, requireHTTPS: false)) ?? url
     }
 
-    private static func isValidFeedURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(),
-            ["http", "https"].contains(scheme),
-            let host = url.host, !host.isEmpty,
-            url.user == nil, url.password == nil
-        else { return false }
-        return true
+    private static func isValidFeedURL(_ url: URL, requireHTTPS: Bool = true) -> Bool {
+        (try? SourceURLIdentity.normalizedURL(url, requireHTTPS: requireHTTPS)) != nil
+    }
+
+    private static func validateCompatibleFeed(_ source: AppSource) throws {
+        guard source.apps.count <= 5_000, source.news.count <= 5_000 else {
+            throw SourceDiscoveryError.malformedCatalog
+        }
+        guard !source.apps.isEmpty else { throw SourceDiscoveryError.incompatibleFeed }
+        var installable = false
+        var versionCount = 0
+        var linkCount = 0
+        var screenshotCount = 0
+        func requirePublicHTTPS(_ url: URL?) throws {
+            guard let url else { return }
+            guard (try? SourceURLIdentity.normalizedURL(url, requireHTTPS: true)) != nil else {
+                throw SourceDiscoveryError.incompatibleFeed
+            }
+        }
+        try requirePublicHTTPS(source.iconURL)
+        for story in source.news { try requirePublicHTTPS(story.url) }
+        for app in source.apps {
+            try requirePublicHTTPS(app.iconURL)
+            try requirePublicHTTPS(app.websiteURL)
+            guard app.screenshots.count <= 100 else { throw SourceDiscoveryError.malformedCatalog }
+            screenshotCount += app.screenshots.count
+            guard screenshotCount <= 20_000 else { throw SourceDiscoveryError.malformedCatalog }
+            for screenshot in app.screenshots { try requirePublicHTTPS(screenshot) }
+            versionCount += app.versions.count
+            guard versionCount <= 20_000 else { throw SourceDiscoveryError.malformedCatalog }
+            for version in app.versions {
+                linkCount += version.links.count
+                guard linkCount <= 50_000 else { throw SourceDiscoveryError.malformedCatalog }
+                for link in version.links {
+                    try requirePublicHTTPS(link.url)
+                    if ["ipa", "tipa"].contains(link.url.pathExtension.lowercased()) {
+                        installable = true
+                    }
+                }
+            }
+        }
+        guard installable else { throw SourceDiscoveryError.noInstallablePackages }
+    }
+
+    private static func safeDisplayName(_ rawValue: String, fallback: String) -> String {
+        let safeScalars = rawValue.unicodeScalars.filter {
+            !CharacterSet.controlCharacters.contains($0)
+        }
+        let cleaned = String(String.UnicodeScalarView(safeScalars))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? fallback : String(cleaned.prefix(120))
+    }
+
+    private static func validationMessage(for error: Error) -> String {
+        if let error = error as? LocalizedError {
+            let description = error.errorDescription ?? "Source validation failed."
+            if let recovery = error.recoverySuggestion { return "\(description) \(recovery)" }
+            return description
+        }
+        return "The source could not be validated. Check the URL and feed, then try again."
     }
 
     /// Edits a source URL or its user-facing name without losing enablement,
     /// pinning, or sort order. URL changes discard only that URL's stale cache.
     @discardableResult
     func updateSource(id: URL, url: URL, displayName: String) async -> Bool {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return false }
         let feedURL = normalizedFeedURL(url)
-        guard Self.isValidFeedURL(feedURL) else {
-            importError = "Enter a valid HTTP or HTTPS source URL with a host."
+        guard Self.isValidFeedURL(feedURL, requireHTTPS: feedURL != id) else {
+            importError = "Use a safe public HTTPS source URL without credentials or local-network hosts."
             return false
         }
-        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return false }
-        guard feedURL == id || !records.contains(where: { $0.feedURL == feedURL }) else {
+        let oldRecord = records[index]
+        let oldIdentity = try? SourceURLIdentity.identity(for: oldRecord.feedURL, requireHTTPS: false)
+        let newIdentity = try? SourceURLIdentity.identity(for: feedURL, requireHTTPS: false)
+        guard let newIdentity,
+            newIdentity == oldIdentity
+                || !records.contains(where: {
+                    $0.feedURL != id
+                        && (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == newIdentity
+                })
+        else {
             importError = "That source is already in your list."
             return false
         }
+
+        let validation: ValidatedSourceCandidate?
+        if feedURL == id {
+            validation = nil
+        } else {
+            do {
+                validation = try await validateSource(url: feedURL)
+            } catch {
+                importError = Self.validationMessage(for: error)
+                return false
+            }
+        }
         importError = nil
-        let oldRecord = records[index]
-        let cleanedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedName = Self.safeDisplayName(displayName, fallback: "")
         let customName = cleanedName.isEmpty ? nil : cleanedName
+        let validatedAt = validation?.validatedAt
+        let validatedName = validation.map {
+            Self.safeDisplayName($0.source.name, fallback: feedURL.host ?? "Source")
+        }
         records[index] = SourceRecord(
             feedURL: feedURL,
-            displayName: customName ?? (feedURL.host ?? feedURL.absoluteString),
+            displayName: customName ?? validatedName ?? (feedURL.host ?? feedURL.absoluteString),
             hasCustomDisplayName: customName != nil,
             isEnabled: oldRecord.isEnabled,
             sortOrder: oldRecord.sortOrder,
-            lastRefreshed: feedURL == id ? oldRecord.lastRefreshed : nil,
-            lastChecked: feedURL == id ? oldRecord.lastChecked : nil,
-            lastError: feedURL == id ? oldRecord.lastError : nil,
-            failureStreak: feedURL == id ? oldRecord.failureStreak : 0,
-            lastChange: feedURL == id ? oldRecord.lastChange : nil,
-            isFavorite: oldRecord.isFavorite)
+            lastRefreshed: validatedAt ?? oldRecord.lastRefreshed,
+            lastChecked: validatedAt ?? oldRecord.lastChecked,
+            lastError: validation == nil ? oldRecord.lastError : nil,
+            failureStreak: validation == nil ? oldRecord.failureStreak : 0,
+            lastChange: validation == nil ? oldRecord.lastChange : nil,
+            isFavorite: oldRecord.isFavorite,
+            origin: validation == nil ? oldRecord.origin : .userAdded,
+            discoveryProvider: validation == nil ? oldRecord.discoveryProvider : nil,
+            discoveryReference: validation == nil ? oldRecord.discoveryReference : nil)
         if feedURL != id {
             client.clearCache(for: id)
             lastRefreshErrors.removeValue(forKey: id.absoluteString)
         }
         save()
-        if records[index].isEnabled {
-            await refresh(records[index])
-            await rebuildCatalogAsync()
-            save()
-        } else {
-            await rebuildCatalogAsync()
-        }
+        await rebuildCatalogAsync()
+        save()
         return true
     }
 
@@ -272,7 +446,7 @@ final class SourceStore: ObservableObject {
 
     func rename(id: URL, to name: String) {
         guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
-        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = Self.safeDisplayName(name, fallback: "")
         records[index].displayName =
             cleaned.isEmpty
             ? (records[index].feedURL.host ?? records[index].feedURL.absoluteString)
@@ -284,29 +458,40 @@ final class SourceStore: ObservableObject {
     // MARK: - Import / export
 
     func importList(_ text: String) async {
+        guard !isImporting else { return }
+        isImporting = true
+        defer { isImporting = false }
         do {
             let format = SourceListCodec.detectFormat(text)
             let result = try SourceListCodec.importList(text, format: format)
             var added = 0
             var duplicates = 0
+            var invalid = result.rejected.count
             for rawURL in result.urls {
-                let url = normalizedFeedURL(rawURL)
-                guard Self.isValidFeedURL(url) else { continue }
-                guard !records.contains(where: { $0.feedURL == url }) else {
+                guard let identity = try? SourceURLIdentity.identity(for: rawURL, requireHTTPS: false) else {
+                    invalid += 1
+                    continue
+                }
+                guard !records.contains(where: {
+                    (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
+                }) else {
                     duplicates += 1
                     continue
                 }
-                records.append(SourceRecord(feedURL: url, sortOrder: records.count))
-                added += 1
+                do {
+                    let validation = try await validateSource(url: rawURL)
+                    if await addValidatedSource(validation, origin: .imported) { added += 1 }
+                    else { duplicates += 1 }
+                } catch {
+                    invalid += 1
+                }
             }
-            save()
-            let rejectedCount = result.rejected.count + duplicates
+            let rejectedCount = invalid + duplicates
             importError =
                 rejectedCount > 0
-                ? "Added \(added) source(s); skipped \(rejectedCount) invalid or duplicate entries."
+                ? "Added \(added) validated source(s); skipped \(invalid) invalid or incompatible and \(duplicates) duplicate entries."
                 : nil
-            log.info("sources", "Imported \(added) sources (\(rejectedCount) rejected or duplicate)")
-            await refreshAll()
+            log.info("sources", "Imported \(added) validated sources (\(rejectedCount) rejected or duplicate)")
         } catch let failure as SourceListCodec.ListError {
             switch failure {
             case .emptyDocument:
@@ -315,6 +500,10 @@ final class SourceStore: ObservableObject {
                 importError = "No valid source URLs were found."
             case .undecodableJSON(let detail):
                 importError = "Could not read the list: \(detail)"
+            case .documentTooLarge:
+                importError = "The source list is too large to import."
+            case .tooManyEntries:
+                importError = "A source list can contain at most \(SourceListCodec.maximumEntries) entries."
             }
         } catch {
             importError = error.localizedDescription
@@ -393,8 +582,9 @@ final class SourceStore: ObservableObject {
                 return
             }
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
-                if !records[index].hasCustomDisplayName, !source.name.isEmpty {
-                    records[index].displayName = source.name
+                if !records[index].hasCustomDisplayName {
+                    records[index].displayName = Self.safeDisplayName(
+                        source.name, fallback: record.feedURL.host ?? "Source")
                 }
                 records[index].lastRefreshed = Date()
                 records[index].lastChecked = records[index].lastRefreshed

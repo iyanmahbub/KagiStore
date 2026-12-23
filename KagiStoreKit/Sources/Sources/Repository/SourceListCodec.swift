@@ -24,7 +24,12 @@ public enum SourceListCodec {
         case emptyDocument
         case noValidEntries([String])
         case undecodableJSON(String)
+        case documentTooLarge
+        case tooManyEntries
     }
+
+    public static let maximumDocumentBytes = 256 * 1_024
+    public static let maximumEntries = 100
 
     /// The outcome of an import: what was accepted and what was skipped.
     public struct ImportResult: Equatable, Sendable {
@@ -44,6 +49,7 @@ public enum SourceListCodec {
 
     /// Parses a document into unique, valid feed URLs.
     public static func importList(_ text: String, format: Format) throws -> ImportResult {
+        guard text.utf8.count <= maximumDocumentBytes else { throw ListError.documentTooLarge }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ListError.emptyDocument }
 
@@ -76,6 +82,8 @@ public enum SourceListCodec {
                 }
             }
         }
+
+        guard candidates.count <= maximumEntries else { throw ListError.tooManyEntries }
 
         var seen = Set<URL>()
         var urls: [URL] = []

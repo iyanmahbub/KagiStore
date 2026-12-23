@@ -9,12 +9,23 @@ import Foundation
 /// Applies a narrow policy to URLSession redirects without changing the
 /// trust decision for the original, user-selected HTTPS or HTTP endpoint.
 struct HTTPRedirectRequestPolicy: Sendable {
+    let rejectPrivateNetworkDestinations: Bool
+
+    init(rejectPrivateNetworkDestinations: Bool = false) {
+        self.rejectPrivateNetworkDestinations = rejectPrivateNetworkDestinations
+    }
+
     func redirectedRequest(_ proposed: URLRequest, from sourceURL: URL?) -> URLRequest? {
         guard let sourceURL,
             let destinationURL = proposed.url,
             let sourceOrigin = origin(of: sourceURL),
             let destinationOrigin = origin(of: destinationURL)
         else { return nil }
+        if rejectPrivateNetworkDestinations,
+            (try? SourceURLIdentity.normalizedURL(destinationURL, requireHTTPS: false)) == nil
+        {
+            return nil
+        }
 
         // A redirect must remain HTTP(S), have a host, and contain no userinfo.
         // HTTPS sources may never be downgraded to plaintext.
@@ -57,7 +68,13 @@ struct HTTPRedirectRequestPolicy: Sendable {
 /// URLSession delegate that refuses HTTPS downgrades and strips credentials
 /// when a redirect changes origin.
 final class URLSessionRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let policy = HTTPRedirectRequestPolicy()
+    private let policy: HTTPRedirectRequestPolicy
+
+    init(rejectPrivateNetworkDestinations: Bool = false) {
+        policy = HTTPRedirectRequestPolicy(
+            rejectPrivateNetworkDestinations: rejectPrivateNetworkDestinations)
+        super.init()
+    }
 
     func urlSession(
         _ session: URLSession,
