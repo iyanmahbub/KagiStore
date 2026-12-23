@@ -130,6 +130,7 @@ final class ConfigurationTests: XCTestCase {
                 url: "https://example.invalid/apps"
             ).localizedDescription)
         XCTAssertNotNil(StoreError.cancelled.localizedDescription)
+        XCTAssertTrue(StoreError.responseTooLarge(limit: 1024).recoverySuggestion?.contains("source feed") == true)
     }
 
     // MARK: - Expiry-driven refresh defaults

@@ -49,6 +49,7 @@ public struct SourceManifestParser: Sendable {
 
     /// Parses manifest bytes that came from `feedURL`.
     public func parse(_ data: Data, feedURL: URL) throws -> AppSource {
+        try SourceJSONDocumentSafety.validate(data)
         let prepared = Self.anchoring(feedURL: feedURL, in: data)
         let decoded: AppSource
         do {

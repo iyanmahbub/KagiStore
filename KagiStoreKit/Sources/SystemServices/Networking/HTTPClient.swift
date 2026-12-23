@@ -13,6 +13,8 @@ import Foundation
 public protocol HTTPClient: Sendable {
     /// Performs a request and returns the body plus response metadata.
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
+    /// Performs a request while refusing bodies larger than `maximumSize`.
+    func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse)
     /// Performs a request and returns only the response metadata.
     func metadata(for request: URLRequest) async throws -> HTTPURLResponse
     /// Opens a byte range download, used by the resumable download queue.
@@ -23,6 +25,19 @@ public protocol HTTPClient: Sendable {
 }
 
 public extension HTTPClient {
+    /// Compatibility implementation for test and custom clients. The
+    /// production URLSession client enforces the limit while receiving bytes.
+    func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse) {
+        guard maximumSize >= 0 else {
+            throw StoreError.preconditionFailed("response size limit cannot be negative")
+        }
+        let (data, response) = try await data(for: request)
+        guard Int64(data.count) <= maximumSize else {
+            throw StoreError.responseTooLarge(limit: maximumSize)
+        }
+        return (data, response)
+    }
+
     /// Streams a body without a size guard.
     func bytes(
         for request: URLRequest,
@@ -95,6 +110,44 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
                 let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse else {
                     throw StoreError.networkUnavailable("Non-HTTP response")
+                }
+                return (data, http)
+            } catch let error as StoreError {
+                throw error
+            } catch {
+                throw StoreError.networkUnavailable(error.localizedDescription)
+            }
+        #endif
+    }
+
+    public func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse) {
+        guard maximumSize >= 0 else {
+            throw StoreError.preconditionFailed("response size limit cannot be negative")
+        }
+        #if canImport(FoundationNetworking)
+            let (data, response) = try await data(for: request)
+            guard Int64(data.count) <= maximumSize else {
+                throw StoreError.responseTooLarge(limit: maximumSize)
+            }
+            return (data, response)
+        #else
+            do {
+                let (bytes, response) = try await session.bytes(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw StoreError.networkUnavailable("Non-HTTP response")
+                }
+                let expected = http.expectedContentLength
+                if expected >= 0, expected > maximumSize {
+                    throw StoreError.responseTooLarge(limit: maximumSize)
+                }
+                var data = Data()
+                let initialCapacity = min(expected >= 0 ? expected : 64 * 1024, 256 * 1024)
+                data.reserveCapacity(Int(initialCapacity))
+                for try await byte in bytes {
+                    guard Int64(data.count) < maximumSize else {
+                        throw StoreError.responseTooLarge(limit: maximumSize)
+                    }
+                    data.append(byte)
                 }
                 return (data, http)
             } catch let error as StoreError {

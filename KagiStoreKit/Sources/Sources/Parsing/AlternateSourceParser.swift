@@ -27,6 +27,11 @@ public struct AlternateSourceParser: Sendable {
     /// Returns `nil` when the document belongs to the canonical parser or is
     /// not recognizable at all.
     public func parse(_ data: Data, feedURL: URL) -> AppSource? {
+        do {
+            try SourceJSONDocumentSafety.validate(data)
+        } catch {
+            return nil
+        }
         guard let root = try? JSONSerialization.jsonObject(with: data),
             let apps = extractApps(from: root)
         else {
@@ -57,6 +62,11 @@ public struct AlternateSourceParser: Sendable {
 
     /// True when the document looks like one of the supported dialects.
     public func canParse(_ data: Data) -> Bool {
+        do {
+            try SourceJSONDocumentSafety.validate(data)
+        } catch {
+            return false
+        }
         guard let root = try? JSONSerialization.jsonObject(with: data) else { return false }
         if let array = root as? [[String: Any]] {
             return !array.isEmpty

@@ -147,7 +147,7 @@ a small reviewed fix, or is documented here.
    | --- | --- | --- |
    | NexStore screenshot rail | neither `StoreApp` nor the feed schema carries screenshot URLs — the AltSource-style feeds KagiStore parses publish icon/version/link fields only | not built; no fields invented (roadmap required an audit, not fabricated data) |
    | NexStore Permissions section | entitlements/privacy fields are absent from the feed schema | documented here; the feed never receives the data |
-   | SourcesKit pre-decode byte budget and nesting scan | `SourceManifestParser` runs `JSONDecoder` directly with no budget guard; feeds are explicit user-added URLs | recorded as a hardening opportunity, not a milestone regression |
+   | SourcesKit pre-decode byte budget and nesting scan | `SourceJSONDocumentSafety` now rejects source JSON over 16 MiB or 64 nested containers before tree decoding; `SourceClient` uses a bounded URLSession stream, and tests cover size/depth/escape/malformed cases | independently re-derived from the concept-only source evidence; no reference code copied |
    | SideKick daily-refresh reminder plan | KagiStore has no reminder/notification surface to attach a plan to | nothing ported rather than inventing a notifications feature |
    | SideKick per-source failure streak surfaced in list UI | covered | `SourceRow` streak pill + checked stamp; failure never rewrites `lastRefreshed`/`lastChange` (tested in `SourceRefreshProvenanceTests`) |
 

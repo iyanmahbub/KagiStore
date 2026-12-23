@@ -12,6 +12,18 @@ import XCTest
 #endif
 
 final class SourceClientConcurrencyTests: XCTestCase {
+    func testDefaultBoundedHTTPClientRefusesAnOversizedBody() async throws {
+        let transport = CountingSourceHTTPClient()
+        let request = URLRequest(url: URL(string: "https://bounded.test/feed.json")!)
+
+        do {
+            _ = try await transport.data(for: request, maximumSize: 1)
+            XCTFail("Expected an oversized response to be rejected")
+        } catch StoreError.responseTooLarge(let limit) {
+            XCTAssertEqual(limit, 1)
+        }
+    }
+
     func testConcurrentFetchesForSameFeedShareOneNetworkRequest() async throws {
         let transport = CountingSourceHTTPClient()
         let cache = FileManager.default.temporaryDirectory
@@ -46,7 +58,6 @@ final class SourceClientConcurrencyTests: XCTestCase {
         XCTAssertEqual(fallback.source.name, "Last accepted")
     }
 }
-
 
 private actor CountingSourceHTTPClient: HTTPClient {
     private(set) var requestCount = 0

@@ -207,7 +207,9 @@ public final class SourceClient: @unchecked Sendable {
         }
 
         do {
-            let (data, response) = try await http.data(for: request)
+            let (data, response) = try await http.data(
+                for: request,
+                maximumSize: Int64(SourceJSONDocumentSafety.maximumByteCount))
             switch response.statusCode {
             case 200:
                 let source = try parseBody(data, feedURL: record.feedURL)
@@ -279,11 +281,16 @@ public final class SourceClient: @unchecked Sendable {
     private func parseBody(_ data: Data, feedURL: URL) throws -> AppSource {
         do {
             return try parser.parse(data, feedURL: feedURL)
-        } catch {
+        } catch let parseError {
+            do {
+                try SourceJSONDocumentSafety.validate(data)
+            } catch {
+                throw parseError
+            }
             if let source = Self.releaseSource(from: data, feedURL: feedURL) {
                 return source
             }
-            throw error
+            throw parseError
         }
     }
 

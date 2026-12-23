@@ -42,8 +42,10 @@ public enum StoreError: Error, Equatable, Sendable {
     case cancelled
     /// A precondition of the pipeline was not met.
     case preconditionFailed(String)
-    /// The transfer grew past the configured size guard.
+    /// The transfer grew past the configured package-download size guard.
     case downloadTooLarge(limit: Int64)
+    /// A response exceeded a caller's resource-safety limit.
+    case responseTooLarge(limit: Int64)
     /// No signing signer declares every capability the request needs.
     case noCompatibleSigner(String)
 
@@ -81,6 +83,8 @@ public enum StoreError: Error, Equatable, Sendable {
             return "A required step was not satisfied (\(detail))."
         case .downloadTooLarge(let limit):
             return "The download exceeds the \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)) guard."
+        case .responseTooLarge(let limit):
+            return "The server response exceeds the \(ByteCountFormatter.string(fromByteCount: limit, countStyle: .file)) safety limit."
         case .noCompatibleSigner(let detail):
             return "No signing signer can run this request (\(detail))."
         }
@@ -124,6 +128,8 @@ public enum StoreError: Error, Equatable, Sendable {
             return "Follow the prompt to satisfy the missing requirement, then retry."
         case .downloadTooLarge:
             return "Turn off the size guard in Settings → Downloads, or pick a smaller package."
+        case .responseTooLarge:
+            return "The source feed may be unusually large or malformed. Review it in Sources or contact its publisher."
         case .noCompatibleSigner:
             return "Drop the optional edits or injections, or pick another signer in Settings → Signing."
         }
