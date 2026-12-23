@@ -1,11 +1,9 @@
 name: Unsigned IPA
 
-# Builds a release IPA with signing disabled on every push, so testers can
-# grab a fresh artifact from any branch and re-sign it with their own
-# certificate. One job, no test duplication (CI owns tests), macOS 15 image.
+# Builds an unsigned testing IPA only when explicitly dispatched. One job,
+# no test duplication (CI owns tests), macOS 15 image.
 
 on:
-  push:
   workflow_dispatch:
 
 concurrency:
