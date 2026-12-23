@@ -15,15 +15,27 @@ struct SigningStudioPackageReviewView: View {
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
+    @EnvironmentObject private var settingsStore: SettingsStore
     @State private var identityLabel = ""
     @State private var profileAssignments: [String: String] = [:]
     @State private var channel: InstallRequest.Channel = .export
     @State private var showQueueConfirmation = false
     @State private var packageMatchesInspection = false
     @State private var packageCheckMessage: String?
+    @State private var identityPreferenceNotice: String?
 
     private var selectedIdentity: PKCS12Identity? {
-        signingStore.identities.first { $0.label == identityLabel }
+        signingStore.identities.first { $0.stableReference == identityLabel }
+    }
+
+    private var mainBundleIdentifier: String {
+        packageOptionsStore.installEdits?
+            .resolvedBundleIdentifier(current: context.report.bundleIdentifier)
+            ?? context.report.bundleIdentifier
+    }
+
+    private var pinnedIdentityReference: String? {
+        settingsStore.pinnedSigningIdentityReference(for: mainBundleIdentifier)
     }
 
     private struct BundleTarget: Identifiable {
@@ -33,10 +45,7 @@ struct SigningStudioPackageReviewView: View {
     }
 
     private var targets: [BundleTarget] {
-        let mainIdentifier = packageOptionsStore.installEdits?
-            .resolvedBundleIdentifier(current: context.report.bundleIdentifier)
-            ?? context.report.bundleIdentifier
-        return [BundleTarget(label: "Main app", bundleIdentifier: mainIdentifier)]
+        return [BundleTarget(label: "Main app", bundleIdentifier: mainBundleIdentifier)]
             + context.report.extensionInventory.map {
                 BundleTarget(
                     label: "Extension · \($0.name)",
@@ -104,18 +113,57 @@ struct SigningStudioPackageReviewView: View {
                 } else {
                     Picker("Identity", selection: $identityLabel) {
                         Text("Choose identity").tag("")
-                        ForEach(signingStore.identities, id: \.label) { identity in
+                        ForEach(signingStore.identities, id: \.stableReference) { identity in
                             VStack(alignment: .leading) {
                                 Text(identity.label)
                                 Text(identity.teamIdentifier ?? "Team ID unavailable")
                             }
-                            .tag(identity.label)
+                            .tag(identity.stableReference)
                         }
                     }
                     if let selectedIdentity {
                         LabeledContent("Certificate", value: selectedIdentity.commonName ?? selectedIdentity.label)
                         LabeledContent("Team ID", value: selectedIdentity.teamIdentifier ?? "Unavailable")
                         LabeledContent("Validity", value: selectedIdentity.isValid() ? "Currently valid" : "Expired, not yet valid, or incomplete")
+                        Toggle(
+                            "Remember this certificate for this app",
+                            isOn: Binding(
+                                get: { pinnedIdentityReference == selectedIdentity.stableReference },
+                                set: { shouldPin in
+                                    do {
+                                        try settingsStore.setPinnedSigningIdentityReference(
+                                            shouldPin ? selectedIdentity.stableReference : nil,
+                                            for: mainBundleIdentifier)
+                                        identityPreferenceNotice = nil
+                                    } catch {
+                                        identityPreferenceNotice = error.localizedDescription
+                                    }
+                                }))
+                    } else if let pinnedIdentityReference {
+                        Label(
+                            "The saved certificate is unavailable. Choose a replacement explicitly; KagiStore will not fall back to another identity.",
+                            systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
+                        Text("Saved reference · \(pinnedIdentityReference.prefix(12))…")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                        Button("Forget saved certificate") {
+                            do {
+                                try settingsStore.setPinnedSigningIdentityReference(
+                                    nil, for: mainBundleIdentifier)
+                                identityLabel = signingStore.preferredIdentity?.stableReference ?? ""
+                                identityPreferenceNotice = nil
+                            } catch {
+                                identityPreferenceNotice = error.localizedDescription
+                            }
+                        }
+                        .font(.footnote)
+                    }
+                    if let identityPreferenceNotice {
+                        Text(identityPreferenceNotice)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
                     }
                 }
             }
@@ -181,8 +229,12 @@ struct SigningStudioPackageReviewView: View {
         .navigationTitle("Signing Studio")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            if identityLabel.isEmpty, let preferred = signingStore.preferredIdentity {
-                identityLabel = preferred.label
+            if identityLabel.isEmpty {
+                if let pinnedIdentityReference {
+                    identityLabel = pinnedIdentityReference
+                } else if let preferred = signingStore.preferredIdentity {
+                    identityLabel = preferred.stableReference
+                }
             }
             verifyRetainedPackage()
         }
@@ -269,7 +321,7 @@ struct SigningStudioPackageReviewView: View {
         guard packageURL.path.hasPrefix(workspace.path + "/") else { return }
         let request = SigningStudioRequestBuilder.makeRequest(
             context: context,
-            identityReference: identity.label,
+            identityReference: identity.stableReference,
             profileAssignments: profileAssignments,
             channel: channel,
             workspaceDirectory: workspace,

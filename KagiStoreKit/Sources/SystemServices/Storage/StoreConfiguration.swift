@@ -77,6 +77,9 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var activeSigningPresetID: UUID?
     /// Named backend configurations saved from Signing Studio.
     public var signingPresets: [SigningPreset]
+    /// Exact certificate fingerprints preferred for explicit per-app Signing
+    /// Studio runs. These are public certificate hashes, never key material.
+    public var signingIdentityReferencesByBundleIdentifier: [String: String]
     /// Opt in to queueing an export-only signing job after a package import or download.
     public var automaticallySignPackages: Bool
     /// Repeatedly request NovaDNS Dynamic PPQ during tunnel/OTA install jobs.
@@ -104,6 +107,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         allowSigningFallback: Bool = true,
         activeSigningPresetID: UUID? = nil,
         signingPresets: [SigningPreset] = [],
+        signingIdentityReferencesByBundleIdentifier: [String: String] = [:],
         automaticallySignPackages: Bool = false,
         useNovaDNSDynamic: Bool = false
     ) {
@@ -128,6 +132,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         self.allowSigningFallback = allowSigningFallback
         self.activeSigningPresetID = activeSigningPresetID
         self.signingPresets = signingPresets
+        self.signingIdentityReferencesByBundleIdentifier =
+            Self.validatedSigningIdentityReferences(signingIdentityReferencesByBundleIdentifier)
         self.automaticallySignPackages = automaticallySignPackages
         self.useNovaDNSDynamic = useNovaDNSDynamic
     }
@@ -165,7 +171,23 @@ extension StoreConfiguration {
             preferredPairingUDID, showsSourceNews, retainsSignedPackages,
             librarySort, enforcesDownloadLimit, expiryRecheckOnActive,
             signingMode, allowSigningFallback, activeSigningPresetID,
-            signingPresets, automaticallySignPackages, useNovaDNSDynamic
+            signingPresets, signingIdentityReferencesByBundleIdentifier,
+            automaticallySignPackages, useNovaDNSDynamic
+    }
+
+    private static func validatedSigningIdentityReferences(
+        _ references: [String: String]
+    ) -> [String: String] {
+        guard references.count <= 500 else { return [:] }
+        return references.compactMapValues { reference in
+            let normalized = reference.lowercased()
+            guard normalized.count == 64,
+                normalized.utf8.allSatisfy({
+                    (48...57).contains($0) || (97...102).contains($0)
+                })
+            else { return nil }
+            return normalized
+        }.filter { BundleIdentifierPolicy.isValid($0.key) }
     }
 
     public init(from decoder: Decoder) throws {
@@ -274,6 +296,10 @@ extension StoreConfiguration {
             (try? container.decode(
                 [SigningPreset].self, forKey: .signingPresets))
             ?? defaults.signingPresets
+        signingIdentityReferencesByBundleIdentifier = Self.validatedSigningIdentityReferences(
+            (try? container.decode(
+                [String: String].self,
+                forKey: .signingIdentityReferencesByBundleIdentifier)) ?? [:])
         automaticallySignPackages =
             try container.decodeIfPresent(
                 Bool.self, forKey: .automaticallySignPackages)

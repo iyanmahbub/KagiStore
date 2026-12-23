@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 #if canImport(Security)
     import Security
@@ -34,6 +35,14 @@ public final class PKCS12Identity: @unchecked Sendable {
     public let notAfter: Date?
     /// Leaf certificate DER bytes.
     public let certificateDER: Data
+    /// Stable, non-secret SHA-256 reference used for exact identity selection.
+    /// Unlike `label`, this remains unambiguous when two certificates have
+    /// the same display name.
+    public var stableReference: String {
+        SHA256.hash(data: certificateDER)
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
     /// Issuer `Name` DER (tag included) for CMS `SignerInfo`.
     public let issuerDER: Data
     /// Certificate serial number bytes, big-endian.

@@ -82,6 +82,19 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testStableIdentityReferenceIsTheCertificateFingerprint() {
+        let store = makeStore()
+        importFixture(into: store)
+        let identity = store.identities[0]
+        let expected = SHA256.hash(data: identity.certificateDER)
+            .map { String(format: "%02x", $0) }
+            .joined()
+
+        XCTAssertEqual(identity.stableReference, expected)
+        XCTAssertEqual(identity.stableReference.count, 64)
+        XCTAssertNotEqual(identity.stableReference, identity.label)
+    }
+
     func testUsableIdentityPassesPreflightUpToTheMissingProfile() async {
         let store = makeStore()
         importFixture(into: store)
@@ -90,6 +103,31 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         // guard, which only a usable identity can reach.
         guard case .profileRejected = await materialError(store) else {
             return XCTFail("expected profileRejected once the identity passed")
+        }
+    }
+
+    func testStableCertificateReferenceSelectsTheIdentityWithoutUsingItsLabel() async {
+        let store = makeStore()
+        importFixture(into: store)
+        let identity = store.identities[0]
+        store.recordRevocation(verifiedGoodStatus(for: identity), for: identity)
+
+        guard case .profileRejected = await materialError(
+            store, reference: identity.stableReference)
+        else {
+            return XCTFail("exact certificate reference should pass identity checks")
+        }
+    }
+
+    func testMissingPinnedCertificateDoesNotFallBackToAnotherIdentity() async {
+        let store = makeStore()
+        importFixture(into: store)
+        let missingReference = String(repeating: "0", count: 64)
+
+        guard case .identityUnavailable = await materialError(
+            store, reference: missingReference)
+        else {
+            return XCTFail("a missing exact reference must fail closed")
         }
     }
 

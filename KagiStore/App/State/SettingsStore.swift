@@ -229,6 +229,42 @@ final class SettingsStore: ObservableObject {
         try restoreConfiguration(updated)
     }
 
+    func pinnedSigningIdentityReference(for bundleIdentifier: String) -> String? {
+        configuration.signingIdentityReferencesByBundleIdentifier[bundleIdentifier]
+    }
+
+    /// Saves or removes an exact public-certificate fingerprint for one app.
+    /// A stale reference is retained until the user explicitly replaces or
+    /// clears it; callers must not silently fall back to another identity.
+    func setPinnedSigningIdentityReference(
+        _ reference: String?, for bundleIdentifier: String
+    ) throws {
+        guard BundleIdentifierPolicy.isValid(bundleIdentifier) else {
+            throw StoreError.preconditionFailed("That bundle identifier is invalid.")
+        }
+        var updated = configuration
+        if let reference {
+            let normalized = reference.lowercased()
+            guard normalized.count == 64,
+                normalized.utf8.allSatisfy({
+                    (48...57).contains($0) || (97...102).contains($0)
+                })
+            else {
+                throw StoreError.preconditionFailed("The certificate reference is invalid.")
+            }
+            if updated.signingIdentityReferencesByBundleIdentifier[bundleIdentifier] == nil,
+                updated.signingIdentityReferencesByBundleIdentifier.count >= 500
+            {
+                throw StoreError.preconditionFailed("You can remember signing identities for up to 500 apps.")
+            }
+            updated.signingIdentityReferencesByBundleIdentifier[bundleIdentifier] = normalized
+        } else {
+            updated.signingIdentityReferencesByBundleIdentifier.removeValue(
+                forKey: bundleIdentifier)
+        }
+        try restoreConfiguration(updated)
+    }
+
     /// Writes a backup configuration before publishing it. A persistence
     /// failure leaves the current in-memory settings unchanged.
     func restoreConfiguration(_ restored: StoreConfiguration) throws {

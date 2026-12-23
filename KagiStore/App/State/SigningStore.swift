@@ -740,9 +740,13 @@ final class SigningStore: ObservableObject {
     /// instead of stopping at the first merely unexpired one.
     private func pickIdentity(_ reference: String?) throws -> PKCS12Identity {
         if let reference {
-            guard let match = identities.first(where: { $0.label == reference }) else {
+            // New requests use the certificate's stable fingerprint. Keep
+            // label lookup for previously-created requests and test callers.
+            let match = identities.first(where: { $0.stableReference == reference })
+                ?? identities.first(where: { $0.label == reference })
+            guard let match else {
                 throw InstallFailure.identityUnavailable(
-                    "No stored certificate is named \"\(reference)\".")
+                    "The selected signing certificate is no longer stored. Choose an available identity explicitly.")
             }
             let verdict = SigningIdentityAvailability.verdict(
                 SigningIdentityAvailability.snapshot(

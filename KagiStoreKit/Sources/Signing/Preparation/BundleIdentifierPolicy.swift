@@ -6,11 +6,11 @@
 //
 import Foundation
 
-enum BundleIdentifierPolicy {
+public enum BundleIdentifierPolicy {
     /// Apple bundle identifiers are reverse-DNS labels with no empty labels
     /// or wildcard characters. Provisioning wildcards belong to profiles,
     /// never to the bundle's actual identifier.
-    static func isValid(_ identifier: String) -> Bool {
+    public static func isValid(_ identifier: String) -> Bool {
         guard !identifier.isEmpty, identifier.utf8.count <= 255 else { return false }
         let labels = identifier.split(separator: ".", omittingEmptySubsequences: false)
         guard labels.count >= 2 else { return false }

@@ -32,6 +32,9 @@ final class ConfigurationTests: XCTestCase {
             allowFallback: false, verifyAfterSigning: true)
         configuration.signingPresets = [preset]
         configuration.activeSigningPresetID = preset.id
+        configuration.signingIdentityReferencesByBundleIdentifier = [
+            "org.example.app": String(repeating: "a", count: 64),
+        ]
 
         try store.save(configuration)
         let loaded = try store.load()
@@ -55,6 +58,7 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertFalse(configuration.useNovaDNSDynamic)
         XCTAssertTrue(configuration.allowSigningFallback)
         XCTAssertTrue(configuration.signingPresets.isEmpty)
+        XCTAssertTrue(configuration.signingIdentityReferencesByBundleIdentifier.isEmpty)
     }
 
     func testUnknownPersistedSigningBackendFallsBackWithoutDroppingOtherSettings() throws {
@@ -63,6 +67,23 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(configuration.appearance, .dark)
         XCTAssertEqual(configuration.signingMode, .automatic)
         XCTAssertFalse(configuration.allowSigningFallback)
+    }
+
+    func testMalformedPerAppIdentityPinsAreDiscardedWithoutDroppingOtherSettings() throws {
+        let data = Data("""
+            {"appearance":"dark","signingIdentityReferencesByBundleIdentifier":{
+              "org.example.valid":"\(String(repeating: "A", count: 64))",
+              "not-a-bundle-id":"\(String(repeating: "b", count: 64))",
+              "org.example.bad-reference":"not-a-certificate-fingerprint"
+            }}
+            """.utf8)
+
+        let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
+
+        XCTAssertEqual(configuration.appearance, .dark)
+        XCTAssertEqual(
+            configuration.signingIdentityReferencesByBundleIdentifier,
+            ["org.example.valid": String(repeating: "a", count: 64)])
     }
 
     func testRemoteConfigurationSchemaKeepsSharedValuesAndDefaultsLocalSigningFields() throws {
