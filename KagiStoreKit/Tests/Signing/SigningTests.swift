@@ -1045,6 +1045,41 @@ final class SigningTests: XCTestCase {
         }
     }
 
+    func testEntitlementOverridesImportRequiresBoundedDictionaryPlist() throws {
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "application-identifier": "TEAM123.com.example.app",
+                "get-task-allow": false,
+            ],
+            format: .xml,
+            options: 0)
+        let imported = try EntitlementOverrides(propertyListData: plist)
+        XCTAssertEqual(
+            try imported.propertyListValues()["application-identifier"] as? String,
+            "TEAM123.com.example.app")
+        XCTAssertEqual(try imported.propertyListValues()["get-task-allow"] as? Bool, false)
+        let binary = try PropertyListSerialization.data(
+            fromPropertyList: ["get-task-allow": true], format: .binary, options: 0)
+        XCTAssertEqual(
+            try EntitlementOverrides(propertyListData: binary).propertyListValues()["get-task-allow"] as? Bool,
+            true)
+
+        XCTAssertThrowsError(try EntitlementOverrides(propertyListData: Data("not a plist".utf8))) { error in
+            XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .invalidPropertyList)
+        }
+
+        let array = try PropertyListSerialization.data(
+            fromPropertyList: ["not", "a", "dictionary"], format: .xml, options: 0)
+        XCTAssertThrowsError(try EntitlementOverrides(propertyListData: array)) { error in
+            XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .propertyListRootIsNotDictionary)
+        }
+
+        XCTAssertThrowsError(try EntitlementOverrides(
+            propertyListData: Data(repeating: 0, count: EntitlementOverrides.maximumImportedPropertyListBytes + 1))) { error in
+                XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .propertyListTooLarge)
+            }
+    }
+
     func testEmbeddedEntitlementsReaderOnFatImage() throws {
         var image = try MachOImage(data: Self.makeMachO())
         let plist = try PropertyListSerialization.data(

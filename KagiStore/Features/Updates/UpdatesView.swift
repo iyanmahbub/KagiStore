@@ -281,6 +281,7 @@ struct UpdatesView: View {
             injections: options.injections,
             injectionOptions: options.injectionOptions,
             appGroups: options.installAppGroups,
+            entitlementOverrides: options.installEntitlementOverrides,
             expectedChecksum: link.checksum,
             expectedSize: link.size)
         await environment.downloadStore.startInstall(

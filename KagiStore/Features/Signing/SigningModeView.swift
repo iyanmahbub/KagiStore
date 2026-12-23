@@ -13,6 +13,7 @@ import KagiStoreKit
 struct SigningModeView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @State private var presetName = ""
     @State private var showingSavePreset = false
     @State private var showingIPAImporter = false
@@ -117,6 +118,9 @@ struct SigningModeView: View {
                     showingIPAImporter = true
                 } label: {
                     Label("Choose IPA files to sign", systemImage: "doc.badge.plus")
+                }
+                NavigationLink("Review batch package options") {
+                    PackageOptionsSheet()
                 }
                 if let notice = downloadStore.signingBatchNotice {
                     Text(notice)
@@ -244,7 +248,12 @@ struct SigningModeView: View {
                     await downloadStore.startBatchSigning(
                         from: urls,
                         preset: settingsStore.activeSigningPreset,
-                        policy: settingsStore.effectiveSigningPolicy)
+                        policy: settingsStore.effectiveSigningPolicy,
+                        edits: packageOptionsStore.installEdits,
+                        injections: packageOptionsStore.injections,
+                        injectionOptions: packageOptionsStore.injectionOptions,
+                        appGroups: packageOptionsStore.installAppGroups,
+                        entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
                 }
             case .failure(let error):
                 downloadStore.reportSigningBatchIssue(

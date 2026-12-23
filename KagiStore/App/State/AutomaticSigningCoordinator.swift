@@ -52,7 +52,8 @@ final class AutomaticSigningCoordinator {
             edits: options.installEdits,
             injections: options.injections,
             injectionOptions: options.injectionOptions,
-            appGroups: options.installAppGroups)
+            appGroups: options.installAppGroups,
+            entitlementOverrides: options.installEntitlementOverrides)
         let idempotencyKey = "auto-sign:\(resolved.path)"
         Task {
             await downloadStore.startInstall(

@@ -13,7 +13,13 @@ public struct EntitlementOverrides: Sendable, Equatable {
     public enum ValidationError: Error, Equatable {
         case invalidPropertyList
         case malformedSnapshot
+        case propertyListTooLarge
+        case propertyListRootIsNotDictionary
     }
+
+    /// Maximum size for a user-supplied entitlement request plist. Profile
+    /// grants remain authoritative; this payload is only a bounded request.
+    public static let maximumImportedPropertyListBytes = 512 * 1_024
 
     private enum Storage: Sendable, Equatable {
         case snapshot(Data)
@@ -39,6 +45,37 @@ public struct EntitlementOverrides: Sendable, Equatable {
                     options: 0))
         } catch {
             storage = .invalid
+        }
+    }
+
+    /// Imports a bounded XML or binary property-list dictionary. This only
+    /// validates the request's structure; it does not establish profile
+    /// authenticity or entitlement authorization.
+    public init(propertyListData data: Data) throws {
+        guard data.count <= Self.maximumImportedPropertyListBytes else {
+            throw ValidationError.propertyListTooLarge
+        }
+        let root: Any
+        do {
+            root = try PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil)
+        } catch {
+            throw ValidationError.invalidPropertyList
+        }
+        guard let dictionary = root as? [String: Any] else {
+            throw ValidationError.propertyListRootIsNotDictionary
+        }
+        guard PropertyListSerialization.propertyList(dictionary, isValidFor: .binary) else {
+            throw ValidationError.invalidPropertyList
+        }
+        do {
+            storage = .snapshot(
+                try PropertyListSerialization.data(
+                    fromPropertyList: dictionary,
+                    format: .binary,
+                    options: 0))
+        } catch {
+            throw ValidationError.invalidPropertyList
         }
     }
 

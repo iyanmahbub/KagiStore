@@ -104,6 +104,20 @@ final class InstallTests: XCTestCase {
 
     // MARK: - Install requests
 
+    func testRequestSnapshotsEntitlementOverrideValues() throws {
+        var requested: [String: Any] = ["get-task-allow": false]
+        let request = InstallRequest(
+            source: .local(URL(fileURLWithPath: "/tmp/app.ipa")),
+            channel: .export,
+            workspaceDirectory: URL(fileURLWithPath: "/tmp"),
+            entitlementOverrides: requested)
+        requested["get-task-allow"] = true
+
+        XCTAssertEqual(
+            try request.entitlementOverrides.propertyListValues()["get-task-allow"] as? Bool,
+            false)
+    }
+
     func testRequestDefaultsAndDisplayName() {
         let url = URL(string: "https://example.com/app.ipa")!
         let request = InstallRequest(

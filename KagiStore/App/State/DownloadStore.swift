@@ -372,7 +372,12 @@ final class DownloadStore: ObservableObject {
     /// its own workspace, output transaction, progress row, retry, and history.
     func startBatchSigning(
         from urls: [URL], preset: SigningPreset? = nil,
-        policy: SigningPolicySnapshot? = nil
+        policy: SigningPolicySnapshot? = nil,
+        edits: PackageEditOptions? = nil,
+        injections: [URL] = [],
+        injectionOptions: InjectionOptions = InjectionOptions(),
+        appGroups: Set<String>? = nil,
+        entitlementOverrides: [String: Any] = [:]
     ) async {
         signingBatchNotice = nil
         guard !urls.isEmpty else {
@@ -460,6 +465,11 @@ final class DownloadStore: ObservableObject {
                     source: .local(stagedInput),
                     channel: .export,
                     workspaceDirectory: workspace,
+                    edits: edits,
+                    injections: injections,
+                    injectionOptions: injectionOptions,
+                    appGroups: appGroups,
+                    entitlementOverrides: entitlementOverrides,
                     signingPresetID: policy?.presetID ?? preset?.id,
                     signingPresetName: policy?.presetName ?? preset?.name,
                     displayNameOverride: title,

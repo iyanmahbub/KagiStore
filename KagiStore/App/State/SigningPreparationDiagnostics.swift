@@ -128,7 +128,8 @@ enum SigningStudioRequestBuilder {
         edits: PackageEditOptions?,
         injections: [URL],
         injectionOptions: InjectionOptions,
-        appGroups: Set<String>?
+        appGroups: Set<String>?,
+        entitlementOverrides: [String: Any]
     ) -> InstallRequest {
         InstallRequest(
             source: .local(context.packageURL),
@@ -140,6 +141,7 @@ enum SigningStudioRequestBuilder {
             injections: injections,
             injectionOptions: injectionOptions,
             appGroups: appGroups,
+            entitlementOverrides: entitlementOverrides,
             displayNameOverride: context.report.displayName,
             profileAssignments: profileAssignments,
             expectedSourceSHA256: context.packageDigest)

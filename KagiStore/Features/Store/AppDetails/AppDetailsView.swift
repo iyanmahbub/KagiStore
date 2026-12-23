@@ -831,7 +831,8 @@ struct AppDetailsView: View {
             edits: custom.installEdits,
             injections: custom.injections,
             injectionOptions: custom.injectionOptions,
-            appGroups: custom.installAppGroups)
+            appGroups: custom.installAppGroups,
+            entitlementOverrides: custom.installEntitlementOverrides)
         Task {
             await downloadStore.startInstall(
                 request,

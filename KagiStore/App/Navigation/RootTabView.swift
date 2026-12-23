@@ -337,7 +337,8 @@ enum AppNavigation {
                 edits: custom.installEdits,
                 injections: custom.injections,
                 injectionOptions: custom.injectionOptions,
-                appGroups: custom.installAppGroups)
+                appGroups: custom.installAppGroups,
+                entitlementOverrides: custom.installEntitlementOverrides)
             await environment.downloadStore.startInstall(
                 request,
                 title: url.lastPathComponent)

@@ -277,7 +277,8 @@ struct SigningStudioPackageReviewView: View {
             edits: packageOptionsStore.installEdits,
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,
-            appGroups: packageOptionsStore.installAppGroups)
+            appGroups: packageOptionsStore.installAppGroups,
+            entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
         Task {
             let actualDigest = await Task.detached(priority: .userInitiated) {
                 try? InstallPipeline.artifactSHA256(at: packageURL)

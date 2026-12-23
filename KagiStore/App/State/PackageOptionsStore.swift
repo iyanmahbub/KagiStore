@@ -25,6 +25,10 @@ final class PackageOptionsStore: ObservableObject {
     @Published var selectedAppGroups: Set<String> {
         didSet { save() }
     }
+    /// Validated requested-entitlement values. These are requests only; the
+    /// signing pipeline still reconciles them against the selected profile.
+    @Published private(set) var entitlementOverrideValues: [String: Any]
+    private var entitlementOverridePlistData: Data?
     /// Payloads chosen this session, in pick order.
     @Published var injections: [URL] = []
 
@@ -37,10 +41,23 @@ final class PackageOptionsStore: ObservableObject {
             options = saved.options ?? PackageEditOptions()
             injectionOptions = saved.injectionOptions ?? InjectionOptions()
             selectedAppGroups = saved.appGroups ?? []
+            if let data = saved.entitlementOverrides,
+                data.count <= EntitlementOverrides.maximumImportedPropertyListBytes,
+                let snapshot = try? EntitlementOverrides(propertyListData: data),
+                let values = try? snapshot.propertyListValues()
+            {
+                entitlementOverridePlistData = data
+                entitlementOverrideValues = values
+            } else {
+                entitlementOverridePlistData = nil
+                entitlementOverrideValues = [:]
+            }
         } else {
             options = PackageEditOptions()
             injectionOptions = InjectionOptions()
             selectedAppGroups = []
+            entitlementOverridePlistData = nil
+            entitlementOverrideValues = [:]
         }
     }
 
@@ -48,6 +65,7 @@ final class PackageOptionsStore: ObservableObject {
         var options: PackageEditOptions?
         var injectionOptions: InjectionOptions?
         var appGroups: Set<String>?
+        var entitlementOverrides: Data?
     }
 
     private func save() {
@@ -58,7 +76,8 @@ final class PackageOptionsStore: ObservableObject {
         let saved = Saved(
             options: persistedOptions,
             injectionOptions: injectionOptions,
-            appGroups: selectedAppGroups)
+            appGroups: selectedAppGroups,
+            entitlementOverrides: entitlementOverridePlistData)
         if let data = try? JSONEncoder().encode(saved) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }
@@ -77,6 +96,45 @@ final class PackageOptionsStore: ObservableObject {
     /// True when an install would carry anything custom.
     var isCustomized: Bool {
         installEdits != nil || !injections.isEmpty || installAppGroups != nil
+            || !entitlementOverrideValues.isEmpty
+    }
+
+    /// Import entitlement requests from a bounded plist dictionary. Plist
+    /// structure is checked here; authorization remains the signer's job.
+    func importEntitlementOverrides(from data: Data) throws {
+        guard data.count <= EntitlementOverrides.maximumImportedPropertyListBytes else {
+            throw EntitlementOverrides.ValidationError.propertyListTooLarge
+        }
+        let snapshot = try EntitlementOverrides(propertyListData: data)
+        let values = try snapshot.propertyListValues()
+        let storedData = try PropertyListSerialization.data(
+            fromPropertyList: values, format: .binary, options: 0)
+        guard storedData.count <= EntitlementOverrides.maximumImportedPropertyListBytes else {
+            throw EntitlementOverrides.ValidationError.propertyListTooLarge
+        }
+        entitlementOverridePlistData = storedData
+        entitlementOverrideValues = values
+        save()
+    }
+
+    /// Replace requests with the edited dictionary, preserving only values
+    /// that Foundation can encode as a property list within the import limit.
+    func setEntitlementOverrides(_ values: [String: Any]) throws {
+        let snapshot = EntitlementOverrides(values)
+        let checkedValues = try snapshot.propertyListValues()
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: checkedValues, format: .binary, options: 0)
+        guard data.count <= EntitlementOverrides.maximumImportedPropertyListBytes else {
+            throw EntitlementOverrides.ValidationError.propertyListTooLarge
+        }
+        entitlementOverridePlistData = checkedValues.isEmpty ? nil : data
+        entitlementOverrideValues = checkedValues
+        save()
+    }
+
+    /// A fresh dictionary is handed to each immutable install request.
+    var installEntitlementOverrides: [String: Any] {
+        entitlementOverrideValues
     }
 
     func addInjection(_ url: URL) {
@@ -104,5 +162,8 @@ final class PackageOptionsStore: ObservableObject {
         injectionOptions = InjectionOptions()
         selectedAppGroups = []
         injections = []
+        entitlementOverridePlistData = nil
+        entitlementOverrideValues = [:]
+        save()
     }
 }

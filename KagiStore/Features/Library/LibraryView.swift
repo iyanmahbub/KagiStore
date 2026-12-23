@@ -486,7 +486,8 @@ struct LibraryView: View {
                 edits: options.installEdits,
                 injections: options.injections,
                 injectionOptions: options.injectionOptions,
-                appGroups: options.installAppGroups)
+                appGroups: options.installAppGroups,
+                entitlementOverrides: options.installEntitlementOverrides)
             await downloadStore.startInstall(
                 request,
                 title: "Batch · \(entry.name)",
@@ -759,6 +760,7 @@ private struct LibraryDetailView: View {
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
+            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             displayNameOverride: entry.name)
         Task {
             await downloadStore.startInstall(
@@ -784,6 +786,7 @@ private struct LibraryDetailView: View {
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
+            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             expectedChecksum: link.checksum,
             expectedSize: link.size)
         Task {

@@ -21,12 +21,17 @@ struct PackageOptionsSheet: View {
 
     @State private var showInjectionImporter = false
     @State private var showIconImporter = false
+    @State private var showEntitlementImporter = false
     @State private var iconImportError: String?
+    @State private var entitlementImportError: String?
+    @State private var newEntitlementKey = ""
+    @State private var newEntitlementValue = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 metadataSection
+                entitlementSection
                 previewSection
                 appearanceSection
                 iconSection
@@ -56,6 +61,30 @@ struct PackageOptionsSheet: View {
                 guard case .success(let urls) = result else { return }
                 for url in urls {
                     packageOptionsStore.addInjection(url)
+                }
+            }
+            .fileImporter(
+                isPresented: $showEntitlementImporter,
+                allowedContentTypes: [.propertyList, .xml],
+                allowsMultipleSelection: false
+            ) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                let hasAccess = url.startAccessingSecurityScopedResource()
+                defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+                    guard let size = (attributes[.size] as? NSNumber)?.intValue,
+                        size > 0, size <= EntitlementOverrides.maximumImportedPropertyListBytes
+                    else {
+                        throw EntitlementOverrides.ValidationError.propertyListTooLarge
+                    }
+                    let handle = try FileHandle(forReadingFrom: url)
+                    defer { try? handle.close() }
+                    let data = try handle.read(upToCount: EntitlementOverrides.maximumImportedPropertyListBytes + 1) ?? Data()
+                    try packageOptionsStore.importEntitlementOverrides(from: data)
+                    entitlementImportError = nil
+                } catch {
+                    entitlementImportError = "Choose a readable XML or binary entitlement plist under 512 KB with a dictionary at its root. Imported values are requests only and are still checked against the selected provisioning profile."
                 }
             }
             .fileImporter(
@@ -136,6 +165,89 @@ struct PackageOptionsSheet: View {
         }
     }
 
+    private var entitlementSection: some View {
+        Section {
+            if packageOptionsStore.entitlementOverrideValues.isEmpty {
+                Text("No additional entitlement requests.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(packageOptionsStore.entitlementOverrideValues.keys.sorted(), id: \.self) { key in
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(key)
+                                .font(.subheadline.monospaced())
+                                .textSelection(.enabled)
+                            Text(entitlementValueSummary(packageOptionsStore.entitlementOverrideValues[key]))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 8)
+                        Button(role: .destructive) {
+                            var values = packageOptionsStore.entitlementOverrideValues
+                            values.removeValue(forKey: key)
+                            try? packageOptionsStore.setEntitlementOverrides(values)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(key)")
+                    }
+                }
+            }
+            TextField("Entitlement key", text: $newEntitlementKey)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("String value", text: $newEntitlementValue)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Add or replace request", systemImage: "plus") {
+                let key = newEntitlementKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                var values = packageOptionsStore.entitlementOverrideValues
+                values[key] = newEntitlementValue
+                do {
+                    try packageOptionsStore.setEntitlementOverrides(values)
+                    newEntitlementKey = ""
+                    newEntitlementValue = ""
+                    entitlementImportError = nil
+                } catch {
+                    entitlementImportError = "The entitlement request could not be encoded as a valid plist."
+                }
+            }
+            .disabled(newEntitlementKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Import entitlement plist…", systemImage: "doc.badge.plus") {
+                showEntitlementImporter = true
+            }
+            if let entitlementImportError {
+                Text(entitlementImportError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.danger)
+            }
+            Label(
+                "Requests are not grants. The signing pipeline checks them against the selected profile and does not treat plist parsing as trust or signature verification.",
+                systemImage: "checkmark.shield")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Entitlement Requests")
+        } footer: {
+            Text("Import accepts XML or binary property-list dictionaries up to 512 KB. Adding or replacing a value creates a string entitlement. Values persist with Package Options and are revalidated for every signing job.")
+        }
+    }
+
+    private func entitlementValueSummary(_ value: Any?) -> String {
+        guard let value else { return "Unknown value" }
+        if let string = value as? String { return string }
+        if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+            return number.boolValue ? "Boolean · true" : "Boolean · false"
+        }
+        if let number = value as? NSNumber { return "Number · \(number)" }
+        if let array = value as? [Any] { return "Array · \(array.count) item(s)" }
+        if let dictionary = value as? [String: Any] { return "Dictionary · \(dictionary.count) key(s)" }
+        return String(describing: type(of: value))
+    }
+
     private var previewSection: some View {
         Section {
             Label("Preview only · not applied yet", systemImage: "eye")
@@ -183,6 +295,9 @@ struct PackageOptionsSheet: View {
         if options.removeWatch { changes.append("Remove Watch companion app") }
         if !packageOptionsStore.selectedAppGroups.isEmpty {
             changes.append("Request selected app groups; signer enforces profile grants")
+        }
+        if !packageOptionsStore.entitlementOverrideValues.isEmpty {
+            changes.append("Request \(packageOptionsStore.entitlementOverrideValues.count) entitlement(s); signer reconciles profile grants")
         }
         if options.removeProvisioning { changes.append("Remove embedded profile before re-signing") }
         if !packageOptionsStore.injections.isEmpty {
