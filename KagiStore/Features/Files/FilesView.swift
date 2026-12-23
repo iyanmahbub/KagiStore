@@ -23,6 +23,8 @@ struct FilesView: View {
     @State private var editorURL: URL?
     @State private var hexURL: URL?
     @State private var shareItems: [Any]?
+    @State private var activeImport: LibraryImportController?
+    @State private var folderNameMode: WorkspaceFolderNameMode?
     @State private var statusMessage: String?
 
     private let fileManager = FileManager.default
@@ -35,9 +37,11 @@ struct FilesView: View {
                 Button("Import into this folder", systemImage: "square.and.arrow.down") {
                     showingImporter = true
                 }
+                .disabled(activeImport != nil)
                 Button("Import a folder", systemImage: "folder.badge.plus") {
                     showingFolderImporter = true
                 }
+                .disabled(activeImport != nil)
             } header: {
                 Text("Workspace")
             } footer: {
@@ -47,6 +51,9 @@ struct FilesView: View {
             }
 
             Section("Contents") {
+                if let activeImport {
+                    LibraryImportProgressRow(controller: activeImport)
+                }
                 if !isRoot {
                     Button("Parent folder", systemImage: "arrow.up.doc") {
                         currentDirectory.deleteLastPathComponent()
@@ -66,6 +73,8 @@ struct FilesView: View {
                             shareItems = [item.url]
                         } onDelete: {
                             selectedForDelete = item
+                        } onRename: {
+                            folderNameMode = .rename(item)
                         } onHex: {
                             hexURL = item.url
                         }
@@ -77,6 +86,11 @@ struct FilesView: View {
         .navigationTitle("Files")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("New folder", systemImage: "folder.badge.plus") {
+                    folderNameMode = .create
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Refresh", systemImage: "arrow.clockwise", action: reload)
             }
@@ -99,6 +113,19 @@ struct FilesView: View {
             importFolder(url)
         }
         .quickLookPreview($previewURL)
+        .sheet(item: $folderNameMode) { mode in
+            WorkspaceFolderNameSheet(
+                title: mode.title,
+                initialName: mode.initialName
+            ) { name in
+                switch mode {
+                case .create:
+                    createFolder(named: name)
+                case .rename(let item):
+                    rename(item, to: name)
+                }
+            }
+        }
         .sheet(
             isPresented: Binding(
                 get: { archiveURL != nil },
@@ -208,20 +235,75 @@ struct FilesView: View {
         }
     }
 
-    private func importFile(_ url: URL) {
+    private func createFolder(named name: String) {
         do {
-            let destination = currentDirectory.standardizedFileURL.resolvingSymlinksInPath()
-            guard Self.isContained(destination, by: rootDirectory) else {
-                throw CocoaError(.fileWriteNoPermission)
-            }
-            let staged = try SecurityScopedFileCopier.copy(
-                from: url,
-                to: destination,
-                maximumSize: 512 * 1_024 * 1_024)
-            statusMessage = "Imported \(staged.lastPathComponent)."
+            try WorkspaceFileOperations.createFolder(
+                named: name,
+                in: currentDirectory,
+                root: rootDirectory)
             reload()
         } catch {
-            statusMessage = "The selected file could not be imported: \(error.localizedDescription)"
+            statusMessage = "The folder could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private func rename(_ item: WorkspaceItem, to name: String) {
+        do {
+            let source = item.url.standardizedFileURL.resolvingSymlinksInPath()
+            let destination = try WorkspaceFileOperations.rename(
+                itemAt: item.url,
+                to: name,
+                root: rootDirectory)
+            if currentDirectory.standardizedFileURL.resolvingSymlinksInPath() == source {
+                currentDirectory = destination
+            }
+            reload()
+        } catch {
+            statusMessage = "The item could not be renamed: \(error.localizedDescription)"
+        }
+    }
+
+    private func importFile(_ url: URL) {
+        guard activeImport == nil else { return }
+        let destination = currentDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        guard Self.isContained(destination, by: rootDirectory) else {
+            statusMessage = "The destination is outside the KagiStore workspace."
+            return
+        }
+
+        // Reuse the Library's chunked import lifecycle so large files can be
+        // observed, paused, resumed, or cancelled from this workspace too.
+        let controller = LibraryImportController(
+            source: url,
+            directory: destination,
+            maximumSize: 512 * 1_024 * 1_024)
+        activeImport = controller
+        Task { @MainActor in
+            do {
+                let staged = try await controller.run()
+                statusMessage = "Imported \(staged.lastPathComponent)."
+            } catch SecurityScopedFileCopier.CopyError.notRegularFile {
+                activeImport = nil
+                // Keep support for app/framework bundle imports, which are
+                // directories rather than a single streamable file.
+                do {
+                    let staged = try await Task.detached(priority: .userInitiated) {
+                        try SecurityScopedFileCopier.copy(
+                            from: url,
+                            to: destination,
+                            maximumSize: 512 * 1_024 * 1_024)
+                    }.value
+                    statusMessage = "Imported \(staged.lastPathComponent)."
+                } catch {
+                    statusMessage = "The selected file could not be imported: \(error.localizedDescription)"
+                }
+            } catch is CancellationError {
+                statusMessage = "Import cancelled. Partial file data was discarded."
+            } catch {
+                statusMessage = "The selected file could not be imported: \(error.localizedDescription)"
+            }
+            if activeImport?.id == controller.id { activeImport = nil }
+            reload()
         }
     }
 
@@ -301,6 +383,70 @@ struct FilesView: View {
     }
 }
 
+private enum WorkspaceFolderNameMode: Identifiable {
+    case create
+    case rename(WorkspaceItem)
+
+    var id: String {
+        switch self {
+        case .create: "create-folder"
+        case .rename(let item): "rename-\(item.url.path)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .create: "New folder"
+        case .rename: "Rename item"
+        }
+    }
+
+    var initialName: String {
+        switch self {
+        case .create: ""
+        case .rename(let item): item.name
+        }
+    }
+}
+
+private struct WorkspaceFolderNameSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    let title: String
+    let onSave: (String) -> Void
+
+    init(title: String, initialName: String, onSave: @escaping (String) -> Void) {
+        self.title = title
+        self.onSave = onSave
+        _name = State(initialValue: initialName)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(name)
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.height(190)])
+    }
+}
+
 private struct WorkspaceItem: Identifiable {
     let url: URL
     let isDirectory: Bool
@@ -315,6 +461,7 @@ private struct WorkspaceRow: View {
     let onOpen: () -> Void
     let onShare: () -> Void
     let onDelete: () -> Void
+    let onRename: () -> Void
     let onHex: () -> Void
 
     private var icon: String {
@@ -350,6 +497,9 @@ private struct WorkspaceRow: View {
             }
             .buttonStyle(.plain)
             Menu {
+                if !item.isSymbolicLink {
+                    Button("Rename", systemImage: "pencil", action: onRename)
+                }
                 if !item.isDirectory && !item.isSymbolicLink {
                     Button("Inspect bytes", systemImage: "number", action: onHex)
                     Button("Share / export", systemImage: "square.and.arrow.up", action: onShare)
@@ -635,10 +785,13 @@ private struct HexByteEditorSheet: View {
 
 private struct ArchiveContentsSheet: View {
     let url: URL
+    @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [FileBackedZipArchiveReader.Entry] = []
     @State private var selectedText: String?
     @State private var status: String?
+    @State private var transferMessage: String?
+    @State private var isExtracting = false
     @State private var filter = ""
 
     private var visibleEntries: [FileBackedZipArchiveReader.Entry] {
@@ -680,21 +833,32 @@ private struct ArchiveContentsSheet: View {
             }
         }
         .alert(
-            "Archive member",
+            "Archive",
             isPresented: Binding(
-                get: { status != nil && selectedText == nil },
-                set: { if !$0 { status = nil } }
+                get: { transferMessage != nil || status != nil && selectedText == nil },
+                set: { if !$0 { status = nil; transferMessage = nil } }
             )
         ) {
-            Button("OK", role: .cancel) { status = nil }
+            Button("OK", role: .cancel) {
+                status = nil; transferMessage = nil
+            }
         } message: {
-            Text(status ?? "")
+            Text(transferMessage ?? status ?? "")
         }
     }
 
     private var archiveContent: AnyView {
         AnyView(
             List {
+                Section("Archive actions") {
+                    Button("Extract entire archive", systemImage: "archivebox") {
+                        extractArchive()
+                    }
+                    .disabled(isExtracting)
+                    if isExtracting { ProgressView("Extracting safely…") }
+                }
+                DurableExtractionSessionsSection()
+
                 Section {
                     SearchBarView(text: $filter, placeholder: "Filter archive entries")
                         .listRowInsets(EdgeInsets())
@@ -735,6 +899,20 @@ private struct ArchiveContentsSheet: View {
                 }
             }
         )
+    }
+
+    private func extractArchive() {
+        guard !isExtracting else { return }
+        isExtracting = true
+        Task { @MainActor in
+            defer { isExtracting = false }
+            do {
+                let result = try await environment.runDurableArchiveExtraction(from: url)
+                transferMessage = "Extraction completed in the workspace: \(result.outputDirectory.path)"
+            } catch {
+                transferMessage = "The archive was not fully extracted: \(error.localizedDescription)"
+            }
+        }
     }
 
     private func load() {

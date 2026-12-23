@@ -17,14 +17,16 @@ final class LibraryImportController: Identifiable {
     private(set) var state: FileImportState = .pending
     private let source: URL
     private let directory: URL
+    private let maximumSize: Int64?
     private(set) var extractionProgress: (completed: Int, total: Int) = (0, 0)
     private(set) var isExtracting = false
     @ObservationIgnored private var session: ChunkedFileImportSession?
     @ObservationIgnored private var extractionControl: ArchiveExtractionControl?
 
-    init(source: URL, directory: URL) {
+    init(source: URL, directory: URL, maximumSize: Int64? = nil) {
         self.source = source
         self.directory = directory
+        self.maximumSize = maximumSize
         self.fileName = source.lastPathComponent
     }
 
@@ -37,6 +39,7 @@ final class LibraryImportController: Identifiable {
         let session = ChunkedFileImportSession(
             source: source,
             directory: directory,
+            maximumSize: maximumSize,
             onProgress: { [weak self] update in
                 Task { @MainActor in self?.progress = update }
             },
