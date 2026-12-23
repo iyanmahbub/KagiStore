@@ -17,26 +17,32 @@ public struct SourceFetchResult: Sendable {
     }
 }
 
-/// Bounds simultaneous source-feed requests per host and removes cancelled
+/// Bounds total and per-host source-feed requests, and removes cancelled
 /// requests from the wait queue so abandoned refreshes do not accumulate.
 actor SourceHostRequestLimiter {
     private struct Waiter {
         let id: UUID
+        let host: String
         let continuation: CheckedContinuation<Void, Error>
     }
 
+    private var activeRequests = 0
     private var activeByHost: [String: Int] = [:]
-    private var waitersByHost: [String: [Waiter]] = [:]
+    private var waiters: [Waiter] = []
+    private let maximumRequests: Int
     private let maximumPerHost: Int
 
-    init(maximumConcurrentPerHost: Int = 4) {
+    init(maximumConcurrentRequests: Int = 4, maximumConcurrentPerHost: Int = 4) {
+        precondition(maximumConcurrentRequests > 0)
         precondition(maximumConcurrentPerHost > 0)
+        maximumRequests = maximumConcurrentRequests
         maximumPerHost = maximumConcurrentPerHost
     }
 
     func acquire(_ host: String) async throws {
         try Task.checkCancellation()
-        if (activeByHost[host] ?? 0) < maximumPerHost {
+        if canAcquire(host) {
+            activeRequests += 1
             activeByHost[host, default: 0] += 1
             return
         }
@@ -47,37 +53,38 @@ actor SourceHostRequestLimiter {
                 if Task.isCancelled {
                     continuation.resume(throwing: CancellationError())
                 } else {
-                    waitersByHost[host, default: []].append(
-                        Waiter(id: waiterID, continuation: continuation))
+                    waiters.append(Waiter(id: waiterID, host: host, continuation: continuation))
                 }
             }
         } onCancel: {
-            Task { await self.cancelWaiter(for: host, id: waiterID) }
+            Task { await self.cancelWaiter(id: waiterID) }
         }
     }
 
     func queuedRequestCount(for host: String) -> Int {
-        waitersByHost[host]?.count ?? 0
+        waiters.filter { $0.host == host }.count
     }
 
     func release(_ host: String) {
-        if var waiters = waitersByHost[host], !waiters.isEmpty {
-            let next = waiters.removeFirst()
-            waitersByHost[host] = waiters.isEmpty ? nil : waiters
-            // Transfer the active permit directly to the next waiter.
-            next.continuation.resume()
-        } else {
-            let remaining = (activeByHost[host] ?? 1) - 1
-            activeByHost[host] = remaining > 0 ? remaining : nil
-        }
+        let remainingForHost = (activeByHost[host] ?? 1) - 1
+        activeByHost[host] = remainingForHost > 0 ? remainingForHost : nil
+        activeRequests = max(0, activeRequests - 1)
+
+        guard let nextIndex = waiters.firstIndex(where: { canAcquire($0.host) }) else { return }
+        let next = waiters.remove(at: nextIndex)
+        activeRequests += 1
+        activeByHost[next.host, default: 0] += 1
+        // Transfer the released permit directly to the next eligible waiter.
+        next.continuation.resume()
     }
 
-    private func cancelWaiter(for host: String, id: UUID) {
-        guard var waiters = waitersByHost[host],
-            let index = waiters.firstIndex(where: { $0.id == id })
-        else { return }
+    private func canAcquire(_ host: String) -> Bool {
+        activeRequests < maximumRequests && (activeByHost[host] ?? 0) < maximumPerHost
+    }
+
+    private func cancelWaiter(id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
         let cancelled = waiters.remove(at: index)
-        waitersByHost[host] = waiters.isEmpty ? nil : waiters
         cancelled.continuation.resume(throwing: CancellationError())
     }
 }

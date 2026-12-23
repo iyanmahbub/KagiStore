@@ -8,6 +8,27 @@ import XCTest
 @testable import KagiStoreKit
 
 final class SourceHostRequestLimiterTests: XCTestCase {
+    func testGlobalRequestLimitQueuesWorkAcrossDifferentHosts() async throws {
+        let limiter = SourceHostRequestLimiter(
+            maximumConcurrentRequests: 1,
+            maximumConcurrentPerHost: 1)
+        try await limiter.acquire("first.example.test")
+
+        let next = Task { try await limiter.acquire("second.example.test") }
+        for _ in 0..<1_000 {
+            if await limiter.queuedRequestCount(for: "second.example.test") == 1 { break }
+            await Task.yield()
+        }
+        let queuedCount = await limiter.queuedRequestCount(for: "second.example.test")
+        XCTAssertEqual(queuedCount, 1)
+
+        await limiter.release("first.example.test")
+        try await next.value
+        let remainingQueuedCount = await limiter.queuedRequestCount(for: "second.example.test")
+        XCTAssertEqual(remainingQueuedCount, 0)
+        await limiter.release("second.example.test")
+    }
+
     func testCancellingQueuedRequestFinishesWithoutWaitingForPermit() async throws {
         let limiter = SourceHostRequestLimiter(maximumConcurrentPerHost: 1)
         let host = "feeds.example.test"
