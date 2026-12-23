@@ -35,10 +35,10 @@ final class SourcePersistenceTests: XCTestCase {
 
     func testLegacySourceRecordDefaultsToFeedManagedName() throws {
         let legacy = """
-        {"feedURL":"https://feeds.example/test.json","displayName":"Legacy name"}
+        {"feedURL":"https://feeds.example/test.json","displayName":"feeds.example"}
         """
         let record = try JSONDecoder().decode(SourceRecord.self, from: Data(legacy.utf8))
-        XCTAssertEqual(record.displayName, "Legacy name")
+        XCTAssertEqual(record.displayName, "feeds.example")
         XCTAssertFalse(record.hasCustomDisplayName)
     }
 

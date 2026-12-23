@@ -175,11 +175,18 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         feedURL = try container.decode(URL.self, forKey: .feedURL)
-        displayName =
+        let decodedDisplayName =
             try container.decodeIfPresent(String.self, forKey: .displayName)
             ?? feedURL.host ?? feedURL.absoluteString
+        displayName = decodedDisplayName
+        // The remote schema persisted user-renamed display names but did not
+        // persist a custom-name flag. Preserve those names during migration;
+        // when the stored value is just the URL host, it remains feed-managed.
+        // A legacy feed-provided name that differs from its host is ambiguous,
+        // so prefer preserving the user's visible value over silently replacing it.
         hasCustomDisplayName =
-            try container.decodeIfPresent(Bool.self, forKey: .hasCustomDisplayName) ?? false
+            try container.decodeIfPresent(Bool.self, forKey: .hasCustomDisplayName)
+            ?? (decodedDisplayName != (feedURL.host ?? feedURL.absoluteString))
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
         lastRefreshed = try container.decodeIfPresent(Date.self, forKey: .lastRefreshed)

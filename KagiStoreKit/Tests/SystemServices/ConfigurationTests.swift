@@ -63,6 +63,21 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertFalse(configuration.allowSigningFallback)
     }
 
+    func testRemoteConfigurationSchemaKeepsSharedValuesAndDefaultsLocalSigningFields() throws {
+        // The remote schema has the common settings but no signing fallback
+        // or preset keys. Those omitted keys must not make the whole file fail.
+        let data = Data(#"{"appearance":"dark","signingMode":"standard","automaticallySignPackages":false}"#.utf8)
+
+        let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
+
+        XCTAssertEqual(configuration.appearance, .dark)
+        XCTAssertEqual(configuration.signingMode, .standard)
+        XCTAssertTrue(configuration.allowSigningFallback)
+        XCTAssertNil(configuration.activeSigningPresetID)
+        XCTAssertTrue(configuration.signingPresets.isEmpty)
+        XCTAssertFalse(configuration.automaticallySignPackages)
+    }
+
     func testDefaultConfigurationIsSane() {
         let configuration = StoreConfiguration.default
         XCTAssertEqual(configuration.appearance, .system)
