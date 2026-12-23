@@ -1,6 +1,6 @@
 //
 //  main.swift
-//  DurableExtractionCrashHarness
+//  KagiStoreKit
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //

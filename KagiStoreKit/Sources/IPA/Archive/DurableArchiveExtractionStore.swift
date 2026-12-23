@@ -6,11 +6,7 @@
 //
 import CryptoKit
 import Foundation
-#if canImport(Darwin)
 import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 /// A process-recoverable extraction job. Its private staging tree is not
 /// exposed as output until every archive member has been checked and the tree

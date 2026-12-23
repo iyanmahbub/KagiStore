@@ -2,7 +2,7 @@
 
 ### Storefront and App Management milestone — selected-14 source review and KagiStore search integration (2026-12-18)
 
-This is an incremental source-audit continuation; it does not replace or claim to restore earlier long-form audit sections. The exact selected-14 SHAs and pin/path verification are recorded above. Fresh review used the local source snapshots under `/tmp/kagi-phase1-selected14-source-verified/`; no upstream implementation, assets, dependencies, or test fixtures were copied into KagiStore. License decisions remain the ones recorded above (review-only; no reuse). The comparisons below cover storefront/repository-management/download/Library paths that were present at those pins, not a full audit of every file in each repository.
+This is an incremental source-audit continuation; it does not replace or claim to restore earlier long-form audit sections. The exact selected-14 SHAs and pin/path verification are recorded above. Fresh review used the local source snapshots under `/tmp/kagi-phase1-selected14-source-verified/`; no upstream implementation, assets, dependencies, or test fixtures were copied into KagiStore. License decisions remain the ones recorded above (review-only; no reuse). The comparisons below cover storefront/repository-management/download/Library paths that were present at those pins, not a full audit of every file in each repository. The provenance register with repository URLs and commit-pinned source links is [`docs/engineering/source-provenance-index.md`](docs/engineering/source-provenance-index.md).
 
 #### Selected-14 storefront, repository and Library source observations
 

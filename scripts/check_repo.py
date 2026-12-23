@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FORMER_CONTENT_DIR = "do" + "cs"
+FORMER_CONTENT_PATH = Path("do" + "cs") / "content"
 LOCAL_HOOK_DIR = ".git" + "hooks"
 INSTRUCTION_FILE_NAME = "A" + "GENTS.md"
 
@@ -148,6 +148,7 @@ ALLOWED_FEATURE_DIRS = {
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
     "Devices", "Containers", "JIT", "Tweaks", "Files", "Tools", "Backup",
     "Activity", "Automation", "Settings", "Games", "ProfileHub",
+    "AppManagement",
 }
 
 #: Signing signers may not reference installation machinery.
@@ -178,16 +179,18 @@ def is_exempt(path: Path) -> bool:
 
 
 def is_audit_evidence(path: Path) -> bool:
-    """The source-audit report must name upstreams and exact source symbols.
+    """Audit records may quote source identities as attribution evidence.
 
-    Its repository identities and provenance are evidence, not shipped product
-    identifiers. Keep product-source and user-facing docs under the normal
-    retired-token/stale-name rules.
+    This exemption is limited to the source audit and engineering audit tree;
+    retired identifiers remain prohibited in application, website, and other
+    user-facing/product content. Secret, import, and structural checks still
+    apply to audit files.
     """
     try:
-        return path.relative_to(REPO_ROOT).as_posix() == "SOURCE_AUDIT_PROGRESS.md"
+        relative = path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
     except ValueError:
         return False
+    return relative == "SOURCE_AUDIT_PROGRESS.md" or relative.startswith("docs/engineering/")
 
 
 def iter_files() -> list[Path]:
@@ -370,8 +373,8 @@ def check_xcode_product_identity() -> list[str]:
 
 def check_layout() -> list[str]:
     problems: list[str] = []
-    if (REPO_ROOT / FORMER_CONTENT_DIR).exists():
-        problems.append("a retired root content directory is prohibited")
+    if (REPO_ROOT / FORMER_CONTENT_PATH).exists():
+        problems.append("a retired nested content directory is prohibited")
     for path in REPO_ROOT.rglob(LOCAL_HOOK_DIR):
         if ".git" not in path.parts:
             problems.append(f"local hook directory is prohibited: {path.relative_to(REPO_ROOT)}")

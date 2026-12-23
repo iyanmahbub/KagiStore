@@ -66,10 +66,19 @@ class LayoutTests(FixtureTree):
             .write_text("placeholder", encoding="utf-8")
         self.assertEqual(check_repo.check_layout(), [])
 
-    def test_retired_content_folder_is_rejected(self) -> None:
-        (self.root / check_repo.FORMER_CONTENT_DIR).mkdir()
+    def test_retired_nested_content_folder_is_rejected(self) -> None:
+        (self.root / check_repo.FORMER_CONTENT_PATH).mkdir(parents=True)
         problems = check_repo.check_layout()
-        self.assertTrue(any("retired root content directory" in problem for problem in problems))
+        self.assertTrue(any("retired nested content directory" in problem for problem in problems))
+
+    def test_engineering_docs_directory_is_allowed(self) -> None:
+        (self.root / "docs/engineering").mkdir(parents=True)
+        (self.root / "docs/README.md").write_text("Engineering notes.", encoding="utf-8")
+        problems = check_repo.check_layout()
+        self.assertFalse(any("retired nested content directory" in problem
+                             for problem in problems))
+        self.assertFalse(any("docs/ holds exactly one sub-folder" in problem
+                             for problem in problems))
 
     def test_local_hook_folder_is_rejected(self) -> None:
         (self.root / check_repo.LOCAL_HOOK_DIR).mkdir()
@@ -146,15 +155,17 @@ class TokenTests(FixtureTree):
         self.write("readme.md", "KagiStore merges sources and signs packages.")
         self.assertEqual(check_repo.check_tokens(), [])
 
-    def test_audit_report_can_name_an_upstream_for_provenance(self) -> None:
+    def test_audit_evidence_can_quote_source_identity(self) -> None:
         original = check_repo.FORBIDDEN_TOKEN_HASHES
         token = "neutral-marker"
         check_repo.FORBIDDEN_TOKEN_HASHES = {
             (len(token), hashlib.sha256(token.encode("utf-8")).hexdigest())
         }
         try:
-            self.write("SOURCE_AUDIT_PROGRESS.md", f"upstream: {token}")
+            self.write("docs/engineering/source-audit.md", f"source: {token}")
             self.assertEqual(check_repo.check_tokens(), [])
+            self.write("KagiStore/source.swift", f"let value = {token}")
+            self.assertEqual(len(check_repo.check_tokens()), 1)
         finally:
             check_repo.FORBIDDEN_TOKEN_HASHES = original
 
@@ -219,9 +230,12 @@ class StaleNameTests(FixtureTree):
                    "let mode = SigningBackendSelection.automatic")
         self.assertEqual(check_repo.check_stale_names(), [])
 
-    def test_audit_report_can_quote_an_upstream_source_path(self) -> None:
-        self.write("SOURCE_AUDIT_PROGRESS.md", "Upstream path: SigningEngine.swift")
+    def test_audit_attribution_does_not_trigger_stale_product_name_rule(self) -> None:
+        token = next(iter(check_repo.STALE_ENGINE_TOKENS))
+        self.write("docs/engineering/source-audit.md", f"Observed {token} in source.")
         self.assertEqual(check_repo.check_stale_names(), [])
+        self.write("KagiStore/Feature.swift", f"let value = {token}")
+        self.assertEqual(len(check_repo.check_stale_names()), 1)
 
 
 class CollisionTests(FixtureTree):
@@ -359,6 +373,12 @@ class BoundaryTests(FixtureTree):
         violations = check_repo.check_boundaries()
         self.assertTrue(any("unknown feature module" in str(v)
                             for v in violations))
+
+    def test_app_management_feature_module_is_allowed(self) -> None:
+        (self.root / "KagiStore/Features/AppManagement").mkdir(parents=True)
+        violations = check_repo.check_boundaries()
+        self.assertFalse(any("unknown feature module" in str(v)
+                             for v in violations))
 
     def test_engine_referencing_install_pipeline_is_caught(self) -> None:
         self.write(

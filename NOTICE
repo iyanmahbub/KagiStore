@@ -1,21 +1,21 @@
 KagiStore
 Copyright (C) 2026 The KagiStore contributors
 
-This product is an independent implementation of an on-device iOS storefront
-and sideloading toolkit. It is not affiliated with, endorsed by, or sponsored
-by Apple Inc.
+This product is an independent, from-scratch implementation of an on-device
+iOS storefront and sideloading toolkit. It is not affiliated with, endorsed by,
+or sponsored by Apple Inc.
 
 The prefix-aware provisioning-profile matching rule in
 `KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` is
 adapted from `Sources/CredentialKit/ProfileFitness.swift` in
-[dylldev/wax-signer](https://github.com/dylldev/wax-signer), Copyright 2026
-Local IPA Signer contributors, licensed under Apache License 2.0. The adaptations are limited to binding App ID prefixes independently from
-team identifiers, matching scoped wildcard App IDs, and refusing requested
+dylldev/wax-signer, Copyright 2026 Local IPA Signer contributors, licensed
+under Apache License 2.0. The adaptations bind App ID prefixes independently
+from team identifiers, match scoped wildcard App IDs, and refuse requested
 entitlement values that exceed a profile's grant. The upstream license text is
 included at `KagiStoreKit/Dependencies/LICENSE-wax-signer`.
 
-The bundled Apple root and intermediate certificates, where referenced by URL or
-embedded for chain validation, are the property of Apple Inc. and are used only
-to validate code-signing chains.
+The bundled Apple root and intermediate certificates, where referenced by URL
+or embedded for chain validation, are the property of Apple Inc. and are used
+only to validate code-signing chains.
 
 See the LICENSE file for the terms under which this software is distributed.

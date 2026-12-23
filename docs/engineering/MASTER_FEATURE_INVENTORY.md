@@ -10,6 +10,8 @@
 
 **Machine-readable tracker:** [`master-feature-inventory.json`](master-feature-inventory.json)
 
+**Pinned source links and source-to-destination map:** [`source-provenance-index.md`](source-provenance-index.md)
+
 ## Purpose and evidence rules
 
 This inventory compares the mandatory 14 pinned source repositories with actual KagiStore source and records only feature families supported by the preserved audit notes and inspected source paths. Snapshot identity was independently checked against the GitHub commit and non-truncated recursive tree at each pin; recomputed Git blob IDs matched every file in the local 14-repository snapshots (4,473 files total). That verifies the inspected snapshot material, **not** every implementation, test, dependency, license, workflow result, or user workflow.
