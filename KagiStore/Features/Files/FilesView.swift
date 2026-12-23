@@ -16,6 +16,7 @@ struct FilesView: View {
     @State private var currentDirectory = AppEnvironment.workspaceDirectory
     @State private var items: [WorkspaceItem] = []
     @State private var showingImporter = false
+    @State private var showingFolderImporter = false
     @State private var selectedForDelete: WorkspaceItem?
     @State private var previewURL: URL?
     @State private var archiveURL: URL?
@@ -33,6 +34,9 @@ struct FilesView: View {
                 LabeledContent("Items", value: "\(items.count)")
                 Button("Import into this folder", systemImage: "square.and.arrow.down") {
                     showingImporter = true
+                }
+                Button("Import a folder", systemImage: "folder.badge.plus") {
+                    showingFolderImporter = true
                 }
             } header: {
                 Text("Workspace")
@@ -86,6 +90,13 @@ struct FilesView: View {
         ) { result in
             guard case .success(let url) = result else { return }
             importFile(url)
+        }
+        .fileImporter(
+            isPresented: $showingFolderImporter,
+            allowedContentTypes: [.folder]
+        ) { result in
+            guard case .success(let url) = result else { return }
+            importFolder(url)
         }
         .quickLookPreview($previewURL)
         .sheet(
@@ -211,6 +222,23 @@ struct FilesView: View {
             reload()
         } catch {
             statusMessage = "The selected file could not be imported: \(error.localizedDescription)"
+        }
+    }
+
+    private func importFolder(_ url: URL) {
+        do {
+            let destination = currentDirectory.standardizedFileURL.resolvingSymlinksInPath()
+            guard Self.isContained(destination, by: rootDirectory) else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            let imported = try SafeDirectoryImporter.copy(
+                from: url,
+                to: destination,
+                maximumSize: 512 * 1_024 * 1_024)
+            statusMessage = "Imported folder ‘\(imported.lastPathComponent)’ into the workspace."
+            reload()
+        } catch {
+            statusMessage = "The selected folder could not be imported: \(error.localizedDescription)"
         }
     }
 
