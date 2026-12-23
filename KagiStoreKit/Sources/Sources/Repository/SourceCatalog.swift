@@ -97,6 +97,7 @@ public struct SourceCatalog: Sendable {
                 if lhs.parsedVersion != rhs.parsedVersion {
                     return lhs.parsedVersion < rhs.parsedVersion
                 }
+                if lhs.channel != rhs.channel { return lhs.channel != nil }
                 return (lhs.date ?? .distantPast) < (rhs.date ?? .distantPast)
             }
             let entry = Entry(
@@ -200,7 +201,8 @@ public struct SourceCatalog: Sendable {
     /// Entries without a release date are omitted instead of inventing a ranking.
     public func recentlyUpdatedEntries(limit: Int = 50) -> [Entry] {
         guard limit > 0 else { return [] }
-        return entries
+        return
+            entries
             .filter { $0.newestVersion?.date != nil }
             .sorted { lhs, rhs in
                 let leftDate = lhs.newestVersion?.date ?? .distantPast
@@ -224,19 +226,48 @@ public struct SourceCatalog: Sendable {
     /// Source order and then feed link order are stable and deterministic.
     public func publications(bundleIdentifier: String, versionString: String) -> [Publication] {
         sources.flatMap { source -> [Publication] in
-            guard let app = source.apps.first(where: {
-                $0.bundleIdentifier == bundleIdentifier
-            }), let version = app.versions.first(where: {
-                $0.versionString == versionString
-            }) else { return [] }
+            guard
+                let app = source.apps.first(where: {
+                    $0.bundleIdentifier == bundleIdentifier
+                }),
+                let version = app.versions.first(where: {
+                    $0.versionString == versionString
+                })
+            else { return [] }
             var distinctLinks: [AppDownloadLink] = []
-            for link in version.links where !distinctLinks.contains(where: {
+            for link in version.links
+            where !distinctLinks.contains(where: {
                 Self.samePackageLink($0, link)
             }) {
                 distinctLinks.append(link)
             }
             return distinctLinks.map {
                 Publication(source: source, app: app, version: version, link: $0)
+            }
+        }
+    }
+
+    /// Publications for one selected release track. This prevents a stable
+    /// build and beta build with the same marketing version from sharing links.
+    public func publications(bundleIdentifier: String, version: AppVersion) -> [Publication] {
+        sources.flatMap { source -> [Publication] in
+            guard
+                let app = source.apps.first(where: {
+                    $0.bundleIdentifier == bundleIdentifier
+                }),
+                let publishedVersion = app.versions.first(where: {
+                    $0.versionString == version.versionString && $0.channel == version.channel
+                })
+            else { return [] }
+            var distinctLinks: [AppDownloadLink] = []
+            for link in publishedVersion.links
+            where !distinctLinks.contains(where: {
+                Self.samePackageLink($0, link)
+            }) {
+                distinctLinks.append(link)
+            }
+            return distinctLinks.map {
+                Publication(source: source, app: app, version: publishedVersion, link: $0)
             }
         }
     }
@@ -256,7 +287,9 @@ public struct SourceCatalog: Sendable {
         let rightChecksum = rhs.checksum?.lowercased()
         if let leftChecksum, !leftChecksum.isEmpty,
             let rightChecksum, !rightChecksum.isEmpty
-        { return leftChecksum == rightChecksum }
+        {
+            return leftChecksum == rightChecksum
+        }
         return lhs.size == rhs.size
             && lhs.url.host?.lowercased() == rhs.url.host?.lowercased()
             && lhs.url.path == rhs.url.path
@@ -289,9 +322,10 @@ public struct SourceCatalog: Sendable {
             appDescription: primary.appDescription ?? secondary.appDescription,
             developerName: primary.developerName ?? secondary.developerName,
             iconURL: primary.iconURL ?? secondary.iconURL,
-            screenshots: primary.screenshots + secondary.screenshots.filter {
-                !primary.screenshots.contains($0)
-            },
+            screenshots: primary.screenshots
+                + secondary.screenshots.filter {
+                    !primary.screenshots.contains($0)
+                },
             category: primary.category == .other ? secondary.category : primary.category,
             versions: versions,
             websiteURL: primary.websiteURL ?? secondary.websiteURL,

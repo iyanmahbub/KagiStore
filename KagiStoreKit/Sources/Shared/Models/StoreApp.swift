@@ -111,7 +111,15 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
 
     /// The newest build the feed publishes.
     public var latestVersion: AppVersion? {
-        versions.max { $0.parsedVersion < $1.parsedVersion }
+        versions.max { lhs, rhs in
+            if lhs.parsedVersion != rhs.parsedVersion {
+                return lhs.parsedVersion < rhs.parsedVersion
+            }
+            if lhs.channel != rhs.channel {
+                return lhs.channel != nil
+            }
+            return (lhs.date ?? .distantPast) < (rhs.date ?? .distantPast)
+        }
     }
 
     /// Builds newer than `version`, for update checks.
@@ -140,6 +148,7 @@ extension StoreApp {
         case screenshots
         case category
         case versions
+        case releaseChannels
         case websiteURL
         case featured
         // Flat dialect fields: the current build sits on the app itself.
@@ -148,7 +157,24 @@ extension StoreApp {
         case size
         case sha256
         case versionDate
+        case versionDescription
         case minOSVersion
+    }
+
+    private struct ReleaseChannel: Decodable {
+        let track: String
+        let releases: [AppVersion]
+
+        private enum CodingKeys: String, CodingKey {
+            case track
+            case releases
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            track = try container.decodeIfPresent(String.self, forKey: .track) ?? ""
+            releases = try container.decodeIfPresent([AppVersion].self, forKey: .releases) ?? []
+        }
     }
 
     private struct ScreenshotReference: Decodable {
@@ -164,7 +190,8 @@ extension StoreApp {
                 return
             }
             let values = try decoder.container(keyedBy: CodingKeys.self)
-            let raw = try values.decodeIfPresent(String.self, forKey: .url)
+            let raw =
+                try values.decodeIfPresent(String.self, forKey: .url)
                 ?? values.decodeIfPresent(String.self, forKey: .imageURL)
             url = raw.flatMap(URL.init(string:))
         }
@@ -178,6 +205,24 @@ extension StoreApp {
                 url.host != nil, url.user == nil, url.password == nil
             else { return false }
             return seen.insert(url).inserted
+        }
+    }
+
+    private static func applying(channel: String?, to version: AppVersion) -> AppVersion {
+        AppVersion(
+            versionString: version.versionString,
+            date: version.date,
+            localizedDescription: version.localizedDescription,
+            links: version.links,
+            minOSVersion: version.minOSVersion,
+            channel: channel)
+    }
+
+    private static func sharesDownload(_ lhs: AppVersion, with rhs: AppVersion) -> Bool {
+        lhs.links.contains { left in
+            rhs.links.contains { right in
+                left.platform == right.platform && left.url.absoluteString == right.url.absoluteString
+            }
         }
     }
 
@@ -218,6 +263,20 @@ extension StoreApp {
         }
 
         var decoded = try container.decodeIfPresent([AppVersion].self, forKey: .versions) ?? []
+        let releaseChannels = (try? container.decode([ReleaseChannel].self, forKey: .releaseChannels)) ?? []
+        for stableRelease
+            in releaseChannels
+            .filter({ $0.track.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "stable" })
+            .flatMap(\.releases)
+        {
+            let stableVersion = Self.applying(channel: nil, to: stableRelease)
+            if !decoded.contains(where: {
+                $0.versionString == stableVersion.versionString && $0.channel == nil
+                    && Self.sharesDownload($0, with: stableVersion)
+            }) {
+                decoded.append(stableVersion)
+            }
+        }
         // The flat dialect carries the current build directly on the app:
         // `version` + `downloadURL` (+ size / sha256 / dates).
         if let flatVersion = try container.decodeIfPresent(String.self, forKey: .version),
@@ -228,6 +287,8 @@ extension StoreApp {
             let flat = AppVersion(
                 versionString: flatVersion,
                 date: try container.decodeIfPresent(Date.self, forKey: .versionDate),
+                localizedDescription: try container.decodeIfPresent(
+                    String.self, forKey: .versionDescription),
                 links: [
                     AppDownloadLink(
                         url: url,
@@ -235,10 +296,33 @@ extension StoreApp {
                         checksum: try container.decodeIfPresent(String.self, forKey: .sha256))
                 ],
                 minOSVersion: try container.decodeIfPresent(String.self, forKey: .minOSVersion))
-            if let existing = decoded.firstIndex(where: { $0.versionString == flat.versionString }) {
+            if let existing = decoded.firstIndex(where: {
+                $0.versionString == flat.versionString && $0.channel == nil
+            }) {
                 decoded[existing] = flat
             } else {
                 decoded.insert(flat, at: 0)
+            }
+        }
+        for releaseChannel in releaseChannels {
+            let track = releaseChannel.track.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard track != "stable", !track.isEmpty else { continue }
+
+            for release in releaseChannel.releases {
+                let trackedVersion = Self.applying(channel: track, to: release)
+                guard
+                    !decoded.contains(where: {
+                        $0.versionString == trackedVersion.versionString
+                            && $0.channel == track
+                            && Self.sharesDownload($0, with: trackedVersion)
+                    })
+                else { continue }
+                if let duplicate = decoded.firstIndex(where: {
+                    $0.channel == nil && Self.sharesDownload($0, with: trackedVersion)
+                }) {
+                    decoded.remove(at: duplicate)
+                }
+                decoded.append(trackedVersion)
             }
         }
         self.versions = decoded

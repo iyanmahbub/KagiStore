@@ -18,17 +18,26 @@ public struct AppVersion: Codable, Hashable, Sendable {
     public let links: [AppDownloadLink]
     /// The smallest OS version this build supports, when published.
     public let minOSVersion: String?
+    /// Optional release track, for example `beta` or `nightly`.
+    /// Stable releases use `nil` so feeds without tracks keep their old identity.
+    public let channel: String?
 
     public init(
         versionString: String, date: Date? = nil,
         localizedDescription: String? = nil,
-        links: [AppDownloadLink], minOSVersion: String? = nil
+        links: [AppDownloadLink], minOSVersion: String? = nil,
+        channel: String? = nil
     ) {
         self.versionString = versionString
         self.date = date
         self.localizedDescription = localizedDescription
         self.links = links
         self.minOSVersion = minOSVersion
+        let normalizedChannel = channel?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.channel =
+            normalizedChannel?.isEmpty == false && normalizedChannel != "stable"
+            ? normalizedChannel
+            : nil
     }
 
     /// Parsed form of `versionString` for comparisons.
@@ -38,18 +47,21 @@ public struct AppVersion: Codable, Hashable, Sendable {
         case versionString
         case version
         case date
+        case versionDate
         case localizedDescription
+        case versionDescription
         case links
         case minOSVersion
+        case channel
+        case track
         case downloadURL
         case size
         case sha256
         case platform
     }
 
-    /// Decodes both KagiStore's canonical shape and the flat dialect most
-    /// feeds publish: `version` + `downloadURL` (+ `size`, `sha256`) with an
-    /// optional `versions[]` history beside it.
+    /// Decodes KagiStore's canonical shape, flat `version` + `downloadURL`
+    /// entries, and release-channel entries that pair a `track` with releases.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
@@ -58,10 +70,21 @@ public struct AppVersion: Codable, Hashable, Sendable {
             ?? container.decodeIfPresent(String.self, forKey: .version)
             ?? ""
         self.versionString = versionString
-        self.date = try container.decodeIfPresent(Date.self, forKey: .date)
-        self.localizedDescription = try container.decodeIfPresent(
-            String.self, forKey: .localizedDescription)
+        self.date =
+            try container.decodeIfPresent(Date.self, forKey: .date)
+            ?? container.decodeIfPresent(Date.self, forKey: .versionDate)
+        self.localizedDescription =
+            try container.decodeIfPresent(String.self, forKey: .localizedDescription)
+            ?? container.decodeIfPresent(String.self, forKey: .versionDescription)
         self.minOSVersion = try container.decodeIfPresent(String.self, forKey: .minOSVersion)
+        let rawChannel =
+            try container.decodeIfPresent(String.self, forKey: .channel)
+            ?? container.decodeIfPresent(String.self, forKey: .track)
+        let normalizedChannel = rawChannel?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        self.channel =
+            normalizedChannel?.isEmpty == false && normalizedChannel != "stable"
+            ? normalizedChannel
+            : nil
 
         if let links = try container.decodeIfPresent([AppDownloadLink].self, forKey: .links),
             !links.isEmpty
@@ -91,6 +114,7 @@ public struct AppVersion: Codable, Hashable, Sendable {
         try container.encodeIfPresent(localizedDescription, forKey: .localizedDescription)
         try container.encode(links, forKey: .links)
         try container.encodeIfPresent(minOSVersion, forKey: .minOSVersion)
+        try container.encodeIfPresent(channel, forKey: .channel)
     }
 
     /// The preferred link: a device build first, then the smallest download.

@@ -28,6 +28,9 @@ public struct SourceManifestParser: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
+            if let timestamp = try? container.decode(Double.self) {
+                return Date(timeIntervalSince1970: timestamp)
+            }
             let raw = try container.decode(String.self)
             let iso = ISO8601DateFormatter()
             iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -59,13 +62,30 @@ public struct SourceManifestParser: Sendable {
         } catch {
             throw StoreError.decodingFailed(error.localizedDescription)
         }
+        let rootObject = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let featuredSet = Set(rootObject?["featuredApps"] as? [String] ?? [])
+        let apps = decoded.apps.map { app in
+            guard featuredSet.contains(app.bundleIdentifier), app.featured != true else { return app }
+            return StoreApp(
+                bundleIdentifier: app.bundleIdentifier,
+                name: app.name,
+                subtitle: app.subtitle,
+                appDescription: app.appDescription,
+                developerName: app.developerName,
+                iconURL: app.iconURL,
+                screenshots: app.screenshots,
+                category: app.category,
+                versions: app.versions,
+                websiteURL: app.websiteURL,
+                featured: true)
+        }
         return AppSource(
             id: feedURL,
             name: decoded.name,
             identifier: decoded.identifier,
             sourceDescription: decoded.sourceDescription,
             iconURL: decoded.iconURL,
-            apps: decoded.apps,
+            apps: apps,
             news: decoded.news)
     }
 

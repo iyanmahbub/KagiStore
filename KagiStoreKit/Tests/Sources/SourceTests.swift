@@ -22,6 +22,7 @@ final class SourceTests: XCTestCase {
                 {
                   "title": "Version 2 is out",
                   "identifier": "news-1",
+                  "appID": "com.example.demo",
                   "caption": "Faster downloads.",
                   "date": "2026-01-02T03:04:05Z",
                   "url": "https://example.com/news/1"
@@ -60,6 +61,12 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(source.id, feedURL, "the fetch URL is the identity")
         XCTAssertEqual(source.news.count, 1)
         XCTAssertEqual(source.news.first?.title, "Version 2 is out")
+        XCTAssertEqual(source.news.first?.id, "news-1")
+        XCTAssertEqual(source.news.first?.appIdentifier, "com.example.demo")
+        let persistedNews = try JSONDecoder().decode(
+            SourceNewsItem.self,
+            from: JSONEncoder().encode(try XCTUnwrap(source.news.first)))
+        XCTAssertEqual(persistedNews, source.news.first)
 
         let app = try XCTUnwrap(source.apps.first)
         XCTAssertEqual(app.bundleIdentifier, "com.example.demo")
@@ -73,28 +80,50 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(app.latestVersion?.minOSVersion, "15.0")
     }
 
+    func testFeaturedAppsListPromotesMatchingCatalogEntries() throws {
+        let json = """
+            {
+              "name":"Featured Feed",
+              "featuredApps":["com.example.featured"],
+              "apps":[
+                {"bundleIdentifier":"com.example.featured","name":"Featured","versions":[]},
+                {"bundleIdentifier":"com.example.regular","name":"Regular","versions":[]}
+              ]
+            }
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://featured.example/feed.json")!)
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(catalog.featuredEntries().map(\.app.bundleIdentifier), ["com.example.featured"])
+        XCTAssertNil(source.app(withBundleIdentifier: "com.example.regular")?.featured)
+    }
+
     func testAlternateSourceDialectRetainsPublishedScreenshots() throws {
         let json = """
-        {"apps":[{
-          "name":"Alternate",
-          "bundleIdentifier":"com.example.alternate",
-          "version":"1.0",
-          "download":"https://example.com/app.ipa",
-          "screenshots":[
-            "https://images.example/one.png",
-            {"imageURL":"https://images.example/two.png"},
-            "file:///private/hidden.png"
-          ]
-        }]}
-        """
+            {"apps":[{
+              "name":"Alternate",
+              "bundleIdentifier":"com.example.alternate",
+              "version":"1.0",
+              "download":"https://example.com/app.ipa",
+              "screenshots":[
+                "https://images.example/one.png",
+                {"imageURL":"https://images.example/two.png"},
+                "file:///private/hidden.png"
+              ]
+            }]}
+            """
         let source = try XCTUnwrap(
             AlternateSourceParser().parse(
                 Data(json.utf8),
                 feedURL: URL(string: "https://example.com/feed.json")!))
-        XCTAssertEqual(source.apps.first?.screenshots.map(\.absoluteString), [
-            "https://images.example/one.png",
-            "https://images.example/two.png",
-        ])
+        XCTAssertEqual(
+            source.apps.first?.screenshots.map(\.absoluteString),
+            [
+                "https://images.example/one.png",
+                "https://images.example/two.png",
+            ])
     }
 
     func testParseCompactIdentifiersAndFlatVersion() throws {
@@ -111,6 +140,135 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(
             app.latestVersion?.preferredLink?.url.absoluteString,
             "https://example.com/mini.ipa")
+    }
+
+    func testAltStoreFlatMetadataAcceptsVersionDescriptionAndUnixDate() throws {
+        let json = """
+            {"apps":[{
+              "id":"com.example.flatmeta",
+              "name":"Flat metadata",
+              "version":"1.0",
+              "versionDate":1770000000,
+              "versionDescription":"Flat release notes",
+              "downloadURL":"https://cdn.example/flat.ipa"
+            }]}
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://flat.example/feed.json")!)
+        let version = try XCTUnwrap(source.apps.first?.latestVersion)
+
+        XCTAssertEqual(version.localizedDescription, "Flat release notes")
+        XCTAssertEqual(version.date, Date(timeIntervalSince1970: 1_770_000_000))
+    }
+
+    func testBariReleaseChannelsDecodeTrackMetadataAndStableBuilds() throws {
+        let json = """
+            {
+              "name": "Tracked Feed",
+              "apps": [{
+                "bundleIdentifier": "com.example.tracks",
+                "name": "Tracked App",
+                "releaseChannels": [
+                  {"track":"stable","releases":[{
+                    "version":"2.0",
+                    "date":"2026-03-01",
+                    "localizedDescription":"Stable fixes",
+                    "downloadURL":"https://cdn.example/stable.ipa",
+                    "minOSVersion":"17.0"
+                  },{
+                    "version":"1.9",
+                    "downloadURL":"https://cdn.example/stable-1.9.ipa"
+                  }]},
+                  {"track":" Beta ","releases":[{
+                    "version":"2.1-beta.2",
+                    "date":"2026-03-05",
+                    "localizedDescription":"Preview features",
+                    "downloadURL":"https://cdn.example/beta.ipa",
+                    "minOSVersion":"17.2"
+                  }]}
+                ]
+              }]
+            }
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://tracked.example/feed.json")!)
+        let app = try XCTUnwrap(source.apps.first)
+        let stable = try XCTUnwrap(app.versions.first { $0.channel == nil })
+        let beta = try XCTUnwrap(app.versions.first { $0.channel == "beta" })
+
+        XCTAssertEqual(stable.versionString, "2.0")
+        XCTAssertTrue(app.versions.contains { $0.versionString == "1.9" && $0.channel == nil })
+        XCTAssertEqual(stable.minOSVersion, "17.0")
+        XCTAssertEqual(stable.localizedDescription, "Stable fixes")
+        XCTAssertEqual(stable.preferredLink?.url.absoluteString, "https://cdn.example/stable.ipa")
+        XCTAssertEqual(beta.versionString, "2.1-beta.2")
+        XCTAssertEqual(beta.minOSVersion, "17.2")
+        XCTAssertEqual(beta.localizedDescription, "Preview features")
+        XCTAssertEqual(app.latestVersion?.channel, "beta")
+
+        let catalog = SourceCatalog(sources: [source])
+        XCTAssertEqual(
+            catalog.publications(bundleIdentifier: app.bundleIdentifier, version: stable).map(\.link.url),
+            [try XCTUnwrap(stable.preferredLink?.url)])
+        XCTAssertEqual(
+            catalog.publications(bundleIdentifier: app.bundleIdentifier, version: beta).map(\.link.url),
+            [try XCTUnwrap(beta.preferredLink?.url)])
+    }
+
+    func testSelectedReleaseChannelKeepsSameVersionPublicationsSeparate() throws {
+        let stableURL = URL(string: "https://cdn.example/stable.ipa")!
+        let betaURL = URL(string: "https://cdn.example/beta.ipa")!
+        let stable = AppVersion(
+            versionString: "2.0",
+            links: [AppDownloadLink(url: stableURL)])
+        let beta = AppVersion(
+            versionString: "2.0",
+            links: [AppDownloadLink(url: betaURL)],
+            channel: "beta")
+        let app = StoreApp(
+            bundleIdentifier: "com.example.same-version-track",
+            name: "Same version, separate tracks",
+            versions: [beta, stable])
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: URL(string: "https://tracks.example/feed.json")!,
+                name: "Tracks",
+                apps: [app])
+        ])
+
+        XCTAssertNil(app.latestVersion?.channel, "Stable wins a version-number tie for default actions.")
+        let restoredBeta = try JSONDecoder().decode(
+            AppVersion.self, from: JSONEncoder().encode(beta))
+        XCTAssertEqual(restoredBeta, beta, "Track identity survives persistence round-trips.")
+        XCTAssertEqual(
+            catalog.publications(bundleIdentifier: app.bundleIdentifier, version: stable).map(\.link.url),
+            [stableURL])
+        XCTAssertEqual(
+            catalog.publications(bundleIdentifier: app.bundleIdentifier, version: beta).map(\.link.url),
+            [betaURL])
+    }
+
+    func testReleaseChannelDoesNotDuplicateFlatVersionWithSameDownload() throws {
+        let json = """
+            {"name":"Tracks","apps":[{
+              "bundleIdentifier":"com.example.trackduplicate",
+              "name":"Track duplicate",
+              "version":"2.0-beta.1",
+              "downloadURL":"https://cdn.example/beta.ipa",
+              "releaseChannels":[{"track":"beta","releases":[{
+                "version":"2.0-beta.1","downloadURL":"https://cdn.example/beta.ipa"
+              }]}]
+            }]}
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://tracks.example/feed.json")!)
+        let versions = try XCTUnwrap(source.apps.first?.versions)
+
+        XCTAssertEqual(versions.count, 1)
+        XCTAssertEqual(versions.first?.channel, "beta")
     }
 
     func testFeedIdentityOverridesDeclaredId() throws {

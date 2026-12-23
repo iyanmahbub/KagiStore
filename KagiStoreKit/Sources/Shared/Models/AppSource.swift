@@ -31,8 +31,9 @@ public struct SourceNewsItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, caption, date, url
+        case id, identifier, title, caption, date, url
         case appIdentifier = "app"
+        case appID
     }
 
     public init(from decoder: Decoder) throws {
@@ -42,16 +43,29 @@ public struct SourceNewsItem: Codable, Identifiable, Hashable, Sendable {
         // Feeds rarely give news a stable id; derive one from the content.
         self.id =
             try container.decodeIfPresent(String.self, forKey: .id)
+            ?? container.decodeIfPresent(String.self, forKey: .identifier)
             ?? "\(title)-\(date?.timeIntervalSince1970 ?? 0)"
         self.title = title
         self.caption = try container.decodeIfPresent(String.self, forKey: .caption)
         self.date = date
-        self.appIdentifier = try container.decodeIfPresent(String.self, forKey: .appIdentifier)
+        self.appIdentifier =
+            try container.decodeIfPresent(String.self, forKey: .appIdentifier)
+            ?? container.decodeIfPresent(String.self, forKey: .appID)
         if let raw = try container.decodeIfPresent(String.self, forKey: .url) {
             self.url = URL(string: raw)
         } else {
             self.url = nil
         }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(caption, forKey: .caption)
+        try container.encodeIfPresent(date, forKey: .date)
+        try container.encodeIfPresent(appIdentifier, forKey: .appIdentifier)
+        try container.encodeIfPresent(url?.absoluteString, forKey: .url)
     }
 }
 

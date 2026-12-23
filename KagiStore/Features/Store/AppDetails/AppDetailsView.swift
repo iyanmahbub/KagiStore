@@ -65,7 +65,7 @@ struct AppDetailsView: View {
     private var sourceCandidates: [SourceCatalog.Publication] {
         sourceStore.catalog.publications(
             bundleIdentifier: app.bundleIdentifier,
-            versionString: chosenVersion.versionString)
+            version: chosenVersion)
     }
 
     private var selectedSourceCandidate: SourceCatalog.Publication? {
@@ -114,7 +114,8 @@ struct AppDetailsView: View {
 
     private func publicationLabel(_ publication: SourceCatalog.Publication) -> String {
         let size = publication.link.size.map { Theme.byteCount($0) } ?? "size unavailable"
-        return "\(publication.source.name) · \(publication.link.platform.rawValue.capitalized) · \(size)"
+        let channel = publication.version.channel.map { " · \($0.capitalized)" } ?? ""
+        return "\(publication.source.name) · \(publication.link.platform.rawValue.capitalized) · \(size)\(channel)"
     }
 
     private var linkAvailabilityMessage: String {
@@ -256,7 +257,7 @@ struct AppDetailsView: View {
     }
 
     private var managementActions: Set<AppManagementAction> {
-        Set(AppManagementActionResolver.resolve(managementFacts).map(\\.action))
+        Set(AppManagementActionResolver.resolve(managementFacts).map(\.action))
     }
 
     var body: some View {
@@ -637,6 +638,10 @@ struct AppDetailsView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                             HStack(spacing: 6) {
+                                if let channel = version.channel {
+                                    Text(channel.capitalized)
+                                        .fontWeight(.semibold)
+                                }
                                 if let date = version.date {
                                     Text(Theme.shortDate(date))
                                 }
