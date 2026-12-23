@@ -1,10 +1,8 @@
 # KagiStore Master Feature Inventory
 
-> **Audit status: IN PROGRESS — NOT EXHAUSTIVE.** This is a restored, evidence-bounded working tracker, not a completion claim. Eight unique feature records are mapped from the currently available source notes. The denominator of all unique, relevant capabilities is still unknown; no coverage percentage is reported. Phase 1 is not complete.
+> **Audit status: IN PROGRESS — NOT EXHAUSTIVE.** This evidence-bounded tracker is not a completion claim. Eight feature records are mapped; the unique-capability denominator remains unknown, so no coverage percentage is reported. Phase 1 is not complete.
 
-**Audit branch/commit reviewed:** `arena/2e081702-kagistore` / `4089f435da8a875c2c3e9d4e686a1d80581a0c33`
-
-**Remote tip inspected:** `origin/arena/2e081702-kagistore` / `a04e31865e3ca3e0d09996213d1a503bf9597873`
+**Review starting point:** `arena/2e081702-kagistore` at `b067c235fe13b4c53b518241e9e977cfe5c7c09d` (verified local and remote before this continuation).
 
 **Authoritative ongoing notes:** [`SOURCE_AUDIT_PROGRESS.md`](../../SOURCE_AUDIT_PROGRESS.md)
 
@@ -16,7 +14,7 @@
 
 This inventory compares the mandatory 14 pinned source repositories with actual KagiStore source and records only feature families supported by the preserved audit notes and inspected source paths. Snapshot identity was independently checked against the GitHub commit and non-truncated recursive tree at each pin; recomputed Git blob IDs matched every file in the local 14-repository snapshots (4,473 files total). That verifies the inspected snapshot material, **not** every implementation, test, dependency, license, workflow result, or user workflow.
 
-The earlier engineering reports restored in this directory are historical records from commit `02c6e6fcce9342d2f992fe738f3156b0e14755cb`. They are preserved verbatim and are not silently promoted to current evidence for this 14-repository task. The older 30/27-repository scopes in those documents are not the scope of this inventory.
+Older 30/27-repository gap analyses, roadmaps, source matrices and integration triage/review reports were removed after comparison with the current source tree because they duplicated or contradicted this selected-14 working set. Their Git history remains available; the active license/pin register is `source-provenance-index.md`, security gates are in `risk-and-regression-plan.md`, and dated implementation evidence remains in `SOURCE_AUDIT_PROGRESS.md`. `kagistore-baseline-audit.md` is retained only as a time-stamped starting snapshot, not current implementation evidence.
 
 Evidence labels mean:
 

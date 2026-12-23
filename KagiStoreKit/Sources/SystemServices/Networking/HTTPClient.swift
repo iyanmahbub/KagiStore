@@ -86,7 +86,10 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
         config.timeoutIntervalForResource = timeout * 10
         config.httpAdditionalHeaders = ["User-Agent": userAgent]
         config.waitsForConnectivity = false
-        self.session = URLSession(configuration: config)
+        self.session = URLSession(
+            configuration: config,
+            delegate: URLSessionRedirectDelegate(),
+            delegateQueue: nil)
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {

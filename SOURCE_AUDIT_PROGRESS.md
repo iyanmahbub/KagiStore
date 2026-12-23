@@ -246,3 +246,20 @@ The source-path mappings above now have authoritative blob correspondence; prior
 - Current worktree branch is `arena/2e081702-kagistore`; HEAD is still `f186e4bc06fc32da7433822b95e249e2fb2e1ad9`. The pre-existing broad worktree modifications remain in place; no staging, commit, push, reset, clean, stash, or branch operation was performed.
 - No Apple/Swift compiler or `xcodebuild` is installed in this Linux environment. XCTest, package compilation, simulator/device tests, and the new SIGKILL/relaunch harness have not run. The harness command was invoked and exited 77 with its explicit Swift-toolchain-unavailable skip. `bash -n`, targeted trailing-whitespace/final-newline checks, and `git diff --check` completed successfully; these are source hygiene checks, not test passes.
 - Real process-termination recovery, Apple filesystem behavior, and device-level security-scoped URL behavior remain unproven. This reliability milestone is therefore **incomplete**.
+
+### Source transport hardening and engineering-report cleanup (2026-12-18)
+
+#### Actual source review and implementation
+
+- Downloaded Quill at the pinned commit `8c377862f7c1f10dd5657dc31aa3d28f92fc16b0` from the verified codeload source archive. Read its root GPL-3.0 license, `Package.swift`, `Quill/Features/Sources/SourcesViewModel.swift`, and `Tests/QuillCoreTests/TransferFilesTests.swift`; also inspected `AltSourceKit/Package.swift` and `NimbleKit/Package.swift` rather than assuming the root license covered those nested packages. Quill's sampled refresh restores cached values before refetch and uses bounded batches, but its `_download` path calls `URLSession.shared.data(from:)` and decodes an unbounded response. No Quill source, test, package, asset, or dependency was copied.
+- First-party implementation: added `HTTPRedirectRequestPolicy` and connected it to the production `URLSessionHTTPClient` delegate. HTTPS-to-HTTP redirects and redirect URLs containing non-HTTP(S) schemes, missing hosts, or userinfo are rejected. Same-origin HTTPS redirects preserve scoped authorization; cross-origin redirects strip Authorization, Proxy-Authorization, Cookie, and Referer; fragments are removed. This protects the existing GitHub-token request path without changing the user-selected endpoint or system TLS trust.
+- Added policy tests for downgrade refusal, cross-origin sensitive-header stripping, default-port origin equivalence, unsupported schemes, and redirect userinfo. These XCTest sources have not been executed in this environment.
+- The previous source-document guard remains in the active parser/client: bounded URLSession response consumption, a 16 MiB document ceiling, and 64-container scan before JSON tree parsing. That work is independently written and remains source-level/uncompiled here.
+
+#### Engineering-document reconciliation
+
+Removed obsolete/redundant historical engineering reports whose claims were contradicted by the current tree or superseded by the selected-14 inventory: `architecture-gap-analysis.md`, `implementation-roadmap.md`, `integration-stage-1.md`, `integration-triage.md`, `merge-review-101.md`, and the old 27-source `source-implementation-evidence-matrix.md`. Retained the dated starting snapshot, current incomplete master inventory, selected-14 provenance/licensing register, and a concise active security/regression-gates document. Essential license, attribution, and security constraints remain in `source-provenance-index.md`, `risk-and-regression-plan.md`, this file, and source code/tests. Git history retains the removed reports.
+
+#### Verification limits
+
+No Swift compiler, XCTest, xcodebuild, simulator, URLSession runtime redirect test, or device test is available here. Redirect-policy XCTest was added but is not marked passed. Run the required Python checks, staged-content checks, formatter verification, and document-link scan before commit; do not treat them as Swift validation. Selected-14 implementation/test/license closure remains incomplete.

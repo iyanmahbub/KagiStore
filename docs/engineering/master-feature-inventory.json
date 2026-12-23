@@ -4,8 +4,8 @@
   "audit_state": "IN_PROGRESS_NOT_EXHAUSTIVE",
   "audit_date": "2026-12-18",
   "local_branch": "arena/2e081702-kagistore",
-  "local_commit": "4089f435da8a875c2c3e9d4e686a1d80581a0c33",
-  "remote_commit_inspected": "a04e31865e3ca3e0d09996213d1a503bf9597873",
+  "review_start_local_commit": "b067c235fe13b4c53b518241e9e977cfe5c7c09d",
+  "review_start_remote_commit": "b067c235fe13b4c53b518241e9e977cfe5c7c09d",
   "authoritative_progress_note": "SOURCE_AUDIT_PROGRESS.md",
   "scope": {
     "mandatory_repositories": ["BariStore", "SideInstaller", "AltLoad", "iLoaderX", "RyukSign", "Ksign", "Feather", "KorSign", "Odysseus", "SignOs", "Quill", "NexStore", "DefianceSign", "SayoSign"],
@@ -65,8 +65,8 @@
       "license_dependency_constraints":"No code reuse proposed. SideInstaller/iLoaderX have custom restricted terms; AltLoad is restricted; GPL family and nested package terms need component-level clearance.",
       "kagistore_destinations":["KagiStore/App/State/SourceStore.swift","KagiStore/Features/Store/Sources/SourcesView.swift","KagiStoreKit/Sources/Sources/Parsing/SourceManifestParser.swift","KagiStoreKit/Sources/Sources/Refresh/SourceClient.swift"],
       "status":"PARTIALLY_IMPLEMENTED",
-      "integration_evidence":"SOURCE_AUDIT_PROGRESS.md reports add/edit/remove/enable/disable/favorite/reorder, per-source/all refresh, URL validation, duplicate rejection, diagnostics, atomic persistence and last-success cache retention. Source-level review only.",
-      "gap":"Complete KagiStore URL/redirect/trust, migration, persistence and failure-state end-to-end test mapping; inspect remaining selected-repo source/test paths.",
+      "integration_evidence":"SourceStore provides repository management and last-success cache retention. SourceManifestParser and AlternateSourceParser enforce 16 MiB/64-container limits; URLSessionHTTPClient enforces bounded reads and the new redirect delegate rejects HTTPS downgrades, redirects with userinfo, and cross-origin credential headers. Unit-test sources were added but not executed.",
+      "gap":"Exercise redirect behavior through URLSession and complete URL/trust, migration, persistence and failure-state end-to-end mapping; inspect remaining selected-repo source/test paths.",
       "integration_work":"Keep existing SourceStore/SourceClient; do not create a duplicate feed engine. Verify UI and persistence on iOS.",
       "kagistore_tests":"Source test paths exist; execution not claimed.",
       "upstream_tests":"Some test paths listed; none executed.",
@@ -288,9 +288,10 @@
   ],
   "historical_document_restoration": {
     "source_commit":"02c6e6fcce9342d2f992fe738f3156b0e14755cb",
-    "source_set":["docs/engineering/architecture-gap-analysis.md","docs/engineering/implementation-roadmap.md","docs/engineering/integration-triage.md","docs/engineering/kagistore-baseline-audit.md","docs/engineering/risk-and-regression-plan.md","docs/engineering/source-implementation-evidence-matrix.md"],
-    "later_deletion_commit":"66c28b3b4aff38bdcb77e93ed49f59d187f907a9",
-    "disposition":"Restored verbatim at user request. Historical scope and dates are preserved; these reports are not asserted as current proof for this 14-repository task."
+    "removed_obsolete_reports":["docs/engineering/architecture-gap-analysis.md","docs/engineering/implementation-roadmap.md","docs/engineering/integration-stage-1.md","docs/engineering/integration-triage.md","docs/engineering/merge-review-101.md","docs/engineering/source-implementation-evidence-matrix.md"],
+    "retained_historical_documents":["docs/engineering/kagistore-baseline-audit.md"],
+    "prior_deletion_commit":"66c28b3b4aff38bdcb77e93ed49f59d187f907a9",
+    "disposition":"Historical Git provenance only. Obsolete 27/30-repository gap, roadmap, source-matrix and integration triage/review reports were removed after code comparison; active 14-repository license/pin evidence remains in source-provenance-index.md, current security gates in risk-and-regression-plan.md, and dated code evidence in SOURCE_AUDIT_PROGRESS.md. The baseline audit remains as a timestamped starting snapshot."
   },
   "completion_gate":"Do not call this inventory exhaustive or Phase 1 complete until every mandatory repository has implementation/test/CI/license/dependency review, every unique relevant capability has a stable feature record, KagiStore integration is traced, each classification is evidence-backed, and validation claims are based on executed tests."
 }
