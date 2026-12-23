@@ -85,6 +85,7 @@ struct RootTabView: View {
                 guard newPhase == .active else { return }
                 environment.clipboardWatcher.start()
                 Task { await environment.clipboardWatcher.inspectOnForeground() }
+                Task { await refreshSourcesIfDue() }
             }
     }
 
@@ -106,6 +107,12 @@ struct RootTabView: View {
             packageOptionsStore: environment.packageOptionsStore,
             appearance: appearance
         )
+    }
+
+    @MainActor
+    private func refreshSourcesIfDue() async {
+        await sourceStore.refreshIfDue(
+            policy: environment.settingsStore.refreshPolicy)
     }
 
     /// Deep links land as a pending route; the shell selects the tab

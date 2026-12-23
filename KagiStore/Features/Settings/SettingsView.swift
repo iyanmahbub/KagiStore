@@ -135,7 +135,7 @@ struct SettingsView: View {
         } header: {
             Text("Sources")
         } footer: {
-            Text("The repository feed URL is fixed at build time and always refreshed alongside your own sources.")
+            Text("Automatic checks enabled sources when the app is active: daily for ‘When the app opens’, or every 15 minutes for ‘Keep them always fresh’. Manual only disables automatic checks. iOS background refresh is not guaranteed.")
         }
     }
 

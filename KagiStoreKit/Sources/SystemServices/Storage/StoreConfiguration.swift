@@ -13,13 +13,13 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         case system, light, dark
     }
 
-    /// When automatic refresh is allowed to run.
+    /// Controls automatic source checks when the app is foregrounded.
     public enum RefreshPolicy: String, Codable, Sendable {
-        /// Only when the app is foregrounded.
+        /// Never refresh automatically; the user must request a refresh.
         case manual
-        /// Foreground plus a daily background opportunity.
+        /// Check enabled sources at most once per day while opening the app.
         case automatic
-        /// Refresh shortly before expiry whenever the app runs.
+        /// Check enabled sources at most once every 15 minutes while in use.
         case aggressive
     }
 

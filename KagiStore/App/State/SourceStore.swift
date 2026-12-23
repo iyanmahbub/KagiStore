@@ -327,12 +327,31 @@ final class SourceStore: ObservableObject {
     // MARK: - Refresh
 
     func refreshAll() async {
-        guard !isRefreshing else { return }
+        await refresh(records: records.filter(\.isEnabled))
+    }
+
+    /// Refreshes only sources due under the user's persisted policy. This is
+    /// called when the app enters the foreground; it does not promise an iOS
+    /// background refresh opportunity.
+    func refreshIfDue(
+        policy: StoreConfiguration.RefreshPolicy,
+        now: Date = Date()
+    ) async {
+        let dueRecords = records.filter { record in
+            record.isEnabled
+                && SourceRefreshSchedule.isDue(
+                    policy: policy, lastChecked: record.lastChecked, now: now)
+        }
+        await refresh(records: dueRecords)
+    }
+
+    private func refresh(records recordsToRefresh: [SourceRecord]) async {
+        guard !isRefreshing, !recordsToRefresh.isEmpty else { return }
         isRefreshing = true
         defer { isRefreshing = false }
 
         await withTaskGroup(of: Void.self) { group in
-            for record in records where record.isEnabled {
+            for record in recordsToRefresh {
                 group.addTask { [weak self] in
                     await self?.refresh(record)
                 }

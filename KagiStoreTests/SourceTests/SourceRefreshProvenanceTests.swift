@@ -124,6 +124,57 @@ final class SourceRefreshProvenanceTests: XCTestCase {
             fileURL: directory.appendingPathComponent("sources.json"))
     }
 
+    private func seedRecord(lastChecked: Date?) throws {
+        let record = SourceRecord(
+            feedURL: feedURL,
+            displayName: "Feed",
+            sortOrder: 0,
+            lastChecked: lastChecked)
+        try JSONEncoder().encode([record])
+            .write(to: directory.appendingPathComponent("sources.json"))
+    }
+
+    func testManualPolicyDoesNotCheckSourcesOnForeground() async throws {
+        try seedRecord(lastChecked: nil)
+        let store = makeStore(ScriptedHTTP([]))
+        await store.load()
+
+        await store.refreshIfDue(
+            policy: .manual, now: Date(timeIntervalSince1970: 100_000))
+
+        XCTAssertNil(try XCTUnwrap(store.records.first).lastChecked)
+    }
+
+    func testAutomaticPolicySkipsRecentlyCheckedSources() async throws {
+        let now = Date(timeIntervalSince1970: 100_000)
+        try seedRecord(lastChecked: now.addingTimeInterval(-60 * 60))
+        let store = makeStore(ScriptedHTTP([]))
+        await store.load()
+
+        await store.refreshIfDue(policy: .automatic, now: now)
+
+        XCTAssertEqual(
+            try XCTUnwrap(store.records.first).lastChecked,
+            now.addingTimeInterval(-60 * 60))
+        XCTAssertEqual(try XCTUnwrap(store.records.first).failureStreak, 0)
+    }
+
+    func testAutomaticPolicyRefreshesStaleSources() async throws {
+        let oldCheck = Date(timeIntervalSince1970: 1)
+        try seedRecord(lastChecked: oldCheck)
+        let store = makeStore(ScriptedHTTP([
+            .ok(etag: "v1", body: feed([("com.a", "1.0")]))
+        ]))
+        await store.load()
+
+        await store.refreshIfDue(policy: .automatic, now: Date())
+
+        let record = try XCTUnwrap(store.records.first)
+        XCTAssertNotEqual(record.lastChecked, oldCheck)
+        XCTAssertNotNil(record.lastRefreshed)
+        XCTAssertEqual(record.failureStreak, 0)
+    }
+
     func testFirstSuccessSetsTheBaselineWithoutClaimingDelta() async throws {
         let store = makeStore(
             ScriptedHTTP([

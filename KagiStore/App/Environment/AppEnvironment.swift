@@ -216,9 +216,12 @@ final class AppEnvironment: ObservableObject {
             log.notice("credentials", "Optional source authentication could not be restored.")
         }
 
-        // Revalidate in the background as soon as credentials are available;
-        // the cached catalog remains renderable and is retained on failures.
-        Task { await sourceStore.refreshAll() }
+        // Apply the user's refresh policy once the source cache and optional
+        // credentials are restored. The cached catalog remains renderable and
+        // is retained if the due refresh fails.
+        Task {
+            await sourceStore.refreshIfDue(policy: settingsStore.refreshPolicy)
+        }
 
         // The cleaner is scoped to stale, app-prefixed temporary folders and
         // runs before any install jobs are admitted in this process.
