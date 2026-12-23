@@ -371,15 +371,42 @@ final class DownloadStore: ObservableObject {
     /// shared, serial InstallQueue using the export channel. Every package gets
     /// its own workspace, output transaction, progress row, retry, and history.
     func startBatchSigning(
+        packages: [BatchSigningPackage], preset: SigningPreset? = nil,
+        policy: SigningPolicySnapshot? = nil
+    ) async {
+        let errors = BatchSigningPlanValidation.errors(for: packages)
+        guard errors.isEmpty else {
+            signingBatchNotice = errors.joined(separator: "\n")
+            return
+        }
+        await startBatchSigning(
+            from: packages.map(\.sourceURL), preset: preset, policy: policy,
+            edits: nil, injections: [], injectionOptions: InjectionOptions(),
+            appGroups: nil, entitlementOverrides: [:], packageConfigurations: packages)
+    }
+
+    func startBatchSigning(
         from urls: [URL], preset: SigningPreset? = nil,
         policy: SigningPolicySnapshot? = nil,
         edits: PackageEditOptions? = nil,
         injections: [URL] = [],
         injectionOptions: InjectionOptions = InjectionOptions(),
         appGroups: Set<String>? = nil,
-        entitlementOverrides: [String: Any] = [:]
+        entitlementOverrides: [String: Any] = [:],
+        packageConfigurations: [BatchSigningPackage] = []
     ) async {
         signingBatchNotice = nil
+        if !packageConfigurations.isEmpty {
+            let planErrors = BatchSigningPlanValidation.errors(for: packageConfigurations)
+            guard planErrors.isEmpty,
+                packageConfigurations.map(\.sourceURL) == urls
+            else {
+                signingBatchNotice = planErrors.isEmpty
+                    ? "The batch package review no longer matches the selected files. Review it again before signing."
+                    : planErrors.joined(separator: "\n")
+                return
+            }
+        }
         guard !urls.isEmpty else {
             signingBatchNotice = "Select at least one IPA file."
             return
@@ -392,8 +419,9 @@ final class DownloadStore: ObservableObject {
         signingBatchOrder.append(batchID)
         var submitted = 0
         var rejected = 0
-        for sourceURL in urls {
-            let title = sourceURL.lastPathComponent
+        for (packageIndex, sourceURL) in urls.enumerated() {
+            let package = packageConfigurations.isEmpty ? nil : packageConfigurations[packageIndex]
+            let title = package?.displayName ?? sourceURL.lastPathComponent
             guard sourceURL.isFileURL,
                 ["ipa", "tipa"].contains(sourceURL.pathExtension.lowercased())
             else {
@@ -450,13 +478,22 @@ final class DownloadStore: ObservableObject {
                     throw StoreError.preconditionFailed(
                         "The signing workspace is not a safe directory.")
                 }
+                let sourceDigest = try InstallPipeline.artifactSHA256(at: sourceURL)
+                if let expectedDigest = package?.sourceSHA256,
+                    sourceDigest.caseInsensitiveCompare(expectedDigest) != .orderedSame
+                {
+                    throw StoreError.preconditionFailed(
+                        "The package changed after batch review. Review the current file again before signing.")
+                }
                 try fileManager.copyItem(at: sourceURL, to: stagedInput)
                 let stagedValues = try stagedInput.resourceValues(forKeys: [
                     .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
                 ])
                 guard stagedValues.isRegularFile == true,
                     stagedValues.isSymbolicLink != true,
-                    stagedValues.fileSize == size
+                    stagedValues.fileSize == size,
+                    try InstallPipeline.artifactSHA256(at: stagedInput)
+                        .caseInsensitiveCompare(sourceDigest) == .orderedSame
                 else {
                     throw StoreError.preconditionFailed(
                         "The staged package did not match the selected file.")
@@ -464,18 +501,22 @@ final class DownloadStore: ObservableObject {
                 let request = InstallRequest(
                     source: .local(stagedInput),
                     channel: .export,
+                    identityReference: package?.identityReference,
                     workspaceDirectory: workspace,
-                    edits: edits,
-                    injections: injections,
-                    injectionOptions: injectionOptions,
-                    appGroups: appGroups,
-                    entitlementOverrides: entitlementOverrides,
+                    edits: package?.edits ?? edits,
+                    injections: package?.injections ?? injections,
+                    injectionOptions: package?.injectionOptions ?? injectionOptions,
+                    appGroups: package?.appGroups ?? appGroups,
+                    entitlementOverrides: try package?.entitlementOverrides.propertyListValues()
+                        ?? entitlementOverrides,
                     signingPresetID: policy?.presetID ?? preset?.id,
                     signingPresetName: policy?.presetName ?? preset?.name,
                     displayNameOverride: title,
                     signingBatchID: batchID,
                     signingBatchItemID: batchJobID,
-                    signingPolicy: policy)
+                    signingPolicy: policy,
+                    profileAssignments: package?.profileAssignments ?? [:],
+                    expectedSourceSHA256: sourceDigest)
                 await startInstall(request, title: "Batch signing · \(title)")
                 submitted += 1
             } catch {
