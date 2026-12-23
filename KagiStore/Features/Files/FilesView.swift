@@ -21,6 +21,7 @@ struct FilesView: View {
     @State private var previewURL: URL?
     @State private var archiveURL: URL?
     @State private var editorURL: URL?
+    @State private var usesStructuredPlistEditor = false
     @State private var hexURL: URL?
     @State private var shareItems: [Any]?
     @State private var activeImport: LibraryImportController?
@@ -139,11 +140,21 @@ struct FilesView: View {
         .sheet(
             isPresented: Binding(
                 get: { editorURL != nil },
-                set: { if !$0 { editorURL = nil; reload() } }
+                set: {
+                    if !$0 {
+                        editorURL = nil
+                        usesStructuredPlistEditor = false
+                        reload()
+                    }
+                }
             )
         ) {
             if let editorURL {
-                WorkspaceTextEditor(url: editorURL, root: rootDirectory)
+                if usesStructuredPlistEditor {
+                    WorkspacePropertyListEditor(url: editorURL, root: rootDirectory)
+                } else {
+                    WorkspaceTextEditor(url: editorURL, root: rootDirectory)
+                }
             }
         }
         .sheet(
@@ -344,7 +355,11 @@ struct FilesView: View {
         let ext = item.url.pathExtension.lowercased()
         if ["ipa", "tipa", "zip"].contains(ext) {
             archiveURL = item.url
-        } else if ["txt", "log", "json", "xml", "plist", "md"].contains(ext) {
+        } else if ext == "plist" {
+            usesStructuredPlistEditor = true
+            editorURL = item.url
+        } else if ["txt", "log", "json", "xml", "md"].contains(ext) {
+            usesStructuredPlistEditor = false
             editorURL = item.url
         } else {
             previewURL = item.url
@@ -938,6 +953,382 @@ private struct ArchiveContentsSheet: View {
             }
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+private struct WorkspacePropertyListEditor: View {
+    private static let maximumVisibleRows = 2_000
+
+    let url: URL
+    let root: URL
+    @Environment(\.dismiss) private var dismiss
+    @State private var document: WorkspacePlistDocument?
+    @State private var initialData: Data?
+    @State private var loadError: String?
+    @State private var statusMessage: String?
+    @State private var expandedPaths: Set<[WorkspacePlistPathComponent]> = []
+    @State private var editingRow: WorkspacePlistRow?
+    @State private var showingUnsavedAlert = false
+
+    private var dirty: Bool {
+        guard let document, let initialData else { return false }
+        return document.propertyListData != initialData
+    }
+
+    private var rows: [WorkspacePlistRow] {
+        guard let document, case .dictionary(let dictionary) = document.root else { return [] }
+        var output: [WorkspacePlistRow] = []
+        func append(
+            name: String, value: WorkspacePlistValue,
+            path: [WorkspacePlistPathComponent], depth: Int
+        ) {
+            guard output.count <= Self.maximumVisibleRows else { return }
+            output.append(WorkspacePlistRow(
+                name: name, value: value, path: path, depth: depth))
+            guard expandedPaths.contains(path) else { return }
+            switch value {
+            case .dictionary(let children):
+                for key in children.keys.sorted() {
+                    guard output.count <= Self.maximumVisibleRows,
+                        let child = children[key]
+                    else { break }
+                    append(name: key, value: child, path: path + [.key(key)], depth: depth + 1)
+                }
+            case .array(let children):
+                for (index, child) in children.enumerated() {
+                    guard output.count <= Self.maximumVisibleRows else { break }
+                    append(name: "[\(index)]", value: child, path: path + [.index(index)], depth: depth + 1)
+                }
+            case .string, .boolean, .integer, .unsignedInteger, .real, .date, .data:
+                break
+            }
+        }
+        for key in dictionary.keys.sorted() {
+            guard output.count <= Self.maximumVisibleRows,
+                let value = dictionary[key]
+            else { break }
+            append(name: key, value: value, path: [.key(key)], depth: 0)
+        }
+        return output
+    }
+
+    private var hasMoreRows: Bool { rows.count > Self.maximumVisibleRows }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let loadError {
+                    ContentUnavailableView(
+                        "Property list unavailable",
+                        systemImage: "doc.text.magnifyingglass",
+                        description: Text(loadError))
+                } else if document == nil {
+                    ProgressView("Loading property list…")
+                } else {
+                    List {
+                        Section {
+                            NavigationLink("Open raw plist text", systemImage: "chevron.left.forwardslash.chevron.right") {
+                                WorkspaceTextEditor(url: url, root: root)
+                            }
+                            Text("This typed view edits existing values only. Use the raw editor to add or remove keys and collection entries.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            if hasMoreRows {
+                                Text("Showing the first \(Self.maximumVisibleRows.formatted()) visible entries. Collapse a collection or use the raw editor to reach other values.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } header: {
+                            Text("Structured plist")
+                        }
+                        if let statusMessage {
+                            Section {
+                                Text(statusMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.danger)
+                            }
+                        }
+                        Section("Values") {
+                            ForEach(Array(rows.prefix(Self.maximumVisibleRows))) { row in
+                                Button {
+                                    if row.value.isContainer {
+                                        if expandedPaths.contains(row.path) {
+                                            expandedPaths.remove(row.path)
+                                        } else {
+                                            expandedPaths.insert(row.path)
+                                        }
+                                    } else if case .data = row.value {
+                                        statusMessage = "Data values are read-only in the structured editor; use raw plist text to replace them."
+                                    } else {
+                                        editingRow = row
+                                    }
+                                } label: {
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: row.value.isContainer
+                                            ? (expandedPaths.contains(row.path) ? "chevron.down" : "chevron.right")
+                                            : "text.cursor")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(row.value.isContainer ? Theme.accent : .secondary)
+                                            .frame(width: 18)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(row.name)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(.primary)
+                                                .textSelection(.enabled)
+                                            Text(row.value.summary)
+                                                .font(.caption.monospaced())
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                        }
+                                        Spacer(minLength: 4)
+                                        if !row.value.isContainer, !isReadOnly(row.value) {
+                                            Image(systemName: "pencil")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .padding(.leading, CGFloat(min(row.depth, 12)) * 14)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isReadOnly(row.value) && !row.value.isContainer)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(url.lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { close() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }
+                        .disabled(document == nil || !dirty)
+                }
+            }
+            .task { await load() }
+            .sheet(isPresented: Binding(
+                get: { editingRow != nil },
+                set: { if !$0 { editingRow = nil } })) {
+                    if let editingRow {
+                        WorkspacePropertyListValueEditor(row: editingRow) { newValue in
+                            guard let document else { return }
+                            do {
+                                self.document = try document.replacingLeaf(
+                                    at: editingRow.path, with: newValue)
+                                statusMessage = nil
+                            } catch {
+                                statusMessage = "The value was not changed: \(error.localizedDescription)"
+                            }
+                        }
+                    }
+                }
+            .alert("Unsaved plist edits", isPresented: $showingUnsavedAlert) {
+                Button("Save") { save() }
+                Button("Discard", role: .destructive) { dismiss() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Save your structured changes before closing?")
+            }
+        }
+    }
+
+    private func isReadOnly(_ value: WorkspacePlistValue) -> Bool {
+        if case .data = value { return true }
+        return value.isContainer
+    }
+
+    private func load() async {
+        guard document == nil, loadError == nil else { return }
+        do {
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try WorkspacePlistDocument.load(at: url, workspace: root)
+            }.value
+            document = loaded
+            initialData = loaded.propertyListData
+            if case .dictionary(let values) = loaded.root {
+                expandedPaths = Set(values.keys.sorted().map { [.key($0)] })
+            }
+        } catch {
+            loadError = "This file is not an editable dictionary plist in the app workspace: \(error.localizedDescription)"
+        }
+    }
+
+    private func close() {
+        if dirty {
+            showingUnsavedAlert = true
+        } else {
+            dismiss()
+        }
+    }
+
+    private func save() {
+        guard let document else { return }
+        do {
+            try document.write(to: url, workspace: root)
+            dismiss()
+        } catch {
+            statusMessage = "The edit was not saved: \(error.localizedDescription)"
+        }
+    }
+}
+
+private struct WorkspacePlistRow: Identifiable {
+    let name: String
+    let value: WorkspacePlistValue
+    let path: [WorkspacePlistPathComponent]
+    let depth: Int
+    var id: [WorkspacePlistPathComponent] { path }
+}
+
+private struct WorkspacePropertyListValueEditor: View {
+    let row: WorkspacePlistRow
+    let onApply: (WorkspacePlistValue) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draftText: String
+    @State private var draftBoolean: Bool
+    @State private var draftDate: Date
+    @State private var validationMessage: String?
+
+    init(row: WorkspacePlistRow, onApply: @escaping (WorkspacePlistValue) -> Void) {
+        self.row = row
+        self.onApply = onApply
+        switch row.value {
+        case .string(let value): _draftText = State(initialValue: value)
+        case .integer(let value): _draftText = State(initialValue: String(value))
+        case .unsignedInteger(let value): _draftText = State(initialValue: String(value))
+        case .real(let value): _draftText = State(initialValue: String(value))
+        default: _draftText = State(initialValue: "")
+        }
+        if case .boolean(let value) = row.value {
+            _draftBoolean = State(initialValue: value)
+        } else {
+            _draftBoolean = State(initialValue: false)
+        }
+        if case .date(let value) = row.value {
+            _draftDate = State(initialValue: value)
+        } else {
+            _draftDate = State(initialValue: .now)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("\(row.name) · \(row.value.typeName)") {
+                    switch row.value {
+                    case .string:
+                        TextEditor(text: $draftText)
+                            .frame(minHeight: 120)
+                    case .boolean:
+                        Toggle("Enabled", isOn: $draftBoolean)
+                    case .integer:
+                        TextField("Integer", text: $draftText)
+                            .keyboardType(.numbersAndPunctuation)
+                    case .unsignedInteger:
+                        TextField("Unsigned integer", text: $draftText)
+                            .keyboardType(.numberPad)
+                    case .real:
+                        TextField("Number", text: $draftText)
+                            .keyboardType(.numbersAndPunctuation)
+                    case .date:
+                        DatePicker("Date", selection: $draftDate)
+                    case .data, .array, .dictionary:
+                        Text("This value cannot be edited here.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let validationMessage {
+                        Text(validationMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.danger)
+                    }
+                }
+            }
+            .navigationTitle("Edit plist value")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Apply") { apply() }
+                        .disabled(isReadOnly)
+                }
+            }
+        }
+    }
+
+    private var isReadOnly: Bool {
+        if case .data = row.value { return true }
+        return row.value.isContainer
+    }
+
+    private func apply() {
+        let replacement: WorkspacePlistValue
+        switch row.value {
+        case .string:
+            replacement = .string(draftText)
+        case .boolean:
+            replacement = .boolean(draftBoolean)
+        case .integer:
+            guard let value = Int64(draftText.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                validationMessage = "Enter a valid signed 64-bit integer."
+                return
+            }
+            replacement = .integer(value)
+        case .unsignedInteger:
+            guard let value = UInt64(draftText.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                validationMessage = "Enter a valid unsigned 64-bit integer."
+                return
+            }
+            replacement = .unsignedInteger(value)
+        case .real:
+            guard let value = Double(draftText.trimmingCharacters(in: .whitespacesAndNewlines)),
+                value.isFinite
+            else {
+                validationMessage = "Enter a finite number."
+                return
+            }
+            replacement = .real(value)
+        case .date:
+            replacement = .date(draftDate)
+        case .data, .array, .dictionary:
+            return
+        }
+        onApply(replacement)
+        dismiss()
+    }
+}
+
+private extension WorkspacePlistValue {
+    var typeName: String {
+        switch self {
+        case .string: "String"
+        case .boolean: "Boolean"
+        case .integer: "Integer"
+        case .unsignedInteger: "Unsigned integer"
+        case .real: "Number"
+        case .date: "Date"
+        case .data: "Data"
+        case .array: "Array"
+        case .dictionary: "Dictionary"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .string(let value): value.isEmpty ? "Empty string" : value
+        case .boolean(let value): value ? "true" : "false"
+        case .integer(let value): String(value)
+        case .unsignedInteger(let value): String(value)
+        case .real(let value): String(value)
+        case .date(let value): value.formatted(date: .abbreviated, time: .shortened)
+        case .data(let value): "\(value.count.formatted()) bytes · read only"
+        case .array(let value): "\(value.count.formatted()) items"
+        case .dictionary(let value): "\(value.count.formatted()) keys"
         }
     }
 }
