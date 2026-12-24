@@ -1,6 +1,6 @@
 //
 //  PackageOperationsTests.swift
-//  KagiStoreKit
+//  KagiStoreKitTests
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
