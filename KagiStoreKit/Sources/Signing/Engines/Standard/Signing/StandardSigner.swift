@@ -60,7 +60,17 @@ public struct StandardSigner: CodeSigner {
 
             let workspace = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-standard-\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: workspace) }
+            defer {
+                if FileManager.default.fileExists(atPath: workspace.path) {
+                    do {
+                        try FileManager.default.removeItem(at: workspace)
+                    } catch {
+                        Self.log.error(
+                            "signing",
+                            "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription)")
+                    }
+                }
+            }
             request.report(.unpacking, 0.0)
             try archive.extract(prefix: "Payload/", to: workspace)
             request.report(.preparing, 0.2)
