@@ -52,6 +52,29 @@ public struct AppleIDSessionVault: Sendable {
         return try JSONDecoder().decode(AppleIDNativeSession.self, from: data)
     }
 
+    /// The locally selected Apple Account is an account identifier, not a
+    /// relay token or a signing-identity selection. A missing or malformed
+    /// pointer is treated as no selection; callers may choose a safe fallback.
+    public func activeIdentifier() -> AppleIDAccountIdentifier? {
+        guard let raw = try? vault.readString(forKey: Self.activeKey),
+            let identifier = try? AppleIDAccountIdentifier(adsid: raw),
+            (try? load(for: identifier)) != nil
+        else { return nil }
+        return identifier
+    }
+
+    /// Selects only an account whose native session is already present in the
+    /// Keychain. Passing nil clears the local selection without deleting any
+    /// account credentials.
+    public func setActive(_ identifier: AppleIDAccountIdentifier?) throws {
+        guard let identifier else {
+            try? vault.delete(forKey: Self.activeKey)
+            return
+        }
+        _ = try load(for: identifier)
+        try vault.store(string: identifier.adsid, forKey: Self.activeKey)
+    }
+
     public func remove(for identifier: AppleIDAccountIdentifier) throws {
         try vault.delete(forKey: Self.key(for: identifier))
         let identifiers =
@@ -63,8 +86,18 @@ public struct AppleIDSessionVault: Sendable {
         } else {
             try? vault.store(string: remaining.joined(separator: "\n"), forKey: Self.indexKey)
         }
+        if (try? vault.readString(forKey: Self.activeKey)) == identifier.adsid {
+            if let next = remaining.last,
+                (try? load(for: AppleIDAccountIdentifier(adsid: next))) != nil
+            {
+                try? vault.store(string: next, forKey: Self.activeKey)
+            } else {
+                try? vault.delete(forKey: Self.activeKey)
+            }
+        }
     }
 
+    private static let activeKey = "appleid.native-session.active.v1"
     private static let indexKey = "appleid.native-session.index.v1"
 
     private static func key(for identifier: AppleIDAccountIdentifier) -> String {

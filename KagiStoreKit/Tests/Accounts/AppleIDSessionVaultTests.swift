@@ -32,6 +32,10 @@ final class AppleIDSessionVaultTests: XCTestCase {
         XCTAssertEqual(restored, session)
         XCTAssertEqual(vault.loadAll(), [session])
         XCTAssertEqual(restored.sessionHeaders, ["scnt": "csrf"])
+        XCTAssertNil(vault.activeIdentifier())
+        XCTAssertThrowsError(try vault.setActive(try AppleIDAccountIdentifier(adsid: "missing-account")))
+        try vault.setActive(identifier)
+        XCTAssertEqual(vault.activeIdentifier(), identifier)
 
         let relaySession = AccountSession(
             appleIDEmail: "native@example.test", teams: [],
@@ -42,8 +46,30 @@ final class AppleIDSessionVaultTests: XCTestCase {
         XCTAssertFalse(serialized.contains(relaySession.sessionToken))
         XCTAssertFalse(keychain.contains(relaySession.sessionToken))
 
+        let secondIdentifier = try AppleIDAccountIdentifier(adsid: "native-adsid-67890")
+        let secondGrandSlam = try AppleIDGrandSlamCredentials(
+            accountIdentifier: secondIdentifier,
+            idmsToken: "second-apple-idms-token",
+            sessionKey: Data(repeating: 0x57, count: 32),
+            sessionCookie: Data("second-session-cookie".utf8))
+        let secondPortal = try AppleDeveloperPortalCredentials(
+            accountIdentifier: secondIdentifier,
+            developerToken: "second-apple-xcode-token")
+        let secondSession = try AppleIDNativeSession(
+            email: "second@example.test",
+            grandSlamCredentials: secondGrandSlam,
+            portalCredentials: secondPortal,
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: [:])
+        try vault.save(secondSession)
+        try vault.setActive(secondIdentifier)
+        XCTAssertEqual(vault.activeIdentifier(), secondIdentifier)
+        try vault.remove(for: secondIdentifier)
+        XCTAssertEqual(vault.activeIdentifier(), identifier, "removing the selected account selects a remaining saved session")
+
         try vault.remove(for: identifier)
         XCTAssertThrowsError(try vault.load(for: identifier))
+        XCTAssertNil(vault.activeIdentifier())
         XCTAssertTrue(vault.loadAll().isEmpty)
     }
 }

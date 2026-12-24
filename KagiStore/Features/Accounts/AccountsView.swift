@@ -16,12 +16,29 @@ struct AccountsView: View {
 
     @State private var showingSignIn = false
     @State private var showingAnisetteSheet = false
+    @State private var showingNativeRemovalConfirmation = false
+    @State private var nativeSessionPendingRemoval: AppleIDNativeSession?
 
     var body: some View {
         NavigationStack {
             ZStack {
                 screenBackground()
                 content
+            }
+            .confirmationDialog(
+                "Remove this Apple Account from this device?",
+                isPresented: $showingNativeRemovalConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button("Remove from this device", role: .destructive) {
+                    if let session = nativeSessionPendingRemoval {
+                        Task { await signingStore.removeNativeAppleSessionLocally(session) }
+                    }
+                    nativeSessionPendingRemoval = nil
+                }
+                Button("Cancel", role: .cancel) { nativeSessionPendingRemoval = nil }
+            } message: {
+                Text("This removes the saved Apple session from this device only. It does not revoke certificates or contact Apple.")
             }
             .navigationTitle("Accounts")
             .toolbar {
@@ -76,18 +93,34 @@ struct AccountsView: View {
 
     private func nativeSessionRow(_ session: AppleIDNativeSession) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(session.email, systemImage: "person.crop.circle.badge.checkmark")
-                .font(.headline)
-                .lineLimit(1)
+            HStack(spacing: 8) {
+                Label(session.email, systemImage: "person.crop.circle.badge.checkmark")
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if session.grandSlamCredentials.accountIdentifier.adsid
+                    == signingStore.activeNativeAppleAccountIdentifier
+                {
+                    StatusPill(text: "Selected", color: Theme.success)
+                }
+            }
             Text(
                 "Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
             HStack {
+                if session.grandSlamCredentials.accountIdentifier.adsid
+                    != signingStore.activeNativeAppleAccountIdentifier
+                {
+                    Button("Use this account") {
+                        signingStore.selectNativeAppleSession(session)
+                    }
+                }
                 Spacer()
                 Button("Remove from this device", role: .destructive) {
-                    Task { await signingStore.removeNativeAppleSessionLocally(session) }
+                    nativeSessionPendingRemoval = session
+                    showingNativeRemovalConfirmation = true
                 }
             }
             .font(.subheadline)

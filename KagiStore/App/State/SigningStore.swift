@@ -27,6 +27,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
     let profiles: [ProvisioningProfile]
     let accounts: [AccountSession]
     let nativeAppleSessions: [AppleIDNativeSession]
+    let activeNativeAppleAccountIdentifier: String?
     let activeAccountID: String?
     let warnings: [String]
 }
@@ -46,7 +47,15 @@ final class SigningStore: ObservableObject {
     @Published private(set) var accounts: [AccountSession] = []
     /// Native Apple sessions are separate from relay/provider AccountSession values.
     @Published private(set) var nativeAppleSessions: [AppleIDNativeSession] = []
-    var nativeAppleSession: AppleIDNativeSession? { nativeAppleSessions.last }
+    /// Explicit account selection applies to Apple-account actions only; it
+    /// does not alter the certificate pinned to a signing request.
+    @Published private(set) var activeNativeAppleAccountIdentifier: String?
+    var nativeAppleSession: AppleIDNativeSession? {
+        guard let activeNativeAppleAccountIdentifier else { return nil }
+        return nativeAppleSessions.first {
+            $0.grandSlamCredentials.accountIdentifier.adsid == activeNativeAppleAccountIdentifier
+        }
+    }
     /// The session operations run against, by Apple ID email.
     @Published private(set) var activeAccountID: String?
 
@@ -218,12 +227,18 @@ final class SigningStore: ObservableObject {
                 warnings.append("Saved account sessions could not be read.")
             }
 
-            let nativeSessions = AppleIDSessionVault(vault: vault).loadAll()
+            let sessionVault = AppleIDSessionVault(vault: vault)
+            let nativeSessions = sessionVault.loadAll()
+            let storedNativeIdentifier = sessionVault.activeIdentifier()?.adsid
+            let activeNativeIdentifier = nativeSessions.contains(where: {
+                $0.grandSlamCredentials.accountIdentifier.adsid == storedNativeIdentifier
+            }) ? storedNativeIdentifier : nativeSessions.last?.grandSlamCredentials.accountIdentifier.adsid
             return SigningStoreLoadSnapshot(
                 identities: restoredIdentities,
                 profiles: restoredProfiles,
                 accounts: restoredAccounts,
                 nativeAppleSessions: nativeSessions,
+                activeNativeAppleAccountIdentifier: activeNativeIdentifier,
                 activeAccountID: activeAccountID,
                 warnings: warnings)
         }.value
@@ -233,6 +248,7 @@ final class SigningStore: ObservableObject {
         profiles = snapshot.profiles
         accounts = snapshot.accounts
         nativeAppleSessions = snapshot.nativeAppleSessions
+        activeNativeAppleAccountIdentifier = snapshot.activeNativeAppleAccountIdentifier
         activeAccountID = snapshot.activeAccountID
         if !snapshot.warnings.isEmpty {
             lastError =
@@ -808,12 +824,20 @@ final class SigningStore: ObservableObject {
             case .authorized(let session):
                 pendingNativeChallenge = nil
                 nativeVerificationDelivery = nil
+                let identifier = session.grandSlamCredentials.accountIdentifier
                 nativeAppleSessions.removeAll {
-                    $0.email.caseInsensitiveCompare(session.email) == .orderedSame
+                    $0.grandSlamCredentials.accountIdentifier == identifier
                 }
                 nativeAppleSessions.append(session)
+                do {
+                    try AppleIDSessionVault(vault: vault).setActive(identifier)
+                    activeNativeAppleAccountIdentifier = identifier.adsid
+                    lastError = nil
+                } catch {
+                    activeNativeAppleAccountIdentifier = nil
+                    lastError = "Apple Account was saved, but its local selection could not be saved: \(error.localizedDescription)"
+                }
                 verificationCodeRequired = false
-                lastError = nil
             }
         } catch {
             lastError = error.localizedDescription
@@ -829,12 +853,33 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Selects a previously persisted native Apple session for account-scoped
+    /// actions. This changes no signing identity or pinned certificate.
+    func selectNativeAppleSession(_ session: AppleIDNativeSession) {
+        let identifier = session.grandSlamCredentials.accountIdentifier
+        guard nativeAppleSessions.contains(where: {
+            $0.grandSlamCredentials.accountIdentifier == identifier
+        }) else {
+            lastError = "That Apple Account session is no longer available."
+            return
+        }
+        do {
+            try AppleIDSessionVault(vault: vault).setActive(identifier)
+            activeNativeAppleAccountIdentifier = identifier.adsid
+            lastError = nil
+        } catch {
+            lastError = "The selected Apple Account could not be saved: \(error.localizedDescription)"
+        }
+    }
+
     func refreshNativeAppleSession(_ requestedSession: AppleIDNativeSession? = nil) async {
         guard let session = requestedSession ?? nativeAppleSession else { return }
         do {
             let anisette = try await currentAnisetteBundle()
             let updated = try await nativeAppleAuthorizer.refreshSession(session, anisette: anisette)
-            nativeAppleSessions.removeAll { $0.email.caseInsensitiveCompare(updated.email) == .orderedSame }
+            nativeAppleSessions.removeAll {
+                $0.grandSlamCredentials.accountIdentifier == updated.grandSlamCredentials.accountIdentifier
+            }
             nativeAppleSessions.append(updated)
             lastError = nil
         } catch {
@@ -846,7 +891,13 @@ final class SigningStore: ObservableObject {
         guard let session = requestedSession ?? nativeAppleSession else { return }
         do {
             try await nativeAppleAuthorizer.removeSessionLocally(session)
-            nativeAppleSessions.removeAll { $0.email.caseInsensitiveCompare(session.email) == .orderedSame }
+            let identifier = session.grandSlamCredentials.accountIdentifier
+            nativeAppleSessions.removeAll {
+                $0.grandSlamCredentials.accountIdentifier == identifier
+            }
+            activeNativeAppleAccountIdentifier = AppleIDSessionVault(vault: vault)
+                .activeIdentifier()?.adsid
+                ?? nativeAppleSessions.last?.grandSlamCredentials.accountIdentifier.adsid
             pendingNativeChallenge = nil
             nativeVerificationDelivery = nil
             verificationCodeRequired = false
