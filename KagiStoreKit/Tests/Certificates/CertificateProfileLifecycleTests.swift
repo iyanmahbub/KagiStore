@@ -142,6 +142,12 @@ final class CertificateProfileLifecycleTests: XCTestCase {
             CertificateProfileLifecycle.profileStatus(
                 profile(expiration: now.addingTimeInterval(60), platforms: ["macOS"]), now: now),
             .unsupported)
+        XCTAssertEqual(
+            CertificateProfileLifecycle.profileStatus(
+                profile(
+                    expiration: now.addingTimeInterval(60),
+                    created: now.addingTimeInterval(120)), now: now),
+            .invalid)
     }
 
     func testVerifiedCertificateFingerprintAndTeamMustMatchForRelationship() {

@@ -59,6 +59,7 @@ public enum CertificateProfileLifecycle {
         case expiringWithin90Days
         case expired
         case notYetValid
+        case invalid
         case unverified
         case unsupported
 
@@ -70,6 +71,7 @@ public enum CertificateProfileLifecycle {
             case .expiringWithin90Days: "Expires within 90 days"
             case .expired: "Expired"
             case .notYetValid: "Not yet valid"
+            case .invalid: "Invalid profile validity dates"
             case .unverified: "Unverified — cannot authorize"
             case .unsupported: "Unsupported platform"
             }
@@ -80,7 +82,7 @@ public enum CertificateProfileLifecycle {
             case .usable, .expiringWithin7Days, .expiringWithin30Days,
                 .expiringWithin90Days:
                 true
-            case .expired, .notYetValid, .unverified, .unsupported:
+            case .expired, .notYetValid, .invalid, .unverified, .unsupported:
                 false
             }
         }
@@ -94,6 +96,7 @@ public enum CertificateProfileLifecycle {
         case bundleMismatch
         case profileExpired
         case profileNotYetValid
+        case profileInvalid
         case profileUnsupported
         case certificateUnavailable
 
@@ -106,6 +109,7 @@ public enum CertificateProfileLifecycle {
             case .bundleMismatch: "Bundle identifier not covered"
             case .profileExpired: "Profile expired"
             case .profileNotYetValid: "Profile not yet valid"
+            case .profileInvalid: "Profile validity dates conflict"
             case .profileUnsupported: "Profile platform is unsupported"
             case .certificateUnavailable: "Certificate is not currently usable"
             }
@@ -210,6 +214,9 @@ public enum CertificateProfileLifecycle {
         {
             return .unsupported
         }
+        if let creationDate = profile.creationDate, creationDate > profile.expirationDate {
+            return .invalid
+        }
         if let creationDate = profile.creationDate, creationDate > now {
             return .notYetValid
         }
@@ -242,6 +249,7 @@ public enum CertificateProfileLifecycle {
         switch profileStatus(profile, now: now) {
         case .expired: return .profileExpired
         case .notYetValid: return .profileNotYetValid
+        case .invalid: return .profileInvalid
         case .unverified: return .unverifiedProfile
         case .unsupported: return .profileUnsupported
         case .usable, .expiringWithin7Days, .expiringWithin30Days,

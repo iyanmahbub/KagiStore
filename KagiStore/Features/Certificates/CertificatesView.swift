@@ -872,6 +872,9 @@ struct CertificatesView: View {
             return "The profile can be inspected, but its CMS signature and trust chain are not verified."
         }
         let now = Date()
+        if let creationDate = profile.creationDate, creationDate > profile.expirationDate {
+            return "The profile creation date is after its expiration date. Re-import a valid profile."
+        }
         guard profile.expirationDate > now else {
             return "This profile has expired and cannot authorize signing."
         }
@@ -908,6 +911,9 @@ struct CertificatesView: View {
     }
 
     private func profileDateValidity(_ profile: ProvisioningProfile, now: Date = Date()) -> String {
+        if let creationDate = profile.creationDate, creationDate > profile.expirationDate {
+            return "Invalid: creation date is after expiration"
+        }
         if let creationDate = profile.creationDate, creationDate > now {
             return "Not valid until \(creationDate.formatted(date: .abbreviated, time: .shortened))"
         }
