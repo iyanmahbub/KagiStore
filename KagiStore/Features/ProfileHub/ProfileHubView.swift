@@ -17,6 +17,7 @@ enum ProfileTarget: String, Identifiable, CaseIterable {
     case accounts
     case tools
     case devices
+    case installation
     case settings
 
     var id: String { rawValue }
@@ -64,6 +65,8 @@ func profileDestination(
         AnyView(ToolsView(initial: tool))
     case .devices:
         AnyView(DevicesView())
+    case .installation:
+        AnyView(InstallationView())
     case .settings:
         AnyView(SettingsView())
     }
@@ -130,6 +133,7 @@ struct ProfileHubView: View {
 
                 Section {
                     row(.devices, title: "Device Center", icon: "iphone.gen3")
+                    row(.installation, title: "Installation & Downloads", icon: "arrow.down.circle")
                     row(.tools, title: "Tools", icon: "wrench.and.screwdriver")
                     row(.settings, title: "Settings", icon: "gearshape")
                 } header: {

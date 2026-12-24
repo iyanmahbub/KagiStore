@@ -383,7 +383,7 @@ private struct DownloadRow: View {
                         }
                     }
                 case .verifying:
-                    Text("Verifying checksum…")
+                    Text("Verifying package bytes…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 case .queued, .finished, .cancelled:

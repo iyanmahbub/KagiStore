@@ -358,11 +358,17 @@ final class DownloadStore: ObservableObject {
             sourceProvenance: librarySourceProvenance,
             releaseChannel: releaseChannel)
         let id = await manager.enqueue(request)
+        if let existing = items.first(where: { $0.id == id }) {
+            // The actor admitted an identical source/release request. Preserve
+            // its original title/provenance and show one actionable row.
+            reservedDownloadDestinations.remove(destination)
+            await observe(id: id, title: existing.title)
+            return
+        }
         items.append(
             Item(
                 id: id, title: title, state: .queued,
-                installProgress: nil, isInstall: false,
-                speed: nil, eta: nil,
+                installProgress: nil, speed: nil, eta: nil,
                 libraryOrigin: libraryOrigin,
                 librarySourceProvenance: librarySourceProvenance))
         await observe(id: id, title: title)

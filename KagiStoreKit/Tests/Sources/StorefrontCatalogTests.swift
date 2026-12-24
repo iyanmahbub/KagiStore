@@ -57,6 +57,45 @@ final class StorefrontCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.featuredEntries().map(\.app.bundleIdentifier), ["com.example.shared"])
     }
 
+    func testNumericUpdateOrderingAndConflictingBundlePublicationsStayExplicit() {
+        let olderFeed = URL(string: "https://older.example/feed.json")!
+        let newerFeed = URL(string: "https://newer.example/feed.json")!
+        let olderPackage = AppDownloadLink(
+            url: URL(string: "https://cdn.older.example/app.ipa")!,
+            size: 100, checksum: String(repeating: "1", count: 64))
+        let newerPackageA = AppDownloadLink(
+            url: URL(string: "https://cdn.a.example/app.ipa")!,
+            size: 200, checksum: String(repeating: "2", count: 64))
+        let newerPackageB = AppDownloadLink(
+            url: URL(string: "https://cdn.b.example/app.ipa")!,
+            size: 200, checksum: String(repeating: "3", count: 64))
+        let oldPublication = StoreApp(
+            bundleIdentifier: "com.example.shared", name: "Shared",
+            versions: [AppVersion(versionString: "1.9.0", links: [olderPackage])])
+        let newPublicationA = StoreApp(
+            bundleIdentifier: "com.example.shared", name: "Shared",
+            versions: [AppVersion(versionString: "1.10.0", links: [newerPackageA])])
+        let newPublicationB = StoreApp(
+            bundleIdentifier: "com.example.shared", name: "Shared mirror",
+            versions: [AppVersion(versionString: "1.10.0", links: [newerPackageB])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: olderFeed, name: "Older", apps: [oldPublication]),
+            AppSource(id: newerFeed, name: "Newer", apps: [newPublicationA]),
+            AppSource(
+                id: URL(string: "https://mirror.example/feed.json")!,
+                name: "Mirror", apps: [newPublicationB]),
+        ])
+
+        XCTAssertEqual(catalog.appCount, 1, "bundle identifiers merge into one catalog entry")
+        XCTAssertEqual(catalog.entry(bundleIdentifier: "com.example.shared")?.newestVersion?.versionString, "1.10.0")
+        let exactRelease = catalog.publications(
+            bundleIdentifier: "com.example.shared", versionString: "1.10.0")
+        XCTAssertEqual(exactRelease.count, 2, "conflicting publishers remain separate choices")
+        XCTAssertEqual(Set(exactRelease.compactMap(\.link.checksum)), Set([
+            String(repeating: "2", count: 64), String(repeating: "3", count: 64),
+        ]))
+    }
+
     func testCatalogKeepsKnownReleaseDateWhenVersionsMatch() {
         let publishedAt = Date(timeIntervalSince1970: 1_800_000_000)
         let first = app("com.example.version", name: "Versioned", featured: false, date: nil)

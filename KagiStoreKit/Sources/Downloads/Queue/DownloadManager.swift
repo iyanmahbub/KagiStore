@@ -202,6 +202,9 @@ public actor DownloadManager {
                 continue
             }
             guard jobs[request.id] == nil else { continue }
+            guard !jobs.values.contains(where: {
+                Self.hasSameAdmissionIdentity($0.request, request)
+            }) else { continue }
             let partial = partialFile(for: request)
             do { try validateOutputPaths(for: request, partialURL: partial) }
             catch { continue }
@@ -310,6 +313,14 @@ public actor DownloadManager {
     @discardableResult
     public func enqueue(_ request: DownloadRequest) async -> UUID {
         guard !jobs.keys.contains(request.id) else { return request.id }
+        // A repeated tap can reserve a different collision-safe destination
+        // before it reaches this actor. Collapse identical source/release
+        // requests here so only one transfer and one Library handoff exist.
+        if let duplicate = jobs.values.first(where: {
+            Self.hasSameAdmissionIdentity($0.request, request)
+        }) {
+            return duplicate.request.id
+        }
         jobs[request.id] = Job(
             request: request, state: .queued, task: nil, generation: UUID(),
             attempts: 1, resumeValidator: nil, canResumePartial: false,
@@ -541,10 +552,34 @@ public actor DownloadManager {
                 try Task.checkCancellation()
             }
 
-            var transfer = try await fetch(
-                request, partialURL: partialURL,
-                resumeFrom: existing, validator: jobs[request.id]?.resumeValidator,
-                generation: generation)
+            var transfer: (response: HTTPURLResponse, received: Int64)
+            do {
+                transfer = try await fetch(
+                    request, partialURL: partialURL,
+                    resumeFrom: existing, validator: jobs[request.id]?.resumeValidator,
+                    generation: generation)
+            } catch {
+                // Some servers reject a stale If-Range/Range request with
+                // 412 or 416 instead of returning a full 200 response. Discard
+                // the prefix and make one clean request; never append it to a
+                // possibly changed representation.
+                let validatorWasUsed = jobs[request.id]?.resumeValidator != nil
+                guard Self.shouldRestartWithoutPartial(
+                    after: error, hadPartial: existing > 0,
+                    hadValidator: validatorWasUsed)
+                else { throw error }
+                try removePartialFile(at: partialURL)
+                if var job = jobs[request.id] {
+                    job.resumeValidator = nil
+                    job.canResumePartial = false
+                    job.persistedPartialSize = nil
+                    jobs[request.id] = job
+                }
+                transfer = try await fetch(
+                    request, partialURL: partialURL,
+                    resumeFrom: 0, validator: nil, generation: generation)
+                existing = 0
+            }
             var resumed = existing > 0 && Self.isValidRangeResponse(
                 transfer.response, startingAt: existing,
                 received: transfer.received, expectedSize: request.expectedSize,
@@ -590,7 +625,7 @@ public actor DownloadManager {
                 partial: partialURL, request: request,
                 received: transfer.received)
             setState(.finished(finalURL), for: request.id, generation: generation)
-            log.info("downloads", "Finished \(request.suggestedName)")
+            log.info("downloads", "Transfer completed after response and package integrity checks.")
         } catch {
             // pause()/cancel() may already have moved this job to a terminal
             // or suspended state while the transfer was tearing down.
@@ -599,10 +634,11 @@ public actor DownloadManager {
                 break
             default:
                 _ = removePartial(for: request)
-                setState(.failed(error.localizedDescription), for: request.id, generation: generation)
-                log.error(
-                    "downloads",
-                    "Failed \(request.suggestedName): \(error.localizedDescription)")
+                let message = Self.safeFailureMessage(for: error)
+                setState(.failed(message), for: request.id, generation: generation)
+                // Network errors can include the complete signed retrieval URL.
+                // Keep logs useful without ever recording transport details.
+                log.error("downloads", "Download failed: \(message)")
             }
         }
 
@@ -705,6 +741,63 @@ public actor DownloadManager {
         else { return false }
         if let expectedSize, total != expectedSize { return false }
         return true
+    }
+
+    private static func shouldRestartWithoutPartial(
+        after error: Error, hadPartial: Bool, hadValidator: Bool
+    ) -> Bool {
+        guard case StoreError.httpStatus(let code, _) = error else { return false }
+        if code == 416 { return hadPartial }
+        if code == 412 { return hadPartial || hadValidator }
+        return false
+    }
+
+    /// Stable admission identity deliberately excludes the destination path:
+    /// UI callers may reserve a new collision-safe name for the same source
+    /// before the queue actor can recognize a repeated request.
+    private static func hasSameAdmissionIdentity(
+        _ lhs: DownloadRequest, _ rhs: DownloadRequest
+    ) -> Bool {
+        lhs.url.absoluteString == rhs.url.absoluteString
+            && lhs.expectedChecksum?.lowercased() == rhs.expectedChecksum?.lowercased()
+            && lhs.expectedSize == rhs.expectedSize
+            && lhs.libraryOrigin == rhs.libraryOrigin
+            && lhs.sourceProvenance == rhs.sourceProvenance
+            && lhs.releaseChannel == rhs.releaseChannel
+    }
+
+    /// Converts transport errors into safe, actionable text. Do not display
+    /// arbitrary localized network descriptions: they may contain signed URLs,
+    /// credentials, or server-provided response text.
+    private static func safeFailureMessage(for error: Error) -> String {
+        if let storeError = error as? StoreError {
+            switch storeError {
+            case .httpStatus(let code, _):
+                switch code {
+                case 401, 403:
+                    return "The server refused this package link. Refresh the source or provide a current authorized link, then retry."
+                case 404, 410:
+                    return "This package link is missing or expired. Refresh the source or release details, then retry."
+                case 412, 416:
+                    return "The package changed or the server rejected its byte range. The partial was discarded; refresh the package link and retry."
+                case 500...:
+                    return "The package server is temporarily unavailable (HTTP \(code)). Check the source and retry shortly."
+                default:
+                    return "The package server returned HTTP \(code). Check the source link and retry."
+                }
+            case .checksumMismatch:
+                return "The downloaded bytes failed integrity validation. The incomplete package was discarded; refresh the source and retry."
+            case .downloadTooLarge, .responseTooLarge:
+                return "The package exceeded the configured download size limit. Choose a smaller package or review the size guard."
+            case .networkUnavailable:
+                return "The network interrupted the package download. Check connectivity, then retry."
+            case .cancelled:
+                return "The download was cancelled. Retry when ready."
+            default:
+                return "The package could not be safely downloaded. Review the source and retry."
+            }
+        }
+        return "The network or local storage could not complete this download. Check available space and connectivity, then retry."
     }
 
     private static func validateFullResponse(
