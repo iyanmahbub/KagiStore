@@ -237,6 +237,12 @@ final class AppEnvironment: ObservableObject {
 
         await downloadStore.prepareInstallQueue()
         await downloadStore.loadSigningHistory()
+        let downloadsDirectory = Self.workspaceDirectory
+            .appendingPathComponent("Downloads", isDirectory: true)
+        await downloadManager.restorePersistentQueue(
+            from: PersistentDownloadQueue(
+                fileURL: downloadsDirectory.appendingPathComponent("queue-v1.json")))
+        await downloadStore.restorePersistentDownloads()
         do {
             let downloads = Self.workspaceDirectory
                 .appendingPathComponent("Downloads", isDirectory: true)

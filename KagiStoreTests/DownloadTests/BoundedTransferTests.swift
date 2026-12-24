@@ -279,6 +279,87 @@ final class BoundedTransferTests: XCTestCase {
             .appendingPathComponent(".\(transfer.id.uuidString).part")
     }
 
+    func testPersistentRestartResumesOnlyExactValidatedPartialThroughHTTPClient() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let id = UUID()
+        let partial = directory.appendingPathComponent(".\(id.uuidString).part")
+        try Data("abc".utf8).write(to: partial)
+        let request = DownloadRequest(
+            id: id, url: URL(string: "https://downloads.test/package.ipa")!,
+            destination: directory.appendingPathComponent("package.ipa"), expectedSize: 6,
+            suggestedName: "package.ipa", displayTitle: "Package", releaseChannel: "stable")
+        let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
+        try persistence.save([.init(
+            request: request, receivedBytes: 3, expectedBytes: 6,
+            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
+        let http = FakeHTTPClient(script: .stream(
+            chunks: [Data("def".utf8)], total: 3, status: 206,
+            headers: ["Content-Range": "bytes 3-5/6", "ETag": "\"fixture-v1\"", "Content-Length": "3"]))
+        let manager = DownloadManager(http: http, allowedRoot: root)
+        await manager.restorePersistentQueue(from: persistence)
+        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+
+        XCTAssertEqual(try Data(contentsOf: request.destination), Data("abcdef".utf8))
+        XCTAssertEqual(http.requests.first?.value(forHTTPHeaderField: "Range"), "bytes=3-")
+        XCTAssertEqual(http.requests.first?.value(forHTTPHeaderField: "If-Range"), "\"fixture-v1\"")
+    }
+
+    func testMissingPersistedPartialRestartsAtZero() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let id = UUID()
+        let request = DownloadRequest(
+            id: id, url: URL(string: "https://downloads.test/package.ipa")!,
+            destination: directory.appendingPathComponent("package.ipa"), expectedSize: 3)
+        let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
+        try persistence.save([.init(
+            request: request, receivedBytes: 3, expectedBytes: 3,
+            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
+        let http = FakeHTTPClient(script: .stream(
+            chunks: [Data("new".utf8)], total: 3,
+            headers: ["Content-Length": "3"]))
+        let manager = DownloadManager(http: http, allowedRoot: root)
+        await manager.restorePersistentQueue(from: persistence)
+        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+
+        XCTAssertNil(http.requests.first?.value(forHTTPHeaderField: "Range"))
+        XCTAssertEqual(try Data(contentsOf: request.destination), Data("new".utf8))
+    }
+
+    func testChangedPersistedPartialRestartsAtZero() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let id = UUID()
+        let partial = directory.appendingPathComponent(".\(id.uuidString).part")
+        try Data("xyz".utf8).write(to: partial)
+        let request = DownloadRequest(
+            id: id, url: URL(string: "https://downloads.test/package.ipa")!,
+            destination: directory.appendingPathComponent("package.ipa"), expectedSize: 3)
+        let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
+        try persistence.save([.init(
+            request: request, receivedBytes: 3, expectedBytes: 3,
+            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
+        let http = FakeHTTPClient(script: .stream(
+            chunks: [Data("new".utf8)], total: 3,
+            headers: ["Content-Length": "3"]))
+        let manager = DownloadManager(http: http, allowedRoot: root)
+        await manager.restorePersistentQueue(from: persistence)
+        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+
+        XCTAssertNil(http.requests.first?.value(forHTTPHeaderField: "Range"))
+        XCTAssertEqual(try Data(contentsOf: request.destination), Data("new".utf8))
+    }
+
     func testDuplicateRequestIdentifiersDoNotReplaceQueuedWork() async throws {
         let payload = Data("first request".utf8)
         let fake = FakeHTTPClient(

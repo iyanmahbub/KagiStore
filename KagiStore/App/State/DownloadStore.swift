@@ -327,11 +327,25 @@ final class DownloadStore: ObservableObject {
         if insertedRecoveredRow { persistHistory() }
     }
 
+    /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
+    func restorePersistentDownloads() async {
+        for (request, state) in await manager.snapshot() where !items.contains(where: { $0.id == request.id }) {
+            let title = request.displayTitle ?? request.suggestedName
+            items.append(Item(
+                id: request.id, title: title, state: state, installProgress: nil,
+                isInstall: false, speed: nil, eta: nil,
+                libraryOrigin: request.libraryOrigin,
+                librarySourceProvenance: request.sourceProvenance))
+            await observe(id: request.id, title: title)
+        }
+    }
+
     /// Starts a plain download with progress observation.
     func enqueueDownload(
         url: URL, title: String,
         expectedChecksum: String? = nil,
         expectedSize: Int64? = nil,
+        releaseChannel: String? = nil,
         libraryOrigin: LibraryEntry.Origin? = nil,
         librarySourceProvenance: LibraryEntry.SourceProvenance? = nil
     ) async {
@@ -339,7 +353,10 @@ final class DownloadStore: ObservableObject {
         let request = DownloadRequest(
             url: url, destination: destination,
             expectedChecksum: expectedChecksum,
-            expectedSize: expectedSize)
+            expectedSize: expectedSize, displayTitle: title,
+            libraryOrigin: libraryOrigin,
+            sourceProvenance: librarySourceProvenance,
+            releaseChannel: releaseChannel)
         let id = await manager.enqueue(request)
         items.append(
             Item(
@@ -978,7 +995,10 @@ final class DownloadStore: ObservableObject {
         observed.insert(id)
         await manager.observe(id) { [weak self] _, state in
             Task { @MainActor in
-                self?.applyDownloadState(state, id: id, title: title)
+                guard let self,
+                    await self.manager.state(of: id) == state
+                else { return }
+                self.applyDownloadState(state, id: id, title: title)
             }
         }
     }

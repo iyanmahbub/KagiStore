@@ -48,11 +48,19 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
     public let expectedSize: Int64?
     /// File name used for the completed download.
     public let suggestedName: String
+    /// User-facing title and safe source attribution restored with the queue.
+    public let displayTitle: String?
+    public let libraryOrigin: LibraryEntry.Origin?
+    public let sourceProvenance: LibraryEntry.SourceProvenance?
+    public let releaseChannel: String?
 
     public init(
         id: UUID = UUID(), url: URL, destination: URL,
         expectedChecksum: String? = nil, expectedSize: Int64? = nil,
-        suggestedName: String? = nil
+        suggestedName: String? = nil, displayTitle: String? = nil,
+        libraryOrigin: LibraryEntry.Origin? = nil,
+        sourceProvenance: LibraryEntry.SourceProvenance? = nil,
+        releaseChannel: String? = nil
     ) {
         self.id = id
         self.url = url
@@ -60,6 +68,33 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
         self.expectedChecksum = expectedChecksum
         self.expectedSize = expectedSize
         self.suggestedName = suggestedName ?? url.lastPathComponent
+        self.displayTitle = displayTitle
+        self.libraryOrigin = libraryOrigin
+        self.sourceProvenance = sourceProvenance
+        self.releaseChannel = releaseChannel
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, destination, expectedChecksum, expectedSize, suggestedName
+        case displayTitle, libraryOrigin, sourceProvenance, releaseChannel
+    }
+
+    /// Optional metadata was added after the initial queue schema. Decode it
+    /// tolerantly so old queue/history payloads can still be migrated.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        url = try values.decode(URL.self, forKey: .url)
+        destination = try values.decode(URL.self, forKey: .destination)
+        expectedChecksum = try values.decodeIfPresent(String.self, forKey: .expectedChecksum)
+        expectedSize = try values.decodeIfPresent(Int64.self, forKey: .expectedSize)
+        suggestedName = try values.decodeIfPresent(String.self, forKey: .suggestedName)
+            ?? url.lastPathComponent
+        displayTitle = try values.decodeIfPresent(String.self, forKey: .displayTitle)
+        libraryOrigin = try values.decodeIfPresent(LibraryEntry.Origin.self, forKey: .libraryOrigin)
+        sourceProvenance = try values.decodeIfPresent(
+            LibraryEntry.SourceProvenance.self, forKey: .sourceProvenance)
+        releaseChannel = try values.decodeIfPresent(String.self, forKey: .releaseChannel)
     }
 }
 
@@ -75,6 +110,16 @@ public actor DownloadManager {
         enum Kind: Sendable, Equatable { case entityTag, lastModified }
         let kind: Kind
         let value: String
+
+        init?(kind: String?, value: String?) {
+            guard let kind, let value, !value.isEmpty else { return nil }
+            switch kind {
+            case "etag": self.kind = .entityTag
+            case "last-modified": self.kind = .lastModified
+            default: return nil
+            }
+            self.value = value
+        }
 
         init?(response: HTTPURLResponse) {
             if let etag = response.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -112,9 +157,11 @@ public actor DownloadManager {
         let request: DownloadRequest
         var state: DownloadState
         var task: Task<Void, Never>?
+        var generation: UUID
         var attempts: Int
         var resumeValidator: ResumeValidator?
         var canResumePartial: Bool
+        var persistedPartialSize: Int64?
     }
 
     private let http: HTTPClient
@@ -129,12 +176,62 @@ public actor DownloadManager {
     /// guard. The two-gigabyte default matches the practical ceiling for
     /// on-device installs.
     private var byteLimit: Int64?
+    private var persistence: PersistentDownloadQueue?
+    private var persistedRecords: [UUID: PersistentDownloadQueue.Record] = [:]
+    private var lastPersistenceAt = Date.distantPast
 
     public static let defaultByteLimit: Int64 = 2_000_000_000
 
     /// Updates the size guard applied to subsequent transfers.
     public func setByteLimit(_ limit: Int64?) {
         byteLimit = limit
+    }
+
+    /// Installs a durable queue store and restores only records whose exact
+    /// UUID partial is a regular file of the recorded length with a validator.
+    /// Anything ambiguous is re-queued from byte zero; the existing HTTPClient
+    /// remains the only transport path and validates all resumed responses.
+    public func restorePersistentQueue(from store: PersistentDownloadQueue) {
+        guard jobs.isEmpty else { return }
+        persistence = store
+        let records = store.load()
+        for record in records {
+            let request = record.request
+            if ["completed", "failed", "cancelled"].contains(record.state) {
+                persistedRecords[request.id] = record
+                continue
+            }
+            guard jobs[request.id] == nil else { continue }
+            let partial = partialFile(for: request)
+            do { try validateOutputPaths(for: request, partialURL: partial) }
+            catch { continue }
+            let validator = ResumeValidator(kind: record.validatorKind, value: record.validatorValue)
+            let values = try? partial.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            let exactLength = Int64(values?.fileSize ?? -1) == record.receivedBytes
+            let digestMatches = exactLength && (record.partialDigest.map { saved in
+                (try? Self.partialDigest(at: partial)) == saved
+            } ?? false)
+            let safePartial = record.receivedBytes > 0 && validator != nil && digestMatches
+                && values?.isRegularFile == true && values?.isSymbolicLink != true
+            let restored = PersistentDownloadQueue.Record(
+                request: request, createdAt: record.createdAt, updatedAt: Date(),
+                receivedBytes: safePartial ? record.receivedBytes : 0,
+                expectedBytes: record.expectedBytes,
+                partialDigest: safePartial ? record.partialDigest : nil,
+                validatorKind: safePartial ? record.validatorKind : nil,
+                validatorValue: safePartial ? record.validatorValue : nil,
+                state: "queued", retries: record.retries)
+            persistedRecords[request.id] = restored
+            jobs[request.id] = Job(
+                request: request, state: .queued, task: nil, generation: UUID(),
+                attempts: max(1, record.retries + 1),
+                resumeValidator: safePartial ? validator : nil,
+                canResumePartial: safePartial,
+                persistedPartialSize: safePartial ? record.receivedBytes : nil)
+            order.append(request.id)
+        }
+        persistQueue()
+        pump()
     }
 
     /// Removes only aged, UUID-named partials in the app's downloads
@@ -214,8 +311,9 @@ public actor DownloadManager {
     public func enqueue(_ request: DownloadRequest) async -> UUID {
         guard !jobs.keys.contains(request.id) else { return request.id }
         jobs[request.id] = Job(
-            request: request, state: .queued, task: nil,
-            attempts: 1, resumeValidator: nil, canResumePartial: false)
+            request: request, state: .queued, task: nil, generation: UUID(),
+            attempts: 1, resumeValidator: nil, canResumePartial: false,
+            persistedPartialSize: nil)
         if !order.contains(request.id) {
             order.append(request.id)
         }
@@ -367,30 +465,45 @@ public actor DownloadManager {
         current = nextID
         guard var job = jobs[nextID] else { return }
         let request = job.request
+        let generation = UUID()
+        job.generation = generation
         job.task = Task { [weak self] in
-            await self?.run(request)
+            await self?.run(request, generation: generation)
         }
         jobs[nextID] = job
     }
 
-    private func run(_ request: DownloadRequest) async {
+    private func run(_ request: DownloadRequest, generation: UUID) async {
+        guard jobs[request.id]?.generation == generation else { return }
         if case .cancelled? = jobs[request.id]?.state {
-            finishWorker(for: request)
+            finishWorker(for: request, generation: generation)
             return
         }
         let partialURL = partialFile(for: request)
         do {
             try validateOutputPaths(for: request, partialURL: partialURL)
         } catch {
-            setState(.failed(error.localizedDescription), for: request.id)
-            finishWorker(for: request)
+            setState(.failed(error.localizedDescription), for: request.id, generation: generation)
+            finishWorker(for: request, generation: generation)
             return
         }
         guard let initialJob = jobs[request.id] else {
-            finishWorker(for: request)
+            finishWorker(for: request, generation: generation)
             return
         }
         var existing = initialJob.canResumePartial ? Self.fileSize(at: partialURL) : 0
+        if let expectedPartialSize = initialJob.persistedPartialSize,
+            existing != expectedPartialSize
+        {
+            existing = 0
+            try? removePartialFile(at: partialURL)
+            if var job = jobs[request.id] {
+                job.canResumePartial = false
+                job.resumeValidator = nil
+                job.persistedPartialSize = nil
+                jobs[request.id] = job
+            }
+        }
         if existing > 0, initialJob.resumeValidator == nil {
             // A partial without a validator cannot be safely joined to a later
             // representation. Restart rather than guessing that the URL is immutable.
@@ -403,7 +516,7 @@ public actor DownloadManager {
 
         setState(
             .running(received: existing, total: request.expectedSize),
-            for: request.id)
+            for: request.id, generation: generation)
 
         do {
             guard request.url.scheme?.lowercased() == "https",
@@ -424,13 +537,14 @@ public actor DownloadManager {
                 throw StoreError.downloadTooLarge(limit: byteLimit)
             }
             if existing == 0, jobs[request.id]?.resumeValidator == nil {
-                await discoverResumeValidator(for: request)
+                await discoverResumeValidator(for: request, generation: generation)
                 try Task.checkCancellation()
             }
 
             var transfer = try await fetch(
                 request, partialURL: partialURL,
-                resumeFrom: existing, validator: jobs[request.id]?.resumeValidator)
+                resumeFrom: existing, validator: jobs[request.id]?.resumeValidator,
+                generation: generation)
             var resumed = existing > 0 && Self.isValidRangeResponse(
                 transfer.response, startingAt: existing,
                 received: transfer.received, expectedSize: request.expectedSize,
@@ -446,7 +560,7 @@ public actor DownloadManager {
                 }
                 transfer = try await fetch(
                     request, partialURL: partialURL,
-                    resumeFrom: 0, validator: nil)
+                    resumeFrom: 0, validator: nil, generation: generation)
                 resumed = false
             }
             if !resumed {
@@ -471,11 +585,11 @@ public actor DownloadManager {
                     url: request.url.absoluteString)
             }
 
-            setState(.verifying, for: request.id)
+            setState(.verifying, for: request.id, generation: generation)
             let finalURL = try finalize(
                 partial: partialURL, request: request,
                 received: transfer.received)
-            setState(.finished(finalURL), for: request.id)
+            setState(.finished(finalURL), for: request.id, generation: generation)
             log.info("downloads", "Finished \(request.suggestedName)")
         } catch {
             // pause()/cancel() may already have moved this job to a terminal
@@ -485,18 +599,18 @@ public actor DownloadManager {
                 break
             default:
                 _ = removePartial(for: request)
-                setState(.failed(error.localizedDescription), for: request.id)
+                setState(.failed(error.localizedDescription), for: request.id, generation: generation)
                 log.error(
                     "downloads",
                     "Failed \(request.suggestedName): \(error.localizedDescription)")
             }
         }
 
-        finishWorker(for: request)
+        finishWorker(for: request, generation: generation)
     }
 
-    private func finishWorker(for request: DownloadRequest) {
-        guard current == request.id else { return }
+    private func finishWorker(for request: DownloadRequest, generation: UUID) {
+        guard current == request.id, jobs[request.id]?.generation == generation else { return }
         if case .cancelled? = jobs[request.id]?.state {
             removePartial(for: request)
             observers[request.id] = nil
@@ -507,7 +621,7 @@ public actor DownloadManager {
 
     private func fetch(
         _ request: DownloadRequest, partialURL: URL,
-        resumeFrom: Int64, validator: ResumeValidator?
+        resumeFrom: Int64, validator: ResumeValidator?, generation: UUID
     ) async throws
         -> (response: HTTPURLResponse, received: Int64)
     {
@@ -526,25 +640,28 @@ public actor DownloadManager {
             sink.write(chunk)
             let received = sink.receivedBytes
             let total = request.expectedSize ?? responseTotal.map { $0 + resumeFrom }
-            Task { await self?.reportProgress(request.id, received: received, total: total) }
+            Task { await self?.reportProgress(
+                request.id, generation: generation, received: received, total: total) }
         }
         try sink.close()
         try sink.throwIfWriteFailed()
         return (response, sink.receivedBytes)
     }
 
-    private func discoverResumeValidator(for request: DownloadRequest) async {
-        guard jobs[request.id]?.resumeValidator == nil else { return }
+    private func discoverResumeValidator(for request: DownloadRequest, generation: UUID) async {
+        guard jobs[request.id]?.generation == generation,
+            jobs[request.id]?.resumeValidator == nil else { return }
         do {
             var head = URLRequest(url: request.url)
             head.httpMethod = "HEAD"
             let response = try await http.metadata(for: head)
             guard (200..<300).contains(response.statusCode),
                 let validator = ResumeValidator(response: response),
-                var job = jobs[request.id]
+                var job = jobs[request.id], job.generation == generation
             else { return }
             job.resumeValidator = validator
             jobs[request.id] = job
+            persistQueue(force: true)
         } catch {
             // A full transfer remains usable; pause/resume will restart from
             // byte zero if the origin cannot provide a representation validator.
@@ -653,8 +770,10 @@ public actor DownloadManager {
         return destination
     }
 
-    private func reportProgress(_ id: UUID, received: Int64, total: Int64?) {
-        guard var job = jobs[id], received >= 0,
+    private func reportProgress(
+        _ id: UUID, generation: UUID, received: Int64, total: Int64?
+    ) {
+        guard var job = jobs[id], job.generation == generation, received >= 0,
             case .running(let previous, let previousTotal) = job.state,
             received >= previous
         else { return }
@@ -666,8 +785,8 @@ public actor DownloadManager {
         notify(job)
     }
 
-    private func setState(_ state: DownloadState, for id: UUID) {
-        guard var job = jobs[id] else { return }
+    private func setState(_ state: DownloadState, for id: UUID, generation: UUID? = nil) {
+        guard var job = jobs[id], generation == nil || job.generation == generation else { return }
         // Never let a late transition walk a job backwards out of a state the
         // user explicitly chose (pause/cancel).
         switch (job.state, state) {
@@ -690,6 +809,66 @@ public actor DownloadManager {
 
     private func notify(_ job: Job) {
         observers[job.request.id]?(job.request, job.state)
+        let force: Bool
+        if case .running = job.state { force = false } else { force = true }
+        persistQueue(force: force)
+    }
+
+    private func persistQueue(force: Bool = false) {
+        guard let persistence else { return }
+        let now = Date()
+        guard force || now.timeIntervalSince(lastPersistenceAt) >= 1 else { return }
+        lastPersistenceAt = now
+        for (id, job) in jobs {
+            guard job.request.url.query == nil, job.request.url.fragment == nil,
+                  job.request.url.user == nil, job.request.url.password == nil else {
+                persistedRecords[id] = nil
+                continue
+            }
+            let received: Int64
+            let total: Int64?
+            let stateName: String
+            switch job.state {
+            case .queued: received = job.persistedPartialSize ?? 0; total = job.request.expectedSize; stateName = "queued"
+            case .running(let bytes, let value): received = bytes; total = value; stateName = "running"
+            case .paused(let bytes, let value): received = bytes; total = value; stateName = "paused"
+            case .verifying: received = 0; total = job.request.expectedSize; stateName = "verifying"
+            case .finished(let url): received = Self.fileSize(at: url); total = received; stateName = "completed"
+            case .failed: received = persistedRecords[id]?.receivedBytes ?? 0; total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "failed"
+            case .cancelled: received = persistedRecords[id]?.receivedBytes ?? 0; total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "cancelled"
+            }
+            let validator = job.resumeValidator
+            let validatorKind: String?
+            if let validator { validatorKind = validator.kind == .entityTag ? "etag" : "last-modified" }
+            else { validatorKind = nil }
+            let old = persistedRecords[id]
+            let partialDigest: String?
+            if received > 0, stateName != "completed",
+                Self.fileSize(at: partialFile(for: job.request)) == received,
+                force || (old?.receivedBytes == received && old?.partialDigest != nil)
+            {
+                partialDigest = try? Self.partialDigest(at: partialFile(for: job.request))
+            } else {
+                partialDigest = nil
+            }
+            let failureClass: String?
+            switch stateName {
+            case "completed": failureClass = "completed"
+            case "failed": failureClass = "transfer-failed"
+            case "cancelled": failureClass = "user-cancelled"
+            default: failureClass = nil
+            }
+            persistedRecords[id] = PersistentDownloadQueue.Record(
+                request: job.request, createdAt: old?.createdAt ?? now, updatedAt: now,
+                receivedBytes: received, expectedBytes: total,
+                partialDigest: partialDigest,
+                validatorKind: validatorKind ?? old?.validatorKind,
+                validatorValue: validator?.value ?? old?.validatorValue,
+                state: stateName, failureClassification: failureClass,
+                retries: max(0, job.attempts - 1))
+        }
+        do { try persistence.save(Array(persistedRecords.values)) }
+        catch { log.error("downloads", "Could not atomically save download queue metadata.") }
     }
 
     private func validateOutputPaths(
@@ -835,6 +1014,18 @@ public actor DownloadManager {
     private static func fileSize(at url: URL) -> Int64 {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attributes?[.size] as? Int64) ?? 0
+    }
+
+    /// Hashes a checkpoint in bounded memory so same-size local mutation can
+    /// never be mistaken for the original prefix during restart recovery.
+    private static func partialDigest(at url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let data = try handle.read(upToCount: 64 * 1024), !data.isEmpty {
+            hasher.process(data)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 

@@ -808,6 +808,7 @@ struct AppDetailsView: View {
                 title: "Download · \(app.name) · \(chosenVersion.versionString)",
                 expectedChecksum: link.checksum,
                 expectedSize: link.size,
+                releaseChannel: chosenVersion.channel,
                 libraryOrigin: libraryOrigin,
                 librarySourceProvenance: provenance)
             isDownloadingForLibrary = false
