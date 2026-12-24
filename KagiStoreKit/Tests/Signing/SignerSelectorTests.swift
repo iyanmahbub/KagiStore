@@ -52,9 +52,20 @@ final class SignerSelectorTests: XCTestCase {
             try SignerSelector().select(
                 required: impossible, configuration: .default)
         ) { error in
-            guard case StoreError.noCompatibleSigner = error else {
+            guard case StoreError.noCompatibleSigner(let detail) = error else {
                 return XCTFail("expected noCompatibleSigner, got \(error)")
             }
+            XCTAssertTrue(detail.contains("0x100000"), "unknown bits must be explicit")
+        }
+    }
+
+    func testExplicitBackendSelectionPathsRemainDistinct() throws {
+        for selection in [SigningBackendSelection.core, .standard, .native] {
+            let signer = try SignerSelector().select(
+                required: baseline,
+                configuration: SigningConfiguration(
+                    selection: selection, allowFallback: false))
+            XCTAssertEqual(signer.id, selection)
         }
     }
 

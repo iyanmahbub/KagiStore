@@ -16,16 +16,18 @@ final class CoreSigningTests: XCTestCase {
         XCTAssertEqual(signer.displayName, "Core")
     }
 
-    func testDeclaresTheNativeCapabilitiesItDelivers() {
+    func testDeclaresTheCombinedCapabilitiesItCanNegotiate() {
         let signer = CoreSigner()
         XCTAssertTrue(signer.supports(.baseline))
         XCTAssertTrue(signer.supports(.tweakInjection))
-        // The hybrid runs Native first, so it delivers Native's set —
-        // deep re-parsing included — and falls back to Standard only
-        // for requests Standard can serve.
-        XCTAssertEqual(signer.capabilities, NativeSigner().capabilities)
+        // The hybrid's public set is the union of its inner engines.
+        // Standard is a controlled pre-execution fallback only; its deep
+        // verifier is shared with Native, while injection remains Native-only.
+        XCTAssertEqual(
+            signer.capabilities,
+            NativeSigner().capabilities.union(StandardSigner().capabilities))
         XCTAssertTrue(signer.supports(.deepVerification))
-        XCTAssertFalse(StandardSigner().supports(.deepVerification))
+        XCTAssertTrue(StandardSigner().supports(.deepVerification))
     }
 
     func testAutomaticWalkPrefersCoreForInjection() throws {

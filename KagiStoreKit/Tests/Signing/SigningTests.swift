@@ -421,7 +421,7 @@ final class SigningTests: XCTestCase {
                 XCTAssertEqual(failure.attemptedBackends, [.core])
                 XCTAssertEqual(failure.executedBackend, .native)
                 XCTAssertEqual(failure.failures.count, 1)
-                XCTAssertTrue(failure.failures[0].contains("Core failed:"))
+                XCTAssertTrue(failure.failures[0].contains("Native failed:"))
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: request.outputURL.path))
         }

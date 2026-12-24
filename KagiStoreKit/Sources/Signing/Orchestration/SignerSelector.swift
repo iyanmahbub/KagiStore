@@ -98,8 +98,15 @@ public struct SignerSelector: Sendable {
                 Self.describe(SigningCompatibility.required(for: request)))
         }
         let started = Date()
+        let signer: any CodeSigner
+        if backend == .core {
+            signer = CoreSigner(
+                allowStandardFallback: configuration.allowFallback)
+        } else {
+            signer = backend.makeSigner()
+        }
         do {
-            let result = try await backend.makeSigner().sign(request)
+            let result = try await signer.sign(request)
             let executedBackendID = result.executedBackendID ?? backend.rawValue
             let executedBackendName = result.executedBackendName ?? backend.displayName
             let report = SigningReport(
@@ -126,6 +133,11 @@ public struct SignerSelector: Sendable {
             {
                 throw CancellationError()
             }
+            if let failure = error as? SigningRunFailure {
+                // Core reports its actual inner engine and preserves both
+                // capability-transition diagnostics and terminal causes.
+                throw failure
+            }
             let executedBackend: SigningBackendSelection?
             #if canImport(Security)
                 executedBackend = backend == .core ? .native : backend
@@ -141,14 +153,26 @@ public struct SignerSelector: Sendable {
 
     private static func describe(_ capabilities: SigningCapabilities) -> String {
         let names: [(SigningCapabilities, String)] = [
+            (.bundleStaging, "bundle staging"),
             (.metadataEdits, "metadata edits"),
             (.tweakInjection, "tweak injection"),
+            (.entitlementsRewrite, "entitlement rewriting"),
+            (.profileEmbedding, "profile embedding"),
+            (.multiImageSigning, "multi-image signing"),
+            (.structuralVerification, "structural verification"),
             (.deepVerification, "deep verification"),
         ]
-        let missing = names.filter { capabilities.contains($0.0) }.map(\.1)
-        if missing.isEmpty {
-            return "the baseline signing capabilities"
+        let described = names.filter { capabilities.contains($0.0) }.map(\.1)
+        let known = names.reduce(into: SigningCapabilities(rawValue: 0)) {
+            $0.insert($1.0)
         }
-        return missing.joined(separator: ", ")
+        let unknownBits = capabilities.rawValue & ~known.rawValue
+        var details = described
+        if unknownBits != 0 {
+            details.append("unknown capability bits 0x\(String(unknownBits, radix: 16))")
+        }
+        return details.isEmpty
+            ? "the baseline signing capabilities"
+            : details.joined(separator: ", ")
     }
 }
