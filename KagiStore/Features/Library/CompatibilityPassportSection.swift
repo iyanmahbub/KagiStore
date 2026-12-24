@@ -124,16 +124,16 @@ struct CompatibilityPassportSection: View {
                 Text(refreshError).font(.caption).foregroundStyle(Theme.warning)
             }
             Button {
-                Task { await refresh() }
+                Task { await refresh(force: true) }
             } label: {
                 Label("Refresh passport", systemImage: "arrow.clockwise")
             }
         }
-        .task(id: refreshKey) { await refresh() }
+        .task(id: refreshKey) { await refresh(force: false) }
     }
 
     @MainActor
-    private func refresh() async {
+    private func refresh(force: Bool) async {
         refreshGeneration &+= 1
         let generation = refreshGeneration
         let requestedKey = refreshKey
@@ -152,6 +152,18 @@ struct CompatibilityPassportSection: View {
             let facts = deviceFacts
             let currentSigning = signing
             let sourcePublisher = publisher
+            if !force {
+                let cached = await Task.detached(priority: .utility) {
+                    service.cached(
+                        for: currentReport, device: facts,
+                        signing: currentSigning, publisher: sourcePublisher)
+                }.value
+                guard generation == refreshGeneration, requestedKey == refreshKey else { return }
+                if let cached {
+                    passport = cached
+                    return
+                }
+            }
             let refreshed = try await Task.detached(priority: .utility) {
                 try service.refresh(
                     from: currentReport, device: facts,
