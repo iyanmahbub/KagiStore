@@ -453,6 +453,26 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(SourceListCodec.detectFormat("https://a.test/x"), .text)
     }
 
+    func testImportsPublishedAltSourceObfuscatedAndDelimitedShares() throws {
+        // Generated using the pinned AltSourceKit public share key format.
+        let obfuscated = "source[5GHxhb1U7LczkY9gsTYKeNS0eg5D1LEPTrbwg3Of0OJxMQSdBGt9pCr6Ny0y4LqxOog6opDbmcSHOgg=]"
+        let decoded = try SourceListCodec.importList(obfuscated, format: .text)
+        XCTAssertEqual(decoded.urls, [
+            URL(string: "https://one.example/feed.json")!,
+            URL(string: "https://two.example/feed.json")!,
+        ])
+
+        let delimited = "aHR0cHM6Ly9vbmUuZXhhbXBsZS9mZWVkLmpzb25bSyRdaHR0cHM6Ly90d28uZXhhbXBsZS9mZWVkLmpzb24="
+        let decodedDelimited = try SourceListCodec.importList(delimited, format: .text)
+        XCTAssertEqual(decodedDelimited.urls, decoded.urls)
+    }
+
+    func testEncryptedSourceCodecRejectsOversizedShareBeforeDecoding() {
+        let oversized = String(repeating: "A", count: EncryptedSourceCodec.maximumShareBytes + 1)
+        XCTAssertFalse(EncryptedSourceCodec.looksLikeShare(oversized))
+        XCTAssertNil(EncryptedSourceCodec.shareStrings(oversized))
+    }
+
     func testImportBoundsDocumentSizeAndNetworkRequests() {
         let oversized = String(repeating: "x", count: SourceListCodec.maximumDocumentBytes + 1)
         XCTAssertThrowsError(try SourceListCodec.importList(oversized, format: .text)) { error in

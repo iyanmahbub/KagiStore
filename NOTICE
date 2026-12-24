@@ -1,9 +1,20 @@
 KagiStore
 Copyright (C) 2026 The KagiStore contributors
 
-This product is an independent, from-scratch implementation of an on-device
-iOS storefront and sideloading toolkit. It is not affiliated with, endorsed by,
-or sponsored by Apple Inc.
+This product is an independent implementation of an on-device iOS storefront
+and sideloading toolkit. Components reused from third parties are identified
+below and in their included license notices. It is not affiliated with,
+endorsed by, or sponsored by Apple Inc.
+
+The published 5,055-byte XOR table embedded in
+`KagiStoreKit/Sources/Sources/Security/EncryptedSourceCodec.swift` is reused
+from `AltSourceKit/Sources/AltSourceKit/Utilities/Key/EsignSourceKey.swift`
+at `NuzProjects/Quill` commit
+`8c377862f7c1f10dd5657dc31aa3d28f92fc16b0`, Copyright 2025 CLARATION,
+licensed under the MIT License. The license text is included at
+`KagiStoreKit/Dependencies/LICENSE-AltSourceKit`. KagiStore's bounded share
+parser and URL validation are separate adaptations; the upstream
+`ASDecrypt`/`ASDeobfuscator` implementations are not copied.
 
 The prefix-aware provisioning-profile matching rule in
 `KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` is

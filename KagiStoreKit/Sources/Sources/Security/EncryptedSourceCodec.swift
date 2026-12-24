@@ -14,9 +14,14 @@ import Foundation
 /// one piece of text; this codec turns the first two into candidate URL
 /// strings so `SourceListCodec` can validate them like any other list.
 public enum EncryptedSourceCodec {
+    /// Keep share decoding bounded even for callers that use this codec
+    /// directly instead of going through `SourceListCodec`.
+    public static let maximumShareBytes = 256 * 1_024
+
     /// True when the text carries one of the shareable encodings instead
     /// of a plain list.
     public static func looksLikeShare(_ text: String) -> Bool {
+        guard text.utf8.count <= maximumShareBytes else { return false }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
         if trimmed.hasPrefix("source[") { return true }
@@ -33,6 +38,7 @@ public enum EncryptedSourceCodec {
     /// Decodes a shareable blob into candidate URL strings. Returns nil
     /// when the text is not one of the known encodings.
     public static func shareStrings(_ text: String) -> [String]? {
+        guard text.utf8.count <= maximumShareBytes else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if trimmed.hasPrefix("source[") {
@@ -87,7 +93,9 @@ public enum EncryptedSourceCodec {
 
     /// The published XOR key for the `source[...]` share format. The key
     /// is part of the format, not a secret: every tool that reads these
-    /// blobs embeds the same table.
+    /// blobs embeds the same table. This 5,055-byte table is reused from
+    /// AltSourceKit's `EsignSourceKey.swift`; see NOTICE and the included MIT
+    /// license. Decoding and validation here are KagiStore's bounded adapter.
     private static let scrambleKeyCount = 5055
     private static let scrambleKey: [UInt8] = [
         0x8c, 0x15, 0x85, 0xf5, 0xce, 0x6e, 0xc3, 0x98, 0x5c, 0xff, 0xea, 0x4e,

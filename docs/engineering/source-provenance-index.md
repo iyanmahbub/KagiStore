@@ -163,3 +163,15 @@ Concrete pairing/device paths were re-opened at all 14 repository revisions abov
 ## Scope and validation caveat
 
 Repository pins and listed source blobs were reported as verified in the source audit; this record does not imply that every path in each upstream repository was reviewed, that upstream tests were run, or that KagiStore’s Swift changes compiled. Apple-platform validation remains a macOS CI requirement. See `SOURCE_AUDIT_PROGRESS.md` and `docs/engineering/master-feature-inventory.json` for complete per-feature coverage and gaps.
+
+## Verified source reuse added after the pinned review
+
+### SRC-ENC-001 — published AltSource share-key table
+
+- **Upstream:** `NuzProjects/Quill` at `8c377862f7c1f10dd5657dc31aa3d28f92fc16b0`; nested component `AltSourceKit` declares MIT in `AltSourceKit/LICENSE` (Copyright 2025 CLARATION).
+- **Original source:** `AltSourceKit/Sources/AltSourceKit/Utilities/Key/EsignSourceKey.swift`.
+- **KagiStore destination:** `KagiStoreKit/Sources/Sources/Security/EncryptedSourceCodec.swift`.
+- **Reused material:** the published 5,055-byte XOR share-format key table; byte-for-byte equality was checked against the pinned upstream file. The `ASDecrypt`/`ASDeobfuscator` implementation was inspected but was **not** copied. KagiStore retains its own bounded decoder, input validation, and URL-list admission.
+- **Call path:** Quill `SourcesAddView` calls `ASDeobfuscator.decode`; that calls AltSourceKit `ASDecrypt` and `EsignSourceKey`. KagiStore `SourceListCodec.importList` calls `EncryptedSourceCodec.shareStrings`, then applies its existing URL validation, deduplication, and maximum-entry checks.
+- **License compliance:** the exact MIT license text is included at `KagiStoreKit/Dependencies/LICENSE-AltSourceKit`, and `NOTICE` records the source and attribution.
+- **Regression coverage:** KagiStore `KagiStoreKit/Tests/Sources/SourceTests.swift` now exercises the published `source[...]` form, the base64-delimited form, and rejection of oversized direct codec input. XCTest was not run in this environment.

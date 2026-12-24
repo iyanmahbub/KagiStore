@@ -328,3 +328,27 @@ This is a focused continuation for the selected certificate/profile work, not a 
 - `PackageGraph` produces bounded deterministic nodes and distinct archive-containment versus inferred static-dependency edges. Unresolved, ambiguous, architecture-mismatched and system-path observations remain separate evidence; unresolved or ambiguous references never receive a fabricated target edge. `PackageGraphView` provides selectable nodes/relationships, bundle/profile/architecture/entitlement details, run paths, findings and explicit unavailable/incomplete states.
 - IPA Inspector supports up to 16 inspected packages, explicit left/right comparison selection and selection of retained Library IPA/TIPA packages. The Library row context action opens comparison for the retained package and permits selecting other retained packages. Export uses the production comparison report; labels are not comparison evidence.
 - Added focused XCTest source coverage for identical and version-only packages, added/removed/changed extensions, frameworks, bundle identifiers and duplicate identifiers, architectures, profiles/entitlement keys, added/removed/unresolved/ambiguous dependencies, run paths, graph relationship separation, missing/malformed/large metadata bounds, incomplete comparisons, stale inputs, deterministic exports and cancellation. XCTest has not run because the Apple/Swift toolchain is unavailable here; available script checks are recorded separately for this commit.
+
+## 2026-12-18 source-first follow-up: AltSource share decoding
+
+Fetched the 14 selected upstream archives from `codeload.github.com` at the exact
+pinned SHAs in `docs/engineering/master-feature-inventory.json`. The extracted
+regular-file counts match the inventory for all 14 snapshots (4,459 files total).
+This validates the downloaded snapshot selection at the expected-tree-size level;
+it does not change the overall `PARTIAL_PATH_REVIEW` status or imply complete
+behavior, dependency-closure, or license review of all repositories.
+
+A focused call-path comparison found directly reusable material in Quill's
+nested MIT-licensed AltSourceKit: Quill `SourcesAddView` -> `ASDeobfuscator` ->
+`ASDecrypt` -> `EsignSourceKey.swift`. The 5,055-byte published key table in
+KagiStore's `EncryptedSourceCodec.swift` is byte-for-byte identical to the pinned
+AltSourceKit table. This is actual data reuse; the earlier blanket note that no
+upstream code was copied is superseded for this key table only. The source
+algorithm was not copied: KagiStore retains its own parser, adds a 256 KiB direct
+codec limit, and continues to validate/deduplicate URLs and cap accepted entries.
+The MIT license is included and attribution is in `NOTICE` and
+`docs/engineering/source-provenance-index.md`.
+
+Regression tests were added for the encrypted `source[...]` and base64-delimited
+formats plus oversized direct codec input. `git diff --check` passes; XCTest,
+Swift build, simulator, Apple service, and device validation were not run.
