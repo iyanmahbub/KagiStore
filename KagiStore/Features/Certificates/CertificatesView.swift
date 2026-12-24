@@ -317,6 +317,8 @@ struct CertificatesView: View {
                     LabeledContent("Signing key", value: signingKeyDescription(identity.signingKeyStatus))
                         .font(.caption)
                     if let assessment = identityAssessment(for: identity) {
+                        LabeledContent("Local identity status", value: assessment.state.title)
+                            .font(.caption)
                         ForEach(assessment.findings) { finding in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(

@@ -39,6 +39,7 @@ struct SigningPreparationSummaryView: View {
                 Text("These inspection and local-profile comparisons do not authorize signing. Signing Studio and the strict signing pipeline revalidate the selected identity, every bundle profile, entitlements, and output signatures.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                LabeledContent("Final signing verification", value: SigningDiagnosticState.notChecked.title)
             }
 
             if let integrity {
@@ -219,6 +220,10 @@ struct SigningPreparationSummaryView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(assessment.name) · \(assessment.bundleIdentifier)")
                             .font(.subheadline.weight(.medium))
+                        Label(assessment.state.title, systemImage: assessment.state == .blocked
+                            ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(assessment.state == .blocked ? Theme.danger : Theme.warning)
                         ForEach(assessment.blockers + assessment.warnings) { finding in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(
