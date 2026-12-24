@@ -40,10 +40,18 @@ public struct MachOImage {
     public private(set) var bytes: [UInt8]
     /// Offset of the `LC_CODE_SIGNATURE` command, when present.
     public private(set) var codeSignatureCommandOffset: Int?
-    /// `dataoff` of the existing signature, when present.
-    public private(set) var signatureDataOffset: Int?
     /// `datasize` of the existing signature, when present.
     public private(set) var signatureDataSize: Int?
+    /// CPU type and subtype from the validated thin Mach-O header.
+    public let cpuType: UInt32
+    public let cpuSubtype: UInt32
+    /// Mach-O file type from the validated header (for example MH_EXECUTE or MH_DYLIB).
+    public let fileType: UInt32
+
+    /// Canonical architecture label used by package-injection preflight.
+    public var architectureName: String {
+        Self.architectureName(cpuType: cpuType, cpuSubtype: cpuSubtype)
+    }
 
     private let headerSize = 32
     private var ncmds: UInt32
@@ -74,6 +82,9 @@ public struct MachOImage {
         guard bytes.count >= 32 else { throw MachOError.truncated }
 
         let magic = Self.u32(bytes, at: 0)
+        self.cpuType = Self.u32(bytes, at: 4)
+        self.cpuSubtype = Self.u32(bytes, at: 8)
+        self.fileType = Self.u32(bytes, at: 12)
         if magic == Self.fatMagic || magic == Self.fatMagicSwapped {
             throw MachOError.universalUnsupported
         }
@@ -132,6 +143,21 @@ public struct MachOImage {
                 isEncrypted = true
             }
             cursor += Int(commandSize)
+        }
+    }
+
+    /// Maps CPU fields to the conservative architecture names used by the
+    /// injection preflight. Unknown CPU values stay explicit, never inferred.
+    public static func architectureName(cpuType: UInt32, cpuSubtype: UInt32 = 0) -> String {
+        switch cpuType {
+        case 0x0100_000C:
+            return cpuSubtype & 0x00FF_FFFF == 2 ? "arm64e" : "arm64"
+        case 0x0100_0007:
+            return cpuSubtype & 0x00FF_FFFF == 8 ? "x86_64h" : "x86_64"
+        case 12: return "arm"
+        case 7: return "i386"
+        case 0x0200_000C: return "arm64_32"
+        default: return "cpu-0x" + String(cpuType, radix: 16)
         }
     }
 
@@ -342,6 +368,33 @@ public struct MachOImage {
     public static let lcIdDylib: UInt32 = 0x0D
     public static let lcLoadWeakDylib: UInt32 = 0x18
     public static let lcReexportDylib: UInt32 = 0x1F
+    public static let lcLazyLoadDylib: UInt32 = 0x20
+    public static let lcLoadUpwardDylib: UInt32 = 0x8000_0023
+    public static let lcRpath: UInt32 = 0x8000_001C
+
+    /// Runtime search paths declared by `LC_RPATH` commands.
+    public var runPaths: [String] {
+        var paths: [String] = []
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            if command == Self.lcRpath {
+                guard commandSize >= 12 else { break }
+                let stringOffset = Int(Self.u32(bytes, at: cursor + 8))
+                let start = cursor + stringOffset
+                let end = cursor + commandSize
+                if stringOffset >= 12, start < end {
+                    let value = String(decoding: bytes[start..<end].prefix(while: { $0 != 0 }), as: UTF8.self)
+                    if !value.isEmpty { paths.append(value) }
+                }
+            }
+            cursor += commandSize
+        }
+        return paths
+    }
 
     /// Paths referenced by the image's dylib load commands, in table order.
     public var dylibLoadPaths: [String] {
@@ -353,7 +406,29 @@ public struct MachOImage {
             let commandSize = Int(Self.u32(bytes, at: cursor + 4))
             guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
             if command == Self.lcLoadDylib || command == Self.lcIdDylib
-                || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib,
+                || command == Self.lcLoadWeakDylib || command == Self.lcReexportDylib
+                || command == Self.lcLazyLoadDylib || command == Self.lcLoadUpwardDylib,
+                let path = dylibPath(at: cursor)
+            {
+                paths.append(path)
+            }
+            cursor += commandSize
+        }
+        return paths
+    }
+
+    /// Non-ID load references used for dependency discovery.
+    public var dylibDependencies: [String] {
+        var paths: [String] = []
+        var cursor = headerSize
+        for _ in 0..<ncmds {
+            guard cursor + 8 <= loadCommandsEnd else { break }
+            let command = Self.u32(bytes, at: cursor)
+            let commandSize = Int(Self.u32(bytes, at: cursor + 4))
+            guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
+            if command == Self.lcLoadDylib || command == Self.lcLoadWeakDylib
+                || command == Self.lcReexportDylib || command == Self.lcLazyLoadDylib
+                || command == Self.lcLoadUpwardDylib,
                 let path = dylibPath(at: cursor)
             {
                 paths.append(path)
@@ -414,7 +489,8 @@ public struct MachOImage {
             guard commandSize >= 8, cursor + commandSize <= loadCommandsEnd else { break }
             let isDylib =
                 command == Self.lcLoadDylib || command == Self.lcLoadWeakDylib
-                || command == Self.lcReexportDylib
+                || command == Self.lcReexportDylib || command == Self.lcLazyLoadDylib
+                || command == Self.lcLoadUpwardDylib
             let path = isDylib ? dylibPath(at: cursor) : nil
             if let path, paths.contains(path) {
                 removed += 1

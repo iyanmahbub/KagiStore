@@ -23,6 +23,7 @@ struct PackageOptionsSheet: View {
     @State private var showIconImporter = false
     @State private var showEntitlementImporter = false
     @State private var iconImportError: String?
+    @State private var injectionImportError: String?
     @State private var entitlementImportError: String?
     @State private var newEntitlementKey = ""
     @State private var newEntitlementValue = ""
@@ -60,12 +61,14 @@ struct PackageOptionsSheet: View {
             }
             .fileImporter(
                 isPresented: $showInjectionImporter,
-                allowedContentTypes: [.data, UTType("public.unix-library") ?? .data],
+                allowedContentTypes: [.data, .folder, UTType("public.unix-library") ?? .data],
                 allowsMultipleSelection: true
             ) { result in
                 guard case .success(let urls) = result else { return }
                 for url in urls {
-                    packageOptionsStore.addInjection(url)
+                    if let error = packageOptionsStore.addInjection(url) {
+                        injectionImportError = error
+                    }
                 }
             }
             .fileImporter(
@@ -505,10 +508,17 @@ struct PackageOptionsSheet: View {
             } label: {
                 Label("Add tweak file", systemImage: "plus")
             }
+            .alert("Tweak Payload", isPresented: Binding(
+                get: { injectionImportError != nil },
+                set: { if !$0 { injectionImportError = nil } })) {
+                Button("OK", role: .cancel) { injectionImportError = nil }
+            } message: {
+                Text(injectionImportError ?? "")
+            }
         } header: {
             Text("Tweak injection")
         } footer: {
-            Text("Pick .dylib or .deb payloads. They are copied into the bundle and linked before signing.")
+            Text("Supported payloads are thin matching-architecture .dylibs, safe dynamic-framework folders, and .deb packages containing .dylibs. Symlinked frameworks, .bundle files, and other payloads are rejected. A clean static dependency scan cannot guarantee runtime compatibility.")
         }
     }
 

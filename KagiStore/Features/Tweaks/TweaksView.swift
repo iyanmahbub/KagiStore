@@ -54,7 +54,7 @@ struct TweaksView: View {
                 }
             } footer: {
                 Text(
-                    "The same Package Options used by Store installs holds the selected .dylib or .deb files. File access is session-scoped; reselect payloads after relaunch."
+                    "The same Package Options used by Store installs holds selected thin .dylibs, dynamic frameworks, and .deb payloads. Compatibility is checked before signing but cannot be guaranteed; file access is session-scoped, so reselect payloads after relaunch."
                 )
             }
         }

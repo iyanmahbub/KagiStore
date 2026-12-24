@@ -10,9 +10,7 @@ import Foundation
 /// main executable references it.
 public struct InjectionOptions: Sendable, Codable, Equatable {
     public enum LoadPath: String, Sendable, Codable, CaseIterable {
-        /// `@executable_path/` — resolved next to the main binary.
         case executablePath = "@executable_path"
-        /// `@rpath/` — resolved through the bundle's runpath list.
         case rpath = "@rpath"
     }
 
@@ -21,13 +19,9 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
         case frameworks = "/Frameworks/"
     }
 
-    /// Prefix written into the new `LC_LOAD_DYLIB`.
     public var loadPath: LoadPath
-    /// Bundle subfolder the dylib is copied into.
     public var folder: Folder
-    /// Also link the dylib into every app extension executable.
     public var injectIntoExtensions: Bool
-    /// Paths (inside the bundle) whose load commands should be stripped.
     public var removeLoadCommands: [String]
 
     public init(
@@ -43,20 +37,75 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
     }
 }
 
-/// Copies tweak files into an app bundle and links them into its
-/// executables before signing.
-///
-/// Supported payloads are loose dylibs, frameworks, bundles, and Debian
-/// packages whose data archive contains them. The re-linking steps run
-/// through `MachOImage`, so an image that cannot take the new load
-/// command fails the injection loudly instead of producing a package
-/// that crashes at launch.
+/// Preflight findings for an explicitly selected injection set. Architecture
+/// blockers fail injection; unresolved non-system dependencies remain warnings
+/// because a package's runtime environment cannot be proven from static files.
+public struct PackageInjectionReview: Sendable, Equatable {
+    public let targetArchitecture: String
+    public let payloadArchitectures: [String]
+    public let blockers: [String]
+    public let dependencyWarnings: [String]
+
+    public var canInject: Bool { blockers.isEmpty }
+
+    public init(
+        targetArchitecture: String, payloadArchitectures: [String],
+        blockers: [String], dependencyWarnings: [String]
+    ) {
+        self.targetArchitecture = targetArchitecture
+        self.payloadArchitectures = payloadArchitectures
+        self.blockers = blockers
+        self.dependencyWarnings = dependencyWarnings
+    }
+}
+
+/// Bounded pre-signing injection. Payloads are reviewed before any destination
+/// is touched, the app bundle is edited in a sibling staging copy, and existing
+/// files are never overwritten. This supports thin 64-bit Mach-O targets only;
+/// universal images and unknown dependency/runtime behavior remain unsupported.
 public struct PackageInjector: Sendable {
-    public enum InjectionError: Error, Equatable {
+    public enum InjectionError: Error, Equatable, LocalizedError {
         case notAnAppBundle
         case missingExecutable
         case noRoomForLoadCommand(String)
         case unsafeSymlinkTarget(String)
+        case unsupportedPayload(String)
+        case unsafePayload(String)
+        case destinationCollision(String)
+        case incompatibleArchitecture(payload: String, target: String)
+        case malformedMachO(String)
+        case noDylibPayload
+        case preflightFailed([String])
+        case transactionFailed(String)
+        case missingRunPath(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .notAnAppBundle: "The target is not a readable app bundle."
+            case .missingExecutable: "The target app or one selected extension has no readable executable."
+            case .noRoomForLoadCommand(let name): "The executable has no safe load-command padding for \(name)."
+            case .unsafeSymlinkTarget(let path): "The tweak archive contains an unsafe symbolic link: \(path)."
+            case .unsupportedPayload(let name): "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, or supported .deb."
+            case .unsafePayload(let name): "The injection payload is not a bounded regular file or safe framework: \(name)."
+            case .destinationCollision(let path): "Injection would overwrite an existing app file: \(path). Remove or rename the conflict explicitly first."
+            case .incompatibleArchitecture(let payload, let target): "Payload architecture \(payload) does not match target architecture \(target)."
+            case .malformedMachO(let path): "A valid thin 64-bit Mach-O could not be inspected: \(path)."
+            case .noDylibPayload: "No supported dylib executable was found in the selected payloads."
+            case .preflightFailed(let findings): findings.joined(separator: " ")
+            case .transactionFailed(let reason): "The staged injection could not be published safely: \(reason)"
+            case .missingRunPath(let path): "The executable has no LC_RPATH entry that resolves \(path); choose @executable_path or use an app with a matching run path."
+            }
+        }
+    }
+
+    private struct PreparedPayload {
+        let url: URL
+        let isFramework: Bool
+    }
+
+    private struct PayloadBatch {
+        let payloads: [PreparedPayload]
+        let scratchDirectory: URL?
     }
 
     public var options: InjectionOptions
@@ -65,294 +114,434 @@ public struct PackageInjector: Sendable {
         self.options = options
     }
 
-    /// Injects every payload in `payloads` into the app at `appDirectory`
-    /// and returns the dylib names that were linked in.
+    /// Performs a read-only preflight. It detects target/payload architecture
+    /// mismatch, name collisions, malformed images and unresolved non-system
+    /// dependencies. Dependency warnings are not runtime compatibility claims.
+    public func review(payloads: [URL], into appDirectory: URL) throws -> PackageInjectionReview {
+        try Self.validateTree(
+            appDirectory, maximumFileCount: 100_000,
+            maximumEntryBytes: 1_073_741_824, maximumTotalBytes: 4_294_967_296)
+        let batch = try preparePayloads(payloads)
+        defer { if let scratch = batch.scratchDirectory { try? FileManager.default.removeItem(at: scratch) } }
+        let target = try targetExecutable(in: appDirectory)
+        let targetImage = try readImage(at: target)
+        guard targetImage.fileType == 2 else {
+            throw InjectionError.malformedMachO("target executable is not MH_EXECUTE")
+        }
+        let targetArchitecture = targetImage.architectureName
+        if options.loadPath == .rpath, options.folder == .frameworks,
+            !targetImage.runPaths.contains(where: { $0 == "@executable_path/Frameworks" || $0 == "@loader_path/Frameworks" })
+        {
+            throw InjectionError.missingRunPath("@rpath/Frameworks")
+        }
+        var blockers: [String] = []
+        var payloadArchitectures: [String] = []
+        var dependencyWarnings = Set<String>()
+        var destinationPaths = Set<String>()
+        let targetImages = try extensionExecutables(in: appDirectory, main: target)
+
+        for payload in batch.payloads {
+            let executable = try payloadExecutable(payload)
+            let image = try readImage(at: executable)
+            guard image.fileType == 6 else {
+                blockers.append("\(payload.url.lastPathComponent) is not an MH_DYLIB image.")
+                continue
+            }
+            let architecture = image.architectureName
+            payloadArchitectures.append("\(payload.url.lastPathComponent): \(architecture)")
+            if architecture.hasPrefix("cpu-") || architecture != targetArchitecture {
+                blockers.append("\(payload.url.lastPathComponent) is \(architecture); target is \(targetArchitecture).")
+            }
+            let destination = destinationURL(for: payload.url.lastPathComponent, in: appDirectory)
+            let canonicalDestination = destination.standardizedFileURL.path
+                .precomposedStringWithCanonicalMapping.lowercased()
+            if !destinationPaths.insert(canonicalDestination).inserted
+                || FileManager.default.fileExists(atPath: destination.path)
+            {
+                blockers.append("Injection destination already exists or is duplicated: \(destination.lastPathComponent).")
+            }
+            for dependency in image.dylibDependencies where !isSystemDependency(dependency) {
+                dependencyWarnings.insert(
+                    "\(payload.url.lastPathComponent) has non-system dependency \(dependency); static resolution is unverified.")
+            }
+        }
+
+        if options.injectIntoExtensions {
+            for extensionExecutable in targetImages {
+                let extensionImage = try readImage(at: extensionExecutable)
+                if extensionImage.fileType != 2 {
+                    blockers.append("Selected extension executable \(extensionExecutable.lastPathComponent) is not MH_EXECUTE.")
+                }
+                if extensionImage.architectureName != targetArchitecture {
+                    blockers.append("Selected extension \(extensionExecutable.lastPathComponent) is \(extensionImage.architectureName), not \(targetArchitecture).")
+                }
+                for payload in batch.payloads {
+                    let image = try readImage(at: payloadExecutable(payload))
+                    if image.architectureName != extensionImage.architectureName {
+                        blockers.append("\(payload.url.lastPathComponent) cannot be linked into extension \(extensionExecutable.lastPathComponent).")
+                    }
+                }
+            }
+        }
+
+        return PackageInjectionReview(
+            targetArchitecture: targetArchitecture,
+            payloadArchitectures: Self.boundedFindings(payloadArchitectures.sorted()),
+            blockers: Self.boundedFindings(Array(Set(blockers)).sorted()),
+            dependencyWarnings: Self.boundedFindings(dependencyWarnings.sorted()))
+    }
+
+    /// Injects reviewed payloads into a staging copy, then swaps the completed
+    /// bundle into place. A failed preflight, copy, link or cancellation leaves
+    /// the original app directory unchanged.
     @discardableResult
     public func inject(payloads: [URL], into appDirectory: URL) throws -> [String] {
+        let review = try review(payloads: payloads, into: appDirectory)
+        guard review.canInject else { throw InjectionError.preflightFailed(review.blockers) }
+        try Task.checkCancellation()
+        guard appDirectory.isFileURL,
+            let values = try? appDirectory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+            values.isDirectory == true, values.isSymbolicLink != true
+        else { throw InjectionError.notAnAppBundle }
+
+        let manager = FileManager.default
+        let parent = appDirectory.deletingLastPathComponent()
+        let transactionRoot = parent.appendingPathComponent(".kagi-inject-\(UUID().uuidString)", isDirectory: true)
+        let stagedApp = transactionRoot.appendingPathComponent(appDirectory.lastPathComponent, isDirectory: true)
+        let backupApp = transactionRoot.appendingPathComponent("original.bundle", isDirectory: true)
+        try manager.createDirectory(at: transactionRoot, withIntermediateDirectories: false)
+        var preserveRecoveryCopy = false
+        defer {
+            if !preserveRecoveryCopy { try? manager.removeItem(at: transactionRoot) }
+        }
+        do {
+            try manager.copyItem(at: appDirectory, to: stagedApp)
+            let changed = try injectInPlace(payloads: payloads, into: stagedApp)
+            try Task.checkCancellation()
+            try manager.moveItem(at: appDirectory, to: backupApp)
+            do {
+                try manager.moveItem(at: stagedApp, to: appDirectory)
+            } catch {
+                do {
+                    try manager.moveItem(at: backupApp, to: appDirectory)
+                } catch let restoreError {
+                    preserveRecoveryCopy = true
+                    throw InjectionError.transactionFailed(
+                        "publication failed (\(error.localizedDescription)); original bundle preserved at \(backupApp.path) because rollback failed (\(restoreError.localizedDescription))")
+                }
+                throw error
+            }
+            try? manager.removeItem(at: backupApp)
+            return changed
+        } catch let error as InjectionError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw InjectionError.transactionFailed(error.localizedDescription)
+        }
+    }
+
+    private func injectInPlace(payloads: [URL], into appDirectory: URL) throws -> [String] {
         let fileManager = FileManager.default
         guard let bundle = Bundle(url: appDirectory),
             let mainExecutable = bundle.executableURL
-        else {
-            throw InjectionError.notAnAppBundle
-        }
+        else { throw InjectionError.notAnAppBundle }
 
-        var staged: [URL] = []
-        var scratch: URL?
-        defer {
-            if let scratch { try? fileManager.removeItem(at: scratch) }
-        }
+        let batch = try preparePayloads(payloads)
+        defer { if let scratch = batch.scratchDirectory { try? fileManager.removeItem(at: scratch) } }
 
-        for payload in payloads {
-            switch payload.pathExtension.lowercased() {
-            case "dylib":
-                staged.append(payload)
-            case "framework":
-                staged.append(payload)
-            case "bundle":
-                staged.append(payload)
-            case "deb":
-                let workspace = fileManager.temporaryDirectory
-                    .appendingPathComponent(
-                        "KagiStore-inject-\(UUID().uuidString)",
-                        isDirectory: true)
-                try fileManager.createDirectory(at: workspace, withIntermediateDirectories: true)
-                scratch = workspace
-                let entries = try DebArchive.entries(from: payload)
-                for entry in entries where !entry.isDirectory {
-                    // Tweak payloads ship dylibs; framework containers from a
-                    // deb arrive as loose inner files and are skipped.
-                    guard entry.path.hasSuffix(".dylib") else { continue }
-                    let target = workspace.appendingPathComponent(entry.path)
-                    try fileManager.createDirectory(
-                        at: target.deletingLastPathComponent(),
-                        withIntermediateDirectories: true)
-                    if entry.isSymlink {
-                        let destination = String(decoding: entry.data, as: UTF8.self)
-                        guard
-                            !ZipArchiveReader.symlinkTarget(
-                                destination,
-                                escapes: entry.path)
-                        else {
-                            throw InjectionError.unsafeSymlinkTarget(entry.path)
-                        }
-                        try? fileManager.removeItem(at: target)
-                        try fileManager.createSymbolicLink(
-                            atPath: target.path, withDestinationPath: destination)
-                    } else {
-                        try entry.data.write(to: target)
-                    }
-                    staged.append(target)
-                }
-            default:
-                continue
-            }
-        }
-
-        // Copy payloads into their folders inside the bundle.
         var linkPaths: [String] = []
         var copiedDylibs: [URL] = []
-        for url in staged {
-            let fileManager = FileManager.default
-            switch url.pathExtension.lowercased() {
-            case "dylib":
-                let destination = destinationURL(
-                    for: url.lastPathComponent,
-                    in: appDirectory)
-                try? fileManager.removeItem(at: destination)
-                try fileManager.createDirectory(
-                    at: destination.deletingLastPathComponent(),
-                    withIntermediateDirectories: true)
-                try fileManager.copyItem(at: url, to: destination)
+        for payload in batch.payloads {
+            try Task.checkCancellation()
+            let url = payload.url
+            let destination = destinationURL(for: url.lastPathComponent, in: appDirectory)
+            try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileManager.copyItem(at: url, to: destination)
+            if payload.isFramework {
+                let executable = try payloadExecutable(.init(url: destination, isFramework: true))
+                copiedDylibs.append(executable)
+            } else {
                 copiedDylibs.append(destination)
-            case "framework":
-                let destination =
-                    appDirectory
-                    .appendingPathComponent("Frameworks")
-                    .appendingPathComponent(url.lastPathComponent)
-                if fileManager.fileExists(atPath: destination.path) {
-                    try? fileManager.removeItem(at: destination)
-                }
-                try fileManager.createDirectory(
-                    at: destination.deletingLastPathComponent(),
-                    withIntermediateDirectories: true)
-                try fileManager.copyItem(at: url, to: destination)
-                if let frameworkBundle = Bundle(url: destination),
-                    let frameworkExecutable = frameworkBundle.executableURL
-                {
-                    copiedDylibs.append(frameworkExecutable)
-                }
-            case "bundle":
-                let destination = appDirectory.appendingPathComponent(url.lastPathComponent)
-                if fileManager.fileExists(atPath: destination.path) {
-                    try? fileManager.removeItem(at: destination)
-                }
-                try fileManager.copyItem(at: url, to: destination)
-            default:
-                continue
             }
         }
 
-        // Strip requested load commands first so a failed strip is visible
-        // before anything is added.
         if !options.removeLoadCommands.isEmpty {
             let removals = Set(options.removeLoadCommands)
-            try rewriteImages(in: appDirectory) { image in
+            for executable in try executableImages(in: appDirectory, main: mainExecutable) {
+                try Task.checkCancellation()
+                var image = try readImage(at: executable)
                 image.removeLoadDylib(matching: removals)
+                try image.data.write(to: executable, options: .atomic)
             }
         }
 
-        // Link each dylib into the main executable.
         for dylib in copiedDylibs {
+            try Task.checkCancellation()
             let name = dylib.lastPathComponent
-            let reference = loadReference(
-                for: dylib, appDirectory: appDirectory,
-                mainExecutable: mainExecutable)
+            let reference = try loadReference(
+                for: dylib, appDirectory: appDirectory, mainExecutable: mainExecutable)
             do {
-                var image = try MachOImage(data: Data(contentsOf: mainExecutable))
+                var image = try readImage(at: mainExecutable)
                 try image.addLoadDylib(reference)
                 try image.data.write(to: mainExecutable, options: .atomic)
+            } catch let error as InjectionError {
+                throw error
             } catch {
                 throw InjectionError.noRoomForLoadCommand(name)
             }
             linkPaths.append(name)
-
-            // Rewire hard-linked substrate references to the bundled path.
-            rewriteInstallNames(in: dylib)
+            let linkedImage = try readImage(at: mainExecutable)
+            guard linkedImage.dylibLoadPaths.contains(reference) else {
+                throw InjectionError.transactionFailed("main executable did not retain load command \(reference)")
+            }
+            let copiedImage = try readImage(at: dylib)
+            guard copiedImage.fileType == 6 else {
+                throw InjectionError.malformedMachO("copied payload is not an MH_DYLIB: \(name)")
+            }
         }
 
-        // Extensions resolve paths relative to their own executable.
         if options.injectIntoExtensions, !copiedDylibs.isEmpty {
-            let plugins = appDirectory.appendingPathComponent("PlugIns")
-            let extensions = ((try? fileManager.contentsOfDirectory(atPath: plugins.path)) ?? [])
-                .filter { $0.hasSuffix(".appex") }
-            for extensionName in extensions {
-                let extensionBundle = plugins.appendingPathComponent(extensionName)
-                guard let extensionExecutable = Bundle(url: extensionBundle)?.executableURL else {
-                    continue
-                }
+            for extensionExecutable in try extensionExecutables(in: appDirectory, main: mainExecutable) {
                 for dylib in copiedDylibs {
-                    let reference = extensionReference(
-                        for: dylib,
-                        appDirectory: appDirectory,
+                    try Task.checkCancellation()
+                    let reference = try extensionReference(
+                        for: dylib, appDirectory: appDirectory,
                         extensionExecutable: extensionExecutable)
                     do {
-                        var image = try MachOImage(data: Data(contentsOf: extensionExecutable))
+                        var image = try readImage(at: extensionExecutable)
                         try image.addLoadDylib(reference)
                         try image.data.write(to: extensionExecutable, options: .atomic)
+                        let linkedExtension = try readImage(at: extensionExecutable)
+                        guard linkedExtension.dylibLoadPaths.contains(reference) else {
+                            throw InjectionError.transactionFailed(
+                                "extension executable did not retain load command \(reference)")
+                        }
+                    } catch let error as InjectionError {
+                        throw error
                     } catch {
                         throw InjectionError.noRoomForLoadCommand(
-                            "\(extensionName)/\(dylib.lastPathComponent)")
+                            "\(extensionExecutable.lastPathComponent)/\(dylib.lastPathComponent)")
                     }
                 }
             }
         }
-
         return linkPaths
+    }
+
+    private static func boundedFindings(_ values: [String], maximum: Int = 100) -> [String] {
+        guard values.count > maximum else { return values }
+        return Array(values.prefix(maximum)) + ["\(values.count - maximum) additional finding(s) omitted."]
+    }
+
+    private func preparePayloads(_ urls: [URL]) throws -> PayloadBatch {
+        guard !urls.isEmpty else { throw InjectionError.noDylibPayload }
+        var prepared: [PreparedPayload] = []
+        var scratch: URL?
+        do {
+            for url in urls {
+                try Task.checkCancellation()
+                switch url.pathExtension.lowercased() {
+                case "dylib":
+                    try Self.requireRegularFile(url)
+                    prepared.append(.init(url: url, isFramework: false))
+                case "framework":
+                    try Self.validateTree(url)
+                    prepared.append(.init(url: url, isFramework: true))
+                case "deb":
+                    try Self.requireRegularFile(url, maximumBytes: 256 * 1_024 * 1_024)
+                    if scratch == nil {
+                        let root = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("KagiStore-inject-\(UUID().uuidString)", isDirectory: true)
+                        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+                        scratch = root
+                    }
+                    guard let root = scratch else { throw InjectionError.noDylibPayload }
+                    let entries = try DebArchive.entries(from: url)
+                    for entry in entries where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
+                        guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
+                            throw InjectionError.unsafeSymlinkTarget(entry.path)
+                        }
+                        let target = root.appendingPathComponent(entry.path)
+                        try FileManager.default.createDirectory(
+                            at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try entry.data.write(to: target, options: .atomic)
+                        prepared.append(.init(url: target, isFramework: false))
+                    }
+                case "bundle":
+                    throw InjectionError.unsupportedPayload(url.lastPathComponent + " (bundles are not linked by this injector)")
+                default:
+                    throw InjectionError.unsupportedPayload(url.lastPathComponent)
+                }
+            }
+            guard !prepared.isEmpty else { throw InjectionError.noDylibPayload }
+            return PayloadBatch(payloads: prepared, scratchDirectory: scratch)
+        } catch {
+            if let scratch { try? FileManager.default.removeItem(at: scratch) }
+            throw error
+        }
+    }
+
+    private func targetExecutable(in appDirectory: URL) throws -> URL {
+        guard let bundle = Bundle(url: appDirectory), let executable = bundle.executableURL else {
+            throw InjectionError.notAnAppBundle
+        }
+        return executable
+    }
+
+    private func payloadExecutable(_ payload: PreparedPayload) throws -> URL {
+        guard payload.isFramework else { return payload.url }
+        guard let bundle = Bundle(url: payload.url), let executable = bundle.executableURL else {
+            throw InjectionError.unsafePayload(payload.url.lastPathComponent + " (framework executable missing)")
+        }
+        return executable
+    }
+
+    private func readImage(at url: URL) throws -> MachOImage {
+        do {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                (values.fileSize ?? 0) > 0, (values.fileSize ?? 0) <= 512 * 1_024 * 1_024
+            else { throw InjectionError.unsafePayload(url.lastPathComponent) }
+            return try MachOImage(data: Data(contentsOf: url, options: [.mappedIfSafe]))
+        } catch let error as InjectionError {
+            throw error
+        } catch {
+            throw InjectionError.malformedMachO(url.lastPathComponent)
+        }
+    }
+
+    private func extensionExecutables(in appDirectory: URL, main: URL) throws -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: appDirectory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles])
+        else { throw InjectionError.notAnAppBundle }
+        var results: [URL] = []
+        for case let url as URL in enumerator {
+            try Task.checkCancellation()
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values.isSymbolicLink == true { throw InjectionError.unsafePayload(url.lastPathComponent) }
+            guard values.isDirectory == true, url.pathExtension.lowercased() == "appex" else { continue }
+            guard let bundle = Bundle(url: url), let executable = bundle.executableURL else {
+                throw InjectionError.missingExecutable
+            }
+            results.append(executable)
+            enumerator.skipDescendants()
+        }
+        return results.sorted { $0.path < $1.path }
+    }
+
+    private func executableImages(in appDirectory: URL, main: URL) throws -> [URL] {
+        [main] + (try extensionExecutables(in: appDirectory, main: main))
+    }
+
+    private func isSystemDependency(_ path: String) -> Bool {
+        path.hasPrefix("/System/Library/") || path.hasPrefix("/usr/lib/")
+    }
+
+    private static func requireRegularFile(_ url: URL, maximumBytes: Int = 512 * 1_024 * 1_024) throws {
+        guard url.isFileURL,
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0, size <= maximumBytes
+        else { throw InjectionError.unsafePayload(url.lastPathComponent) }
+    }
+
+    private static func validateTree(
+        _ root: URL,
+        maximumFileCount: Int = 10_000,
+        maximumEntryBytes: Int64 = 536_870_912,
+        maximumTotalBytes: Int64 = 1_073_741_824
+    ) throws {
+        guard root.isFileURL,
+            let rootValues = try? root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+            rootValues.isDirectory == true, rootValues.isSymbolicLink != true,
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
+        else { throw InjectionError.unsafePayload(root.lastPathComponent) }
+        var count = 0
+        var total: Int64 = 0
+        for case let url as URL in enumerator {
+            try Task.checkCancellation()
+            count += 1
+            guard count <= maximumFileCount,
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
+                values.isSymbolicLink != true,
+                values.isRegularFile == true || values.isDirectory == true
+            else { throw InjectionError.unsafePayload(url.lastPathComponent) }
+            if values.isRegularFile == true {
+                let entrySize = Int64(values.fileSize ?? -1)
+                let (nextTotal, overflow) = total.addingReportingOverflow(entrySize)
+                guard !overflow, entrySize >= 0, entrySize <= maximumEntryBytes,
+                    nextTotal <= maximumTotalBytes
+                else { throw InjectionError.unsafePayload(url.lastPathComponent) }
+                total = nextTotal
+            }
+        }
     }
 
     // MARK: - Paths
 
     private func destinationURL(for fileName: String, in appDirectory: URL) -> URL {
         switch options.folder {
-        case .root:
-            return appDirectory.appendingPathComponent(fileName)
-        case .frameworks:
-            return appDirectory.appendingPathComponent("Frameworks")
-                .appendingPathComponent(fileName)
+        case .root: appDirectory.appendingPathComponent(fileName)
+        case .frameworks: appDirectory.appendingPathComponent("Frameworks").appendingPathComponent(fileName)
         }
     }
 
-    /// The load path written for the main executable: frameworks live in
-    /// `Frameworks/`, which pairs with `@executable_path/Frameworks/…`,
-    /// while root placement pairs with `@executable_path/…`.
     private func loadReference(
-        for dylib: URL, appDirectory: URL,
-        mainExecutable: URL
-    ) -> String {
-        let name = dylib.lastPathComponent
-        let parent = dylib.deletingLastPathComponent()
-        if parent.pathExtension == "framework" {
-            let frameworkName = parent.lastPathComponent
-            if options.loadPath == .rpath {
-                return "@rpath/\(frameworkName)/\(name)"
-            }
-            return "@executable_path/Frameworks/\(frameworkName)/\(name)"
+        for dylib: URL, appDirectory: URL, mainExecutable: URL
+    ) throws -> String {
+        let appPath = appDirectory.standardizedFileURL.path
+        let executableDirectory = mainExecutable.deletingLastPathComponent().standardizedFileURL.path
+        let dylibPath = dylib.standardizedFileURL.path
+        guard dylibPath.hasPrefix(appPath + "/"),
+            executableDirectory == appPath || executableDirectory.hasPrefix(appPath + "/")
+        else { throw InjectionError.unsafePayload(dylib.lastPathComponent) }
+
+        let relativeDylib = String(dylibPath.dropFirst(appPath.count + 1))
+        if options.loadPath == .rpath, options.folder == .frameworks,
+            relativeDylib.hasPrefix("Frameworks/"),
+            executableDirectory == appPath
+        {
+            return "@rpath/" + String(relativeDylib.dropFirst("Frameworks/".count))
         }
-        let inFrameworks = parent.lastPathComponent == "Frameworks"
-        if options.loadPath == .rpath, inFrameworks {
-            return "@rpath/\(name)"
+
+        let relativeExecutableDirectory = executableDirectory == appPath
+            ? ""
+            : String(executableDirectory.dropFirst(appPath.count + 1))
+        let baseComponents = relativeExecutableDirectory.split(separator: "/")
+        let targetComponents = relativeDylib.split(separator: "/")
+        var sharedCount = 0
+        while sharedCount < baseComponents.count, sharedCount < targetComponents.count,
+            baseComponents[sharedCount] == targetComponents[sharedCount]
+        {
+            sharedCount += 1
         }
-        if inFrameworks {
-            return "@executable_path/Frameworks/\(name)"
-        }
-        return "@executable_path/\(name)"
+        let climbs = Array(repeating: "..", count: baseComponents.count - sharedCount)
+        let suffix = targetComponents.dropFirst(sharedCount)
+        let components = climbs + suffix.map { String($0) }
+        return "@executable_path/" + components.joined(separator: "/")
     }
 
-    /// The load path an extension executable needs to reach the same file.
     private func extensionReference(
-        for dylib: URL, appDirectory: URL,
-        extensionExecutable: URL
-    ) -> String {
-        let name = dylib.lastPathComponent
-        let parent = dylib.deletingLastPathComponent()
-        let container = parent.pathExtension == "framework" ? parent.lastPathComponent : nil
-        // extension: …/App.app/PlugIns/Ext.appex/Ext
-        // dylib:     …/App.app/Frameworks/name
-        let executableDir = extensionExecutable.deletingLastPathComponent()
-        let commonPrefix = executableDir.path.commonPrefix(with: appDirectory.path)
-        if commonPrefix == appDirectory.path {
-            let relativeToApp = executableDir.path
-                .replacingOccurrences(of: appDirectory.path + "/", with: "")
-            let depth = relativeToApp.split(separator: "/").count
-            let climb = Array(repeating: "..", count: depth + 1).joined(separator: "/")
-            if let container {
-                return "@executable_path/\(climb)/Frameworks/\(container)/\(name)"
-            }
-            if dylib.deletingLastPathComponent().lastPathComponent == "Frameworks" {
-                return "@executable_path/\(climb)/Frameworks/\(name)"
-            }
-            return "@executable_path/\(climb)/\(name)"
-        }
-        if let container {
-            return "@executable_path/../../Frameworks/\(container)/\(name)"
-        }
-        return "@executable_path/../../Frameworks/\(name)"
+        for dylib: URL, appDirectory: URL, extensionExecutable: URL
+    ) throws -> String {
+        let executableDirectory = extensionExecutable.deletingLastPathComponent().standardizedFileURL
+        let appPath = appDirectory.standardizedFileURL.path
+        let dylibPath = dylib.standardizedFileURL.path
+        guard executableDirectory.path.hasPrefix(appPath + "/"),
+            dylibPath.hasPrefix(appPath + "/")
+        else { throw InjectionError.unsafePayload(dylib.lastPathComponent) }
+
+        let relativeExecutableDirectory = String(executableDirectory.path.dropFirst(appPath.count + 1))
+        let depth = relativeExecutableDirectory.split(separator: "/").count
+        let climb = Array(repeating: "..", count: depth).joined(separator: "/")
+        let relativeDylib = String(dylibPath.dropFirst(appPath.count + 1))
+        return "@executable_path/\(climb)/\(relativeDylib)"
     }
 
-    // MARK: - Mach-O edits
-
-    private func rewriteImages(
-        in appDirectory: URL,
-        _ body: (inout MachOImage) -> Void
-    ) throws {
-        let fileManager = FileManager.default
-        let walker = fileManager.enumerator(
-            at: appDirectory,
-            includingPropertiesForKeys: nil)
-        while let item = walker?.nextObject() as? URL {
-            guard item.pathExtension.isEmpty == false else { continue }
-            let data = try? Data(contentsOf: item)
-            guard let data, MachOImage.looksLikeMachO(data) else { continue }
-            var image = try MachOImage(data: data)
-            body(&image)
-            try image.data.write(to: item, options: .atomic)
-        }
-    }
-
-    /// Points a dylib's own install names at its new home when the
-    /// original referenced the system substrate path.
-    private func rewriteInstallNames(in dylib: URL) {
-        let substratePaths = [
-            "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
-            "/Library/MobileSubstrate/DynamicLibraries/Library.dylib",
-        ]
-        guard let data = try? Data(contentsOf: dylib),
-            var image = try? MachOImage(data: data)
-        else { return }
-        var changed = false
-        for path in substratePaths {
-            if image.dylibLoadPaths.contains(path) {
-                let name = dylib.lastPathComponent
-                let replacement: String
-                if dylib.deletingLastPathComponent().lastPathComponent == "Frameworks",
-                    dylib.path.contains(".framework/")
-                {
-                    replacement = "@rpath/\(dylib.lastPathComponent)/\(executableName(in: dylib))"
-                } else {
-                    replacement = "@rpath/\(name)"
-                }
-                changed = image.rewriteInstallName(from: path, to: replacement) || changed
-            }
-        }
-        if changed {
-            try? image.data.write(to: dylib, options: .atomic)
-        }
-    }
-
-    private func executableName(in framework: URL) -> String {
-        if let bundle = Bundle(url: framework), let executable = bundle.executableURL {
-            return executable.lastPathComponent
-        }
-        return framework.deletingPathExtension().lastPathComponent
-    }
 }

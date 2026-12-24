@@ -79,10 +79,20 @@ public struct NativeSigner: CodeSigner {
                     ? "Package edits applied to staged copy"
                     : "No package edits requested")
             if !request.injections.isEmpty {
-                request.report(.injecting, 0.25)
                 do {
-                    try PackageInjector(options: request.injectionOptions)
-                        .inject(payloads: request.injections, into: appDirectory)
+                    let injector = PackageInjector(options: request.injectionOptions)
+                    let review = try injector.review(payloads: request.injections, into: appDirectory)
+                    let warningDetail: String
+                    if review.dependencyWarnings.isEmpty {
+                        warningDetail = "Static dependency scan found no non-system libraries; runtime compatibility is not guaranteed."
+                    } else {
+                        let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
+                        let omittedCount = max(0, review.dependencyWarnings.count - 20)
+                        warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
+                            + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
+                    }
+                    request.report(.injecting, 0.25, detail: warningDetail)
+                    try injector.inject(payloads: request.injections, into: appDirectory)
                 } catch {
                     throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
                 }

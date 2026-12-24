@@ -14,6 +14,7 @@ final class PackageOptionsPresetTests: XCTestCase {
         let (defaults, suiteName) = makeDefaults()
         defer { removeDefaults(defaults, suiteName: suiteName) }
         let store = PackageOptionsStore(defaults: defaults)
+        defer { store.removeInjections(at: IndexSet(integersIn: 0..<store.injections.count)) }
         store.options.displayName = "Preset app"
         store.options.iconPNG = Data([0x89, 0x50, 0x4E, 0x47])
         store.injectionOptions = InjectionOptions(
@@ -22,7 +23,15 @@ final class PackageOptionsPresetTests: XCTestCase {
             injectIntoExtensions: true,
             removeLoadCommands: ["@rpath/old.dylib"])
         store.selectedAppGroups = ["group.org.example.shared"]
-        store.addInjection(URL(fileURLWithPath: "/tmp/session-only.dylib"))
+        let sourcePayload = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-only-\(UUID().uuidString).dylib")
+        try makeDylibHeader().write(to: sourcePayload)
+        defer { try? FileManager.default.removeItem(at: sourcePayload) }
+        XCTAssertNil(store.addInjection(sourcePayload))
+        let stagedPayload = try XCTUnwrap(store.injections.first)
+        XCTAssertNotEqual(stagedPayload, sourcePayload)
+        XCTAssertEqual(try Data(contentsOf: sourcePayload), makeDylibHeader())
+        XCTAssertEqual(try Data(contentsOf: stagedPayload), makeDylibHeader())
         try store.setEntitlementOverrides(["com.example.request": "requested"])
 
         try store.savePreset(named: "  Reviewed app  ")
@@ -50,7 +59,7 @@ final class PackageOptionsPresetTests: XCTestCase {
         XCTAssertEqual(
             store.entitlementOverrideValues["com.example.request"] as? String,
             "requested")
-        XCTAssertEqual(store.injections.map(\.lastPathComponent), ["session-only.dylib"])
+        XCTAssertEqual(store.injections.map(\.lastPathComponent), [sourcePayload.lastPathComponent])
 
         let restored = PackageOptionsStore(defaults: defaults)
         XCTAssertEqual(restored.presets, store.presets)
@@ -158,6 +167,16 @@ final class PackageOptionsPresetTests: XCTestCase {
     private struct MalformedPresetsFixture: Encodable {
         let options: PackageEditOptions
         let presets: [String]
+    }
+
+    private func makeDylibHeader() -> Data {
+        var bytes = Data([0xCF, 0xFA, 0xED, 0xFE])
+        for value: UInt32 in [0x0100_000C, 0, 6, 0, 0, 0, 0] {
+            for shift in stride(from: 0, through: 24, by: 8) {
+                bytes.append(UInt8(truncatingIfNeeded: value >> UInt32(shift)))
+            }
+        }
+        return bytes
     }
 
     private func makeDefaults() -> (UserDefaults, String) {

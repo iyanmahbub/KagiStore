@@ -135,6 +135,8 @@ final class PackageOptionsStore: ObservableObject {
     private static let maximumPresets = 12
     private static let maximumSavedBytes = 8 * 1_024 * 1_024
     private let defaults: UserDefaults
+    private let injectionWorkspace = FileManager.default.temporaryDirectory
+        .appendingPathComponent("KagiStore-tweaks-\(UUID().uuidString)", isDirectory: true)
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -342,13 +344,103 @@ final class PackageOptionsStore: ObservableObject {
         presets = updated
     }
 
-    func addInjection(_ url: URL) {
-        guard !injections.contains(url) else { return }
-        injections.append(url)
+    /// Copies a user-selected tweak into an app-owned, session-only workspace
+    /// while its security-scoped URL is available. Returns a user-facing error
+    /// instead of retaining an external URL that may stop resolving later.
+    @discardableResult
+    func addInjection(_ url: URL) -> String? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            try validateInjectionSource(url)
+            guard !injections.contains(where: { $0.lastPathComponent == url.lastPathComponent }) else {
+                throw StoreError.preconditionFailed("A payload named \(url.lastPathComponent) is already selected.")
+            }
+            try FileManager.default.createDirectory(
+                at: injectionWorkspace, withIntermediateDirectories: true)
+            let payloadDirectory = injectionWorkspace.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: payloadDirectory, withIntermediateDirectories: false)
+            let destination = payloadDirectory.appendingPathComponent(url.lastPathComponent)
+            do {
+                try FileManager.default.copyItem(at: url, to: destination)
+            } catch {
+                try? FileManager.default.removeItem(at: payloadDirectory)
+                throw error
+            }
+            injections.append(destination)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     func removeInjections(at offsets: IndexSet) {
+        for index in offsets where injections.indices.contains(index) {
+            try? FileManager.default.removeItem(at: injections[index].deletingLastPathComponent())
+        }
         injections.remove(atOffsets: offsets)
+    }
+
+    private func validateInjectionSource(_ url: URL) throws {
+        let fileManager = FileManager.default
+        let ext = url.pathExtension.lowercased()
+        guard ["dylib", "deb", "framework"].contains(ext),
+            let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            root.isSymbolicLink != true
+        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, or dynamic .framework payload.") }
+
+        if ext == "dylib" || ext == "deb" {
+            let maximum = ext == "deb" ? 256 * 1_024 * 1_024 : 512 * 1_024 * 1_024
+            guard root.isRegularFile == true, let size = root.fileSize, size > 0, size <= maximum else {
+                throw StoreError.preconditionFailed("The selected tweak file is empty, oversized, or not a regular file.")
+            }
+            if ext == "dylib" {
+                try validateDylib(at: url)
+            }
+            return
+        }
+
+        guard root.isDirectory == true,
+            let enumerator = fileManager.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
+        else { throw StoreError.preconditionFailed("The selected framework folder could not be inspected.") }
+        var count = 0
+        var total: Int64 = 0
+        for case let item as URL in enumerator {
+            let values = try item.resourceValues(
+                forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            count += 1
+            guard count <= 10_000, values.isSymbolicLink != true,
+                values.isDirectory == true || values.isRegularFile == true
+            else { throw StoreError.preconditionFailed("Framework contains an unsafe file or symbolic link.") }
+            if values.isRegularFile == true {
+                let size = Int64(values.fileSize ?? -1)
+                let (nextTotal, overflow) = total.addingReportingOverflow(size)
+                guard !overflow, size >= 0, size <= 536_870_912, nextTotal <= 1_073_741_824 else {
+                    throw StoreError.preconditionFailed("Framework exceeds the safe import size limits.")
+                }
+                total = nextTotal
+            }
+        }
+        guard let executable = Bundle(url: url)?.executableURL else {
+            throw StoreError.preconditionFailed("The selected framework has no declared executable.")
+        }
+        try validateDylib(at: executable)
+    }
+
+    private func validateDylib(at url: URL) throws {
+        do {
+            let image = try MachOImage(data: Data(contentsOf: url, options: [.mappedIfSafe]))
+            guard image.fileType == 6 else {
+                throw StoreError.preconditionFailed("The selected payload executable is not a Mach-O dynamic library.")
+            }
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.preconditionFailed("The selected payload is not a supported thin 64-bit Mach-O library.")
+        }
     }
 
     /// Every app group any imported profile grants, for the picker.
@@ -363,10 +455,11 @@ final class PackageOptionsStore: ObservableObject {
     }
 
     func reset() {
+        try? FileManager.default.removeItem(at: injectionWorkspace)
+        injections = []
         options = PackageEditOptions()
         injectionOptions = InjectionOptions()
         selectedAppGroups = []
-        injections = []
         entitlementOverridePlistData = nil
         entitlementOverrideValues = [:]
         save()

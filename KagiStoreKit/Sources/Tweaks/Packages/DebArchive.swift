@@ -43,19 +43,25 @@ public enum DebArchive {
     }
 
     /// Extracts every file from the package's `data.tar` payload.
-    public static func entries(from packageURL: URL) throws -> [Entry] {
-        let archive = try Data(contentsOf: packageURL)
-        return try entries(from: archive)
+    public static func entries(
+        from packageURL: URL, maximumOutputBytes: Int = 1_073_741_824
+    ) throws -> [Entry] {
+        let archive = try Data(contentsOf: packageURL, options: [.mappedIfSafe])
+        return try entries(from: archive, maximumOutputBytes: maximumOutputBytes)
     }
 
-    /// Extracts every file from an in-memory `.deb`.
-    public static func entries(from archive: Data) throws -> [Entry] {
+    /// Extracts every file from an in-memory `.deb`, with a hard cap on the
+    /// decompressed tar. This is intended for untrusted imported packages.
+    public static func entries(
+        from archive: Data, maximumOutputBytes: Int = 1_073_741_824
+    ) throws -> [Entry] {
+        guard maximumOutputBytes >= 0 else { throw DebError.malformedEntry("invalid output limit") }
         let members = try arMembers(archive)
         guard let payload = members.first(where: { $0.name.hasPrefix("data.tar") }) else {
             throw DebError.missingPayload
         }
-        let tarData = try decompress(payload.content, name: payload.name)
-        return try tarEntries(tarData)
+        let tarData = try decompress(payload.content, name: payload.name, maximumOutputBytes: maximumOutputBytes)
+        return try tarEntries(tarData, maximumEntryCount: 100_000, maximumOutputBytes: maximumOutputBytes)
     }
 
     // MARK: - ar
@@ -73,6 +79,10 @@ public enum DebArchive {
         var longNames: [UInt8] = []
 
         while offset + 60 <= data.count {
+            try Task.checkCancellation()
+            guard members.count < 10_000 else {
+                throw DebError.malformedEntry("ar member count limit exceeded")
+            }
             let header = data[offset..<(offset + 60)]
             let headerBytes = [UInt8](header)
             // Header fields are space-padded ASCII.
@@ -88,10 +98,10 @@ public enum DebArchive {
                 throw DebError.malformedEntry("bad size")
             }
             let contentStart = offset + 60
-            let contentEnd = min(contentStart + size, data.count)
-            guard contentStart <= contentEnd else {
-                throw DebError.malformedEntry("truncated member")
-            }
+            guard size >= 0, contentStart <= data.count,
+                size <= data.count - contentStart
+            else { throw DebError.malformedEntry("truncated member") }
+            let contentEnd = contentStart + size
             let content = Data(data[contentStart..<contentEnd])
 
             var name = rawName
@@ -120,26 +130,28 @@ public enum DebArchive {
 
     // MARK: - Payload decompression
 
-    static func decompress(_ content: Data, name: String) throws -> Data {
+    static func decompress(
+        _ content: Data, name: String, maximumOutputBytes: Int = 1_073_741_824
+    ) throws -> Data {
         // Content detection wins over the member name, the way the payload
         // arrives: gzip, xz, raw LZMA, zstd, bzip2, or plain tar.
         if content.count >= 2, content[0] == 0x1F, content[1] == 0x8B {
-            return try gunzip(content)
+            return try gunzip(content, maximumOutputBytes: maximumOutputBytes)
         }
         if content.count >= 6,
             [UInt8](content.prefix(6)) == [0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]
         {
-            return try unxz(content)
+            return try unxz(content, maximumOutputBytes: maximumOutputBytes)
         }
         if content.count >= 4,
             [UInt8](content.prefix(4)) == [0x28, 0xB5, 0x2F, 0xFD]
         {
-            return try ZstdDecoder.decode(content)
+            return try ZstdDecoder.decode(content, maximumOutputBytes: maximumOutputBytes)
         }
         if content.count >= 3, content[0] == 0x5D, content[1] == 0x00,
             content[2] == 0x00
         {
-            return try unxz(content)  // raw LZMA alone stream
+            return try unxz(content, maximumOutputBytes: maximumOutputBytes)  // raw LZMA alone stream
         }
         if content.count >= 3, content[0] == 0x42, content[1] == 0x5A,
             content[2] == 0x68
@@ -148,29 +160,33 @@ public enum DebArchive {
         }
 
         if name == "data.tar" || name.hasSuffix(".tar") {
+            guard content.count <= maximumOutputBytes else { throw ZstdDecoder.ZstdError.outputLimitExceeded }
             return content
         }
         if name.hasSuffix(".gz") {
-            return try gunzip(content)
+            return try gunzip(content, maximumOutputBytes: maximumOutputBytes)
         }
         if name.hasSuffix(".xz") || name.hasSuffix(".lzma") {
-            return try unxz(content)
+            return try unxz(content, maximumOutputBytes: maximumOutputBytes)
         }
         if name.hasSuffix(".zst") || name.hasSuffix(".zstd") {
-            return try ZstdDecoder.decode(content)
+            return try ZstdDecoder.decode(content, maximumOutputBytes: maximumOutputBytes)
         }
         if name.hasSuffix(".lz4") || name.hasSuffix(".bz2") {
             throw DebError.unsupportedCompression(
                 String(name.split(separator: ".").last ?? "unknown"))
         }
+        guard content.count <= maximumOutputBytes else { throw ZstdDecoder.ZstdError.outputLimitExceeded }
         return content
     }
 
     /// Decodes xz and raw-LZMA payloads through the platform's LZMA
     /// decoder — the same route the signing engine takes on Apple
     /// platforms.
-    static func unxz(_ data: Data) throws -> Data {
-        var capacity = max(data.count * 4, 1 << 16)
+    static func unxz(_ data: Data, maximumOutputBytes: Int = 1_073_741_824) throws -> Data {
+        guard maximumOutputBytes >= 0 else { throw ZstdDecoder.ZstdError.outputLimitExceeded }
+        guard data.count >= 3 else { throw DebError.unsupportedCompression("xz") }
+        var capacity = min(max(max(data.count * 4, 1 << 16), 1), maximumOutputBytes)
         for _ in 0..<8 {
             var out = [UInt8](repeating: 0, count: capacity)
             let written = data.withUnsafeBytes { source in
@@ -185,13 +201,14 @@ public enum DebArchive {
             if written > 0 {
                 return Data(out.prefix(written))
             }
-            capacity *= 2
+            guard capacity < maximumOutputBytes else { throw ZstdDecoder.ZstdError.outputLimitExceeded }
+            capacity = min(maximumOutputBytes, max(capacity * 2, 1))
         }
         throw DebError.unsupportedCompression("xz")
     }
 
     /// Strips the gzip wrapper and inflates the DEFLATE stream inside.
-    static func gunzip(_ data: Data) throws -> Data {
+    static func gunzip(_ data: Data, maximumOutputBytes: Int = 1_073_741_824) throws -> Data {
         guard data.count > 18, data[0] == 0x1F, data[1] == 0x8B, data[2] == 0x08 else {
             throw DebError.malformedEntry("not gzip")
         }
@@ -214,18 +231,30 @@ public enum DebArchive {
         guard offset + 8 <= data.count else { throw DebError.malformedEntry("gzip truncated") }
 
         let compressed = Data(data[offset..<(data.count - 8)])
-        return try DeflateDecoder.inflate(compressed)
+        return try DeflateDecoder.inflate(compressed, maximumOutputBytes: maximumOutputBytes)
     }
 
     // MARK: - tar (ustar)
 
-    static func tarEntries(_ data: Data) throws -> [Entry] {
+    static func tarEntries(
+        _ data: Data, maximumEntryCount: Int = 100_000,
+        maximumOutputBytes: Int = 1_073_741_824
+    ) throws -> [Entry] {
         var entries: [Entry] = []
         var offset = 0
         var pendingLongName: String?
         var pendingLongLink: String?
+        var processedEntries = 0
+        guard maximumEntryCount >= 0, maximumOutputBytes >= 0 else {
+            throw DebError.malformedEntry("invalid tar limits")
+        }
 
         while offset + 512 <= data.count {
+            try Task.checkCancellation()
+            processedEntries += 1
+            guard processedEntries <= maximumEntryCount else {
+                throw DebError.malformedEntry("tar entry count limit exceeded")
+            }
             let header = [UInt8](data[offset..<(offset + 512)])
             if header.allSatisfy({ $0 == 0 }) { break }  // end-of-archive block
 
@@ -250,8 +279,14 @@ public enum DebArchive {
                 decoding: header[345..<500].prefix { $0 != 0 }, as: UTF8.self
             ).trimmingCharacters(in: .whitespaces)
 
+            guard size >= 0, size <= maximumOutputBytes,
+                offset <= data.count - 512, size <= data.count - offset - 512
+            else { throw DebError.malformedEntry("tar entry exceeds archive bounds") }
+            guard entries.count < maximumEntryCount else {
+                throw DebError.malformedEntry("tar entry count limit exceeded")
+            }
             let dataStart = offset + 512
-            let dataEnd = min(dataStart + size, data.count)
+            let dataEnd = dataStart + size
             let content = Data(data[dataStart..<dataEnd])
 
             switch typeFlag {
