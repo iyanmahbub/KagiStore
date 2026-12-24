@@ -117,6 +117,7 @@ public struct IPAInspector: Sendable {
     public enum InspectError: LocalizedError, Equatable {
         case notAPackage
         case missingAppBundle
+        case unsupportedBundleLayout(String)
         case unreadableInfoPlist(String)
         case malformedExtensionInfoPlist(String)
 
@@ -126,6 +127,10 @@ public struct IPAInspector: Sendable {
                 return "The selected file is not a readable IPA or TIPA archive."
             case .missingAppBundle:
                 return "The archive does not contain a Payload app bundle."
+            case .unsupportedBundleLayout(let path):
+                return "Unsupported IPA bundle layout at \(path). "
+                    + "KagiStore requires iOS bundles with Info.plist at the .app root; "
+                    + "macOS-style Contents/Info.plist and ambiguous app roots are not supported."
             case .unreadableInfoPlist(let path):
                 return "The app metadata is missing or unreadable: \(path)."
             case .malformedExtensionInfoPlist(let path):
@@ -152,7 +157,9 @@ public struct IPAInspector: Sendable {
     /// loaded merely to inspect a package.
     public func inspect(contentsOf url: URL) throws -> AppBundleInfo {
         let archive = try FileBackedZipArchiveReader(contentsOf: url)
-        guard let appDirectory = findAppBundle(in: archive) else {
+        let entryNames = archive.entries.map(\.name)
+        try rejectUnsupportedContentsLayout(entryNames: entryNames)
+        guard let appDirectory = try appBundleDirectory(entryNames: entryNames) else {
             throw InspectError.missingAppBundle
         }
         let infoName = appDirectory + "Info.plist"
@@ -255,20 +262,11 @@ public struct IPAInspector: Sendable {
             builtWithXcode: declared.xcode)
     }
 
-    private func findAppBundle(in archive: FileBackedZipArchiveReader) -> String? {
-        let candidates = archive.entries.compactMap { entry -> String? in
-            guard entry.name.hasPrefix("Payload/") else { return nil }
-            let rest = entry.name.dropFirst("Payload/".count)
-            guard let slash = rest.firstIndex(of: "/") else { return nil }
-            let folder = rest[rest.startIndex...slash]
-            return folder.hasSuffix(".app/") ? "Payload/" + folder : nil
-        }
-        return candidates.sorted().first
-    }
-
     /// Inspects an already-open archive.
     public func inspect(_ archive: ZipArchiveReader) throws -> AppBundleInfo {
-        guard let appDirectory = findAppBundle(in: archive) else {
+        let entryNames = archive.allEntries.map(\.name)
+        try rejectUnsupportedContentsLayout(entryNames: entryNames)
+        guard let appDirectory = try appBundleDirectory(entryNames: entryNames) else {
             throw InspectError.missingAppBundle
         }
 
@@ -570,22 +568,64 @@ public struct IPAInspector: Sendable {
         return architectureName(cpuType, subtype: cpuSubtype)
     }
 
-    /// Finds the `Payload/<Something>.app/` directory in an archive.
+    /// Finds the unique `Payload/<Something>.app/` directory in an archive.
+    /// Ambiguous archives return nil; inspection reports a diagnostic instead
+    /// of selecting one app arbitrarily.
     public func findAppBundle(in archive: ZipArchiveReader) -> String? {
-        var candidates = Set<String>()
-        for entry in archive.allEntries {
-            let name = entry.name
-            guard name.hasPrefix("Payload/") else { continue }
-            let rest = name.dropFirst("Payload/".count)
-            guard let slash = rest.firstIndex(of: "/") else { continue }
-            let folder = rest[rest.startIndex...slash]
-            if folder.hasSuffix(".app/") {
-                candidates.insert("Payload/" + folder)
-            }
+        let entryNames = archive.allEntries.map(\.name)
+        do {
+            try rejectUnsupportedContentsLayout(entryNames: entryNames)
+        } catch {
+            return nil
         }
-        // A package holds exactly one app; if several appear (malformed or
-        // multi-app archives) take the first alphabetically for stability.
-        return candidates.sorted().first
+        let candidates = rootAppBundleCandidates(entryNames: entryNames)
+        return candidates.count == 1 ? candidates.first : nil
+    }
+
+    private func appBundleDirectory(entryNames: [String]) throws -> String? {
+        let candidates = rootAppBundleCandidates(entryNames: entryNames)
+        guard candidates.count <= 1 else {
+            throw InspectError.unsupportedBundleLayout(
+                "multiple root app bundles were found: "
+                    + candidates.joined(separator: ", "))
+        }
+        return candidates.first
+    }
+
+    private func rootAppBundleCandidates(entryNames: [String]) -> [String] {
+        let candidates = entryNames.compactMap { name -> String? in
+            let components = name.split(separator: "/")
+            guard components.count >= 2,
+                components[0] == "Payload",
+                components[1].hasSuffix(".app")
+            else { return nil }
+            return "Payload/\(components[1])/"
+        }
+        return Array(Set(candidates)).sorted()
+    }
+
+    private func rejectUnsupportedContentsLayout(entryNames: [String]) throws {
+        let contentsInfoPaths = entryNames.filter { path in
+            path == "Contents/Info.plist"
+                || (path.hasPrefix("Payload/")
+                    && path.hasSuffix("/Contents/Info.plist"))
+        }.sorted()
+        guard let contentsInfoPath = contentsInfoPaths.first else { return }
+
+        let bundlePath: String
+        if contentsInfoPath == "Contents/Info.plist" {
+            bundlePath = ""
+        } else {
+            bundlePath = String(contentsInfoPath.dropLast("/Contents/Info.plist".count))
+        }
+        let rootInfoPath = bundlePath.isEmpty ? "" : bundlePath + "/Info.plist"
+        let diagnostic: String
+        if !rootInfoPath.isEmpty, entryNames.contains(rootInfoPath) {
+            diagnostic = rootInfoPath + " and " + contentsInfoPath
+        } else {
+            diagnostic = contentsInfoPath
+        }
+        throw InspectError.unsupportedBundleLayout(diagnostic)
     }
 
     // MARK: - Extensions

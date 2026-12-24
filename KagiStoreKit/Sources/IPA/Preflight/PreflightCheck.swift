@@ -19,6 +19,7 @@ public enum PreflightCheck {
         case unreadableArchive
         case missingPayload
         case missingAppBundle(String)
+        case unsupportedBundleLayout(String)
         case missingExecutable(String)
         case missingExtensionExecutable(bundle: String, executable: String)
         case unsafeEntryPath(String)
@@ -32,6 +33,10 @@ public enum PreflightCheck {
                 return "The package has no Payload directory."
             case .missingAppBundle(let path):
                 return "The Payload contains no app bundle at \(path)."
+            case .unsupportedBundleLayout(let path):
+                return "Unsupported IPA bundle layout at \(path). "
+                    + "KagiStore accepts one iOS Payload app with Info.plist at the .app root; "
+                    + "macOS-style Contents bundles are not supported."
             case .missingExecutable(let path):
                 return "The app executable \(path) is missing from the package."
             case .missingExtensionExecutable(let bundle, let executable):
@@ -61,17 +66,18 @@ public enum PreflightCheck {
             return findings
         }
 
-        guard archive.allEntries.contains(where: { $0.name.hasPrefix("Payload/") }) else {
-            return [.missingPayload]
+        let hasPayload = archive.allEntries.contains {
+            $0.name.hasPrefix("Payload/")
         }
-
         let info: AppBundleInfo
         do {
             info = try IPAInspector().inspect(archive)
+        } catch IPAInspector.InspectError.unsupportedBundleLayout(let path) {
+            return [.unsupportedBundleLayout(path)]
         } catch IPAInspector.InspectError.missingAppBundle {
-            return [.missingAppBundle("Payload/")]
+            return hasPayload ? [.missingAppBundle("Payload/")] : [.missingPayload]
         } catch {
-            return [.unreadableArchive]
+            return hasPayload ? [.unreadableArchive] : [.missingPayload]
         }
 
         // The inspector required a readable Info.plist; the pipeline
@@ -128,13 +134,17 @@ public enum PreflightCheck {
             }
         }
         guard findings.isEmpty else { return findings }
-        guard archive.entries.contains(where: { $0.name.hasPrefix("Payload/") }) else {
-            return [.missingPayload]
-        }
+        let hasPayload = archive.entries.contains { $0.name.hasPrefix("Payload/") }
         let info: AppBundleInfo
-        do { info = try IPAInspector().inspect(contentsOf: url) } catch IPAInspector.InspectError.missingAppBundle {
-            return [.missingAppBundle("Payload/")]
-        } catch { return [.unreadableArchive] }
+        do {
+            info = try IPAInspector().inspect(contentsOf: url)
+        } catch IPAInspector.InspectError.unsupportedBundleLayout(let path) {
+            return [.unsupportedBundleLayout(path)]
+        } catch IPAInspector.InspectError.missingAppBundle {
+            return hasPayload ? [.missingAppBundle("Payload/")] : [.missingPayload]
+        } catch {
+            return hasPayload ? [.unreadableArchive] : [.missingPayload]
+        }
         if let executable = info.executableName,
             !archive.entries.contains(where: { $0.name == info.appDirectory + executable })
         {

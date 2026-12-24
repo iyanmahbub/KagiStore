@@ -49,16 +49,38 @@ enum SigningEligibility {
                         for: appExtension.bundleIdentifier,
                         among: extensionProfiles))
             }
-            let extensionProfile = try Self.profile(
+            let extensionProfile = try Self.assignedProfile(
                 for: appExtension.bundleIdentifier,
-                isMainBundle: false,
-                mainProfile: profile,
-                extensionProfiles: extensionProfiles,
+                among: extensionProfiles,
                 selectedUUID: profileAssignments[appExtension.bundleIdentifier])
             try validateTeam(
                 identity: identity, profile: extensionProfile,
                 deviceUDID: deviceUDID)
         }
+    }
+
+    /// Resolves a nested bundle only from its explicit, reviewed UUID. Unlike
+    /// the general matching helper below, this production signing path never
+    /// falls back to a lone candidate or to the main app profile.
+    static func assignedProfile(
+        for bundleIdentifier: String,
+        among extensionProfiles: [ProvisioningProfile],
+        selectedUUID: String?
+    ) throws -> ProvisioningProfile {
+        guard let selectedUUID, !selectedUUID.isEmpty else {
+            throw StoreError.profileUnavailable(
+                "no provisioning profile UUID is assigned to nested bundle "
+                    + bundleIdentifier)
+        }
+        let matches = ProfileMatcher.preferredMatches(
+            for: bundleIdentifier, among: extensionProfiles)
+        let selected = matches.filter { $0.uuid == selectedUUID }
+        guard selected.count == 1, let profile = selected.first else {
+            throw StoreError.profileUnavailable(
+                "the assigned profile UUID does not uniquely identify a current, covering profile for bundle "
+                    + bundleIdentifier)
+        }
+        return profile
     }
 
     static func profile(
@@ -78,12 +100,10 @@ enum SigningEligibility {
                     among: extensionProfiles))
         }
         if let selectedUUID {
-            guard let selected = matches.first(where: { $0.uuid == selectedUUID }) else {
-                throw StoreError.profileUnavailable(
-                    "the selected profile is not a current preferred match for bundle "
-                        + bundleIdentifier)
-            }
-            return selected
+            return try assignedProfile(
+                for: bundleIdentifier,
+                among: extensionProfiles,
+                selectedUUID: selectedUUID)
         }
         guard matches.count == 1, let profile = matches.first else {
             throw StoreError.profileUnavailable(
@@ -97,6 +117,10 @@ enum SigningEligibility {
         profile: ProvisioningProfile,
         deviceUDID: String?
     ) throws {
+        guard profile.isValid() else {
+            throw StoreError.profileUnavailable(
+                "the provisioning profile is expired, not yet valid, or has an unverified signature")
+        }
         guard identity.isValid() else {
             throw StoreError.profileUnavailable(
                 "the signing certificate is outside its validity period or lacks validity dates")

@@ -319,9 +319,9 @@ enum BundleSigningSupport {
                 throw StoreError.signingFailed(
                     "Nested app bundle metadata is invalid or duplicated: \(infoURL.path)")
             }
-            let selected = try SigningEligibility.profile(
-                for: identifier, isMainBundle: false, mainProfile: mainProfile,
-                extensionProfiles: extensionProfiles,
+            let selected = try SigningEligibility.assignedProfile(
+                for: identifier,
+                among: extensionProfiles,
                 selectedUUID: profileAssignments[identifier])
             try SigningEligibility.validateTeam(
                 identity: identity, profile: selected, deviceUDID: deviceUDID)
@@ -554,6 +554,44 @@ enum BundleSigningSupport {
 
     // MARK: - Contexts
 
+    struct AppExecutableAuthorization {
+        let profile: ProvisioningProfile
+        let entitlements: [String: Any]
+    }
+
+    /// Resolves the profile and entitlement grant for one app executable.
+    /// Both profile embedding and signing preflight use the same assigned UUID;
+    /// the main executable is deliberately pinned to the selected main profile.
+    static func appExecutableAuthorization(
+        for bundleIdentifier: String,
+        isMainBundle: Bool,
+        mainProfile: ProvisioningProfile,
+        extensionProfiles: [ProvisioningProfile],
+        profileAssignments: [String: String],
+        requestedEntitlements: [String: Any],
+        increaseMemoryLimit: Bool,
+        appGroups: Set<String>?
+    ) throws -> AppExecutableAuthorization {
+        let selectedProfile: ProvisioningProfile
+        if isMainBundle {
+            selectedProfile = mainProfile
+        } else {
+            selectedProfile = try SigningEligibility.assignedProfile(
+                for: bundleIdentifier,
+                among: extensionProfiles,
+                selectedUUID: profileAssignments[bundleIdentifier])
+        }
+        let entitlements = try EntitlementsPolicy.resolve(
+            profile: selectedProfile,
+            bundleIdentifier: bundleIdentifier,
+            requested: requestedEntitlements,
+            increaseMemoryLimit: increaseMemoryLimit,
+            appGroups: appGroups)
+        return AppExecutableAuthorization(
+            profile: selectedProfile,
+            entitlements: entitlements)
+    }
+
     private static func supportContext(for url: URL) -> ImageContext {
         ImageContext(
             identifier: bundleIdentifierForSupportBinary(at: url),
@@ -579,28 +617,21 @@ enum BundleSigningSupport {
             var entitlements: [String: Any]?
             if bundle.isAppBundle {
                 let requestedEntitlements = try request.entitlementOverrides.propertyListValues()
-                let selectedProfile = try SigningEligibility.profile(
-                    for: bundle.identifier,
+                let authorization = try appExecutableAuthorization(
+                    for: isRoot ? signedIdentifier : bundle.identifier,
                     isMainBundle: isRoot,
                     mainProfile: profile,
-                    extensionProfiles: request.extensionProfiles)
+                    extensionProfiles: request.extensionProfiles,
+                    profileAssignments: request.profileAssignments,
+                    requestedEntitlements: requestedEntitlements,
+                    increaseMemoryLimit: request.increaseMemoryLimit,
+                    appGroups: request.appGroups)
                 if isRoot {
-                    // Main executable: the identifier the edits resolved to,
-                    // entitlements from its own verified profile.
+                    // Main executable: preserve the identity selected by the
+                    // edits, but derive grants only from the main profile.
                     identifier = request.identifierOverride ?? signedIdentifier
-                    entitlements = try EntitlementsPolicy.resolve(
-                        profile: selectedProfile, bundleIdentifier: signedIdentifier,
-                        requested: requestedEntitlements,
-                        increaseMemoryLimit: request.increaseMemoryLimit,
-                        appGroups: request.appGroups)
-                } else {
-                    // Each extension gets entitlements from its selected profile.
-                    entitlements = try EntitlementsPolicy.resolve(
-                        profile: selectedProfile, bundleIdentifier: bundle.identifier,
-                        requested: requestedEntitlements,
-                        increaseMemoryLimit: request.increaseMemoryLimit,
-                        appGroups: request.appGroups)
                 }
+                entitlements = authorization.entitlements
             }
             let infoPlist = try? Data(
                 contentsOf:
