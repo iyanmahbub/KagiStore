@@ -7,6 +7,13 @@
 import XCTest
 @testable import KagiStoreKit
 
+private let hybridContractResult = SigningResult(
+    outputURL: URL(fileURLWithPath: "/tmp/not-a-cryptographic-fixture.ipa"),
+    bundleIdentifier: "com.example.contract",
+    signedImageCount: 0,
+    profileUUID: "test-profile",
+    duration: 0)
+
 /// These tests exercise only the capability transition/reporting boundary.
 /// Cryptographic acceptance is covered by the production signer and verifier
 /// tests; no test here treats a mock signature as cryptographically valid.
@@ -17,13 +24,6 @@ final class CoreHybridExecutionTests: XCTestCase {
         func increment() { value += 1 }
         func count() -> Int { value }
     }
-
-    private static let output = SigningResult(
-        outputURL: URL(fileURLWithPath: "/tmp/not-a-cryptographic-fixture.ipa"),
-        bundleIdentifier: "com.example.contract",
-        signedImageCount: 0,
-        profileUUID: "test-profile",
-        duration: 0)
 
     func testNativeIsPreferredAndRuntimeFailureNeverStartsStandard() async {
         let nativeCalls = InvocationCounter()
@@ -40,7 +40,7 @@ final class CoreHybridExecutionTests: XCTestCase {
                 },
                 standardOperation: {
                     await standardCalls.increment()
-                    return Self.output
+                    return hybridContractResult
                 })
             XCTFail("Native runtime failure must be terminal")
         } catch let failure as SigningRunFailure {
@@ -71,11 +71,11 @@ final class CoreHybridExecutionTests: XCTestCase {
             allowStandardFallback: true,
             nativeOperation: {
                 await nativeCalls.increment()
-                return Self.output
+                return hybridContractResult
             },
             standardOperation: {
                 await standardCalls.increment()
-                return Self.output
+                return hybridContractResult
             })
 
         XCTAssertEqual(result.executedBackendID, SigningBackendSelection.standard.rawValue)
@@ -96,11 +96,11 @@ final class CoreHybridExecutionTests: XCTestCase {
                 allowStandardFallback: false,
                 nativeOperation: {
                     await calls.increment()
-                    return Self.output
+                    return hybridContractResult
                 },
                 standardOperation: {
                     await calls.increment()
-                    return Self.output
+                    return hybridContractResult
                 })
             XCTFail("Disabled fallback must fail closed")
         } catch let failure as SigningRunFailure {
@@ -124,11 +124,11 @@ final class CoreHybridExecutionTests: XCTestCase {
                 allowStandardFallback: true,
                 nativeOperation: {
                     await calls.increment()
-                    return Self.output
+                    return hybridContractResult
                 },
                 standardOperation: {
                     await calls.increment()
-                    return Self.output
+                    return hybridContractResult
                 })
             XCTFail("No compatible inner backend must fail closed")
         } catch let failure as SigningRunFailure {
@@ -151,7 +151,7 @@ final class CoreHybridExecutionTests: XCTestCase {
                 nativeCapabilities: .baseline,
                 standardCapabilities: [.baseline, .deepVerification],
                 allowStandardFallback: true,
-                nativeOperation: { Self.output },
+                nativeOperation: { hybridContractResult },
                 standardOperation: {
                     await standardCalls.increment()
                     throw StoreError.profileUnavailable("profile rejected the bundle")
@@ -179,10 +179,10 @@ final class CoreHybridExecutionTests: XCTestCase {
                 nativeCapabilities: .baseline,
                 standardCapabilities: [.baseline, .deepVerification],
                 allowStandardFallback: true,
-                nativeOperation: { Self.output },
+                nativeOperation: { hybridContractResult },
                 standardOperation: {
                     await standardCalls.increment()
-                    return Self.output
+                    return hybridContractResult
                 })
         }
         do {
