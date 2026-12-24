@@ -95,6 +95,100 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(attributes["platform"], "IOS")
     }
 
+    func testBundleIdentifierRegistrationUsesExactJSONAPIResourceAndIsIdempotent() async throws {
+        let absent = Data(#"{"data":[]}"#.utf8)
+        let created = Data(#"{"data":{"id":"bundle-resource-7","type":"bundleIds","attributes":{"identifier":"com.example.tool","name":"Example Tool","platform":"IOS"}}}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, absent), (201, created)])
+        let api = try makeAPI(transport: transport)
+        let bundleID = try await api.registerBundleIdentifier(
+            identifier: "COM.EXAMPLE.TOOL", name: "Example Tool")
+        XCTAssertEqual(bundleID.resourceID, "bundle-resource-7")
+        XCTAssertEqual(bundleID.identifier, "com.example.tool")
+        XCTAssertEqual(transport.requests.count, 2)
+        let get = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(get.httpMethod, "GET")
+        XCTAssertTrue(get.url?.absoluteString.contains("filter%5Bidentifier%5D=com.example.tool") == true
+            || get.url?.absoluteString.contains("filter[identifier]=com.example.tool") == true)
+        let post = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(post.httpMethod, "POST")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(post.httpBody)) as? [String: Any])
+        let data = try XCTUnwrap(root["data"] as? [String: Any])
+        XCTAssertEqual(data["type"] as? String, "bundleIds")
+        let attributes = try XCTUnwrap(data["attributes"] as? [String: String])
+        XCTAssertEqual(attributes["identifier"], "com.example.tool")
+        XCTAssertEqual(attributes["name"], "Example Tool")
+        XCTAssertEqual(attributes["platform"], "IOS")
+    }
+
+    func testBundleIdentifierRegistrationReturnsExistingResourceWithoutDuplicateCreate() async throws {
+        let existing = Data(#"{"data":[{"id":"bundle-resource-8","type":"bundleIds","attributes":{"identifier":"com.example.existing","name":"Existing App","platform":"IOS"}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, existing)])
+        let api = try makeAPI(transport: transport)
+        let bundleID = try await api.registerBundleIdentifier(
+            identifier: "com.example.existing", name: "Replacement Name")
+        XCTAssertEqual(bundleID.resourceID, "bundle-resource-8")
+        XCTAssertEqual(bundleID.name, "Existing App")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testBundleIdentifierRegistrationRecoversConcurrentCreateConflict() async throws {
+        let absent = Data(#"{"data":[]}"#.utf8)
+        let existing = Data(#"{"data":[{"id":"bundle-resource-9","type":"bundleIds","attributes":{"identifier":"com.example.race","name":"Raced App","platform":"IOS"}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, absent), (409, Data()), (200, existing)])
+        let api = try makeAPI(transport: transport)
+        let bundleID = try await api.registerBundleIdentifier(
+            identifier: "com.example.race", name: "Raced App")
+        XCTAssertEqual(bundleID.resourceID, "bundle-resource-9")
+        XCTAssertEqual(transport.requests.map { $0.httpMethod ?? "" }, ["GET", "POST", "GET"])
+    }
+
+    func testAppGroupsCapabilityUsesPublicCapabilityEndpointAndReportsExistingState() async throws {
+        let absent = Data(#"{"data":[]}"#.utf8)
+        let enabled = Data(#"{"data":{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, absent), (201, enabled)])
+        let api = try makeAPI(transport: transport)
+        let capability = try await api.enableAppGroupsCapability(bundleIDResourceID: "bundle-resource-7")
+        XCTAssertEqual(capability.resourceID, "capability-1")
+        XCTAssertEqual(capability.capabilityType, "APP_GROUPS")
+        XCTAssertEqual(transport.requests.count, 2)
+        let post = try XCTUnwrap(transport.requests.last)
+        XCTAssertEqual(post.url?.path, "/v1/bundleIdCapabilities")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(post.httpBody)) as? [String: Any])
+        let data = try XCTUnwrap(root["data"] as? [String: Any])
+        let relationships = try XCTUnwrap(data["relationships"] as? [String: Any])
+        let bundle = try XCTUnwrap(relationships["bundleId"] as? [String: Any])
+        let reference = try XCTUnwrap(bundle["data"] as? [String: String])
+        XCTAssertEqual(reference["type"], "bundleIds")
+        XCTAssertEqual(reference["id"], "bundle-resource-7")
+    }
+
+    func testAppGroupsCapabilityDoesNotPostWhenAlreadyEnabled() async throws {
+        let existing = Data(#"{"data":[{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, existing)])
+        let api = try makeAPI(transport: transport)
+        let capability = try await api.enableAppGroupsCapability(bundleIDResourceID: "bundle-resource-7")
+        XCTAssertEqual(capability.capabilityType, "APP_GROUPS")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testBundleIdentifierAndResourceValidationFailBeforeNetwork() async throws {
+        let transport = StubASCTransport(responses: [])
+        let api = try makeAPI(transport: transport)
+        do {
+            _ = try await api.registerBundleIdentifier(identifier: "com..bad", name: "Bad")
+            XCTFail("expected invalid identifier")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidBundleIdentifier)
+        }
+        do {
+            _ = try await api.enableAppGroupsCapability(bundleIDResourceID: "..\\evil/path")
+            XCTFail("expected invalid resource identifier")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidResourceIdentifier)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     func testAPIPropagatesAuthorizationFailureWithoutLeakingResponseBody() async throws {
         let transport = StubASCTransport(responses: [(403, Data(#"{"errors":[{"title":"Not authorized"}]}"#.utf8))])
         let api = try makeAPI(transport: transport)

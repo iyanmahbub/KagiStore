@@ -101,10 +101,46 @@ public struct AppStoreConnectDevice: Sendable, Equatable, Identifiable {
     }
 }
 
+/// A registered App ID resource. `resourceID` is Apple's opaque JSON:API
+/// identifier; `identifier` is the reverse-DNS bundle identifier used by apps.
+public struct AppStoreConnectBundleID: Sendable, Equatable, Identifiable {
+    public let resourceID: String
+    public let identifier: String
+    public let name: String
+    public let platform: String
+
+    public var id: String { resourceID }
+
+    public init(resourceID: String, identifier: String, name: String, platform: String) {
+        self.resourceID = resourceID
+        self.identifier = identifier
+        self.name = name
+        self.platform = platform
+    }
+}
+
+/// App Store Connect currently supports enabling the capability, but does not
+/// expose the separate App Group identifier creation/assignment operations.
+public struct AppStoreConnectBundleIDCapability: Sendable, Equatable, Identifiable {
+    public let resourceID: String
+    public let capabilityType: String
+    public let settings: [[String: String]]
+
+    public var id: String { resourceID }
+
+    public init(resourceID: String, capabilityType: String, settings: [[String: String]] = []) {
+        self.resourceID = resourceID
+        self.capabilityType = capabilityType
+        self.settings = settings
+    }
+}
+
 public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
     case invalidCredentials
     case tokenCreationFailed
     case invalidDevice
+    case invalidBundleIdentifier
+    case invalidResourceIdentifier
     case malformedResponse
     case httpStatus(Int)
 
@@ -116,6 +152,10 @@ public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
             "A short-lived App Store Connect authorization token could not be created."
         case .invalidDevice:
             "The device name or UDID is invalid."
+        case .invalidBundleIdentifier:
+            "The bundle identifier or App ID name is invalid. Use a concrete reverse-DNS identifier and a non-empty name."
+        case .invalidResourceIdentifier:
+            "App Store Connect returned an invalid resource identifier."
         case .malformedResponse:
             "App Store Connect returned an unreadable response."
         case .httpStatus(let status):
@@ -213,13 +253,171 @@ public struct AppStoreConnectAPI: Sendable {
         }
     }
 
+    /// Lists bundle identifiers using Apple's exact-identifier filter. The
+    /// server-side filter avoids treating a page-limited unfiltered response
+    /// as a complete team inventory.
+    public func bundleIdentifiers(matching identifier: String, limit: Int = 50) async throws -> [AppStoreConnectBundleID] {
+        guard Self.isSafeBundleIdentifier(identifier) else {
+            throw AppStoreConnectAPIError.invalidBundleIdentifier
+        }
+        let boundedLimit = min(max(limit, 1), 200)
+        let data = try await request(
+            path: "/v1/bundleIds",
+            query: [("filter[identifier]", identifier), ("limit", String(boundedLimit))],
+            method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap(Self.decodeBundleIdentifier)
+            .filter { $0.identifier.caseInsensitiveCompare(identifier) == .orderedSame }
+    }
+
+    /// Registers a concrete iOS App ID. Existing exact identifiers are
+    /// returned idempotently; a 409 is re-read to handle concurrent creation.
+    @discardableResult
+    public func registerBundleIdentifier(identifier: String, name: String) async throws -> AppStoreConnectBundleID {
+        let normalizedIdentifier = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isSafeBundleIdentifier(normalizedIdentifier),
+            !normalizedName.isEmpty, normalizedName.utf8.count <= 255,
+            !normalizedName.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { throw AppStoreConnectAPIError.invalidBundleIdentifier }
+        if let existing = try await bundleIdentifiers(matching: normalizedIdentifier, limit: 50).first {
+            return existing
+        }
+        let body: [String: Any] = [
+            "data": [
+                "type": "bundleIds",
+                "attributes": [
+                    "identifier": normalizedIdentifier,
+                    "name": normalizedName,
+                    "platform": "IOS",
+                ],
+            ]
+        ]
+        do {
+            let data = try await request(
+                path: "/v1/bundleIds", query: [], method: "POST",
+                body: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
+            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let item = root["data"] as? [String: Any],
+                let result = Self.decodeBundleIdentifier(item),
+                result.identifier.caseInsensitiveCompare(normalizedIdentifier) == .orderedSame
+            else { throw AppStoreConnectAPIError.malformedResponse }
+            return result
+        } catch AppStoreConnectAPIError.httpStatus(409) {
+            if let existing = try await bundleIdentifiers(matching: normalizedIdentifier, limit: 50).first {
+                return existing
+            }
+            throw AppStoreConnectAPIError.httpStatus(409)
+        }
+    }
+
+    /// Enables the App Groups capability on an existing App ID. This does not
+    /// create or assign an App Group identifier; Apple's public API does not
+    /// expose those separate Developer Portal operations.
+    @discardableResult
+    public func enableAppGroupsCapability(bundleIDResourceID: String) async throws -> AppStoreConnectBundleIDCapability {
+        guard Self.isSafeResourceIdentifier(bundleIDResourceID) else {
+            throw AppStoreConnectAPIError.invalidResourceIdentifier
+        }
+        let existing = try await bundleIDCapabilities(bundleIDResourceID: bundleIDResourceID)
+        if let capability = existing.first(where: { $0.capabilityType == "APP_GROUPS" }) {
+            return capability
+        }
+        let body: [String: Any] = [
+            "data": [
+                "type": "bundleIdCapabilities",
+                "attributes": ["capabilityType": "APP_GROUPS"],
+                "relationships": [
+                    "bundleId": ["data": ["type": "bundleIds", "id": bundleIDResourceID]]
+                ],
+            ]
+        ]
+        do {
+            let data = try await request(
+                path: "/v1/bundleIdCapabilities", query: [], method: "POST",
+                body: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
+            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let item = root["data"] as? [String: Any],
+                let capability = Self.decodeCapability(item), capability.capabilityType == "APP_GROUPS"
+            else { throw AppStoreConnectAPIError.malformedResponse }
+            return capability
+        } catch AppStoreConnectAPIError.httpStatus(409) {
+            if let capability = try await bundleIDCapabilities(bundleIDResourceID: bundleIDResourceID)
+                .first(where: { $0.capabilityType == "APP_GROUPS" })
+            {
+                return capability
+            }
+            throw AppStoreConnectAPIError.httpStatus(409)
+        }
+    }
+
+    public func bundleIDCapabilities(bundleIDResourceID: String) async throws -> [AppStoreConnectBundleIDCapability] {
+        guard Self.isSafeResourceIdentifier(bundleIDResourceID) else {
+            throw AppStoreConnectAPIError.invalidResourceIdentifier
+        }
+        let data = try await request(
+            path: "/v1/bundleIds/\(bundleIDResourceID)/bundleIdCapabilities",
+            query: [("limit", "200")], method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap(Self.decodeCapability)
+    }
+
+    private static func decodeBundleIdentifier(_ item: [String: Any]) -> AppStoreConnectBundleID? {
+        guard item["type"] as? String == "bundleIds",
+            let id = item["id"] as? String, isSafeResourceIdentifier(id),
+            let attributes = item["attributes"] as? [String: Any],
+            let identifier = attributes["identifier"] as? String,
+            let name = attributes["name"] as? String,
+            let platform = attributes["platform"] as? String
+        else { return nil }
+        return AppStoreConnectBundleID(resourceID: id, identifier: identifier, name: name, platform: platform)
+    }
+
+    private static func decodeCapability(_ item: [String: Any]) -> AppStoreConnectBundleIDCapability? {
+        guard item["type"] as? String == "bundleIdCapabilities",
+            let id = item["id"] as? String, isSafeResourceIdentifier(id),
+            let attributes = item["attributes"] as? [String: Any],
+            let type = attributes["capabilityType"] as? String
+        else { return nil }
+        let settings = (attributes["settings"] as? [[String: Any]] ?? []).compactMap { setting -> [String: String]? in
+            let pairs = setting.compactMapValues { $0 as? String }
+            return pairs.isEmpty ? nil : pairs
+        }
+        return AppStoreConnectBundleIDCapability(resourceID: id, capabilityType: type, settings: settings)
+    }
+
+    private static func isSafeBundleIdentifier(_ value: String) -> Bool {
+        let components = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard value.utf8.count <= 255, components.count >= 2 else { return false }
+        return components.allSatisfy { component in
+            guard !component.isEmpty, component.first != "-", component.last != "-" else { return false }
+            return component.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45
+            }
+        }
+    }
+
+    private static func isSafeResourceIdentifier(_ value: String) -> Bool {
+        (1...128).contains(value.utf8.count)
+            && value.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45
+            }
+    }
+
     private func request(
         path: String, query: [(String, String)], method: String,
         body: Data? = nil
     ) async throws -> Data {
         guard path.hasPrefix("/v1/"), !path.contains(".."),
-            var components = URLComponents(url: Self.baseURL.appendingPathComponent(String(path.dropFirst())), resolvingAgainstBaseURL: false)
+            var components = URLComponents(url: Self.baseURL, resolvingAgainstBaseURL: false)
         else { throw AppStoreConnectAPIError.malformedResponse }
+        components.percentEncodedPath = path
         if !query.isEmpty {
             components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
         }

@@ -18,8 +18,17 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var keyID = ""
     @State private var privateKeyPEM = ""
     @State private var hasSavedKey = false
+    @State private var savedIssuerID: String?
+    @State private var savedKeyID: String?
     @State private var isImporting = false
     @State private var isChecking = false
+    @State private var bundleIdentifier = ""
+    @State private var bundleDisplayName = ""
+    @State private var registeredBundleResourceID: String?
+    @State private var isRegisteringBundleID = false
+    @State private var isEnablingAppGroups = false
+    @State private var appGroupsEnabled = false
+    @State private var identifierStatus: String?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
 
@@ -73,6 +82,43 @@ struct AppStoreConnectAPIKeyView: View {
             } footer: {
                 Text("Verification performs GET /v1/devices?limit=1 over HTTPS using a short-lived ES256 JWT. Apple ID GrandSlam credentials are not used.")
             }
+
+            Section {
+                TextField("Bundle identifier (com.example.app)", text: $bundleIdentifier)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                TextField("App ID display name", text: $bundleDisplayName)
+                Button {
+                    Task { await registerBundleID() }
+                } label: {
+                    if isRegisteringBundleID { ProgressView("Registering App ID…") }
+                    else { Text("Register or find App ID") }
+                }
+                .disabled(!canUseSavedAPIKey || isRegisteringBundleID || bundleIdentifier.isEmpty || bundleDisplayName.isEmpty)
+
+                if let registeredBundleResourceID {
+                    Label("App ID resource: \(registeredBundleResourceID)", systemImage: "checkmark.seal")
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                    Button {
+                        Task { await enableAppGroups() }
+                    } label: {
+                        if isEnablingAppGroups { ProgressView("Enabling…") }
+                        else { Text(appGroupsEnabled ? "App Groups capability enabled" : "Enable App Groups capability") }
+                    }
+                    .disabled(!canUseSavedAPIKey || isEnablingAppGroups || appGroupsEnabled)
+                }
+                if let identifierStatus {
+                    Text(identifierStatus)
+                        .font(.footnote)
+                        .foregroundStyle(identifierStatus.hasPrefix("Ready") ? Theme.success : Theme.warning)
+                }
+            } header: {
+                Text("App ID and capability")
+            } footer: {
+                Text("App ID registration and enabling the App Groups capability use Apple's documented API. The public API does not create or assign individual App Group identifiers; complete that separate step in Certificates, Identifiers & Profiles. This action does not create a provisioning profile or authorize an entitlement by itself.")
+            }
         }
         .navigationTitle("App Store Connect API")
         .navigationBarTitleDisplayMode(.inline)
@@ -95,10 +141,18 @@ struct AppStoreConnectAPIKeyView: View {
         }
     }
 
+    private var canUseSavedAPIKey: Bool {
+        hasSavedKey && privateKeyPEM.isEmpty
+            && savedIssuerID == issuerID.trimmingCharacters(in: .whitespacesAndNewlines)
+            && savedKeyID == keyID.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func loadSavedKey() {
         guard let saved = try? AppStoreConnectAPIKeyVault(vault: vault).load() else { return }
         issuerID = saved.issuerID
         keyID = saved.keyID
+        savedIssuerID = saved.issuerID
+        savedKeyID = saved.keyID
         hasSavedKey = true
     }
 
@@ -143,6 +197,8 @@ struct AppStoreConnectAPIKeyView: View {
             try await AppStoreConnectAPI(apiKey: key).validateCredentials()
             if !privateKeyPEM.isEmpty { try store.save(key) }
             hasSavedKey = true
+            savedIssuerID = key.issuerID
+            savedKeyID = key.keyID
             privateKeyPEM = ""
             status = "Connected to Apple's App Store Connect API."
         } catch {
@@ -150,11 +206,59 @@ struct AppStoreConnectAPIKeyView: View {
         }
     }
 
+    @MainActor
+    private func registerBundleID() async {
+        isRegisteringBundleID = true
+        defer { isRegisteringBundleID = false }
+        do {
+            let apiKey = try configuredSavedAPIKey()
+            let bundle = try await AppStoreConnectAPI(apiKey: apiKey).registerBundleIdentifier(
+                identifier: bundleIdentifier, name: bundleDisplayName)
+            bundleIdentifier = bundle.identifier
+            bundleDisplayName = bundle.name
+            registeredBundleResourceID = bundle.resourceID
+            appGroupsEnabled = false
+            identifierStatus = "Ready: \(bundle.identifier) is registered with Apple."
+        } catch {
+            identifierStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func enableAppGroups() async {
+        guard let registeredBundleResourceID else { return }
+        isEnablingAppGroups = true
+        defer { isEnablingAppGroups = false }
+        do {
+            let apiKey = try configuredSavedAPIKey()
+            _ = try await AppStoreConnectAPI(apiKey: apiKey).enableAppGroupsCapability(
+                bundleIDResourceID: registeredBundleResourceID)
+            appGroupsEnabled = true
+            identifierStatus = "Ready: Apple's App Groups capability is enabled for this App ID."
+        } catch {
+            identifierStatus = error.localizedDescription
+        }
+    }
+
+    private func configuredSavedAPIKey() throws -> AppStoreConnectAPIKey {
+        guard privateKeyPEM.isEmpty else { throw AppStoreConnectAPIError.invalidCredentials }
+        let key = try AppStoreConnectAPIKeyVault(vault: vault).load()
+        guard key.issuerID == issuerID.trimmingCharacters(in: .whitespacesAndNewlines),
+            key.keyID == keyID.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { throw AppStoreConnectAPIError.invalidCredentials }
+        return key
+    }
+
     private func removeSavedKey() {
         do {
             try AppStoreConnectAPIKeyVault(vault: vault).remove()
             hasSavedKey = false
+            savedIssuerID = nil
+            savedKeyID = nil
             privateKeyPEM = ""
+            registeredBundleResourceID = nil
+            appGroupsEnabled = false
+            identifierStatus = nil
             status = "The API key was removed from this device."
         } catch {
             status = "The saved API key could not be removed: \(error.localizedDescription)"
