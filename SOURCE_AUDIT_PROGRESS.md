@@ -306,6 +306,12 @@ This is a focused continuation for the selected certificate/profile work, not a 
 - Signing preparation exposes `Ready`, `Blocked`, `Warning`, `Unknown`, and `Not Checked` diagnostic states. A locally selectable profile remains `Warning` until fresh revocation checks and signing/output verification complete; this does not change authorization.
 - This follow-up's Swift/XCTest suite could not run because Swift 6 is unavailable. `scripts/preflight.sh` passed (104 Python tests), as did `git diff --check`; formatting and SwiftLint checks remain unavailable because their tools are not installed.
 
+### Durable archive preparation progress follow-up (2026-12-18)
+
+- A concrete gap remained between selecting an archive and receiving a durable extraction session: `DurableArchiveExtractionStore.prepare` copied the selected source synchronously on a detached worker and already emitted byte-copy progress, but `AppEnvironment` did not forward it and the recovery UI only appeared after a checkpoint had been created. Large IPA/ZIP copies could therefore look idle, and the Library empty state hid extraction status.
+- Forwarded the existing `onCopyProgress` callback into published per-operation preparation progress, rendered an indeterminate initial state and byte-based progress in the shared saved-extraction section, and included this transient state in the Library empty-state decision. The entry is removed on both successful and failed preparation; durable session semantics and extraction verification were not changed.
+- Added a focused `DurableArchiveExtractionStore` XCTest asserting that copy progress is emitted, monotonic, and reaches the full staged-source byte count. XCTest is source-added but cannot be executed in this environment because Swift/Xcode are unavailable; script-only checks remain the available verification.
+
 ### Actual code-signature generation follow-up (2026-12-18)
 
 - Traced the current production chain: Signing Studio builds a `SigningRequest`; `SignerSelector` resolves one compatible engine before run; Core delegates to Native; Standard and Native stage and edit a private extraction; `BundleSigningSupport.signImages` signs nested code deepest-first and the root executable last; `signThin` writes a CodeDirectory, requirement/entitlement blobs, and identity-bound detached CMS through `CMSSigner`; both engines repack, run `StructuralVerifier` and `SignatureVerifier`, and publish through `SigningOutput.stageAndCommit`. These are actual signature-generation operations, not inspection-only paths.

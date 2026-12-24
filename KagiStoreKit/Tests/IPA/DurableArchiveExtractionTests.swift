@@ -15,6 +15,23 @@ final class DurableArchiveExtractionTests: XCTestCase {
         var unixMode: UInt32 = 0o100_644
     }
 
+    private final class ProgressRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storedUpdates: [(Int64, Int64)] = []
+
+        func append(copied: Int64, total: Int64) {
+            lock.lock()
+            storedUpdates.append((copied, total))
+            lock.unlock()
+        }
+
+        var updates: [(Int64, Int64)] {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedUpdates
+        }
+    }
+
     private func fixture(_ members: [Member]) throws -> (URL, URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("durable-ipa-extraction-\(UUID().uuidString)", isDirectory: true)
@@ -452,6 +469,30 @@ final class DurableArchiveExtractionTests: XCTestCase {
                 atPath: store.rootDirectory.appendingPathComponent(session.id.uuidString)
                     .appendingPathComponent("output").path))
         }
+    }
+
+    func testPreparationReportsSourceCopyProgressThroughCompletion() throws {
+        let payload = Data(repeating: 0x5a, count: 32 * 1_024)
+        let (root, source) = try fixture([
+            Member(name: "Payload/Demo.app/data.bin", bytes: payload),
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try makeStore(under: root)
+        let recorder = ProgressRecorder()
+
+        let session = try store.prepare(from: source, onCopyProgress: { copied, total in
+            recorder.append(copied: copied, total: total)
+        })
+
+        let updates = recorder.updates
+        XCTAssertFalse(updates.isEmpty)
+        let sourceSize = Int64(try Data(contentsOf: source).count)
+        XCTAssertEqual(updates.last?.0, sourceSize)
+        XCTAssertEqual(updates.last?.1, sourceSize)
+        XCTAssertTrue(zip(updates, updates.dropFirst()).allSatisfy { pair in
+            pair.0.0 <= pair.1.0
+        })
+        try store.discard(session.id)
     }
 
     func testAbandonedWorkspaceCleanupDoesNotDeleteActivePreparation() async throws {

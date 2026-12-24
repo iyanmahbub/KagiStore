@@ -14,10 +14,39 @@ struct DurableExtractionSessionsSection: View {
     @State private var failureMessage: String?
 
     var body: some View {
-        if !environment.durableExtractionSessions.isEmpty {
-            Section("Saved archive extractions") {
-                ForEach(environment.durableExtractionSessions) { session in
-                    sessionRow(session)
+        if !environment.durableExtractionSessions.isEmpty
+            || !environment.archivePreparationProgress.isEmpty
+        {
+            if !environment.archivePreparationProgress.isEmpty {
+                Section("Preparing archives") {
+                    ForEach(environment.archivePreparationProgress) { progress in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(progress.sourceName)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            if let fraction = progress.fractionCompleted {
+                                ProgressView(value: fraction)
+                                Text("Copying source archive · \(ByteCountFormatter.string(
+                                    fromByteCount: progress.copiedBytes, countStyle: .file)) of \(ByteCountFormatter.string(
+                                        fromByteCount: progress.totalBytes, countStyle: .file))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ProgressView()
+                                Text("Preparing a private source copy…")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("archive-preparation-\(progress.id.uuidString)")
+                    }
+                }
+            }
+            if !environment.durableExtractionSessions.isEmpty {
+                Section("Saved archive extractions") {
+                    ForEach(environment.durableExtractionSessions) { session in
+                        sessionRow(session)
+                    }
                 }
             }
             .task { environment.refreshDurableExtractionSessions() }

@@ -310,6 +310,7 @@ struct LibraryView: View {
         Group {
             if libraryStore.entries.isEmpty && environment.activeImports.isEmpty
                 && environment.durableExtractionSessions.isEmpty
+                && environment.archivePreparationProgress.isEmpty
                 && libraryStore.persistenceError == nil
             {
                 EmptyStateView(

@@ -16,6 +16,18 @@ import KagiStoreKit
 /// holds and call into them.
 @MainActor
 final class AppEnvironment: ObservableObject {
+    struct ArchivePreparationProgress: Identifiable, Equatable {
+        let id: UUID
+        let sourceName: String
+        var copiedBytes: Int64
+        var totalBytes: Int64
+
+        var fractionCompleted: Double? {
+            guard totalBytes > 0 else { return nil }
+            return min(1, Double(copiedBytes) / Double(totalBytes))
+        }
+    }
+
     // Services
     let configurationStore: ConfigurationStore
     let credentialVault: CredentialVault
@@ -77,6 +89,7 @@ final class AppEnvironment: ObservableObject {
     @Published var activeImports: [LibraryImportController] = []
     /// Durable extraction checkpoints surfaced in both the Library and IPA Inspector.
     @Published var durableExtractionSessions: [DurableArchiveExtractionStore.Session] = []
+    @Published var archivePreparationProgress: [ArchivePreparationProgress] = []
     @Published var activeDurableExtractionIDs: Set<UUID> = []
     /// Most recent import outcome, surfaced by the Library screen.
     @Published var importStatus: String?
@@ -363,9 +376,31 @@ final class AppEnvironment: ObservableObject {
         }
         let control = ArchiveExtractionControl()
         let store = durableArchiveExtractionStore
-        let prepared = try await Task.detached(priority: .userInitiated) {
-            try store.prepare(from: sourceURL, prefix: prefix, control: control)
-        }.value
+        let preparationID = UUID()
+        archivePreparationProgress.append(.init(
+            id: preparationID,
+            sourceName: sourceURL.lastPathComponent,
+            copiedBytes: 0,
+            totalBytes: 0))
+        let prepared: DurableArchiveExtractionStore.Session
+        do {
+            prepared = try await Task.detached(priority: .userInitiated) { [weak self] in
+                try store.prepare(
+                    from: sourceURL,
+                    prefix: prefix,
+                    control: control,
+                    onCopyProgress: { copied, total in
+                        Task { @MainActor [weak self] in
+                            self?.updateArchivePreparationProgress(
+                                preparationID, copiedBytes: copied, totalBytes: total)
+                        }
+                    })
+            }.value
+            removeArchivePreparationProgress(preparationID)
+        } catch {
+            removeArchivePreparationProgress(preparationID)
+            throw error
+        }
         recordDurableExtractionSession(prepared)
         return try await runDurableArchiveExtraction(prepared.id, control: control)
     }
@@ -454,6 +489,22 @@ final class AppEnvironment: ObservableObject {
             throw DurableArchiveExtractionStore.ExtractionError.unsafeStore
         }
         return try durableArchiveExtractionStore.sourceArchive(for: id)
+    }
+
+    private func updateArchivePreparationProgress(
+        _ id: UUID,
+        copiedBytes: Int64,
+        totalBytes: Int64
+    ) {
+        guard let index = archivePreparationProgress.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        archivePreparationProgress[index].copiedBytes = copiedBytes
+        archivePreparationProgress[index].totalBytes = totalBytes
+    }
+
+    private func removeArchivePreparationProgress(_ id: UUID) {
+        archivePreparationProgress.removeAll { $0.id == id }
     }
 
     private func recordDurableExtractionSession(
