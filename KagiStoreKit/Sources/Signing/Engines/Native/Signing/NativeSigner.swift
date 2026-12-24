@@ -132,6 +132,7 @@ public struct NativeSigner: CodeSigner {
                 workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
                 signedIdentifier: signedIdentifier, profile: request.profile,
                 request: request)
+            let warnings = try SigningWarnings.collect(for: request)
 
             // Repack.
             try Task.checkCancellation()
@@ -140,6 +141,12 @@ public struct NativeSigner: CodeSigner {
             try writer.addDirectory(workspace)
             try await SigningOutput.stageAndCommit(to: request.outputURL) { stagedOutput in
                 try writer.write(to: stagedOutput)
+                do {
+                    try FileManager.default.removeItem(at: workspace)
+                } catch {
+                    throw StoreError.signingFailed(
+                        "Could not clean the staged signing workspace: \(error.localizedDescription)")
+                }
                 try Task.checkCancellation()
 
                 // Verify staged bytes before replacing any existing output.
@@ -174,7 +181,7 @@ public struct NativeSigner: CodeSigner {
                 signedImageCount: signedCount,
                 profileUUID: request.profile.uuid,
                 duration: Date().timeIntervalSince(startedAt),
-                warnings: try SigningWarnings.collect(for: request)
+                warnings: warnings
             )
         #else
             throw StoreError.signingFailed("Signing requires the platform security framework.")
