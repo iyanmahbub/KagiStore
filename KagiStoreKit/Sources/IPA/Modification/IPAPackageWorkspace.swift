@@ -594,7 +594,7 @@ public enum IPAPackageWorkspace {
                 executable.utf8.count <= 255
             else { return nil }
             return bundlePath + "/" + executable
-        }))
+        })
     }
 
     private static func isDeclaredExecutable(_ path: String, in root: URL) -> Bool {
