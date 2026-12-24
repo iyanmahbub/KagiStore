@@ -136,13 +136,16 @@ final class BoundedTransferTests: XCTestCase {
         enum Script: Sendable {
             /// Stream these chunks; a compliant client refuses once the
             /// running total passes the limit it was handed.
-            case stream(chunks: [Data], total: Int64?)
+            case stream(
+                chunks: [Data], total: Int64?, status: Int = 200,
+                headers: [String: String] = [:])
             /// Fail the transfer with this error.
             case refuse(StoreError)
         }
 
-        private let script: Script
+        private var scripts: [Script]
         private let delayNanoseconds: UInt64
+        private let metadataHeaders: [String: String]
         private let onChunkDone: (@Sendable () -> Void)?
         private let lock = NSLock()
         private var storedRequests: [URLRequest] = []
@@ -157,12 +160,22 @@ final class BoundedTransferTests: XCTestCase {
             lock.lock(); storedRequests.append(request); lock.unlock()
         }
 
+        private func nextScript() -> Script? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !scripts.isEmpty else { return nil }
+            return scripts.removeFirst()
+        }
+
         init(
-            script: Script, delayNanoseconds: UInt64 = 0,
+            script: Script, scripts: [Script]? = nil,
+            delayNanoseconds: UInt64 = 0,
+            metadataHeaders: [String: String] = ["ETag": "\"fixture-v1\""],
             onChunkDone: (@Sendable () -> Void)? = nil
         ) {
-            self.script = script
+            self.scripts = scripts ?? [script]
             self.delayNanoseconds = delayNanoseconds
+            self.metadataHeaders = metadataHeaders
             self.onChunkDone = onChunkDone
         }
 
@@ -171,7 +184,12 @@ final class BoundedTransferTests: XCTestCase {
         }
 
         func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
-            throw StoreError.networkUnavailable("not used")
+            HTTPURLResponse(
+                url: request.url ?? URL(string: "https://x.test/")!,
+                statusCode: 200,
+                httpVersion: "HTTP/1.1",
+                headerFields: metadataHeaders
+            )!
         }
 
         func bytes(
@@ -181,10 +199,13 @@ final class BoundedTransferTests: XCTestCase {
             record(request)
             receivedLimit = limit
             let url = request.url ?? URL(string: "https://x.test/")!
+            guard let script = nextScript() else {
+                throw StoreError.networkUnavailable("no scripted response remains")
+            }
             switch script {
             case .refuse(let error):
                 throw error
-            case .stream(let chunks, let total):
+            case .stream(let chunks, let total, let status, let headers):
                 var received: Int64 = 0
                 for (index, chunk) in chunks.enumerated() {
                     // Never write into a transfer the queue already
@@ -205,9 +226,9 @@ final class BoundedTransferTests: XCTestCase {
                 }
                 onChunkDone?()
                 return HTTPURLResponse(
-                    url: url, statusCode: 200,
+                    url: url, statusCode: status,
                     httpVersion: "HTTP/1.1",
-                    headerFields: [:])!
+                    headerFields: headers)!
             }
         }
     }
@@ -408,7 +429,7 @@ final class BoundedTransferTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: partialFile(of: transfer).path))
     }
 
-    func testRangeIgnoredByServerRestartsFromZeroWithoutConcatenating() async throws {
+    func testOrphanedPartialIsNeverResumedWithoutItsQueueValidator() async throws {
         let payload = Data("complete package bytes".utf8)
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(
@@ -445,9 +466,112 @@ final class BoundedTransferTests: XCTestCase {
             return XCTFail("transfer should finish after clean restart")
         }
         XCTAssertEqual(try Data(contentsOf: destination), payload)
+        XCTAssertEqual(fake.requests.count, 1)
+        XCTAssertNil(fake.requests[0].value(forHTTPHeaderField: "Range"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+    }
+
+    func testPausedTransferResumesOnlyWithMatchingIfRangeValidator() async throws {
+        let fullPayload = Data("12345678".utf8)
+        let firstChunk = Data(fullPayload.prefix(4))
+        let remainder = Data(fullPayload.suffix(4))
+        let fullSize = Int64(fullPayload.count)
+        let validator = "\"fixture-v1\""
+        let firstResponse = FakeHTTPClient.Script.stream(
+            chunks: [firstChunk, remainder], total: fullSize,
+            headers: ["ETag": validator])
+        let rangeResponse = FakeHTTPClient.Script.stream(
+            chunks: [remainder], total: Int64(remainder.count), status: 206,
+            headers: [
+                "ETag": validator,
+                "Content-Range": "bytes 4-7/8",
+                "Content-Length": "4",
+            ])
+        let fake = FakeHTTPClient(
+            script: firstResponse, scripts: [firstResponse, rangeResponse],
+            delayNanoseconds: 500_000_000)
+        let manager = DownloadManager(http: fake)
+        let transfer = await enqueue(manager, size: fullSize)
+
+        try await wait(for: manager, id: transfer.id) { state in
+            guard case .running(let received, _) = state else { return false }
+            return received == 4
+        }
+        await manager.pause(transfer.id)
+        try await wait(for: manager, id: transfer.id) {
+            if case .paused = $0 { return true }
+            return false
+        }
+        await manager.resume(transfer.id)
+        try await wait(for: manager, id: transfer.id) {
+            if case .finished = $0 { return true }
+            if case .failed = $0 { return true }
+            return false
+        }
+
+        guard let finalState = await manager.state(of: transfer.id),
+            case .finished = finalState
+        else {
+            return XCTFail("validated range transfer should finish")
+        }
+        XCTAssertEqual(try Data(contentsOf: transfer.destination), fullPayload)
         XCTAssertEqual(fake.requests.count, 2)
-        XCTAssertNotNil(fake.requests[0].value(forHTTPHeaderField: "Range"))
-        XCTAssertNil(fake.requests[1].value(forHTTPHeaderField: "Range"))
+        XCTAssertEqual(
+            fake.requests[0].value(forHTTPHeaderField: "If-Match"), validator)
+        XCTAssertEqual(fake.requests[1].value(forHTTPHeaderField: "Range"), "bytes=4-")
+        XCTAssertEqual(
+            fake.requests[1].value(forHTTPHeaderField: "If-Range"), validator)
+    }
+
+    func testPausedTransferUsesLastModifiedWhenStrongETagIsUnavailable() async throws {
+        let payload = Data("12345678".utf8)
+        let firstChunk = Data(payload.prefix(4))
+        let remainder = Data(payload.suffix(4))
+        let modified = "Wed, 21 Oct 2015 07:28:00 GMT"
+        let firstResponse = FakeHTTPClient.Script.stream(
+            chunks: [firstChunk, remainder], total: Int64(payload.count),
+            headers: ["Last-Modified": modified])
+        let rangeResponse = FakeHTTPClient.Script.stream(
+            chunks: [remainder], total: Int64(remainder.count), status: 206,
+            headers: [
+                "Last-Modified": modified,
+                "Content-Range": "bytes 4-7/8",
+                "Content-Length": "4",
+            ])
+        let fake = FakeHTTPClient(
+            script: firstResponse, scripts: [firstResponse, rangeResponse],
+            delayNanoseconds: 500_000_000,
+            metadataHeaders: ["Last-Modified": modified])
+        let manager = DownloadManager(http: fake)
+        let transfer = await enqueue(manager, size: Int64(payload.count))
+
+        try await wait(for: manager, id: transfer.id) { state in
+            guard case .running(let received, _) = state else { return false }
+            return received == 4
+        }
+        await manager.pause(transfer.id)
+        try await wait(for: manager, id: transfer.id) {
+            if case .paused = $0 { return true }
+            return false
+        }
+        await manager.resume(transfer.id)
+        try await wait(for: manager, id: transfer.id) {
+            if case .finished = $0 { return true }
+            if case .failed = $0 { return true }
+            return false
+        }
+
+        guard let finalState = await manager.state(of: transfer.id),
+            case .finished = finalState
+        else {
+            return XCTFail("Last-Modified validated range should finish")
+        }
+        XCTAssertEqual(try Data(contentsOf: transfer.destination), payload)
+        XCTAssertEqual(
+            fake.requests[0].value(forHTTPHeaderField: "If-Unmodified-Since"), modified)
+        XCTAssertEqual(fake.requests[1].value(forHTTPHeaderField: "Range"), "bytes=4-")
+        XCTAssertEqual(
+            fake.requests[1].value(forHTTPHeaderField: "If-Range"), modified)
     }
 
     func testDownloadSinkCreatesMissingDestinationDirectory() async throws {
@@ -509,6 +633,74 @@ final class BoundedTransferTests: XCTestCase {
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: partialFile(of: transfer).path),
             "the partial is removed so nothing pollutes the cache")
+    }
+
+    func testQueuePublishesStreamingProgressBeforeCompletion() async throws {
+        let payload = Data("12345678".utf8)
+        let fake = FakeHTTPClient(
+            script: .stream(
+                chunks: [Data(payload.prefix(4)), Data(payload.suffix(4))],
+                total: Int64(payload.count)),
+            delayNanoseconds: 400_000_000)
+        let manager = DownloadManager(http: fake)
+        let transfer = await enqueue(manager, size: Int64(payload.count))
+
+        try await wait(for: manager, id: transfer.id) { state in
+            guard case .running(let received, _) = state else { return false }
+            return received >= 4
+        }
+        guard case .running(let received, let total)? = await manager.state(of: transfer.id) else {
+            return XCTFail("transfer should publish running progress")
+        }
+        XCTAssertEqual(received, 4)
+        XCTAssertEqual(total, Int64(payload.count))
+        XCTAssertEqual(DownloadState.running(received: received, total: total).fraction, 0.5)
+
+        try await wait(for: manager, id: transfer.id) {
+            if case .finished = $0 { return true }
+            return false
+        }
+    }
+
+    func testContentLengthMismatchNeverFinalizesThePartial() async throws {
+        let payload = Data("short body".utf8)
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: Int64(payload.count),
+                    headers: ["Content-Length": "999"])))
+        let transfer = await enqueue(manager)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
+    }
+
+    func testEmptySuccessfulResponseNeverCreatesACompletedDownload() async throws {
+        let manager = DownloadManager(
+            http: FakeHTTPClient(script: .stream(chunks: [], total: 0)))
+        let transfer = await enqueue(manager)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
+    }
+
+    func testUnsolicitedPartialResponseIsRejected() async throws {
+        let payload = Data("partial".utf8)
+        let manager = DownloadManager(
+            http: FakeHTTPClient(
+                script: .stream(
+                    chunks: [payload], total: Int64(payload.count), status: 206,
+                    headers: ["Content-Range": "bytes 0-6/20"])))
+        let transfer = await enqueue(manager)
+        try await wait(for: manager, id: transfer.id) {
+            if case .failed = $0 { return true }
+            return false
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: transfer.destination.path))
     }
 
     func testRetriesAreBoundedByTheConfiguredPolicy() async throws {

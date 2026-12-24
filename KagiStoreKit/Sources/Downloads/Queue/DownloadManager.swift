@@ -68,14 +68,53 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
 /// The queue runs one transfer at a time so progress stays legible. Each
 /// transfer writes to a hidden partial file and only moves it into place
 /// after size and checksum checks pass, so a failed download never pollutes
-/// the package cache. Pausing resumes with a `Range` request from the bytes
-/// already on disk.
+/// the package cache. Pausing resumes with a `Range` request only when a
+/// strong ETag or Last-Modified validator can bind the partial to that resource; otherwise it restarts.
 public actor DownloadManager {
+    private struct ResumeValidator: Sendable {
+        enum Kind: Sendable, Equatable { case entityTag, lastModified }
+        let kind: Kind
+        let value: String
+
+        init?(response: HTTPURLResponse) {
+            if let etag = response.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !etag.isEmpty, !etag.lowercased().hasPrefix("w/")
+            {
+                kind = .entityTag
+                value = etag
+            } else if let modified = response.value(forHTTPHeaderField: "Last-Modified")?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !modified.isEmpty
+            {
+                kind = .lastModified
+                value = modified
+            } else {
+                return nil
+            }
+        }
+
+        func apply(to request: inout URLRequest, resuming: Bool) {
+            let field: String
+            switch (kind, resuming) {
+            case (.entityTag, true), (.lastModified, true): field = "If-Range"
+            case (.entityTag, false): field = "If-Match"
+            case (.lastModified, false): field = "If-Unmodified-Since"
+            }
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+
+        func matches(_ response: HTTPURLResponse) -> Bool {
+            let field = kind == .entityTag ? "ETag" : "Last-Modified"
+            return response.value(forHTTPHeaderField: field) == value
+        }
+    }
+
     private struct Job {
         let request: DownloadRequest
         var state: DownloadState
         var task: Task<Void, Never>?
         var attempts: Int
+        var resumeValidator: ResumeValidator?
+        var canResumePartial: Bool
     }
 
     private let http: HTTPClient
@@ -176,7 +215,7 @@ public actor DownloadManager {
         guard !jobs.keys.contains(request.id) else { return request.id }
         jobs[request.id] = Job(
             request: request, state: .queued, task: nil,
-            attempts: 1)
+            attempts: 1, resumeValidator: nil, canResumePartial: false)
         if !order.contains(request.id) {
             order.append(request.id)
         }
@@ -217,6 +256,7 @@ public actor DownloadManager {
     public func pause(_ id: UUID) {
         guard var job = jobs[id], case .running(let received, let total) = job.state else { return }
         job.task?.cancel()
+        job.canResumePartial = true
         job.state = .paused(received: received, total: total)
         jobs[id] = job
         notify(job)
@@ -267,6 +307,8 @@ public actor DownloadManager {
         guard removePartial(for: ready.request) else { return false }
         ready.task = nil
         ready.attempts += 1
+        ready.resumeValidator = nil
+        ready.canResumePartial = false
         ready.state = .queued
         jobs[id] = ready
         notify(ready)
@@ -344,10 +386,23 @@ public actor DownloadManager {
             finishWorker(for: request)
             return
         }
-        let existing = Self.fileSize(at: partialURL)
+        guard let initialJob = jobs[request.id] else {
+            finishWorker(for: request)
+            return
+        }
+        var existing = initialJob.canResumePartial ? Self.fileSize(at: partialURL) : 0
+        if existing > 0, initialJob.resumeValidator == nil {
+            // A partial without a validator cannot be safely joined to a later
+            // representation. Restart rather than guessing that the URL is immutable.
+            try? removePartialFile(at: partialURL)
+            existing = 0
+            log.notice(
+                "downloads",
+                "Restarting the paused transfer because the server has no safe resume validator.")
+        }
 
         setState(
-            .running(received: existing, total: request.expectedSize ?? existing),
+            .running(received: existing, total: request.expectedSize),
             for: request.id)
 
         do {
@@ -358,18 +413,46 @@ public actor DownloadManager {
                 throw StoreError.preconditionFailed(
                     "Downloads must use an HTTPS URL without embedded credentials.")
             }
+            if let expectedSize = request.expectedSize, expectedSize < 0 {
+                throw StoreError.preconditionFailed("The expected download size is invalid.")
+            }
+            if let byteLimit, request.expectedSize.map({ $0 > byteLimit }) == true {
+                throw StoreError.downloadTooLarge(limit: byteLimit)
+            }
+            if let byteLimit, existing > byteLimit {
+                try removePartialFile(at: partialURL)
+                throw StoreError.downloadTooLarge(limit: byteLimit)
+            }
+            if existing == 0, jobs[request.id]?.resumeValidator == nil {
+                await discoverResumeValidator(for: request)
+                try Task.checkCancellation()
+            }
+
             var transfer = try await fetch(
                 request, partialURL: partialURL,
-                resumeFrom: existing)
-            if existing > 0,
-                !Self.isValidRangeResponse(transfer.response, startingAt: existing)
-            {
-                // The server ignored Range or returned an untrustworthy
-                // Content-Range. Restart cleanly rather than joining unrelated bytes.
+                resumeFrom: existing, validator: jobs[request.id]?.resumeValidator)
+            var resumed = existing > 0 && Self.isValidRangeResponse(
+                transfer.response, startingAt: existing,
+                received: transfer.received, expectedSize: request.expectedSize,
+                validator: jobs[request.id]?.resumeValidator)
+            if existing > 0, !resumed {
+                // A partial response is usable only when its range and body
+                // length describe exactly the requested continuation.
                 try removePartialFile(at: partialURL)
+                if var job = jobs[request.id] {
+                    job.resumeValidator = nil
+                    job.canResumePartial = false
+                    jobs[request.id] = job
+                }
                 transfer = try await fetch(
                     request, partialURL: partialURL,
-                    resumeFrom: 0)
+                    resumeFrom: 0, validator: nil)
+                resumed = false
+            }
+            if !resumed {
+                try Self.validateFullResponse(
+                    transfer.response, received: transfer.received,
+                    expectedSize: request.expectedSize)
             }
 
             try Task.checkCancellation()
@@ -424,7 +507,7 @@ public actor DownloadManager {
 
     private func fetch(
         _ request: DownloadRequest, partialURL: URL,
-        resumeFrom: Int64
+        resumeFrom: Int64, validator: ResumeValidator?
     ) async throws
         -> (response: HTTPURLResponse, received: Int64)
     {
@@ -432,17 +515,40 @@ public actor DownloadManager {
         if resumeFrom > 0 {
             urlRequest.setValue("bytes=\(resumeFrom)-", forHTTPHeaderField: "Range")
         }
+        validator?.apply(to: &urlRequest, resuming: resumeFrom > 0)
         let sink = try DownloadSink(path: partialURL.path, resumeFrom: resumeFrom)
         defer { sink.closeIgnoringError() }
-        let response = try await http.bytes(for: urlRequest, limit: byteLimit) {
-            chunk, _, _ in
+        let remainingLimit = byteLimit.map { max(0, $0 - resumeFrom) }
+        let response = try await http.bytes(for: urlRequest, limit: remainingLimit) {
+            [weak self] chunk, _, responseTotal in
             // URLSession delivers chunks serially; the sink also locks its
             // write and records I/O errors for the awaited caller to surface.
             sink.write(chunk)
+            let received = sink.receivedBytes
+            let total = request.expectedSize ?? responseTotal.map { $0 + resumeFrom }
+            Task { await self?.reportProgress(request.id, received: received, total: total) }
         }
         try sink.close()
         try sink.throwIfWriteFailed()
         return (response, sink.receivedBytes)
+    }
+
+    private func discoverResumeValidator(for request: DownloadRequest) async {
+        guard jobs[request.id]?.resumeValidator == nil else { return }
+        do {
+            var head = URLRequest(url: request.url)
+            head.httpMethod = "HEAD"
+            let response = try await http.metadata(for: head)
+            guard (200..<300).contains(response.statusCode),
+                let validator = ResumeValidator(response: response),
+                var job = jobs[request.id]
+            else { return }
+            job.resumeValidator = validator
+            jobs[request.id] = job
+        } catch {
+            // A full transfer remains usable; pause/resume will restart from
+            // byte zero if the origin cannot provide a representation validator.
+        }
     }
 
     private func removePartialFile(at url: URL) throws {
@@ -452,9 +558,12 @@ public actor DownloadManager {
 
     private static func isValidRangeResponse(
         _ response: HTTPURLResponse,
-        startingAt offset: Int64
+        startingAt offset: Int64,
+        received: Int64,
+        expectedSize: Int64?,
+        validator: ResumeValidator?
     ) -> Bool {
-        guard response.statusCode == 206,
+        guard response.statusCode == 206, let validator, validator.matches(response),
             let header = response.value(forHTTPHeaderField: "Content-Range"),
             header.lowercased().hasPrefix("bytes ")
         else { return false }
@@ -467,10 +576,41 @@ public actor DownloadManager {
             let end = Int64(bounds[1]),
             start == offset, end >= start
         else { return false }
-        if fields[1] != "*", let total = Int64(fields[1]) {
-            return total > end
+        let responseBytes = received - offset
+        guard responseBytes >= 0, end - start + 1 == responseBytes else { return false }
+        if let contentLength = response.value(forHTTPHeaderField: "Content-Length") {
+            guard let advertised = Int64(contentLength), advertised == responseBytes else {
+                return false
+            }
         }
-        return fields[1] == "*"
+        guard let total = Int64(fields[1]), end < Int64.max,
+            total == end + 1
+        else { return false }
+        if let expectedSize, total != expectedSize { return false }
+        return true
+    }
+
+    private static func validateFullResponse(
+        _ response: HTTPURLResponse, received: Int64, expectedSize: Int64?
+    ) throws {
+        guard response.statusCode == 200 else {
+            throw StoreError.httpStatus(
+                code: response.statusCode, url: response.url?.absoluteString ?? "")
+        }
+        guard received > 0 else {
+            throw StoreError.preconditionFailed("The download response was empty.")
+        }
+        if let contentLength = response.value(forHTTPHeaderField: "Content-Length") {
+            guard let advertised = Int64(contentLength), advertised >= 0, advertised == received else {
+                throw StoreError.checksumMismatch(
+                    expected: "\(contentLength) response bytes",
+                    actual: "\(received) received bytes")
+            }
+        }
+        if let expectedSize, expectedSize >= 0, received > expectedSize {
+            throw StoreError.checksumMismatch(
+                expected: "\(expectedSize) bytes", actual: "\(received) bytes")
+        }
     }
 
     private func finalize(
@@ -511,6 +651,19 @@ public actor DownloadManager {
         }
         try manager.moveItem(at: partial, to: destination)
         return destination
+    }
+
+    private func reportProgress(_ id: UUID, received: Int64, total: Int64?) {
+        guard var job = jobs[id], received >= 0,
+            case .running(let previous, let previousTotal) = job.state,
+            received >= previous
+        else { return }
+        let resolvedTotal = job.request.expectedSize ?? total ?? previousTotal
+        let state = DownloadState.running(received: received, total: resolvedTotal)
+        guard state != job.state else { return }
+        job.state = state
+        jobs[id] = job
+        notify(job)
     }
 
     private func setState(_ state: DownloadState, for id: UUID) {
