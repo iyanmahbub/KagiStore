@@ -13,6 +13,7 @@ struct PairingView: View {
 
     @State private var showImporter = false
     @State private var selectedRecord: PairingRecord?
+    @State private var pendingRemovals: [PairingRemovalCandidate] = []
     @State private var exportPayload: String?
     @State private var exportName = ""
     @State private var showExport = false
@@ -80,10 +81,20 @@ struct PairingView: View {
                             PairingRow(record: record)
                                 .contentShape(Rectangle())
                                 .onTapGesture { selectedRecord = record }
+                                .contextMenu {
+                                    Button("Export pairing file…", systemImage: "square.and.arrow.up") {
+                                        exportPayload(record)
+                                    }
+                                    Button("Use as preferred", systemImage: "star") {
+                                        store.setPreferred(record)
+                                    }
+                                }
                         }
                         .onDelete { offsets in
-                            for offset in offsets.sorted(by: >) {
-                                store.remove(id: store.records[offset].id)
+                            pendingRemovals = offsets.sorted().map { offset in
+                                let record = store.records[offset]
+                                return PairingRemovalCandidate(
+                                    id: record.id, deviceName: record.deviceName)
                             }
                         }
                     }
@@ -140,6 +151,59 @@ struct PairingView: View {
         } message: {
             Text(store.errorMessage ?? "The pairing operation could not be completed.")
         }
+        .confirmationDialog(
+            Text(
+                pendingRemovals.isEmpty
+                    ? "Replace the saved pairing credential?"
+                    : "Remove saved pairing credential(s)?"),
+            isPresented: Binding(
+                get: { !pendingRemovals.isEmpty || store.pendingReplacement != nil },
+                set: {
+                    if !$0 {
+                        pendingRemovals = []
+                        store.cancelReplacement()
+                    }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if !pendingRemovals.isEmpty {
+                Button(
+                    pendingRemovals.count == 1 ? "Remove credential" : "Remove credentials",
+                    role: .destructive
+                ) {
+                    for candidate in pendingRemovals {
+                        store.remove(id: candidate.id)
+                    }
+                    pendingRemovals = []
+                }
+                Button("Keep credentials", role: .cancel) {
+                    pendingRemovals = []
+                }
+            } else {
+                Button("Replace credential", role: .destructive) {
+                    store.confirmReplacement()
+                }
+                Button("Keep existing", role: .cancel) {
+                    store.cancelReplacement()
+                }
+            }
+        } message: {
+            if !pendingRemovals.isEmpty {
+                Text(
+                    "Remove the saved credential for "
+                        + pendingRemovals.map { $0.deviceName }.joined(separator: ", ")
+                        + "? This removes only local Keychain pairing data; "
+                        + "Library and installation history are unchanged.")
+            } else if let candidate = store.pendingReplacement {
+                Text(
+                    "A different credential for this same imported identity is already stored for "
+                        + "\(candidate.deviceName). Replacement affects only this credential; "
+                        + "it does not verify or revoke device trust.")
+            } else {
+                Text("The existing credential will remain unchanged unless replacement is confirmed.")
+            }
+        }
     }
 
     @MainActor
@@ -166,6 +230,11 @@ struct PairingView: View {
         exportName = record.exportFileName
         exportPayload = data.base64EncodedString()
     }
+}
+
+private struct PairingRemovalCandidate: Identifiable {
+    let id: String
+    let deviceName: String
 }
 
 private struct PairingRow: View {

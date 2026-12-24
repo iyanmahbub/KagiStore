@@ -101,6 +101,8 @@ private enum PairingStoreLoader {
 final class PairingStore: ObservableObject {
     @Published private(set) var records: [PairingRecord] = []
     @Published var errorMessage: String?
+    @Published private(set) var pendingReplacement: PairingRecord?
+    private var replacementTargetID: String?
 
     private let vault: CredentialVault
     private let legacyFileURL: URL
@@ -167,6 +169,7 @@ final class PairingStore: ObservableObject {
 
     /// Imports a pairing plist from Files.
     func importFrom(_ url: URL) {
+        cancelReplacement()
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data: Data
@@ -186,12 +189,20 @@ final class PairingStore: ObservableObject {
         }
         do {
             let record = try PairingRecord.importPlist(data, origin: url.lastPathComponent)
-            let previous = records
-            if let index = records.firstIndex(where: { $0.id == record.id }) {
-                records[index] = record
-            } else {
-                records.append(record)
+            errorMessage = nil
+            if let existing = records.first(where: { $0.id == record.id }) {
+                guard existing.payload != record.payload else {
+                    errorMessage = "This exact pairing credential is already stored."
+                    return
+                }
+                // Never replace a stored secret implicitly. The caller must
+                // confirm this candidate has the same derived local record identity.
+                pendingReplacement = record
+                replacementTargetID = existing.id
+                return
             }
+            let previous = records
+            records.append(record)
             if !persist() {
                 records = previous
             }
@@ -199,6 +210,29 @@ final class PairingStore: ObservableObject {
             errorMessage = "The selected file is not a valid pairing record."
             StoreLog.shared.error("pairing", "Pairing record import was rejected.")
         }
+    }
+
+    /// Confirms replacement of the matching local credential after an explicit
+    /// user decision. Failure restores the existing record unchanged.
+    func confirmReplacement() {
+        guard let candidate = pendingReplacement,
+            let targetID = replacementTargetID,
+            let index = records.firstIndex(where: { $0.id == targetID }),
+            candidate.id == targetID
+        else {
+            cancelReplacement()
+            return
+        }
+        pendingReplacement = nil
+        replacementTargetID = nil
+        let previous = records
+        records[index] = candidate
+        if !persist() { records = previous }
+    }
+
+    func cancelReplacement() {
+        pendingReplacement = nil
+        replacementTargetID = nil
     }
 
     /// Serializes a record for explicit user sharing with another tool.

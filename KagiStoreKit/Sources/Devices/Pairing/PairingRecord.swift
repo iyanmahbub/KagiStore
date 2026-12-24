@@ -31,8 +31,14 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         case remotePairingHostIdentifier
     }
 
-    /// Stable local identifier formed from the imported identity label/tag.
-    public var id: String { "\(deviceUDID)-\(tag)" }
+    /// Stable local identifier across imports, scoped by identity kind and format.
+    /// Length-prefix-free delimiters are avoided by Base64-encoding each field,
+    /// so untrusted labels cannot collide by embedding separators.
+    public var id: String {
+        [identityKind.rawValue, format.rawValue, deviceUDID, tag]
+            .map { Data($0.utf8).base64EncodedString() }
+            .joined(separator: ".")
+    }
     /// Imported device or host identifier; never trusted until session authentication.
     public let deviceUDID: String
     /// Human label, usually the device name.
@@ -103,13 +109,30 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         }
 
         // Classic lockdown records key the device as `DeviceID` or `UDID`.
-        if let udid = root["DeviceID"] as? String ?? root["UDID"] as? String {
-            guard !udid.isEmpty, udid.utf8.count <= 160 else {
-                throw PairingError.wrongType("DeviceID")
+        if root["DeviceID"] != nil || root["UDID"] != nil {
+            func requiredIdentity(_ key: String) throws -> String? {
+                guard let raw = root[key] else { return nil }
+                guard let value = raw as? String,
+                    !value.isEmpty, value.utf8.count <= 160
+                else {
+                    throw PairingError.wrongType(key)
+                }
+                return value
+            }
+            let deviceID = try requiredIdentity("DeviceID")
+            let legacyDeviceID = try requiredIdentity("UDID")
+            guard let udid = deviceID ?? legacyDeviceID else {
+                throw PairingError.missingField("DeviceID or UDID")
+            }
+            if let deviceID, let legacyDeviceID, legacyDeviceID != deviceID {
+                throw PairingError.wrongType("conflicting DeviceID and UDID values")
             }
             for key in ["HostID", "SystemBUID"] {
-                guard let value = root[key] as? String, !value.isEmpty else {
-                    throw PairingError.missingField(key)
+                guard let raw = root[key] else { throw PairingError.missingField(key) }
+                guard let value = raw as? String,
+                    !value.isEmpty, value.utf8.count <= 160
+                else {
+                    throw PairingError.wrongType(key)
                 }
             }
             for key in [
@@ -125,7 +148,7 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             return PairingRecord(
                 deviceUDID: udid,
                 deviceName: name,
-                tag: hostID.map { String($0.prefix(8)) } ?? "default",
+                tag: hostID.map { Self.stableTag(for: $0) } ?? "default",
                 format: .lockdown,
                 payload: data,
                 originDescription: origin
@@ -134,9 +157,25 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
 
         // RemotePairing host identity files use public_key/private_key/
         // identifier. That identifier names the host, not necessarily the paired device.
-        if let identifier = root["identifier"] as? String {
-            guard !identifier.isEmpty, identifier.utf8.count <= 160 else {
-                throw PairingError.wrongType("identifier")
+        if root["identifier"] != nil || root["Identifier"] != nil {
+            func validatedIdentifier(_ key: String) throws -> String? {
+                guard let raw = root[key] else { return nil }
+                guard let value = raw as? String,
+                    !value.isEmpty, value.utf8.count <= 160
+                else {
+                    throw PairingError.wrongType(key)
+                }
+                return value
+            }
+            let lowercaseIdentifier = try validatedIdentifier("identifier")
+            let uppercaseIdentifier = try validatedIdentifier("Identifier")
+            guard let identifier = lowercaseIdentifier ?? uppercaseIdentifier else {
+                throw PairingError.missingField("identifier")
+            }
+            if let lowercaseIdentifier, let uppercaseIdentifier,
+                lowercaseIdentifier != uppercaseIdentifier
+            {
+                throw PairingError.wrongType("conflicting identifier values")
             }
             guard let publicKey = root["public_key"] as? Data,
                 let privateKey = root["private_key"] as? Data,
@@ -156,9 +195,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
                 }
             }
 
-            let peerUDID = root["peer_udid"] as? String
-            let deviceID = peerUDID ?? root["DeviceID"] as? String
-                ?? root["UDID"] as? String
+            var deviceIDs: [String] = []
+            for key in ["peer_udid", "DeviceID", "UDID"] {
+                guard let raw = root[key] else { continue }
+                guard let value = raw as? String,
+                    !value.isEmpty, value.utf8.count <= 160
+                else {
+                    throw PairingError.wrongType(key)
+                }
+                deviceIDs.append(value)
+            }
+            guard Set(deviceIDs).count <= 1 else {
+                throw PairingError.wrongType("conflicting device identity fields")
+            }
+            let deviceID = deviceIDs.first
             let identity = deviceID ?? identifier
             let identityKind: IdentityKind = deviceID == nil
                 ? .remotePairingHostIdentifier : .deviceIdentifier
@@ -169,7 +219,7 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
                 deviceUDID: identity,
                 deviceName: name,
                 identityKind: identityKind,
-                tag: String(identifier.prefix(8)),
+                tag: Self.stableTag(for: identifier),
                 format: .remotePairing,
                 payload: data,
                 originDescription: origin
@@ -197,6 +247,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         format = try values.decode(Format.self, forKey: .format)
         createdAt = try values.decode(Date.self, forKey: .createdAt)
         payload = try values.decode(Data.self, forKey: .payload)
+        guard payload.count <= Self.maximumImportSize else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .payload, in: values,
+                debugDescription: "Stored pairing payload exceeds the import limit.")
+        }
         let decodedOrigin = try values.decodeIfPresent(String.self, forKey: .originDescription)
         originDescription = decodedOrigin.map {
             Self.safeLabel($0, limit: 120, fallback: "Imported file")
@@ -213,9 +268,19 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         } else {
             identityKind = .deviceIdentifier
         }
-        tag = Self.safeLabel(
+        let storedTag = Self.safeLabel(
             try values.decode(String.self, forKey: .tag),
             limit: 32, fallback: "default")
+        let root = try? PropertyListSerialization.propertyList(
+            from: payload, options: [], format: nil) as? [String: Any]
+        let sourceIdentity = format == .remotePairing
+            ? (root?["identifier"] as? String ?? root?["Identifier"] as? String)
+            : root?["HostID"] as? String
+        if let sourceIdentity, !sourceIdentity.isEmpty, sourceIdentity.utf8.count <= 160 {
+            tag = Self.stableTag(for: sourceIdentity)
+        } else {
+            tag = storedTag
+        }
     }
 
     /// Serializes the record back to a plist for export.
@@ -223,6 +288,12 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         try PropertyListSerialization.data(
             fromPropertyList: payloadAsDictionary(),
             format: .binary, options: 0)
+    }
+
+    private static func stableTag(for identity: String) -> String {
+        SHA256.hash(data: Data(identity.utf8)).prefix(12)
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 
     private static func safeLabel(

@@ -73,7 +73,7 @@ final class PairingRecordTests: XCTestCase {
         let plist: [String: Any] = [
             "public_key": privateKey.publicKey.rawRepresentation,
             "private_key": privateKey.rawRepresentation,
-            "identifier": "HOST-IDENTITY-1234",
+            "Identifier": "HOST-IDENTITY-1234",
         ]
         let bytes = try PropertyListSerialization.data(
             fromPropertyList: plist, format: .binary, options: 0)
@@ -81,6 +81,76 @@ final class PairingRecordTests: XCTestCase {
         let record = try PairingRecord.importPlist(bytes)
         XCTAssertEqual(record.deviceUDID, "HOST-IDENTITY-1234")
         XCTAssertEqual(record.identityKind, .remotePairingHostIdentifier)
+    }
+
+    func testIdentityKeySeparatesFormatsKindsAndFullRemoteHostIdentity() throws {
+        let firstKey = Curve25519.Signing.PrivateKey()
+        let secondKey = Curve25519.Signing.PrivateKey()
+        func remoteRecord(
+            identifier: String, key: Curve25519.Signing.PrivateKey
+        ) throws -> PairingRecord {
+            let plist: [String: Any] = [
+                "public_key": key.publicKey.rawRepresentation,
+                "private_key": key.rawRepresentation,
+                "identifier": identifier,
+                "peer_udid": "DEVICE-UDID",
+            ]
+            let bytes = try PropertyListSerialization.data(
+                fromPropertyList: plist, format: .binary, options: 0)
+            return try PairingRecord.importPlist(bytes)
+        }
+
+        let first = try remoteRecord(identifier: "HOST-IDENTITY-A", key: firstKey)
+        let same = try remoteRecord(identifier: "HOST-IDENTITY-A", key: firstKey)
+        let second = try remoteRecord(identifier: "HOST-IDENTITY-B", key: secondKey)
+        let hostOnly = PairingRecord(
+            deviceUDID: "DEVICE-UDID", deviceName: "iPhone",
+            identityKind: .remotePairingHostIdentifier,
+            tag: first.tag, format: .remotePairing, payload: Data([1]))
+        let delimiterOne = PairingRecord(
+            deviceUDID: "A-B", deviceName: "One", tag: "C", payload: Data([1]))
+        let delimiterTwo = PairingRecord(
+            deviceUDID: "A", deviceName: "Two", tag: "B-C", payload: Data([1]))
+        let otherFormat = PairingRecord(
+            deviceUDID: "DEVICE-UDID", deviceName: "iPhone",
+            identityKind: .deviceIdentifier, tag: first.tag,
+            format: .lockdown, payload: Data([1]))
+
+        XCTAssertEqual(first.id, same.id)
+        XCTAssertNotEqual(first.id, second.id)
+        var legacyObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(first)) as? [String: Any])
+        legacyObject["tag"] = "HOST-IDE"
+        let legacyBytes = try JSONSerialization.data(withJSONObject: legacyObject)
+        let migratedLegacyRecord = try JSONDecoder().decode(PairingRecord.self, from: legacyBytes)
+        XCTAssertEqual(migratedLegacyRecord.id, first.id)
+        XCTAssertEqual(migratedLegacyRecord.tag, first.tag)
+        XCTAssertNotEqual(first.id, hostOnly.id)
+        XCTAssertNotEqual(first.id, otherFormat.id)
+        XCTAssertNotEqual(delimiterOne.id, delimiterTwo.id)
+        XCTAssertEqual(first.deviceUDID, second.deviceUDID)
+        XCTAssertNotEqual(first.tag, second.tag)
+    }
+
+    func testRejectsConflictingOrMalformedPeerIdentityFields() throws {
+        let key = Curve25519.Signing.PrivateKey()
+        let base: [String: Any] = [
+            "public_key": key.publicKey.rawRepresentation,
+            "private_key": key.rawRepresentation,
+            "identifier": "HOST-IDENTITY",
+            "peer_udid": "DEVICE-A",
+        ]
+        var conflicting = base
+        conflicting["DeviceID"] = "DEVICE-B"
+        let conflictingBytes = try PropertyListSerialization.data(
+            fromPropertyList: conflicting, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingRecord.importPlist(conflictingBytes))
+
+        var malformed = base
+        malformed["peer_udid"] = ""
+        let malformedBytes = try PropertyListSerialization.data(
+            fromPropertyList: malformed, format: .xml, options: 0)
+        XCTAssertThrowsError(try PairingRecord.importPlist(malformedBytes))
     }
 
     func testRejectsInconsistentOrMalformedRemotePairingKeys() throws {
