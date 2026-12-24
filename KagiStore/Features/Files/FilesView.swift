@@ -1363,6 +1363,7 @@ private struct PackageFileBrowserSheet: View {
                             currentPath = String(currentPath.split(separator: "/").dropLast().joined(separator: "/"))
                             refresh()
                         }
+                        .disabled(isLoading)
                     }
                     if entries.isEmpty {
                         ContentUnavailableView("No files here", systemImage: "folder", description: Text("Select Add file or go to a parent directory."))
@@ -1381,6 +1382,7 @@ private struct PackageFileBrowserSheet: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .disabled(isLoading || !entry.isDirectory)
                             if !entry.isDirectory && !entry.isProtected {
                                 Menu {
                                     Button("Rename…", systemImage: "pencil") {
@@ -1420,6 +1422,7 @@ private struct PackageFileBrowserSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Refresh", systemImage: "arrow.clockwise") { refresh(recomputeChanges: true) }
+                        .disabled(isLoading)
                 }
             }
             .task { refresh(recomputeChanges: true) }
