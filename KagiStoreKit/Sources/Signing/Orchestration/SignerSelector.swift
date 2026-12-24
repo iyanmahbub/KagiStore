@@ -136,12 +136,23 @@ public struct SignerSelector: Sendable {
                 {
                     throw CancellationError()
                 }
-                let diagnostic = "\(backend.displayName) failed: \(error.localizedDescription)"
-                failures.append(diagnostic)
-                guard configuration.allowFallback, index < ordered.count - 1 else {
+                guard Self.permitsFallback(after: error),
+                    let eligible = error as? EligibleSignerFallbackError
+                else {
+                    // Authorization, signing, verification, and unclassified
+                    // failures are terminal; never probe another backend. If
+                    // a prior startup fallback was attempted, retain both the
+                    // original rationale and this terminal failure.
+                    guard !failures.isEmpty else { throw error }
+                    failures.append("\(backend.displayName) failed terminally: \(error.localizedDescription)")
                     throw SigningRunFailure(
                         attemptedBackends: attemptedBackends,
                         failures: failures)
+                }
+                let diagnostic = "\(backend.displayName) could not start signing: \(eligible.localizedDescription)"
+                failures.append(diagnostic)
+                guard configuration.allowFallback, index < ordered.count - 1 else {
+                    throw eligible
                 }
                 warnings.append(diagnostic)
             }
@@ -149,6 +160,10 @@ public struct SignerSelector: Sendable {
         throw StoreError.noCompatibleSigner(
             Self.describe(
                 SigningCompatibility.required(for: request)))
+    }
+
+    static func permitsFallback(after error: Error) -> Bool {
+        error is EligibleSignerFallbackError
     }
 
     private static func describe(_ capabilities: SigningCapabilities) -> String {

@@ -251,24 +251,21 @@ enum BundleSigningSupport {
         try SigningEligibility.validateTeam(
             identity: identity, profile: mainProfile, deviceUDID: deviceUDID)
         embedded[mainIdentifier] = mainProfile.rawData
-        let plugins = appDirectory.appendingPathComponent("PlugIns", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: plugins.path) else { return embedded }
-        let children: [URL]
-        do { children = try FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: [.isDirectoryKey]) }
-        catch { throw StoreError.signingFailed("Could not inspect app extensions: \(error.localizedDescription)") }
-        for extensionURL in children where extensionURL.pathExtension == "appex" {
-            let infoURL = extensionURL.appendingPathComponent("Info.plist")
+        for nestedBundle in try nestedAppBundles(in: appDirectory) {
+            let infoURL = nestedBundle.appendingPathComponent("Info.plist")
             let data: Data
             do { data = try Data(contentsOf: infoURL) }
-            catch { throw StoreError.signingFailed("App extension metadata is missing: \(infoURL.path)") }
+            catch {
+                throw StoreError.signingFailed(
+                    "Nested app bundle metadata is missing: \(infoURL.path)")
+            }
             guard let info = (try? PropertyListSerialization.propertyList(
                 from: data, options: [], format: nil)) as? [String: Any],
                 let identifier = info["CFBundleIdentifier"] as? String,
-                !identifier.isEmpty
-            else { throw StoreError.signingFailed("App extension has invalid metadata: \(infoURL.path)") }
-            guard BundleIdentifierPolicy.isValid(identifier) else {
-                throw StoreError.profileUnavailable(
-                    "app extension has an invalid bundle identifier: \(identifier)")
+                BundleIdentifierPolicy.isValid(identifier), embedded[identifier] == nil
+            else {
+                throw StoreError.signingFailed(
+                    "Nested app bundle metadata is invalid or duplicated: \(infoURL.path)")
             }
             let selected = try SigningEligibility.profile(
                 for: identifier, isMainBundle: false, mainProfile: mainProfile,
@@ -277,45 +274,40 @@ enum BundleSigningSupport {
             try SigningEligibility.validateTeam(
                 identity: identity, profile: selected, deviceUDID: deviceUDID)
             try selected.rawData.write(
-                to: extensionURL.appendingPathComponent("embedded.mobileprovision"),
+                to: nestedBundle.appendingPathComponent("embedded.mobileprovision"),
                 options: .atomic)
-            guard embedded[identifier] == nil else {
-                throw StoreError.profileUnavailable(
-                    "multiple nested bundles use bundle identifier \(identifier)")
-            }
             embedded[identifier] = selected.rawData
         }
-
-        // Watch companion apps are separately signed app bundles and require
-        // their own covering profile; never drop one when it cannot be signed.
-        let watch = appDirectory.appendingPathComponent("Watch", isDirectory: true)
-        if FileManager.default.fileExists(atPath: watch.path) {
-            let watchApps: [URL]
-            do { watchApps = try FileManager.default.contentsOfDirectory(at: watch, includingPropertiesForKeys: [.isDirectoryKey]) }
-            catch { throw StoreError.signingFailed("Could not inspect Watch companion apps: \(error.localizedDescription)") }
-            for watchApp in watchApps where watchApp.pathExtension == "app" {
-                let infoURL = watchApp.appendingPathComponent("Info.plist")
-                let data: Data
-                do { data = try Data(contentsOf: infoURL) }
-                catch { throw StoreError.signingFailed("Watch companion metadata is missing: \(infoURL.path)") }
-                guard let info = (try? PropertyListSerialization.propertyList(
-                    from: data, options: [], format: nil)) as? [String: Any],
-                    let identifier = info["CFBundleIdentifier"] as? String,
-                    BundleIdentifierPolicy.isValid(identifier), embedded[identifier] == nil
-                else { throw StoreError.signingFailed("Watch companion metadata is invalid or duplicated: \(infoURL.path)") }
-                let selected = try SigningEligibility.profile(
-                    for: identifier, isMainBundle: false, mainProfile: mainProfile,
-                    extensionProfiles: extensionProfiles,
-                    selectedUUID: profileAssignments[identifier])
-                try SigningEligibility.validateTeam(
-                    identity: identity, profile: selected, deviceUDID: deviceUDID)
-                try selected.rawData.write(
-                    to: watchApp.appendingPathComponent("embedded.mobileprovision"),
-                    options: .atomic)
-                embedded[identifier] = selected.rawData
-            }
-        }
         return embedded
+    }
+
+    /// Returns every nested app and appex bundle, including Watch and
+    /// App Clip layouts, so each executable receives its own authorized
+    /// profile before any code is signed.
+    static func nestedAppBundles(in appDirectory: URL) throws -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: appDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: [])
+        else {
+            throw StoreError.signingFailed("Could not enumerate nested app bundles.")
+        }
+        let rootPath = appDirectory.standardizedFileURL.path
+        var bundles: [URL] = []
+        for case let url as URL in enumerator {
+            guard ["app", "appex"].contains(url.pathExtension) else { continue }
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isSymbolicLink != true else {
+                throw StoreError.signingFailed("A nested app bundle is a symbolic link: \(url.lastPathComponent)")
+            }
+            guard values.isDirectory == true else { continue }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(rootPath + "/") else {
+                throw StoreError.signingFailed("A nested app bundle escaped the staged app directory.")
+            }
+            bundles.append(url)
+        }
+        return bundles.sorted { $0.path < $1.path }
     }
 
     // MARK: - Bundle discovery

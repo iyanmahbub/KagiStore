@@ -62,12 +62,25 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         XCTAssertEqual(assessments.map(\.uuid), ["PROFILE-1"])
         XCTAssertTrue(assessments[0].coversTarget)
         XCTAssertTrue(assessments[0].isSelectable)
+        XCTAssertEqual(assessments[0].state, .warning,
+            "local eligibility must not be displayed as end-to-end signing success")
         XCTAssertTrue(assessments[0].warnings.contains {
             $0.message.contains("no readable creation date")
         }, "missing profile dates must not be mistaken for confirmed validity")
         XCTAssertTrue(assessments[0].findings.contains {
             $0.contains("fresh OCSP")
         }, "candidate status must remain explicitly advisory")
+    }
+
+    func testProfileAssessmentRemainsUnknownUntilIdentityIsSelected() throws {
+        let assessment = try XCTUnwrap(SigningPreparationDiagnostics.assessProfiles(
+            for: bundleIdentifier,
+            profiles: [profile()],
+            identityTeam: nil,
+            identityCertificateDER: nil,
+            identityIsUsable: nil).first)
+        XCTAssertFalse(assessment.isSelectable)
+        XCTAssertEqual(assessment.state, .unknown)
     }
 
     func testUntrustedExpiredAndWrongIdentityProfilesAreNotSelectable() throws {
@@ -88,6 +101,7 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
 
         XCTAssertEqual(assessments.count, profiles.count)
         XCTAssertTrue(assessments.allSatisfy { !$0.isSelectable })
+        XCTAssertTrue(assessments.contains { $0.state == .blocked })
         XCTAssertTrue(assessments.contains { $0.findings.contains { $0.contains("verified CMS signature") } })
         XCTAssertTrue(assessments.contains { $0.findings.contains { $0.contains("expired") } })
         XCTAssertTrue(assessments.contains { $0.findings.contains { $0.contains("certificate") } })

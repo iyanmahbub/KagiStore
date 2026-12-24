@@ -13,6 +13,28 @@ enum SigningDiagnosticSeverity: String, Sendable {
     case warning
 }
 
+/// Diagnostic vocabulary shared by preparation surfaces. `ready` describes
+/// only the scoped local check; a package is never shown as signed until the
+/// staged output has passed every configured verifier. `notChecked` is the
+/// initial state for stages that have not run.
+enum SigningDiagnosticState: String, Sendable {
+    case ready
+    case blocked
+    case warning
+    case unknown
+    case notChecked
+
+    var title: String {
+        switch self {
+        case .ready: "Ready"
+        case .blocked: "Blocked"
+        case .warning: "Warning"
+        case .unknown: "Unknown"
+        case .notChecked: "Not Checked"
+        }
+    }
+}
+
 struct SigningDiagnosticFinding: Identifiable, Sendable {
     let severity: SigningDiagnosticSeverity
     let message: String
@@ -37,6 +59,10 @@ struct SigningIdentityAssessment: Identifiable, Sendable {
 
     var id: String { input.stableReference }
     var isUsable: Bool { !findings.contains { $0.severity == .blocking } }
+    var state: SigningDiagnosticState {
+        if blockers.isEmpty { return warnings.isEmpty ? .ready : .warning }
+        return .blocked
+    }
     var blockers: [SigningDiagnosticFinding] {
         findings.filter { $0.severity == .blocking }
     }
@@ -57,6 +83,14 @@ struct SigningProfileCandidateAssessment: Identifiable, Sendable {
     let warnings: [SigningDiagnosticFinding]
 
     var id: String { "\(uuid):\(candidateIndex)" }
+    /// Even a selectable profile remains a warning until fresh revocation
+    /// checks and the actual signing/output-verification pipeline complete.
+    var state: SigningDiagnosticState {
+        if !blockers.isEmpty { return .blocked }
+        if !coversTarget { return .blocked }
+        if !isSelectable { return .unknown }
+        return .warning
+    }
     var findings: [String] { (blockers + warnings).map(\.message) }
 }
 

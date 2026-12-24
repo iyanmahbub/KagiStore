@@ -124,6 +124,16 @@ final class SignerSelectorTests: XCTestCase {
             [.native, .core, .standard])
     }
 
+    func testRuntimeFallbackIsOptInAndRejectsSecurityOrVerificationFailures() {
+        XCTAssertTrue(
+            SignerSelector.permitsFallback(
+                after: EligibleSignerFallbackError(message: "Native engine unavailable before staging")))
+        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.profileUnavailable("team mismatch")))
+        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.signingFailed("signature verification failed")))
+        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.cancelled))
+        XCTAssertFalse(SignerSelector.permitsFallback(after: CancellationError()))
+    }
+
     func testRunFailureRetainsAttemptedBackendsAndActionableDiagnostics() {
         let failure = SigningRunFailure(
             attemptedBackends: [.standard, .native],

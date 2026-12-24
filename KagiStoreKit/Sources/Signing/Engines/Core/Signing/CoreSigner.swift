@@ -31,11 +31,14 @@ public struct CoreSigner: CodeSigner {
             let startedAt = Date()
             do {
                 return try await NativeSigner().sign(request)
-            } catch {
-                guard request.injections.isEmpty else { throw error }
+            } catch let fallback as EligibleSignerFallbackError {
+                // A signer may opt into fallback only before authorization,
+                // signing, or verification begins. Preserve its reason in the
+                // successful result's diagnostics.
+                guard request.injections.isEmpty else { throw fallback }
                 Self.log.info(
                     "signing",
-                    "Core fell back to Standard: \(error.localizedDescription)")
+                    "Core used Standard after an eligible Native startup failure: \(fallback.localizedDescription)")
                 let result = try await StandardSigner().sign(request)
                 return SigningResult(
                     outputURL: result.outputURL,
@@ -44,8 +47,8 @@ public struct CoreSigner: CodeSigner {
                     profileUUID: result.profileUUID,
                     duration: Date().timeIntervalSince(startedAt),
                     warnings: [
-                        "Native failed; signed with Standard: "
-                            + error.localizedDescription
+                        "Native was unavailable before signing; Standard completed the request: "
+                            + fallback.localizedDescription
                     ] + result.warnings)
             }
         #else

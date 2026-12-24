@@ -146,6 +146,28 @@ final class SigningTests: XCTestCase {
             "com.example.app.widget")
     }
 
+    func testNestedAppDiscoveryIncludesWatchAppClipAndExtensions() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nested-app-discovery-\(UUID().uuidString).app", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let expected = [
+            "Watch/Demo Watch.app",
+            "AppClips/Demo Clip.app",
+            "PlugIns/Share.appex",
+        ]
+        for relativePath in expected {
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent(relativePath, isDirectory: true),
+                withIntermediateDirectories: true)
+        }
+
+        let found = try BundleSigningSupport.nestedAppBundles(in: root)
+            .map { String($0.path.dropFirst(root.path.count + 1)) }
+        XCTAssertEqual(found, expected.sorted())
+    }
+
     func testNestedCodeMetadataRejectsDuplicatesAndMalformedBundleIDs() throws {
         let app = FileManager.default.temporaryDirectory
             .appendingPathComponent("nested-code-metadata-\(UUID().uuidString).app", isDirectory: true)
