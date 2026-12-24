@@ -41,8 +41,8 @@ extension AppEnvironment {
     /// Imports a staged IPA/TIPA and conditionally queues the existing
     /// export-only auto-sign pipeline when the user has opted in.
     @discardableResult
-    func importStagedPackageAndMaybeSign(at staged: URL) -> URL? {
-        guard let imported = libraryStore.importStagedPackage(at: staged) else { return nil }
+    func importStagedPackageAndMaybeSign(at staged: URL) async -> URL? {
+        guard let imported = await libraryStore.importStagedPackage(at: staged) else { return nil }
         // `importStagedPackage` may return its destination even if Library
         // index persistence rolled back. Do not report success or enqueue
         // auto-sign work unless the retained package is indexed.
@@ -68,7 +68,7 @@ extension AppEnvironment {
         }
         do {
             let staged = try await stageSelection(from: url)
-            guard let imported = importStagedPackageAndMaybeSign(at: staged) else {
+            guard let imported = await importStagedPackageAndMaybeSign(at: staged) else {
                 importStatus = libraryStore.importError
                     ?? "The inspected package could not be added to the Library."
                 return false
@@ -89,7 +89,7 @@ extension AppEnvironment {
     /// Retains a completed storefront download in the Library on explicit
     /// user request. The download is moved, not re-downloaded or copied, and
     /// the Library index is committed before the Download row changes state.
-    func storeCompletedDownloadInLibrary(id: UUID, at url: URL, replaceExisting: Bool = false) {
+    func storeCompletedDownloadInLibrary(id: UUID, at url: URL, replaceExisting: Bool = false) async {
         let workspace = Self.workspaceDirectory.standardizedFileURL
             .resolvingSymlinksInPath()
         let downloads = workspace.appendingPathComponent("Downloads", isDirectory: true)
@@ -124,7 +124,7 @@ extension AppEnvironment {
 
         let origin = downloadStore.libraryOrigin(for: id) ?? .file
         let provenance = downloadStore.librarySourceProvenance(for: id)
-        guard let retainedURL = libraryStore.importStagedPackage(
+        guard let retainedURL = await libraryStore.importStagedPackage(
             at: resolved, origin: origin, sourceProvenance: provenance,
             replaceExisting: replaceExisting),
             libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
@@ -147,7 +147,7 @@ extension AppEnvironment {
         switch staged.pathExtension.lowercased() {
         case "ipa", "tipa":
             pendingRoute = .library
-            if importStagedPackageAndMaybeSign(at: staged) != nil {
+            if await importStagedPackageAndMaybeSign(at: staged) != nil {
                 importStatus = "App imported to your Library."
             } else {
                 importStatus = libraryStore.importError ?? "The package could not be added to the Library."
@@ -186,7 +186,7 @@ extension AppEnvironment {
     private func classifyZIPImport(_ archive: URL) async {
         do {
             let extraction = try await runDurableArchiveExtraction(from: archive)
-            if try classifyExtractedZIP(archive: archive, root: extraction.outputDirectory) {
+            if try await classifyExtractedZIP(archive: archive, root: extraction.outputDirectory) {
                 discardDurableArchiveExtraction(extraction.session.id)
             }
         } catch {
@@ -208,7 +208,7 @@ extension AppEnvironment {
                 root = try await resumeDurableArchiveExtraction(id).outputDirectory
             }
             let archive = try durableSourceArchive(id)
-            if try classifyExtractedZIP(archive: archive, root: root) {
+            if try await classifyExtractedZIP(archive: archive, root: root) {
                 discardDurableArchiveExtraction(id)
             }
         } catch {
@@ -217,16 +217,16 @@ extension AppEnvironment {
     }
 
     @discardableResult
-    private func classifyExtractedZIP(archive: URL, root: URL) throws -> Bool {
+    private func classifyExtractedZIP(archive: URL, root: URL) async throws -> Bool {
         if containsPayloadApp(root) {
-            return importStagedIPA(archive, fileExtension: "ipa")
+            return await importStagedIPA(archive, fileExtension: "ipa")
         }
         let files = regularFiles(in: root)
         let nestedIPAs = files.filter {
             ["ipa", "tipa"].contains($0.pathExtension.lowercased())
         }
         if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
-            return importStagedIPA(nestedIPA)
+            return await importStagedIPA(nestedIPA)
         }
         let extensions = files.map { $0.pathExtension.lowercased() }
         let identities = files.filter {
@@ -248,7 +248,7 @@ extension AppEnvironment {
     /// Renames a staged archive that turns out to hold a package payload and
     /// imports it like any other IPA.
     @discardableResult
-    private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) -> Bool {
+    private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) async -> Bool {
         let renamed: URL
         if let fileExtension, staged.pathExtension.lowercased() != fileExtension.lowercased() {
             renamed = staged.deletingPathExtension()
@@ -257,7 +257,7 @@ extension AppEnvironment {
         } else {
             renamed = staged
         }
-        if importStagedPackageAndMaybeSign(at: renamed) != nil {
+        if await importStagedPackageAndMaybeSign(at: renamed) != nil {
             importStatus = "App imported to your Library."
             return true
         } else {

@@ -105,6 +105,11 @@ final class LibraryStore: ObservableObject {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
         do {
+            let integrity = await IPAPackageIntegrityValidator().validateInBackground(url)
+            guard integrity.status != .blocked, integrity.status != .unavailable else {
+                importError = integrity.findings.map(\.message).joined(separator: " ")
+                return
+            }
             let info = try inspector.inspect(contentsOf: url)
             if entries.contains(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
                 if hasIdenticalPackage(bundleIdentifier: info.bundleIdentifier, to: url) {
@@ -133,8 +138,13 @@ final class LibraryStore: ObservableObject {
         origin: LibraryEntry.Origin = .file,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil,
         replaceExisting: Bool = false
-    ) -> URL? {
+    ) async -> URL? {
         do {
+            let integrity = await IPAPackageIntegrityValidator().validateInBackground(url)
+            guard integrity.status != .blocked, integrity.status != .unavailable else {
+                importError = integrity.findings.map(\.message).joined(separator: " ")
+                return nil
+            }
             let info = try inspector.inspect(contentsOf: url)
             if let existing = entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
                 if hasIdenticalPackage(bundleIdentifier: info.bundleIdentifier, to: url),

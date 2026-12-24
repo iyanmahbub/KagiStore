@@ -18,6 +18,7 @@ struct SigningPreparationSummaryView: View {
 
     @EnvironmentObject private var signingStore: SigningStore
     @State private var report: IPAInspectionReport?
+    @State private var integrity: IPAPackageIntegrityValidator.Result?
     @State private var isInspecting = false
     @State private var errorMessage: String?
 
@@ -40,12 +41,28 @@ struct SigningPreparationSummaryView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if let integrity {
+                Section("Package Integrity") {
+                    Label("\(integrity.status.rawValue.capitalized) · full archive members \(integrity.archiveMembersVerified ? "verified" : "not verified")",
+                        systemImage: integrity.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
+                        .foregroundStyle(integrity.status == .valid ? Theme.success : Theme.warning)
+                    ForEach(integrity.findings) { finding in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(finding.message).font(.footnote)
+                            Text(finding.remediation).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("This integrity result is diagnostic; it does not authorize signing. Strict eligibility and CMS/trust checks still run at signing time.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
             if isInspecting {
                 Section { HStack { ProgressView(); Text("Inspecting retained package…") } }
             } else if let errorMessage {
                 Section("Inspection unavailable") {
                     Text(errorMessage).font(.footnote).foregroundStyle(Theme.warning)
-                    Button("Retry inspection") { loadReport() }
+                    Button("Retry inspection") { Task { await loadReport() } }
                 }
             } else if let report {
                 mainAppSection(report)
@@ -87,7 +104,7 @@ struct SigningPreparationSummaryView: View {
         }
         .navigationTitle("Signing Preparation")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: packageURL) { loadReport() }
+        .task(id: packageURL) { await loadReport() }
     }
 
     private func mainAppSection(_ report: IPAInspectionReport) -> some View {
@@ -333,25 +350,27 @@ struct SigningPreparationSummaryView: View {
         }.count
     }
 
-    private func loadReport() {
+    private func loadReport() async {
         guard !isInspecting else { return }
         isInspecting = true
         errorMessage = nil
-        Task {
-            do {
-                let inspected = try await Task.detached(priority: .userInitiated) {
-                    try IPAInspectionService().inspect(packageURL)
-                }.value
-                guard inspected.bundleIdentifier == expectedBundleIdentifier else {
-                    throw IPAInspectionService.InspectionError.unreadableArchive(
-                        "The retained package bundle identifier no longer matches this Library entry.")
-                }
-                report = inspected
-            } catch {
-                report = nil
-                errorMessage = error.localizedDescription
+        defer { isInspecting = false }
+        do {
+            let validated = await IPAPackageIntegrityValidator().validateInBackground(packageURL)
+            integrity = validated
+            guard let inspected = validated.inspection,
+                inspected.bundleIdentifier == expectedBundleIdentifier
+            else {
+                let details = validated.findings.map(\.message).joined(separator: " ")
+                throw IPAInspectionService.InspectionError.unreadableArchive(
+                    details.isEmpty
+                        ? "The retained package bundle identifier no longer matches this Library entry."
+                        : details)
             }
-            isInspecting = false
+            report = inspected
+        } catch {
+            report = nil
+            errorMessage = error.localizedDescription
         }
     }
 }

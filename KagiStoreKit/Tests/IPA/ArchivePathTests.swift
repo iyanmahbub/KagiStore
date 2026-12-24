@@ -37,6 +37,54 @@ final class ArchivePathTests: XCTestCase {
         XCTAssertEqual(PreflightCheck.check(url: url), [])
     }
 
+    func testIntegrityValidatorDoesNotCallMetadataOnlyInspectionFullyVerified() throws {
+        let url = try makePackage(includeExecutable: true)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = IPAPackageIntegrityValidator().validate(url)
+        XCTAssertNotEqual(result.status, .blocked)
+        XCTAssertNotEqual(result.status, .unavailable)
+        XCTAssertNotNil(result.inspection)
+        XCTAssertTrue(result.archiveMembersVerified)
+        XCTAssertFalse(result.findings.contains { $0.id == "payload-crc" })
+    }
+
+    func testIntegrityValidatorFailsClosedForMalformedZip() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("malformed-\(UUID().uuidString).ipa")
+        try Data("not a zip archive".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = IPAPackageIntegrityValidator().validate(url)
+        XCTAssertEqual(result.status, .unavailable)
+        XCTAssertNotNil(result.blockers.first)
+        XCTAssertNil(result.inspection)
+    }
+
+    func testIntegrityValidatorUsesWorkspaceRulesForMissingBundleExecutable() throws {
+        let url = try makePackage(includeExecutable: false)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = IPAPackageIntegrityValidator().validate(url)
+        XCTAssertEqual(result.status, .blocked)
+        XCTAssertTrue(result.blockers.contains { $0.id == "package-tree-validation" })
+        XCTAssertTrue(result.archiveMembersVerified)
+    }
+
+    func testIntegrityValidatorRejectsCaseFoldedArchivePaths() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Demo.app/Info.plist", data: Data("a".utf8))
+        try writer.addFile(path: "Payload/Demo.app/info.plisx", data: Data("b".utf8))
+        let collision = try replacingMemberName(
+            in: writer.serialized(),
+            from: "Payload/Demo.app/info.plisx",
+            to: "Payload/Demo.app/INFO.PLIST")
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("case-collision-\(UUID().uuidString).ipa")
+        try collision.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let result = IPAPackageIntegrityValidator().validate(url)
+        XCTAssertEqual(result.status, .blocked)
+        XCTAssertTrue(result.blockers.contains { $0.id.hasPrefix("path-collision-") })
+    }
+
     func testMissingExecutableIsReported() throws {
         let url = try makePackage(includeExecutable: false)
         defer { try? FileManager.default.removeItem(at: url) }

@@ -130,9 +130,11 @@ struct DownloadsView: View {
                 guard let item = replacementItem,
                     case .finished(let url) = item.state
                 else { return }
-                environment.storeCompletedDownloadInLibrary(
-                    id: item.id, at: url, replaceExisting: true)
-                replacementItem = nil
+                Task {
+                    await environment.storeCompletedDownloadInLibrary(
+                        id: item.id, at: url, replaceExisting: true)
+                    replacementItem = nil
+                }
             }
             Button("Cancel", role: .cancel) { replacementItem = nil }
         } message: {
@@ -175,7 +177,7 @@ struct DownloadsView: View {
         guard isSafeDownloadPackage(url),
             let info = environment.libraryStore.inspectPackage(at: url)
         else {
-            environment.storeCompletedDownloadInLibrary(id: item.id, at: url)
+            Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
             return
         }
         let existing = environment.libraryStore.entries.first {
@@ -188,7 +190,7 @@ struct DownloadsView: View {
             replacementItem = item
             showingReplacementConfirmation = true
         } else {
-            environment.storeCompletedDownloadInLibrary(id: item.id, at: url)
+            Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
         }
     }
 

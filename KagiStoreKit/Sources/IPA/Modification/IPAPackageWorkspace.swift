@@ -105,6 +105,15 @@ public enum IPAPackageWorkspace {
         }
     }
 
+    /// Validates an already extracted package tree with the same structural,
+    /// plist, bundle-identity, device-declaration, and executable-reference
+    /// rules used for transactional editing and repacking.
+    public static func validateExtractedPackage(at packageDirectory: URL) throws {
+        guard isRegularDirectory(packageDirectory) else { throw WorkspaceError.unsafeLocation }
+        let files = try scanTree(at: packageDirectory, limits: .standard)
+        try validatePackageTree(files)
+    }
+
     /// Lists Info.plist files belonging to app and nested bundle containers.
     /// Returned paths are relative to the extracted archive root and can be
     /// passed directly to the structured Files editor.
@@ -160,7 +169,7 @@ public enum IPAPackageWorkspace {
             throw WorkspaceError.operationFailed(error.localizedDescription)
         }
         let temporaryURL = parent.appendingPathComponent(
-            ".\(outputURL.lastPathComponent).\(UUID().uuidString).partial")
+            ".\(outputURL.deletingPathExtension().lastPathComponent).\(UUID().uuidString).partial.\(outputURL.pathExtension)")
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         do {
             try writer.write(to: temporaryURL)
@@ -174,6 +183,15 @@ public enum IPAPackageWorkspace {
             guard findings.isEmpty else {
                 throw WorkspaceError.packageStructure(
                     findings.map(\.message).joined(separator: " "))
+            }
+            let integrity = IPAPackageIntegrityValidator().validate(temporaryURL)
+            guard integrity.archiveMembersVerified,
+                integrity.status != .blocked, integrity.status != .unavailable,
+                integrity.inspection != nil
+            else {
+                let reason = integrity.findings.map(\.message).joined(separator: " ")
+                throw WorkspaceError.packageStructure(
+                    reason.isEmpty ? "The repacked archive could not be fully verified." : reason)
             }
             let metadata = try IPAInspector().inspect(contentsOf: temporaryURL)
             try FileManager.default.moveItem(at: temporaryURL, to: outputURL)
@@ -299,6 +317,8 @@ public enum IPAPackageWorkspace {
                 "the top-level app Info.plist is missing or ambiguous")
         }
 
+        var executableBundleIdentifiers: [(path: String, identifier: String, suffix: String)] = []
+        var mainBundleIdentifier: String?
         for item in bundleInfoPaths {
             guard let plistFile = files.first(where: { $0.relativePath == item.path }),
                 plistFile.size <= maximumInfoPlistBytes
@@ -324,6 +344,10 @@ public enum IPAPackageWorkspace {
                 else {
                     throw WorkspaceError.invalidBundleIdentifier(String(describing: rawIdentifier))
                 }
+                if requiredIdentity {
+                    executableBundleIdentifiers.append((item.path, identifier, item.suffix))
+                    if item.path == mainInfoPath { mainBundleIdentifier = identifier }
+                }
             } else if requiredIdentity {
                 throw WorkspaceError.packageStructure("missing bundle identifier at \(item.path)")
             }
@@ -344,6 +368,21 @@ public enum IPAPackageWorkspace {
                 throw WorkspaceError.invalidExecutable(item.path)
             }
             try validateDeviceDeclarations(plist, at: item.path)
+        }
+        let duplicateIdentifiers = Dictionary(
+            grouping: executableBundleIdentifiers,
+            by: { $0.identifier.lowercased() })
+            .filter { $0.value.count > 1 }
+        guard duplicateIdentifiers.isEmpty else {
+            throw WorkspaceError.packageStructure("nested executable bundles reuse a bundle identifier")
+        }
+        if let mainBundleIdentifier {
+            for bundle in executableBundleIdentifiers where bundle.suffix == "appex" {
+                guard bundle.identifier.hasPrefix(mainBundleIdentifier + ".") else {
+                    throw WorkspaceError.packageStructure(
+                        "extension identifier does not belong to the containing app at \(bundle.path)")
+                }
+            }
         }
     }
 

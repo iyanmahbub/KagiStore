@@ -81,6 +81,10 @@ final class IPAPackageWorkspaceTests: XCTestCase {
             report.extensionInventory.map(\.bundleIdentifier), ["com.example.demo.widget"])
         XCTAssertEqual(
             report.frameworkInventory, ["Payload/Demo.app/Frameworks/Kit.framework"])
+        let integrity = IPAPackageIntegrityValidator().validate(output)
+        XCTAssertTrue(integrity.archiveMembersVerified)
+        XCTAssertNotEqual(integrity.status, .blocked)
+        XCTAssertNotNil(integrity.inspection)
     }
 
     func testInvalidMetadataAndSymlinkFailuresPublishNoOutputAndKeepSource() throws {
@@ -118,6 +122,25 @@ final class IPAPackageWorkspaceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
         XCTAssertEqual(try Data(contentsOf: source), original)
         XCTAssertEqual(try Data(contentsOf: external), Data("untouched".utf8))
+    }
+
+    func testRepackRejectsExtensionIdentifierOutsideContainingAppNamespace() throws {
+        let workspace = try makeTemporaryDirectory("IPAPackageWorkspaceExtensionID")
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let source = try makePackage(at: workspace.appendingPathComponent("source.ipa"))
+        let sourceBytes = try Data(contentsOf: source)
+        let extracted = try IPAPackageWorkspace.extract(from: source, into: workspace)
+        let extensionInfo = extracted.appendingPathComponent(
+            "Payload/Demo.app/PlugIns/Widget.appex/Info.plist")
+        let document = try WorkspacePlistDocument.load(at: extensionInfo, workspace: workspace)
+        try document.replacingLeaf(
+            at: [.key("CFBundleIdentifier")], with: .string("com.other.widget"))
+            .write(to: extensionInfo, workspace: workspace)
+
+        let output = workspace.appendingPathComponent("Exports/invalid-extension.ipa")
+        XCTAssertThrowsError(try IPAPackageWorkspace.repack(directory: extracted, to: output))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        XCTAssertEqual(try Data(contentsOf: source), sourceBytes)
     }
 
     func testExistingExportIsNeverOverwritten() throws {

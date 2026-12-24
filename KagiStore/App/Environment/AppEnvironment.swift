@@ -311,7 +311,7 @@ final class AppEnvironment: ObservableObject {
             switch ext {
             case "ipa", "tipa":
                 pendingRoute = .library
-                if importStagedPackageAndMaybeSign(at: file.url) != nil {
+                if await importStagedPackageAndMaybeSign(at: file.url) != nil {
                     importStatus = "App imported to your Library."
                 } else {
                     importStatus = libraryStore.importError ?? "The package could not be added to the Library."

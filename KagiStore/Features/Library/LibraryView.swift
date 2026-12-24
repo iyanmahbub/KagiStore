@@ -660,6 +660,7 @@ private struct LibraryDetailView: View {
     @State private var showPackageOptions = false
     @State private var selectedUpdatePublicationID: String?
     @State private var inspection: AppBundleInfo?
+    @State private var packageIntegrity: IPAPackageIntegrityValidator.Result?
     @State private var readiness: RefreshReadiness?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -800,10 +801,85 @@ private struct LibraryDetailView: View {
 
     /// Reads the kept package once so inspection, profile coverage,
     /// and refresh readiness can all speak about the real bundle.
-    private func loadInspection() {
+    private func loadInspection() async {
         recomputeReadiness()
-        guard inspection == nil, let url = entry?.packageURL else { return }
-        inspection = libraryStore.inspectPackage(at: url)
+        guard let url = entry?.packageURL else { return }
+        if inspection == nil { inspection = libraryStore.inspectPackage(at: url) }
+        if packageIntegrity == nil {
+            packageIntegrity = await IPAPackageIntegrityValidator().validateInBackground(url)
+        }
+    }
+
+    @ViewBuilder
+    private func packageIntegritySection(_ url: URL) -> some View {
+        Section("Package Integrity") {
+            if let result = packageIntegrity {
+                let title: String = switch result.status {
+                case .valid: "Validated"
+                case .warnings: "Inspected with warnings"
+                case .blocked: "Validation blocked"
+                case .unavailable: "Validation unavailable"
+                }
+                Label(title, systemImage: result.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
+                    .foregroundStyle(result.status == .valid ? Theme.success : Theme.warning)
+                if result.archiveMembersVerified {
+                    Label("Local headers, expanded bounds, and member CRCs verified", systemImage: "checkmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                } else {
+                    Label("Full archive member verification unavailable", systemImage: "exclamationmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                }
+                if let report = result.inspection {
+                    LabeledContent("Archive entries", value: "\(report.archiveEntryCount)")
+                    LabeledContent("Nested extensions", value: "\(report.extensionInventory.count)")
+                    LabeledContent("Frameworks", value: "\(report.frameworkInventory.count)")
+                    LabeledContent("Architectures (static)", value: report.architectures.isEmpty ? "Unavailable" : report.architectures.joined(separator: ", "))
+                    LabeledContent("Declared minimum OS", value: report.minimumOSVersion ?? "Unavailable")
+                    LabeledContent("Main executable", value: report.executableSignatureSlotDetected == true ? "Signature slot detected; authenticity not established" : "Not verified")
+                    if let profile = report.embeddedProfile {
+                        LabeledContent("Embedded profile", value: profile.signatureVerified ? "Signature parsed and verified" : "Unverified signature")
+                        LabeledContent("Profile covers app ID", value: profile.coversMainBundle ? "Declared match" : "No declared match")
+                    } else {
+                        LabeledContent("Embedded profile", value: "Unavailable or absent")
+                    }
+                    ForEach(report.extensionInventory, id: \.bundleIdentifier) { ext in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ext.bundleIdentifier).font(.caption.weight(.medium))
+                            Text("\(ext.architectures?.joined(separator: ", ") ?? "Architecture unavailable") · minimum OS \(ext.minimumOSVersion ?? "unavailable")")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(report.compatibilityFindings, id: \.id) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.message).font(.caption)
+                            Text(item.recommendation).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("Static inspection is not runtime compatibility or signature authenticity proof.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(result.findings) { finding in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(finding.message).font(.footnote)
+                        Text(finding.remediation).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Button("Open detailed package inspection") { showIPAInspector = true }
+                if result.status == .blocked || result.status == .unavailable {
+                    Text("Signing and package import remain subject to the strict validation and signing gates.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                }
+            } else {
+                Label("Validation unavailable", systemImage: "exclamationmark.shield")
+                    .foregroundStyle(Theme.warning)
+                Text("Required package validation has not completed; no success status is shown.")
+                    .font(.footnote)
+            }
+        }
     }
 
     /// Collects the package, identity, and profile ingredients into the
@@ -1077,6 +1153,9 @@ private struct LibraryDetailView: View {
                                 .foregroundStyle(Theme.danger)
                         }
                     }
+                    if let packageURL = entry?.packageURL {
+                        packageIntegritySection(packageURL)
+                    }
                     if let inspection {
                         inspectionSection(inspection)
                     }
@@ -1193,7 +1272,11 @@ private struct LibraryDetailView: View {
                         }
                     }
                 }
-                .onAppear(perform: loadInspection)
+                .task(id: entry?.packageURL) {
+                    inspection = nil
+                    packageIntegrity = nil
+                    await loadInspection()
+                }
                 .sheet(isPresented: $showIPAInspector) {
                     NavigationStack {
                         IPAInspectionView(packageURL: entry?.packageURL)
