@@ -594,6 +594,9 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertEqual(result.items.map(\.id), ["good", "bad"])
         XCTAssertEqual(result.items[0].status, .valid)
         XCTAssertEqual(result.items[0].outcome, .succeeded)
+        let goodReport = try IPAInspectionService().inspect(valid)
+        XCTAssertEqual(result.items[0].packageSHA256, goodReport.packageSHA256.lowercased(),
+            "Batch validation must bind its result to the package bytes for lifecycle evidence.")
         XCTAssertEqual(result.items[1].status, .unavailable)
         XCTAssertEqual(result.items[1].outcome, .failed)
         XCTAssertFalse(result.items[1].diagnostics.isEmpty)

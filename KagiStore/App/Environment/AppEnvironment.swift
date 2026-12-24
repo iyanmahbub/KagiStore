@@ -40,6 +40,7 @@ final class AppEnvironment: ObservableObject {
     // Stores
     let sourceStore: SourceStore
     let libraryStore: LibraryStore
+    let libraryManagementStore: LibraryManagementStore
     let downloadStore: DownloadStore
     let signingStore: SigningStore
     let signingHistoryStore: SigningHistoryStore
@@ -152,7 +153,11 @@ final class AppEnvironment: ObservableObject {
                     : nil)
         }
         self.sourceStore = SourceStore(client: sourceClient, log: log)
-        self.libraryStore = LibraryStore(inspector: inspector, log: log)
+        let libraryStore = LibraryStore(inspector: inspector, log: log)
+        let libraryManagementStore = LibraryManagementStore()
+        libraryStore.configureOperationHistory(libraryManagementStore)
+        self.libraryStore = libraryStore
+        self.libraryManagementStore = libraryManagementStore
         let settingsStore = self.settingsStore
         self.downloadStore = DownloadStore(
             manager: downloadManager,
@@ -209,7 +214,9 @@ final class AppEnvironment: ObservableObject {
         // optional credential lookup, cleanup, or network work. The refreshed
         // catalog replaces this snapshot later; a partial failure never clears it.
         await sourceStore.load()
+        libraryManagementStore.load()
         libraryStore.load()
+        await libraryManagementStore.refresh(entries: libraryStore.entries)
         if let durableArchiveExtractionStore {
             try? durableArchiveExtractionStore.cleanupAbandonedData()
             refreshDurableExtractionSessions()

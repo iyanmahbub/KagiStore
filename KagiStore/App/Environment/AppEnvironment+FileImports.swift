@@ -128,7 +128,11 @@ extension AppEnvironment {
     /// Retains a completed storefront download in the Library on explicit
     /// user request. The download is moved, not re-downloaded or copied, and
     /// the Library index is committed before the Download row changes state.
-    func storeCompletedDownloadInLibrary(id: UUID, at url: URL, replaceExisting: Bool = false) async {
+    func storeCompletedDownloadInLibrary(
+        id: UUID, at url: URL, replaceExisting: Bool = false,
+        expectedPackageSHA256: String? = nil,
+        expectedExistingSHA256: String? = nil
+    ) async {
         let workspace = Self.workspaceDirectory.standardizedFileURL
             .resolvingSymlinksInPath()
         let downloads = workspace.appendingPathComponent("Downloads", isDirectory: true)
@@ -198,7 +202,9 @@ extension AppEnvironment {
             at: resolved, origin: origin, sourceProvenance: provenance,
             replaceExisting: replaceExisting,
             expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
-            expectedVersion: expectedIdentity?.version),
+            expectedVersion: expectedIdentity?.version,
+            expectedPackageSHA256: expectedPackageSHA256,
+            expectedExistingSHA256: expectedExistingSHA256),
             libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
         else {
             let message = libraryStore.importError

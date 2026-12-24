@@ -242,17 +242,10 @@ struct StoreAppActionMenu: ViewModifier {
                         Button("Remove Library Record", role: .destructive) {
                             libraryStore.remove(bundleIdentifier: app.bundleIdentifier)
                         }
-                        if libraryEntry?.packageURL != nil {
-                            Button("Remove Record and Managed Package", role: .destructive) {
-                                libraryStore.remove(
-                                    bundleIdentifier: app.bundleIdentifier,
-                                    deleteManagedPackage: true)
-                            }
-                        }
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("This does not uninstall an app from a device. Managed package deletion is available only for packages KagiStore owns.")
+                    Text("This removes only the Library record; it does not uninstall an app from a device. Retained package and lineage files are preserved for recovery and can be reviewed separately in Library → Storage, lifecycle & operation history.")
                 }
         }
     }

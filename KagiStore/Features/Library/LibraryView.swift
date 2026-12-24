@@ -36,6 +36,7 @@ struct LibraryView: View {
     @State private var showUpdates = false
     @State private var downloadActivityID: String?
     @State private var showLibraryDetail = false
+    @State private var showLibraryManagement = false
     @State private var packageComparisonURLs: [URL]?
     @State private var batchShareURLs: [URL]?
     @State private var confirmBatchRemoval = false
@@ -151,6 +152,16 @@ struct LibraryView: View {
         .sheet(isPresented: $showUpdates) {
             NavigationStack { UpdatesView() }
         }
+        .sheet(isPresented: $showLibraryManagement) {
+            NavigationStack {
+                LibraryManagementView(manager: environment.libraryManagementStore)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Done") { showLibraryManagement = false }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: Binding(
             get: { packageComparisonURLs != nil },
             set: { if !$0 { packageComparisonURLs = nil } })) {
@@ -203,7 +214,10 @@ struct LibraryView: View {
                     bundleIdentifiers: selectedBatchIDs.sorted())
                 selectedBatchIDs.removeAll()
                 isSelectingBatch = false
-                batchNotice = "Batch removal finished. Stored archives were preserved; the Library index was saved as one transaction."
+                let succeeded = batchRemovalResults.filter { $0.status == .succeeded }.count
+                let failed = batchRemovalResults.filter { $0.status == .failed }.count
+                let skipped = batchRemovalResults.filter { $0.status == .skipped }.count
+                batchNotice = "Batch removal: \(succeeded) removed, \(failed) failed, \(skipped) skipped. Package files were preserved; review item-level results before retrying."
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -232,6 +246,7 @@ struct LibraryView: View {
         }
         .onChange(of: libraryStore.revision) { _, _ in
             openPendingLibraryDetail()
+            Task { await environment.libraryManagementStore.refresh(entries: libraryStore.entries) }
         }
         .onChange(of: sourceStore.catalogRevision) { _, _ in
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
@@ -373,6 +388,11 @@ struct LibraryView: View {
     private var libraryMenu: some View {
         Menu {
             Button {
+                showLibraryManagement = true
+            } label: {
+                Label("Storage, lifecycle & operation history", systemImage: "externaldrive")
+            }
+            Button {
                 isSelectingBatch.toggle()
                 if !isSelectingBatch { selectedBatchIDs.removeAll() }
             } label: {
@@ -396,6 +416,10 @@ struct LibraryView: View {
                 .disabled(selectedBatchPackageURLs.count < 2 || batchValidationTask != nil)
                 Button {
                     batchShareURLs = selectedBatchPackageURLs
+                    environment.libraryManagementStore.record(.exportPackage,
+                        outcome: .interrupted, detail: "Prepared the system share sheet for \(selectedBatchPackageURLs.count) retained package file(s). The share sheet does not report reliable destination completion; verify the exported files.", retryEligible: true)
+                    environment.libraryManagementStore.record(.batchOperation,
+                        outcome: .interrupted, detail: "Batch package export was handed to the system share sheet for \(selectedBatchPackageURLs.count) selected items; destination completion is unconfirmed.", retryEligible: true)
                 } label: {
                     Label("Export selected package files", systemImage: "square.and.arrow.up")
                 }
@@ -600,7 +624,7 @@ struct LibraryView: View {
                     .foregroundStyle(
                         selectedBatchIDs.contains(entry.bundleIdentifier)
                             ? Theme.accent : Color.secondary)
-                    LibraryRow(entry: entry)
+                    LibraryRow(entry: entry, managementStore: environment.libraryManagementStore)
                 }
             }
             .buttonStyle(.plain)
@@ -611,6 +635,7 @@ struct LibraryView: View {
             } label: {
                 LibraryRow(
                     entry: entry,
+                    managementStore: environment.libraryManagementStore,
                     canComparePackage: safeLocalPackageURL(for: entry) != nil,
                     onComparePackage: { openPackageComparison(for: entry) })
             }
@@ -966,6 +991,12 @@ struct LibraryView: View {
             if Task.isCancelled || !pendingBatchReplacements.contains(where: \.canProceed) {
                 releaseReplacementSecurityScopes()
             }
+            let succeededCount = batchReplacementResults.filter { $0.hasPrefix("Succeeded ·") }.count
+            let failedCount = batchReplacementResults.filter { $0.hasPrefix("Failed ·") }.count
+            environment.libraryManagementStore.record(.batchOperation,
+                outcome: Task.isCancelled ? .cancelled : (failedCount == 0 ? .succeeded : .failed),
+                detail: "Batch replacement finished: \(succeededCount) succeeded, \(failedCount) failed, \(eligible.count - succeededCount - failedCount) cancelled or not applied.",
+                retryEligible: failedCount > 0 || Task.isCancelled)
             if !batchReplacementResults.isEmpty {
                 batchNotice = "Batch replacement finished item by item. Completed items remain committed; failed or cancelled items keep their existing package and can be reviewed again."
             }
@@ -1008,6 +1039,31 @@ struct LibraryView: View {
             for item in result.items where !batchValidationResults.contains(where: { $0.id == item.id }) {
                 batchValidationResults.append(item)
             }
+            for item in result.items where item.id != "batch-limit" {
+                let operationOutcome: LibraryManagementStore.Outcome = switch item.outcome {
+                case .succeeded: .succeeded
+                case .failed: .failed
+                case .skipped: .skipped
+                }
+                environment.libraryManagementStore.record(.validatePackage,
+                    outcome: operationOutcome, packageIdentifier: item.id,
+                    packageSHA256: item.packageSHA256,
+                    detail: "Batch validation status \(item.status.rawValue). "
+                        + item.diagnostics.prefix(4).joined(separator: " · "),
+                    retryEligible: operationOutcome == .failed)
+            }
+            if result.cancelled {
+                for identifier in result.remainingItemIDs {
+                    environment.libraryManagementStore.record(.validatePackage,
+                        outcome: .cancelled, packageIdentifier: identifier,
+                        detail: "Batch validation was cancelled before this item completed.", retryEligible: true)
+                }
+            }
+            environment.libraryManagementStore.record(.batchOperation,
+                outcome: result.cancelled ? .cancelled : (result.failed.isEmpty ? .succeeded : .failed),
+                detail: "Validated \(result.items.count) selected package result(s); \(result.failed.count) failed, \(result.skipped.count) skipped, \(result.remainingItemCount) remain.",
+                retryEligible: result.cancelled || !result.failed.isEmpty)
+            await environment.libraryManagementStore.refresh(entries: libraryStore.entries)
             batchCancelledIDs = result.cancelled ? result.remainingItemIDs : []
             batchValidationProgress = nil
             batchValidationTask = nil
@@ -1118,6 +1174,13 @@ struct LibraryRow: View {
     var canComparePackage = false
     var onComparePackage: () -> Void = {}
     @EnvironmentObject private var libraryStore: LibraryStore
+    @ObservedObject var managementStore: LibraryManagementStore
+
+    private var lifecycleItem: LibraryManagementStore.LifecycleItem? {
+        managementStore.snapshot?.lifecycle.first {
+            $0.bundleIdentifier == entry.bundleIdentifier
+        }
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -1157,6 +1220,13 @@ struct LibraryRow: View {
                 HStack(spacing: 6) {
                     StatusPill(text: entry.status.rawValue, color: statusColor)
                     ExpiryPill(expiry: entry.profileExpiry)
+                }
+                if let lifecycleItem {
+                    HStack(spacing: 4) {
+                        ForEach(Array(lifecycleItem.flags.prefix(3)), id: \.rawValue) { flag in
+                            StatusPill(text: lifecycleLabel(flag), color: lifecycleColor(flag))
+                        }
+                    }
                 }
             }
 
@@ -1209,6 +1279,28 @@ struct LibraryRow: View {
                     Label("Resume updates", systemImage: "bell")
                 }
             }
+        }
+    }
+
+    private func lifecycleLabel(_ flag: LibraryManagementStore.LifecycleFlag) -> String {
+        switch flag {
+        case .retained: "retained"
+        case .validated: "validated"
+        case .invalid: "invalid"
+        case .modifiedOrRepacked: "modified"
+        case .replacementCandidate: "candidate"
+        case .supersededArchived: "has history"
+        case .missingUnavailable: "unavailable"
+        case .duplicateContent: "duplicate"
+        case .updateAvailable: "update"
+        }
+    }
+
+    private func lifecycleColor(_ flag: LibraryManagementStore.LifecycleFlag) -> Color {
+        switch flag {
+        case .invalid, .modifiedOrRepacked, .missingUnavailable: Theme.warning
+        case .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
+        case .retained, .validated, .supersededArchived: Theme.success
         }
     }
 
@@ -2016,18 +2108,12 @@ private struct LibraryDetailView: View {
                     "Remove \(entry.name)?",
                     isPresented: $confirmDelete, titleVisibility: .visible
                 ) {
-                    Button("Remove record only") {
+                    Button("Remove Library record", role: .destructive) {
                         libraryStore.remove(bundleIdentifier: bundleIdentifier)
                     }
-                    if entry.packageURL != nil {
-                        Button("Remove and delete managed package", role: .destructive) {
-                            libraryStore.remove(
-                                bundleIdentifier: bundleIdentifier,
-                                deleteManagedPackage: true)
-                        }
-                    }
+                    Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Deleting a package only removes a regular IPA/TIPA inside KagiStore's managed Imports folder. Other Files locations are never deleted.")
+                    Text("The Library index record will be removed transactionally. The retained archive and all package-lineage files are preserved for recovery; use Library → Storage, lifecycle & operation history to review unreferenced archives before any confirmed deletion.")
                 }
             } else {
                 EmptyStateView(

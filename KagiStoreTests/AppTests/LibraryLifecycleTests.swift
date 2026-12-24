@@ -174,3 +174,133 @@ extension LibraryLifecycleTests {
         XCTAssertEqual(migrated.packageLineage, [])
     }
 }
+
+@MainActor
+extension LibraryLifecycleTests {
+    func testManagementInventoryUsesPersistedDigestEvidenceAndDetectsRepackedBytes() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-management-inventory-\(UUID().uuidString)", isDirectory: true)
+        let imports = root.appendingPathComponent("Imports", isDirectory: true)
+        let nestedImports = imports.appendingPathComponent("Nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedImports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = nestedImports.appendingPathComponent("Example.ipa")
+        try Data("original package bytes".utf8).write(to: archive)
+        let originalDigest = try InstallPipeline.artifactSHA256(at: archive).lowercased()
+        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
+            operation: .imported, packageSHA256: originalDigest, packageURL: archive))
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.management", name: "Example", versionString: "1.0",
+            origin: .file, packageURL: archive, packageLineage: [lineage])
+        let manager = LibraryManagementStore(workspaceDirectory: root)
+        manager.load()
+        manager.record(.validatePackage, outcome: .succeeded,
+            packageIdentifier: entry.bundleIdentifier, packageSHA256: originalDigest,
+            sourceName: archive.lastPathComponent, detail: "Validation completed.")
+        await manager.refresh(entries: [entry])
+        XCTAssertTrue(manager.snapshot?.lifecycle.first?.flags.contains(.validated) == true)
+        XCTAssertFalse(manager.snapshot?.lifecycle.first?.flags.contains(.modifiedOrRepacked) == true)
+
+        try Data("repacked package bytes".utf8).write(to: archive, options: .atomic)
+        await manager.refresh(entries: [entry])
+        let changedItem = try XCTUnwrap(manager.snapshot?.lifecycle.first)
+        XCTAssertTrue(changedItem.flags.contains(.modifiedOrRepacked))
+        XCTAssertFalse(changedItem.flags.contains(.validated), "Old validation evidence must not validate changed bytes.")
+    }
+
+    func testHistoryReferencedArchiveIsProtectedAndOrphanDeletionIsVerified() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-management-cleanup-\(UUID().uuidString)", isDirectory: true)
+        let imports = root.appendingPathComponent("Imports", isDirectory: true)
+        try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let protectedArchive = imports.appendingPathComponent("Removed.ipa")
+        let orphanArchive = imports.appendingPathComponent("Orphan.ipa")
+        try Data("historical package".utf8).write(to: protectedArchive)
+        try Data("unreferenced package".utf8).write(to: orphanArchive)
+        let protectedDigest = try InstallPipeline.artifactSHA256(at: protectedArchive).lowercased()
+        let orphanDigest = try InstallPipeline.artifactSHA256(at: orphanArchive).lowercased()
+        let manager = LibraryManagementStore(workspaceDirectory: root)
+        manager.load()
+        manager.record(.removePackage, outcome: .succeeded,
+            packageIdentifier: "org.example.removed", packageSHA256: protectedDigest,
+            sourceName: protectedArchive.lastPathComponent, packagePaths: [protectedArchive.path],
+            detail: "Removed from the index; archive retained for recovery.")
+        await manager.refresh(entries: [])
+        XCTAssertEqual(manager.snapshot?.files.first(where: { $0.url == protectedArchive })?.role, .archived)
+        XCTAssertFalse(manager.deleteOrphanedArchive(
+            fileID: protectedArchive.standardizedFileURL.path, entries: []))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: protectedArchive.path))
+
+        XCTAssertEqual(manager.snapshot?.files.first(where: { $0.url == orphanArchive })?.packageSHA256, orphanDigest)
+        XCTAssertTrue(manager.deleteOrphanedArchive(
+            fileID: orphanArchive.standardizedFileURL.path, entries: []))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanArchive.path))
+        XCTAssertEqual(manager.records.last?.outcome, .succeeded)
+    }
+
+    func testInterruptedOperationCanBeRetriedAndMalformedHistoryIsNeverOverwritten() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-management-history-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let historyURL = root.appendingPathComponent("history.json")
+        let manager = LibraryManagementStore(workspaceDirectory: root, historyURL: historyURL)
+        manager.load()
+        let operationID = UUID()
+        manager.record(.replacePackage, outcome: .interrupted, packageIdentifier: "org.example.retry",
+            detail: "Replacement started; inspect the Library before retrying.", retryEligible: true, id: operationID)
+        manager.record(.replacePackage, outcome: .failed, packageIdentifier: "org.example.retry",
+            detail: "The candidate was unavailable; the retained package was preserved.", retryEligible: true, id: operationID)
+        XCTAssertEqual(manager.records.count, 1)
+        XCTAssertEqual(manager.records.first?.outcome, .failed)
+        let restored = LibraryManagementStore(workspaceDirectory: root, historyURL: historyURL)
+        restored.load()
+        XCTAssertEqual(restored.records, manager.records)
+
+        let corruptURL = root.appendingPathComponent("corrupt.json")
+        try Data("not valid history".utf8).write(to: corruptURL)
+        let corrupt = LibraryManagementStore(workspaceDirectory: root, historyURL: corruptURL)
+        corrupt.load()
+        corrupt.record(.cleanup, outcome: .succeeded, detail: "A new record must not overwrite corrupt history.")
+        XCTAssertNotNil(corrupt.persistenceError)
+        XCTAssertEqual(try Data(contentsOf: corruptURL), Data("not valid history".utf8))
+        XCTAssertTrue(corrupt.records.isEmpty)
+    }
+}
+
+@MainActor
+extension LibraryLifecycleTests {
+    func testMissingRetainedPackageAndUnwritableRemovalJournalStayNonDestructive() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-management-recovery-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        let missingArchive = root.appendingPathComponent("Imports/Missing.ipa")
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.missing", name: "Missing", versionString: "1.0",
+            origin: .file, packageURL: missingArchive)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([entry]).write(to: indexURL)
+        let historyURL = root.appendingPathComponent("history.json")
+        try Data("corrupt but preserved".utf8).write(to: historyURL)
+        let manager = LibraryManagementStore(workspaceDirectory: root, historyURL: historyURL)
+        manager.load()
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
+        store.configureOperationHistory(manager)
+        store.load()
+
+        let validation = await store.validateRetainedPackage(bundleIdentifier: entry.bundleIdentifier)
+        XCTAssertNil(validation)
+        XCTAssertTrue(manager.records.isEmpty, "Invalid persisted history stays untouched when writes are unavailable.")
+        XCTAssertNotNil(manager.persistenceError)
+        store.remove(bundleIdentifier: entry.bundleIdentifier)
+
+        XCTAssertEqual(store.entries, [entry], "A removal without durable intent history must not change the index.")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: indexURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingArchive.path))
+        XCTAssertEqual(try Data(contentsOf: historyURL), Data("corrupt but preserved".utf8))
+    }
+}

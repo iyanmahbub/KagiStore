@@ -984,6 +984,10 @@ struct IPAInspectionView: View {
                             let rightURL = packageURLsByDigest[right.packageSHA256]
                         else {
                             comparisonError = "A distinct inspected package file is no longer available. Reinspect both packages."
+                            environment.libraryManagementStore.record(.comparePackages,
+                                outcome: .failed, packageSHA256: left.packageSHA256,
+                                sourceName: left.fileName, destinationName: right.fileName,
+                                detail: "Comparison was unavailable because both current package files could not be verified.", retryEligible: true)
                             return
                         }
                         let leftSource = PackageComparisonService.Source(
@@ -1003,10 +1007,22 @@ struct IPAInspectionView: View {
                         do {
                             packageComparison = try await PackageComparisonService.compareInBackground(
                                 leftSource, rightSource)
+                            environment.libraryManagementStore.record(.comparePackages,
+                                outcome: .succeeded, packageSHA256: left.packageSHA256,
+                                sourceName: left.fileName, destinationName: right.fileName,
+                                detail: "Compared two inspected packages. The result is static evidence only; it does not assert runtime compatibility.")
                         } catch is CancellationError {
+                            environment.libraryManagementStore.record(.comparePackages,
+                                outcome: .cancelled, packageSHA256: left.packageSHA256,
+                                sourceName: left.fileName, destinationName: right.fileName,
+                                detail: "Package comparison was cancelled.", retryEligible: true)
                             return
                         } catch {
                             comparisonError = "Comparison stopped: \(error.localizedDescription)"
+                            environment.libraryManagementStore.record(.comparePackages,
+                                outcome: .failed, packageSHA256: left.packageSHA256,
+                                sourceName: left.fileName, destinationName: right.fileName,
+                                detail: "Package comparison failed: \(error.localizedDescription)", retryEligible: true)
                         }
                     }
             }

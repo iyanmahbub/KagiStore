@@ -1212,13 +1212,26 @@ public enum PackageBatchValidationService {
         public let status: IPAPackageIntegrityValidator.Status
         public let findingCount: Int
         public let diagnostics: [String]
+        public let packageSHA256: String?
         public let outcome: Outcome
 
-        public init(id: String, status: IPAPackageIntegrityValidator.Status, diagnostics: [String]) {
+        public init(
+            id: String, status: IPAPackageIntegrityValidator.Status,
+            diagnostics: [String], packageSHA256: String? = nil
+        ) {
             self.id = safePackageOperationText(id, limit: 256) ?? "Package"
             self.status = status
             self.findingCount = diagnostics.count
             self.diagnostics = Array(diagnostics.prefix(64).map { String($0.prefix(512)) })
+            if let packageSHA256, packageSHA256.count == 64,
+                packageSHA256.unicodeScalars.allSatisfy({
+                    CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0)
+                })
+            {
+                self.packageSHA256 = packageSHA256.lowercased()
+            } else {
+                self.packageSHA256 = nil
+            }
             self.outcome = status == .valid || status == .warnings ? .succeeded : .failed
         }
 
@@ -1229,12 +1242,14 @@ public enum PackageBatchValidationService {
 
         private init(
             id: String, status: IPAPackageIntegrityValidator.Status,
-            findingCount: Int, diagnostics: [String], outcome: Outcome
+            findingCount: Int, diagnostics: [String], packageSHA256: String? = nil,
+            outcome: Outcome
         ) {
             self.id = safePackageOperationText(id, limit: 256) ?? "Package"
             self.status = status
             self.findingCount = findingCount
             self.diagnostics = diagnostics
+            self.packageSHA256 = packageSHA256
             self.outcome = outcome
         }
     }
@@ -1298,7 +1313,8 @@ public enum PackageBatchValidationService {
             }
             let result = ItemResult(
                 id: item.id, status: outcome.status,
-                diagnostics: outcome.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" })
+                diagnostics: outcome.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" },
+                packageSHA256: outcome.inspection?.packageSHA256)
             completed.append(result)
             await onItemResult(result, index + 1, boundedItems.count)
         }

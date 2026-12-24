@@ -19,6 +19,13 @@ struct DownloadsView: View {
     @State private var showingMissingActivity = false
     @State private var replacementItem: DownloadStore.Item?
     @State private var showingReplacementConfirmation = false
+    @State private var replacementReviewURLs: [URL]?
+    @State private var replacementReviewText = ""
+    @State private var replacementCandidateSHA256: String?
+    @State private var replacementCurrentSHA256: String?
+    @State private var replacementReviewEligible = false
+    @State private var replacementReviewError: String?
+    @State private var proceedingFromReplacementReview = false
 
     let initialActivityID: String?
 
@@ -121,25 +128,70 @@ struct DownloadsView: View {
         } message: {
             Text("This activity is no longer in the retained history. It may have been cleared or aged out.")
         }
+        .alert("Replacement review unavailable", isPresented: Binding(
+            get: { replacementReviewError != nil },
+            set: { if !$0 { replacementReviewError = nil } })) {
+                Button("OK", role: .cancel) { replacementReviewError = nil }
+            } message: {
+                Text(replacementReviewError ?? "")
+            }
+        .sheet(isPresented: Binding(
+            get: { replacementReviewURLs != nil },
+            set: { isPresented in
+                guard !isPresented else { return }
+                replacementReviewURLs = nil
+                if proceedingFromReplacementReview {
+                    proceedingFromReplacementReview = false
+                } else {
+                    cancelReplacementReview()
+                }
+            })) {
+                if let replacementReviewURLs {
+                    NavigationStack {
+                        IPAInspectionView(packageURLs: replacementReviewURLs)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button("Cancel") { cancelReplacementReview() }
+                                }
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Continue to confirmation") {
+                                        proceedingFromReplacementReview = true
+                                        self.replacementReviewURLs = nil
+                                        showingReplacementConfirmation = true
+                                    }
+                                    .disabled(!replacementReviewEligible)
+                                }
+                            }
+                    }
+                }
+            }
         .confirmationDialog(
             "Replace the existing Library package?",
             isPresented: $showingReplacementConfirmation,
             titleVisibility: .visible
         ) {
-            Button("Replace Existing Package", role: .destructive) {
+            Button("Replace after review", role: .destructive) {
                 guard let item = replacementItem,
-                    case .finished(let url) = item.state
+                    case .finished(let url) = item.state,
+                    let candidateDigest = replacementCandidateSHA256,
+                    let currentDigest = replacementCurrentSHA256,
+                    replacementReviewEligible
                 else { return }
                 Task {
                     await environment.storeCompletedDownloadInLibrary(
-                        id: item.id, at: url, replaceExisting: true)
+                        id: item.id, at: url, replaceExisting: true,
+                        expectedPackageSHA256: candidateDigest,
+                        expectedExistingSHA256: currentDigest)
                     replacementItem = nil
+                    clearReplacementReviewState()
                 }
             }
-            Button("Cancel", role: .cancel) { replacementItem = nil }
+            .disabled(!replacementReviewEligible)
+            Button("Cancel", role: .cancel) { cancelReplacementReview() }
         } message: {
-            Text("This is a different package for the same bundle identifier. KagiStore will validate and index the new package before removing the previous managed copy. If the Library update fails, the existing entry is preserved.")
+            Text(replacementReviewText + "\n\nThe candidate will be validated again, its digest and the current retained digest will be rechecked, and the previous archive and provenance remain in lineage. This does not assert device compatibility or signing authorization.")
         }
+
     }
 
     private static func downloadRowID(_ id: UUID) -> String { "download-\(id.uuidString)" }
@@ -198,15 +250,167 @@ struct DownloadsView: View {
         let existing = environment.libraryStore.entries.first {
             $0.bundleIdentifier == info.bundleIdentifier
         }
-        if existing != nil,
+        if let existing,
             !(await environment.libraryStore.hasIdenticalPackage(
                 bundleIdentifier: info.bundleIdentifier, to: url))
         {
-            replacementItem = item
-            showingReplacementConfirmation = true
+            await prepareReplacementReview(item: item, candidateURL: url,
+                candidateInfo: info, currentEntry: existing)
         } else {
             Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
         }
+    }
+
+    private func prepareReplacementReview(
+        item: DownloadStore.Item, candidateURL: URL,
+        candidateInfo: AppBundleInfo, currentEntry: LibraryEntry
+    ) async {
+        guard let currentURL = currentEntry.packageURL,
+            currentURL.isFileURL,
+            ["ipa", "tipa"].contains(currentURL.pathExtension.lowercased()),
+            let currentValues = try? currentURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            currentValues.isRegularFile == true, currentValues.isSymbolicLink != true,
+            currentURL.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(
+                AppEnvironment.workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath().path + "/")
+        else {
+            failReplacementReview(item: item, candidateURL: candidateURL,
+                message: "The current Library archive is missing or outside managed storage. No replacement was attempted.")
+            return
+        }
+
+        let validator = IPAPackageIntegrityValidator()
+        let candidateValidation = await validator.validateInBackground(candidateURL)
+        guard candidateValidation.status == .valid || candidateValidation.status == .warnings,
+            let candidateReport = candidateValidation.inspection,
+            candidateReport.bundleIdentifier == candidateInfo.bundleIdentifier,
+            candidateReport.packageSHA256.count == 64
+        else {
+            failReplacementReview(item: item, candidateURL: candidateURL,
+                message: "The update candidate did not pass full IPA integrity and identity validation. The current package was preserved.")
+            return
+        }
+        let candidateDetails = try? await Task.detached(priority: .utility) {
+            let digest = try InstallPipeline.artifactSHA256(at: candidateURL).lowercased()
+            let manifest = try? PackageAnalysisService.manifest(for: candidateURL, report: candidateReport)
+            return (digest, manifest)
+        }.value
+        let currentDetails = try? await Task.detached(priority: .utility) {
+            let report = try IPAInspectionService().inspect(currentURL)
+            let digest = try InstallPipeline.artifactSHA256(at: currentURL).lowercased()
+            let manifest = try? PackageAnalysisService.manifest(for: currentURL, report: report)
+            return (report, digest, manifest)
+        }.value
+        guard let candidateDetails, let currentDetails,
+            candidateDetails.0.caseInsensitiveCompare(candidateReport.packageSHA256) == .orderedSame,
+            currentDetails.1.caseInsensitiveCompare(currentDetails.0.packageSHA256) == .orderedSame,
+            let candidateManifest = candidateDetails.1,
+            let currentManifest = currentDetails.2
+        else {
+            failReplacementReview(item: item, candidateURL: candidateURL,
+                message: "Package contents or manifests changed or could not be fully inspected. Reinspect both files before updating.")
+            return
+        }
+
+        do {
+            let comparison = try await PackageComparisonService.compareInBackground(
+                .init(report: currentDetails.0, packageURL: currentURL,
+                    sourceProvenance: currentEntry.sourceProvenance, manifest: currentManifest),
+                .init(report: candidateReport, packageURL: candidateURL,
+                    sourceProvenance: item.librarySourceProvenance, manifest: candidateManifest))
+            let currentEvidence = PackageConflictAnalyzer.PackageEvidence(
+                entry: currentEntry, report: currentDetails.0, manifest: currentManifest,
+                verifiedFileSHA256: currentDetails.1, displayLabel: "Current · \(currentEntry.name)")
+            let candidateEvidence = PackageConflictAnalyzer.PackageEvidence(
+                report: candidateReport, manifest: candidateManifest,
+                verifiedFileSHA256: candidateDetails.0, displayLabel: "Update · \(candidateInfo.displayName)")
+            let assessment = PackageConflictAnalyzer.assessReplacement(
+                current: currentEvidence, candidate: candidateEvidence,
+                integrityStatus: candidateValidation.status, comparison: comparison)
+            guard assessment.canContinueToConfirmation else {
+                let guidance = assessment.findings.prefix(4).map(\.recommendedAction).joined(separator: " ")
+                failReplacementReview(item: item, candidateURL: candidateURL,
+                    message: guidance.isEmpty
+                        ? "The candidate is blocked by replacement safety review."
+                        : guidance)
+                return
+            }
+            replacementItem = item
+            replacementCandidateSHA256 = candidateDetails.0
+            replacementCurrentSHA256 = currentDetails.1
+            replacementReviewEligible = comparison.metadataDifferences.count < 4_096
+                && !comparison.graphAnalysisIncomplete
+            let metadata = comparison.metadataDifferences.prefix(8).map(\.field)
+            let components = comparison.componentDifferences.prefix(8).map {
+                "\($0.change.rawValue) \($0.category) · \($0.path)"
+            }
+            let findings = assessment.findings.prefix(5).map {
+                "\($0.severity.rawValue): \($0.explanation) Next: \($0.recommendedAction)"
+            }
+            replacementReviewText = [
+                "\(currentEntry.name) · \(currentEntry.versionString) → \(candidateInfo.versionString)",
+                "Current SHA-256 \(currentDetails.1)",
+                "Candidate SHA-256 \(candidateDetails.0)",
+                "Architecture and entitlement metadata differences: \(metadata.isEmpty ? "none observed" : metadata.joined(separator: ", "))",
+                "Bundle, extension, dependency and executable changes: \(components.isEmpty ? "none observed" : components.joined(separator: "; "))",
+                "Comparison completeness: \(comparison.graphAnalysisIncomplete ? "incomplete; replacement confirmation disabled" : "bounded comparison completed")",
+                "\(findings.joined(separator: "\\n"))",
+            ].joined(separator: "\\n")
+            guard replacementReviewEligible else {
+                replacementReviewError = "The package graph comparison is incomplete. The existing archive remains unchanged; retry after reviewing complete package inputs."
+                replacementItem = nil
+                environment.libraryManagementStore.record(.replacePackage, outcome: .failed,
+                    packageIdentifier: currentEntry.bundleIdentifier, packageSHA256: candidateDetails.0,
+                    sourceName: candidateURL.lastPathComponent,
+                    detail: "Replacement review requires a complete bounded comparison.", retryEligible: true)
+                return
+            }
+            replacementReviewURLs = [currentURL, candidateURL]
+        } catch {
+            failReplacementReview(item: item, candidateURL: candidateURL,
+                message: "Package comparison failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func failReplacementReview(
+        item: DownloadStore.Item, candidateURL: URL, message: String
+    ) {
+        replacementReviewEligible = false
+        replacementReviewError = message
+        environment.downloadStore.recordLibraryImportFailure(message, id: item.id)
+        environment.libraryManagementStore.record(.replacePackage, outcome: .failed,
+            packageIdentifier: item.expectedBundleIdentifier,
+            sourceName: candidateURL.lastPathComponent,
+            detail: message, retryEligible: true)
+    }
+
+    private func clearReplacementReviewState() {
+        replacementItem = nil
+        replacementReviewURLs = nil
+        replacementReviewEligible = false
+        replacementCandidateSHA256 = nil
+        replacementCurrentSHA256 = nil
+        replacementReviewText = ""
+        proceedingFromReplacementReview = false
+        showingReplacementConfirmation = false
+    }
+
+    private func cancelReplacementReview() {
+        if let item = replacementItem {
+            environment.libraryManagementStore.record(.replacePackage,
+                outcome: .cancelled, packageIdentifier: item.expectedBundleIdentifier,
+                packageSHA256: replacementCandidateSHA256,
+                sourceName: item.title,
+                detail: "The user cancelled replacement review. The existing retained package and candidate download were preserved.",
+                retryEligible: true)
+        }
+        replacementItem = nil
+        replacementReviewURLs = nil
+        replacementReviewEligible = false
+        replacementCandidateSHA256 = nil
+        replacementCurrentSHA256 = nil
+        replacementReviewText = ""
+        proceedingFromReplacementReview = false
+        showingReplacementConfirmation = false
     }
 
     private func isSafeDownloadPackage(_ url: URL) -> Bool {
