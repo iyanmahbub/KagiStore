@@ -21,7 +21,8 @@ public struct RoutePoint: Equatable, Sendable {
     }
 }
 
-/// A GPX track KagiStore can play back as a simulated location route.
+/// A GPX track KagiStore can preview locally. This model does not provide
+/// an operating-system location override or inject coordinates into another app.
 public struct GPXRoute: Equatable, Sendable {
     public let name: String
     public let points: [RoutePoint]
@@ -159,7 +160,7 @@ public struct GPXRoute: Equatable, Sendable {
     }
 }
 
-/// The location-spoofing session: which route is loaded and where playback
+/// Local playback state: which route is loaded and where the preview
 /// currently sits.
 public struct LocationPlaybackState: Equatable, Sendable {
     public let route: GPXRoute

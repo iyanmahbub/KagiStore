@@ -73,7 +73,7 @@ struct ToolsView: View {
             toolLink(
                 icon: "location.fill",
                 title: "Location",
-                subtitle: "Play a GPX route for testing",
+                subtitle: "Preview GPX route playback locally",
                 destination: .location)
             Button {
                 showCertificates = true

@@ -68,16 +68,21 @@ private final class AppIconImageHostView: UIImageView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        configureDefaults()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        configureDefaults()
+    }
+
+    private func configureDefaults() {
         contentMode = .scaleAspectFill
         clipsToBounds = true
         isAccessibilityElement = false
         accessibilityElementsHidden = true
         backgroundColor = UIColor(Theme.accent.opacity(0.12))
         image = Self.placeholder
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 
     func configure(url: URL?, points: CGFloat, contentMode: UIView.ContentMode) {

@@ -64,7 +64,8 @@ struct LocationView: View {
                 EmptyStateView(
                     icon: "map",
                     title: "No route loaded",
-                    message: "Import a GPX file to simulate movement. Routes are parsed locally and never leave the device.")
+                    message: "Import a GPX file to preview route playback. "
+                        + "Coordinates stay local; this screen does not change device GPS or send the route to another app.")
             }
         }
     }
