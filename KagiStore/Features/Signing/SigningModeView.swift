@@ -165,6 +165,10 @@ struct SigningModeView: View {
                                 .foregroundStyle(.secondary)
                             if let progress = item.installProgress, item.state.isActive {
                                 ProgressView(value: progress.fraction)
+                                Text("\(Int(progress.fraction * 100))% · \(progress.detail ?? progress.stage.displayName)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
                             }
                         }
                         Spacer(minLength: 4)
@@ -215,11 +219,71 @@ struct SigningModeView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            if let digest = record.deliveryArtifactSHA256 {
-                                Text("Artifact SHA-256 · \(digest.prefix(12))…")
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(.tertiary)
+                            DisclosureGroup("Inspect signing report") {
+                                LabeledContent("Outcome", value: record.outcome.rawValue.capitalized)
+                                LabeledContent("Selected backend", value: record.backendName ?? "Not recorded")
+                                LabeledContent("Executed backend", value: record.executedBackendName ?? "Not recorded")
+                                LabeledContent("Signing identity", value: record.certificateName ?? "Not recorded")
+                                if let fingerprint = record.certificateFingerprint {
+                                    LabeledContent("Certificate SHA-256", value: fingerprint)
+                                        .textSelection(.enabled)
+                                }
+                                LabeledContent("Main profile UUID", value: record.profileUUID ?? "Not recorded")
+                                if let assignments = record.profileAssignments, !assignments.isEmpty {
+                                    Text("Main and nested app profile assignments")
+                                        .font(.caption.weight(.semibold))
+                                    ForEach(assignments) { assignment in
+                                        LabeledContent {
+                                            Text(assignment.profileUUID)
+                                        } label: {
+                                            Text(assignment.bundleIdentifier)
+                                        }
+                                        .font(.caption)
+                                    }
+                                }
+                                if let inventory = record.appBundleInventory, !inventory.isEmpty {
+                                    LabeledContent("App bundle inventory", value: inventory.joined(separator: ", "))
+                                }
+                                if let count = record.signedImageCount {
+                                    LabeledContent("Signed Mach-O images", value: "\(count)")
+                                }
+                                if let digest = record.inputPackageSHA256 {
+                                    LabeledContent("Input package SHA-256", value: digest)
+                                        .textSelection(.enabled)
+                                }
+                                if let digest = record.deliveryArtifactSHA256 {
+                                    LabeledContent("Output artifact SHA-256", value: digest)
+                                        .textSelection(.enabled)
+                                }
+                                LabeledContent("CodeDirectory page verification", value: verificationLabel(record.codeDirectoryVerification))
+                                LabeledContent("CMS signature verification", value: verificationLabel(record.cmsVerification))
+                                LabeledContent("CodeResources seal verification", value: verificationLabel(record.resourceSealVerification))
+                                LabeledContent("Entitlement authorization", value: verificationLabel(record.entitlementAuthorizationVerification))
+                                if let keys = record.requestedEntitlementKeys, !keys.isEmpty {
+                                    LabeledContent("Requested entitlement keys", value: keys.joined(separator: ", "))
+                                }
+                                if let stage = record.failureStage {
+                                    LabeledContent("Failure stage", value: stage)
+                                }
+                                if let failure = record.failureReason {
+                                    LabeledContent("Failure detail", value: failure)
+                                }
+                                if let recovery = record.recoverySuggestion {
+                                    LabeledContent("Recovery", value: recovery)
+                                }
+                                if record.stagedArtifactRecovery == .retainedForRecovery {
+                                    Text("A staged artifact was retained after cleanup failed. Its path is intentionally not persisted in history; inspect the live failure notice before closing it.")
+                                        .font(.caption)
+                                        .foregroundStyle(Theme.warning)
+                                }
+                                if let warnings = record.backendNote {
+                                    LabeledContent("Warnings / backend details", value: warnings)
+                                }
+                                if let delivery = record.deliveryStatus {
+                                    LabeledContent("Delivery status", value: delivery.displayName)
+                                }
                             }
+                            .font(.caption)
                         }
                         Spacer(minLength: 4)
                         Button(role: .destructive) {
@@ -393,12 +457,24 @@ struct SigningModeView: View {
     private func batchItemStatus(_ item: DownloadStore.Item) -> String {
         switch item.state {
         case .queued: return "Pending"
-        case .running: return "Processing · \(item.installProgress?.stage.displayName ?? "Signing")"
+        case .running:
+            let stage = item.installProgress?.stage.displayName ?? "Signing"
+            let detail = item.installProgress?.detail
+            return "Processing · \(stage)" + (detail.map { " · \($0)" } ?? "")
         case .paused: return "Processing · paused"
         case .verifying: return "Processing · verifying signed package"
         case .finished: return "Succeeded · signed and exported"
         case .failed(let message): return "Failed · \(message)"
         case .cancelled: return "Cancelled"
+        }
+    }
+
+    private func verificationLabel(_ status: SigningHistoryRecord.VerificationStatus?) -> String {
+        switch status {
+        case .verified: "Verified before success was reported"
+        case .failed: "Failed"
+        case .notCompleted: "Not completed"
+        case nil: "Not recorded"
         }
     }
 

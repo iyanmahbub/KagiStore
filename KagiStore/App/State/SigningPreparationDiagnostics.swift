@@ -8,7 +8,7 @@ import Foundation
 import KagiStoreKit
 
 /// Severity is advisory UI state only; signing authorization remains in the kit pipeline.
-enum SigningDiagnosticSeverity: String, Sendable {
+enum SigningDiagnosticSeverity: String, Equatable, Sendable {
     case blocking
     case warning
 }
@@ -388,11 +388,117 @@ enum SigningPreparationDiagnostics {
     }
 }
 
+enum SigningReadinessCode: String, Equatable, Sendable {
+    case missingIdentity
+    case invalidIdentity
+    case missingProfile
+    case invalidOrUnverifiedProfile
+    case teamIdentifierMismatch
+    case bundleIdentifierMismatch
+    case nestedProfileAssignmentFailure
+    case unauthorizedEntitlement
+    case unsupportedArchitecture
+    case unsupportedBundleLayout
+    case invalidMachOStructure
+    case insufficientSigningCapability
+    case packageIntegrityFailure
+    case signingCancelled
+    case finalVerificationFailure
+    case ready
+}
+
+enum SigningReadinessDestination: Equatable, Sendable {
+    case certificates
+    case signingSettings
+    case packageOptions
+}
+
+struct SigningReadinessFinding: Identifiable, Sendable {
+    let code: SigningReadinessCode
+    let severity: SigningDiagnosticSeverity
+    let context: String
+    let message: String
+    let recovery: String
+    let destination: SigningReadinessDestination?
+
+    var id: String { "\(code.rawValue):\(context):\(message)" }
+}
+
+enum SigningReadinessDiagnostics {
+    static func missingAssignment(context: String, nested: Bool) -> SigningReadinessFinding {
+        SigningReadinessFinding(
+            code: nested ? .nestedProfileAssignmentFailure : .missingProfile,
+            severity: .blocking,
+            context: context,
+            message: "No explicit profile is assigned to this bundle.",
+            recovery: "Choose a verified profile specifically for this bundle identifier.",
+            destination: .certificates)
+    }
+
+    static func profileFailure(
+        context: String,
+        message: String,
+        recovery: String,
+        nested: Bool
+    ) -> SigningReadinessFinding {
+        let normalized = message.lowercased()
+        let code: SigningReadinessCode
+        if normalized.contains("entitlement") || normalized.contains("grant") {
+            code = .unauthorizedEntitlement
+        } else if normalized.contains("team") {
+            code = .teamIdentifierMismatch
+        } else if normalized.contains("certificate") && normalized.contains("not authorize") {
+            code = .invalidOrUnverifiedProfile
+        } else if normalized.contains("bundle") || normalized.contains("app id") {
+            code = .bundleIdentifierMismatch
+        } else if normalized.contains("verified cms") || normalized.contains("signature")
+            || normalized.contains("expired") || normalized.contains("not valid")
+        {
+            code = .invalidOrUnverifiedProfile
+        } else {
+            code = nested ? .nestedProfileAssignmentFailure : .invalidOrUnverifiedProfile
+        }
+        return SigningReadinessFinding(
+            code: code,
+            severity: .blocking,
+            context: context,
+            message: message,
+            recovery: recovery,
+            destination: code == .unauthorizedEntitlement ? .packageOptions : .certificates)
+    }
+
+    static func signingCancelled(context: String, recovery: String) -> SigningReadinessFinding {
+        SigningReadinessFinding(
+            code: .signingCancelled,
+            severity: .warning,
+            context: context,
+            message: "Signing was cancelled before a verified result was reported.",
+            recovery: recovery,
+            destination: nil)
+    }
+
+    static func finalVerificationFailure(
+        context: String,
+        message: String,
+        recovery: String
+    ) -> SigningReadinessFinding {
+        SigningReadinessFinding(
+            code: .finalVerificationFailure,
+            severity: .blocking,
+            context: context,
+            message: message,
+            recovery: recovery,
+            destination: nil)
+    }
+}
+
 /// Immutable context handed from Library diagnostics into the contextual
-/// Signing Studio route. The same URL and inspected digest are retained.
+/// Signing Studio route. The same URL, inspected digest, and full-member
+/// integrity assessment are retained; the assessment is still not signing authorization.
 struct SigningStudioPackageContext {
     let packageURL: URL
     let report: IPAInspectionReport
+    let integrity: IPAPackageIntegrityValidator.Result
     let sourceOrigin: LibraryEntry.Origin
     let sourceProvenance: LibraryEntry.SourceProvenance? = nil
 

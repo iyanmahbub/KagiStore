@@ -126,6 +126,56 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             for: [], assignments: [:]))
     }
 
+    func testReadinessMapsNestedAssignmentAndEntitlementDenialToActionableStates() {
+        let nested = SigningReadinessDiagnostics.missingAssignment(
+            context: "Widget · com.example.libraryapp.widget", nested: true)
+        XCTAssertEqual(nested.code, .nestedProfileAssignmentFailure)
+        XCTAssertEqual(nested.severity, .blocking)
+        XCTAssertEqual(nested.destination, .certificates)
+        XCTAssertTrue(nested.recovery.contains("verified profile"))
+
+        let denied = SigningReadinessDiagnostics.profileFailure(
+            context: "Main app · \(bundleIdentifier)",
+            message: "Entitlement compatibility failed for profile ‘Test’ and bundle ‘\(bundleIdentifier)’: entitlement not granted",
+            recovery: "Remove the request or choose a profile that grants it.",
+            nested: false)
+        XCTAssertEqual(denied.code, .unauthorizedEntitlement)
+        XCTAssertEqual(denied.severity, .blocking)
+        XCTAssertEqual(denied.destination, .packageOptions)
+        XCTAssertTrue(denied.context.contains(bundleIdentifier))
+
+        let teamMismatch = SigningReadinessDiagnostics.profileFailure(
+            context: "Widget · com.example.libraryapp.widget",
+            message: "Profile Team ID does not match selected identity team.",
+            recovery: "Choose a profile from the same team.", nested: true)
+        XCTAssertEqual(teamMismatch.code, .teamIdentifierMismatch)
+
+        let bundleMismatch = SigningReadinessDiagnostics.profileFailure(
+            context: "Main app · \(bundleIdentifier)",
+            message: "Authenticated App ID does not cover this bundle identifier.",
+            recovery: "Choose a matching profile.", nested: false)
+        XCTAssertEqual(bundleMismatch.code, .bundleIdentifierMismatch)
+
+        let unverified = SigningReadinessDiagnostics.profileFailure(
+            context: "Main app · \(bundleIdentifier)",
+            message: "The profile does not have a verified CMS signature.",
+            recovery: "Import a verified profile.", nested: false)
+        XCTAssertEqual(unverified.code, .invalidOrUnverifiedProfile)
+    }
+
+    func testReadinessSeparatesCancellationFromFinalVerificationFailure() {
+        let cancelled = SigningReadinessDiagnostics.signingCancelled(
+            context: "Demo.ipa", recovery: "Retry when ready.")
+        XCTAssertEqual(cancelled.code, .signingCancelled)
+        XCTAssertEqual(cancelled.severity, .warning)
+
+        let verification = SigningReadinessDiagnostics.finalVerificationFailure(
+            context: "Demo.ipa", message: "Final signature verification failed.",
+            recovery: "Inspect the package and retry after correcting it.")
+        XCTAssertEqual(verification.code, .finalVerificationFailure)
+        XCTAssertEqual(verification.severity, .blocking)
+    }
+
     private func identityInput(
         reference: String,
         label: String = "Apple Development: developer@example.test",

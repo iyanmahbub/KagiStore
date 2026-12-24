@@ -73,6 +73,14 @@ struct SigningStudioPackageReviewView: View {
         var id: String { bundleIdentifier }
     }
 
+    private struct EntitlementReviewRow: Identifiable {
+        let key: String
+        let requested: String
+        let profileGrant: String
+        let policyResult: String
+        var id: String { key }
+    }
+
     private var targets: [BundleTarget] {
         return [BundleTarget(label: "Main app", bundleIdentifier: mainBundleIdentifier)]
             + context.report.extensionInventory.map {
@@ -138,6 +146,32 @@ struct SigningStudioPackageReviewView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            Section("Signing readiness") {
+                Label(readinessHeadline, systemImage: readinessFindings.contains(where: { $0.severity == .blocking })
+                    ? "xmark.octagon.fill" : "checkmark.shield")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(readinessFindings.contains(where: { $0.severity == .blocking })
+                        ? Theme.danger : Theme.success)
+                Text("Readiness is a local preparation summary, not authorization. The signing pipeline rechecks the identity, every profile, entitlements, and final signatures before it can report success.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if readinessFindings.isEmpty {
+                    Label("No local readiness blockers found.", systemImage: "checkmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.success)
+                } else {
+                    ForEach(readinessFindings) { finding in
+                        readinessRow(finding)
+                    }
+                }
+                LabeledContent("Backend preference", value: settingsStore.configuration.signingMode.displayName)
+                LabeledContent("Pre-execution resolution", value: resolvedBackendSummary)
+                NavigationLink("Change signing backend or fallback policy") {
+                    SigningModeView()
+                }
+                .font(.footnote)
             }
 
             Section("Signing identity") {
@@ -237,10 +271,51 @@ struct SigningStudioPackageReviewView: View {
                             }
                         }
                         if let selectedUUID = profileAssignments[target.bundleIdentifier],
-                            let selectedAssessment = assessments.first(where: { $0.uuid == selectedUUID })
+                            let selectedProfile = signingStore.profiles.first(where: { $0.uuid == selectedUUID })
                         {
-                            ForEach(selectedAssessment.warnings) { finding in
-                                diagnosticFindingRow(finding)
+                            LabeledContent("Profile", value: selectedProfile.name)
+                            LabeledContent("Profile UUID", value: selectedProfile.uuid)
+                            LabeledContent("Profile signature", value: selectedProfile.signatureVerified
+                                ? "CMS verified locally" : "Unverified")
+                            LabeledContent("Authorized team(s)", value: selectedProfile.teamIdentifiers.joined(separator: ", ").isEmpty
+                                ? "Unavailable" : selectedProfile.teamIdentifiers.joined(separator: ", "))
+                            LabeledContent("Selected identity certificate listed", value: selectedIdentity.map {
+                                selectedProfile.developerCertificates.contains($0.certificateDER) ? "Yes" : "No"
+                            } ?? "Choose identity")
+                            LabeledContent("App ID claim", value: selectedProfile.applicationIdentifier ?? "Missing")
+                            LabeledContent("Expires", value: selectedProfile.expirationDate.formatted(date: .abbreviated, time: .omitted))
+                            if let selectedAssessment = assessments.first(where: { $0.uuid == selectedUUID }) {
+                                ForEach(selectedAssessment.blockers + selectedAssessment.warnings) { finding in
+                                    diagnosticFindingRow(finding)
+                                }
+                            } else {
+                                Label("The selected profile is no longer available; choose a current profile.", systemImage: "xmark.octagon.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.danger)
+                            }
+                            let entitlementRows = entitlementReviewRows(
+                                for: target.bundleIdentifier, profile: selectedProfile,
+                                assessment: assessments.first(where: { $0.uuid == selectedUUID }))
+                            if !entitlementRows.isEmpty {
+                                DisclosureGroup("Requested versus profile-granted entitlements (\(entitlementRows.count))") {
+                                    ForEach(entitlementRows) { row in
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(isSensitiveEntitlementKey(row.key)
+                                                ? "[redacted sensitive entitlement key]" : row.key)
+                                                .font(.caption.monospaced())
+                                            LabeledContent("Requested", value: row.requested)
+                                            LabeledContent("Profile claim", value: row.profileGrant)
+                                            LabeledContent("Local policy comparison", value: row.policyResult)
+                                                .foregroundStyle(row.policyResult.hasPrefix("Denied")
+                                                    || row.policyResult.hasPrefix("Not granted")
+                                                    ? Theme.warning : .secondary)
+                                        }
+                                        .padding(.vertical, 3)
+                                    }
+                                    Text("Profile claims are diagnostic inputs, not an authorization grant. Strict signing repeats value-level authorization and verifies the final signed entitlements.")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                         if candidates.isEmpty {
@@ -266,6 +341,33 @@ struct SigningStudioPackageReviewView: View {
                         }
                     }
                     .padding(.vertical, 3)
+                }
+                ForEach(targets, id: \.bundleIdentifier) { target in
+                    let observedKeys = Set(context.report.codeSignatureImages
+                        .filter { $0.codeDirectoryIdentifier == target.bundleIdentifier }
+                        .flatMap(\.embeddedEntitlementKeys))
+                    if !observedKeys.isEmpty {
+                        DisclosureGroup("Observed source entitlement keys · \(target.label) (\(observedKeys.count))") {
+                            let assigned = profileAssignments[target.bundleIdentifier]
+                                .flatMap { uuid in signingStore.profiles.first { $0.uuid == uuid } }
+                            ForEach(observedKeys.sorted(), id: \.self) { key in
+                                let safeKey = isSensitiveEntitlementKey(key)
+                                    ? "[redacted sensitive entitlement key]" : key
+                                let hasClaim = assigned?.entitlements[key] != nil
+                                LabeledContent {
+                                    Text(assigned?.signatureVerified == true
+                                        ? (hasClaim ? "Profile claim exists; value-level comparison still required" : "No matching profile claim")
+                                        : "Profile authorization not established")
+                                } label: {
+                                    Text(safeKey)
+                                }
+                                .font(.caption)
+                            }
+                            Text("Only entitlement names are available from package diagnostics. This comparison does not establish that an existing embedded value is authorized.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Text("Each explicit UUID is revalidated against the package, selected identity, bundle identifier, team, entitlements, and device by the strict pipeline. A profile shown here is not a signing authorization.")
                     .font(.caption)
@@ -324,6 +426,327 @@ struct SigningStudioPackageReviewView: View {
         } message: {
             Text("The package will remain unchanged. Signing may fail closed if current identity, profile, entitlement, device, certificate, or output-verification checks do not pass.")
         }
+    }
+
+    private var readinessHeadline: String {
+        let blockers = readinessFindings.filter { $0.severity == .blocking }.count
+        if blockers > 0 { return "Blocked · \(blockers) item(s) need attention" }
+        if !readinessFindings.isEmpty { return "Review · \(readinessFindings.count) advisory item(s)" }
+        return "Ready for explicit queue review"
+    }
+
+    private var resolvedBackendSummary: String {
+        var required = SigningCapabilities.baseline
+        if packageOptionsStore.installEdits?.isEmpty == false { required.insert(.metadataEdits) }
+        if !packageOptionsStore.injections.isEmpty { required.insert(.tweakInjection) }
+        let configuration = SigningConfiguration(
+            selection: settingsStore.configuration.signingMode,
+            allowFallback: settingsStore.configuration.allowSigningFallback,
+            verifyAfterSigning: true)
+        do {
+            let signer = try SignerSelector().select(required: required, configuration: configuration)
+            let engine = signer.id == .core ? "Core → Native" : signer.displayName
+            return "\(signer.displayName) selected before execution · \(engine) expected"
+        } catch {
+            return "No compatible signer · \(error.localizedDescription)"
+        }
+    }
+
+    private var readinessFindings: [SigningReadinessFinding] {
+        var findings: [SigningReadinessFinding] = []
+        if !packageMatchesInspection {
+            findings.append(SigningReadinessFinding(
+                code: .packageIntegrityFailure,
+                severity: .blocking,
+                context: "\(context.packageURL.lastPathComponent)",
+                message: packageCheckMessage ?? "The package bytes have not passed the retained-digest check.",
+                recovery: "Wait for the package check or reopen the retained Library package to inspect it again.",
+                destination: nil))
+        }
+        if !context.integrity.archiveMembersVerified
+            || context.integrity.status == .blocked || context.integrity.status == .unavailable
+        {
+            for finding in context.integrity.findings {
+                findings.append(SigningReadinessFinding(
+                    code: .packageIntegrityFailure,
+                    severity: .blocking,
+                    context: context.packageURL.lastPathComponent,
+                    message: finding.message,
+                    recovery: finding.remediation,
+                    destination: nil))
+            }
+            if context.integrity.findings.isEmpty {
+                findings.append(SigningReadinessFinding(
+                    code: .packageIntegrityFailure, severity: .blocking,
+                    context: context.packageURL.lastPathComponent,
+                    message: "Full archive-member integrity was not established.",
+                    recovery: "Return to package diagnostics and complete archive verification.",
+                    destination: nil))
+            }
+        } else if context.integrity.status == .warnings {
+            for finding in context.integrity.warnings {
+                findings.append(SigningReadinessFinding(
+                    code: .packageIntegrityFailure, severity: .warning,
+                    context: context.packageURL.lastPathComponent,
+                    message: finding.message, recovery: finding.remediation, destination: nil))
+            }
+        }
+
+        if let selectedIdentity {
+            if let assessment = selectedIdentityAssessment {
+                for item in assessment.findings {
+                    findings.append(SigningReadinessFinding(
+                        code: .invalidIdentity,
+                        severity: item.severity,
+                        context: selectedIdentity.label,
+                        message: item.message,
+                        recovery: item.recovery,
+                        destination: .certificates))
+                }
+            }
+        } else {
+            findings.append(SigningReadinessFinding(
+                code: signingStore.identities.isEmpty ? .missingIdentity : .invalidIdentity,
+                severity: .blocking,
+                context: "Signing identity",
+                message: signingStore.identities.isEmpty
+                    ? "No signing identity is available."
+                    : "Choose a signing identity explicitly.",
+                recovery: "Import or review identities in Profile → Certificates, then select one here.",
+                destination: .certificates))
+        }
+
+        for target in targets {
+            guard let selectedUUID = profileAssignments[target.bundleIdentifier] else {
+                findings.append(SigningReadinessDiagnostics.missingAssignment(
+                    context: "\(target.label) · \(target.bundleIdentifier)",
+                    nested: target.bundleIdentifier != mainBundleIdentifier))
+                continue
+            }
+            guard let selectedProfile = signingStore.profiles.first(where: { $0.uuid == selectedUUID }) else {
+                findings.append(SigningReadinessFinding(
+                    code: target.bundleIdentifier == mainBundleIdentifier
+                        ? .invalidOrUnverifiedProfile : .nestedProfileAssignmentFailure,
+                    severity: .blocking,
+                    context: "\(target.label) · \(target.bundleIdentifier)",
+                    message: "The assigned profile is no longer available.",
+                    recovery: "Select a currently imported profile for this exact bundle.",
+                    destination: .certificates))
+                continue
+            }
+            guard let assessment = profileAssessments(for: target.bundleIdentifier)
+                .first(where: { $0.uuid == selectedUUID })
+            else {
+                findings.append(SigningReadinessFinding(
+                    code: .nestedProfileAssignmentFailure,
+                    severity: .blocking,
+                    context: "\(target.label) · \(target.bundleIdentifier)",
+                    message: "The assigned profile cannot be used for this target (it may already be assigned to the main app).",
+                    recovery: "Assign a distinct, verified profile that covers this exact nested bundle.",
+                    destination: .certificates))
+                continue
+            }
+            for issue in assessment.blockers {
+                findings.append(SigningReadinessDiagnostics.profileFailure(
+                    context: "\(target.label) · \(target.bundleIdentifier)",
+                    message: issue.message, recovery: issue.recovery,
+                    nested: target.bundleIdentifier != mainBundleIdentifier))
+            }
+            for issue in assessment.warnings {
+                findings.append(SigningReadinessFinding(
+                    code: .invalidOrUnverifiedProfile,
+                    severity: .warning,
+                    context: "\(target.label) · \(target.bundleIdentifier)",
+                    message: issue.message, recovery: issue.recovery, destination: .certificates))
+            }
+        }
+
+        for issue in context.report.structuralFindings {
+            findings.append(SigningReadinessFinding(
+                code: .unsupportedBundleLayout,
+                severity: .blocking,
+                context: context.report.bundleIdentifier,
+                message: issue.message,
+                recovery: "Repair or recreate the IPA package, then run package diagnostics again.",
+                destination: nil))
+        }
+        if let signatureError = context.report.signatureInspectionError {
+            findings.append(SigningReadinessFinding(
+                code: .invalidMachOStructure, severity: .warning,
+                context: context.report.bundleIdentifier,
+                message: signatureError,
+                recovery: "The signing pipeline will parse and validate each supported Mach-O image before accepting output.",
+                destination: nil))
+        }
+        for issue in context.report.compatibilityFindings {
+            let id = issue.id.lowercased()
+            let code: SigningReadinessCode
+            if id.contains("architecture") || id.contains("fat-slice") {
+                code = .unsupportedArchitecture
+            } else if id.contains("bundle") || id.contains("layout") || id.contains("nested") {
+                code = .unsupportedBundleLayout
+            } else if id.contains("signature") || id.contains("macho") || id.contains("image") {
+                code = .invalidMachOStructure
+            } else {
+                continue
+            }
+            findings.append(SigningReadinessFinding(
+                code: code,
+                severity: issue.severity == .actionRequired ? .blocking : .warning,
+                context: issue.component,
+                message: issue.message,
+                recovery: issue.recommendation,
+                destination: nil))
+        }
+
+        var required = SigningCapabilities.baseline
+        if packageOptionsStore.installEdits?.isEmpty == false { required.insert(.metadataEdits) }
+        if !packageOptionsStore.injections.isEmpty { required.insert(.tweakInjection) }
+        do {
+            _ = try SignerSelector().select(
+                required: required,
+                configuration: SigningConfiguration(
+                    selection: settingsStore.configuration.signingMode,
+                    allowFallback: settingsStore.configuration.allowSigningFallback,
+                    verifyAfterSigning: true))
+        } catch {
+            findings.append(SigningReadinessFinding(
+                code: .insufficientSigningCapability,
+                severity: .blocking,
+                context: context.report.bundleIdentifier,
+                message: error.localizedDescription,
+                recovery: "Choose a compatible backend or remove unsupported package edits/injections.",
+                destination: .signingSettings))
+        }
+        return findings
+    }
+
+    @ViewBuilder
+    private func readinessRow(_ finding: SigningReadinessFinding) -> some View {
+        let content = VStack(alignment: .leading, spacing: 3) {
+            Label("\(readinessTitle(finding.code)) · \(finding.context)",
+                systemImage: finding.severity == .blocking ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+            Text(finding.message).font(.caption)
+            Text(finding.recovery).font(.caption2).foregroundStyle(.secondary)
+        }
+        switch finding.destination {
+        case .some(.certificates):
+            NavigationLink { CertificatesView() } label: { content }
+        case .some(.signingSettings):
+            NavigationLink { SigningModeView() } label: { content }
+        case .some(.packageOptions):
+            NavigationLink { PackageOptionsSheet() } label: { content }
+        case nil:
+            content
+        }
+    }
+
+    private func readinessTitle(_ code: SigningReadinessCode) -> String {
+        switch code {
+        case .missingIdentity: "Missing signing identity"
+        case .invalidIdentity: "Invalid signing identity"
+        case .missingProfile: "Missing provisioning profile"
+        case .invalidOrUnverifiedProfile: "Invalid or unverified profile"
+        case .teamIdentifierMismatch: "Team identifier mismatch"
+        case .bundleIdentifierMismatch: "Bundle identifier mismatch"
+        case .nestedProfileAssignmentFailure: "Nested profile assignment failure"
+        case .unauthorizedEntitlement: "Unauthorized entitlement request"
+        case .unsupportedArchitecture: "Unsupported executable architecture"
+        case .unsupportedBundleLayout: "Unsupported bundle layout"
+        case .invalidMachOStructure: "Invalid or unverified Mach-O structure"
+        case .insufficientSigningCapability: "Insufficient signing capability"
+        case .packageIntegrityFailure: "Package integrity failure"
+        case .signingCancelled: "Signing cancelled"
+        case .finalVerificationFailure: "Final verification failure"
+        case .ready: "Ready"
+        }
+    }
+
+    private func entitlementReviewRows(
+        for bundleIdentifier: String,
+        profile: ProvisioningProfile,
+        assessment: SigningProfileCandidateAssessment?
+    ) -> [EntitlementReviewRow] {
+        var requests = packageOptionsStore.installEntitlementOverrides
+        if !packageOptionsStore.installAppGroups.isEmpty {
+            requests["com.apple.security.application-groups"] = packageOptionsStore.installAppGroups.sorted()
+        }
+        return requests.keys.sorted().compactMap { key in
+            guard let requestedValue = requests[key] else { return nil }
+            let profileValue = profile.entitlements[key]
+            let sensitive = isSensitiveEntitlementKey(key)
+            let requestedText = sensitive ? "[redacted]" : entitlementValueDescription(requestedValue, key: key)
+            let grantText = sensitive ? (profileValue == nil ? "Not granted" : "[redacted]")
+                : profileValue.map { entitlementValueDescription($0, key: key) } ?? "Not granted"
+            let policyResult: String
+            guard profile.signatureVerified, let assessment, assessment.isSelectable else {
+                policyResult = "Not evaluated — profile authorization is not established locally"
+                return EntitlementReviewRow(
+                    key: key, requested: requestedText,
+                    profileGrant: grantText, policyResult: policyResult)
+            }
+            do {
+                let resolved = try EntitlementsPolicy.resolve(
+                    profile: profile,
+                    bundleIdentifier: bundleIdentifier,
+                    requested: [key: requestedValue],
+                    appGroups: key == "com.apple.security.application-groups"
+                        ? packageOptionsStore.installAppGroups : nil)
+                if let effective = resolved[key] {
+                    let rendered = sensitive ? "[redacted]" : entitlementValueDescription(effective, key: key)
+                    policyResult = "Locally permitted · effective value \(rendered); strict signing still rechecks"
+                } else {
+                    policyResult = "Not granted · request will be omitted"
+                }
+            } catch {
+                policyResult = "Denied · requested value exceeds or cannot be compared to the profile grant"
+            }
+            return EntitlementReviewRow(
+                key: key, requested: requestedText,
+                profileGrant: grantText, policyResult: policyResult)
+        }
+    }
+
+    private func isSensitiveEntitlementKey(_ key: String) -> Bool {
+        ["password", "token", "secret", "private", "credential", "cookie"].contains {
+            key.lowercased().contains($0)
+        }
+    }
+
+    private func entitlementValueDescription(_ value: Any, key: String) -> String {
+        if isSensitiveEntitlementKey(key) { return "[redacted]" }
+        if let string = value as? String {
+            if string.lowercased().hasPrefix("http://") || string.lowercased().hasPrefix("https://") {
+                return "[URL value redacted]"
+            }
+            if looksLikeCredential(string) { return "[redacted credential-like value]" }
+            return "“\(string.prefix(120))”"
+        }
+        if let strings = value as? [String] {
+            let visible = strings.prefix(8).map { item in
+                looksLikeCredential(item) ? "[redacted]" : item
+            }
+            return "[" + visible.joined(separator: ", ") + (strings.count > 8 ? ", …]" : "]")
+        }
+        if let number = value as? NSNumber { return number.stringValue }
+        if let dictionary = value as? [String: Any] {
+            return "Dictionary · \(dictionary.keys.sorted().prefix(8).joined(separator: ", "))"
+        }
+        return String(describing: type(of: value))
+    }
+
+    private func looksLikeCredential(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowercased = trimmed.lowercased()
+        if ["bearer ", "token=", "password=", "secret=", "authorization="].contains(where: { lowercased.contains($0) }) {
+            return true
+        }
+        guard trimmed.count >= 32 else { return false }
+        return trimmed.range(
+            of: "^[A-Za-z0-9_+./=-]{32,}$",
+            options: .regularExpression) != nil
     }
 
     private func signingKeyDescription(_ status: PKCS12Identity.SigningKeyStatus) -> String {

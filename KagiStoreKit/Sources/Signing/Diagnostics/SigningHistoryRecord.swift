@@ -9,6 +9,43 @@ import Foundation
 /// Secret-free metadata for one signing attempt. Paths, private keys,
 /// passwords, P12 bytes, and profile contents are deliberately excluded.
 public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
+    public enum VerificationStatus: String, Codable, Sendable {
+        case verified
+        case failed
+        case notCompleted
+    }
+
+    public enum StagedArtifactRecoveryStatus: String, Codable, Sendable {
+        case notApplicable
+        case retainedForRecovery
+        case unknown
+    }
+
+    public struct BundleProfileAssignment: Codable, Hashable, Sendable, Identifiable {
+        public let bundleIdentifier: String
+        public let profileUUID: String
+        public var id: String { "\(bundleIdentifier):\(profileUUID)" }
+
+        public init(bundleIdentifier: String, profileUUID: String) {
+            self.bundleIdentifier = Self.restrictedIdentifier(bundleIdentifier, limit: 255)
+            self.profileUUID = Self.restrictedIdentifier(profileUUID, limit: 80)
+        }
+
+        public var isValid: Bool {
+            !bundleIdentifier.isEmpty && !profileUUID.isEmpty
+                && Self.restrictedIdentifier(bundleIdentifier, limit: 255) == bundleIdentifier
+                && Self.restrictedIdentifier(profileUUID, limit: 80) == profileUUID
+        }
+
+        private static func restrictedIdentifier(_ value: String, limit: Int) -> String {
+            let candidate = String(value.prefix(limit))
+            guard candidate.range(
+                of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+            else { return "" }
+            return candidate
+        }
+    }
+
     public enum Outcome: String, Codable, Sendable {
         case succeeded
         case failed
@@ -59,10 +96,22 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public let certificateFingerprint: String?
     public let certificateName: String?
     public let profileUUID: String?
+    public let profileAssignments: [BundleProfileAssignment]?
+    public let appBundleInventory: [String]?
+    public let signedImageCount: Int?
+    public let inputPackageSHA256: String?
+    public let requestedEntitlementKeys: [String]?
+    public let codeDirectoryVerification: VerificationStatus?
+    public let cmsVerification: VerificationStatus?
+    public let resourceSealVerification: VerificationStatus?
+    public let entitlementAuthorizationVerification: VerificationStatus?
+    /// Only a categorical status is retained; temporary filesystem paths are never persisted.
+    public let stagedArtifactRecovery: StagedArtifactRecoveryStatus?
     public let bundleIdentifier: String?
     public let version: String?
     /// Canonical feed/app/version/link attribution; never the signed retrieval URL.
     public let sourceProvenance: LibraryEntry.SourceProvenance?
+    public let failureStage: String?
     public let failureReason: String?
     public let recoverySuggestion: String?
     /// Channel and typed handoff state; never contains a URL, token, or path.
@@ -82,9 +131,21 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         executedBackendID: String? = nil, executedBackendName: String? = nil,
         backendNote: String? = nil,
         certificateFingerprint: String? = nil, certificateName: String? = nil,
-        profileUUID: String? = nil, bundleIdentifier: String? = nil,
+        profileUUID: String? = nil,
+        profileAssignments: [BundleProfileAssignment]? = nil,
+        appBundleInventory: [String]? = nil,
+        signedImageCount: Int? = nil,
+        inputPackageSHA256: String? = nil,
+        requestedEntitlementKeys: [String]? = nil,
+        codeDirectoryVerification: VerificationStatus? = nil,
+        cmsVerification: VerificationStatus? = nil,
+        resourceSealVerification: VerificationStatus? = nil,
+        entitlementAuthorizationVerification: VerificationStatus? = nil,
+        stagedArtifactRecovery: StagedArtifactRecoveryStatus? = nil,
+        bundleIdentifier: String? = nil,
         version: String? = nil,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil,
+        failureStage: String? = nil,
         failureReason: String? = nil,
         recoverySuggestion: String? = nil,
         deliveryChannel: String? = nil,
@@ -96,7 +157,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.id = id
         self.signedAt = signedAt
         self.packageName = Self.safeFilename(packageName)
-        self.displayName = Self.safeText(displayName, limit: 160)
+        self.displayName = Self.safePublicLabel(displayName, limit: 160)
         self.outcome = outcome
         self.backendID = Self.safeText(backendID, limit: 40)
         self.backendName = Self.safeText(backendName, limit: 80)
@@ -104,11 +165,32 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.executedBackendName = Self.safeText(executedBackendName, limit: 80)
         self.backendNote = Self.safeDiagnostic(backendNote)
         self.certificateFingerprint = Self.safeFingerprint(certificateFingerprint)
-        self.certificateName = Self.safeText(certificateName, limit: 160)
+        self.certificateName = Self.safePublicLabel(certificateName, limit: 160)
         self.profileUUID = Self.safeText(profileUUID, limit: 80)
-        self.bundleIdentifier = Self.safeText(bundleIdentifier, limit: 255)
+        self.profileAssignments = profileAssignments.map {
+            Array(Set($0.filter(\.isValid)).sorted {
+                $0.bundleIdentifier == $1.bundleIdentifier
+                    ? $0.profileUUID < $1.profileUUID
+                    : $0.bundleIdentifier < $1.bundleIdentifier
+            }.prefix(64))
+        }
+        self.appBundleInventory = appBundleInventory.map {
+            Array(Set($0.compactMap(Self.safeBundleIdentifier)).sorted().prefix(64))
+        }
+        self.signedImageCount = signedImageCount.flatMap { $0 >= 0 ? $0 : nil }
+        self.inputPackageSHA256 = Self.safeFingerprint(inputPackageSHA256)
+        self.requestedEntitlementKeys = requestedEntitlementKeys.map {
+            Array(Set($0.compactMap(Self.safeEntitlementKey)).sorted().prefix(128))
+        }
+        self.codeDirectoryVerification = codeDirectoryVerification
+        self.cmsVerification = cmsVerification
+        self.resourceSealVerification = resourceSealVerification
+        self.entitlementAuthorizationVerification = entitlementAuthorizationVerification
+        self.stagedArtifactRecovery = stagedArtifactRecovery
+        self.bundleIdentifier = bundleIdentifier.flatMap(Self.safeBundleIdentifier)
         self.version = Self.safeText(version, limit: 80)
         self.sourceProvenance = sourceProvenance
+        self.failureStage = Self.safeText(failureStage, limit: 60)
         self.failureReason = Self.safeDiagnostic(failureReason)
         self.recoverySuggestion = Self.safeDiagnostic(recoverySuggestion)
         let allowedChannels = Set(["export", "ota", "tunnel"])
@@ -118,7 +200,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.deliveryStatus = deliveryStatus
         self.deliveryArtifactSHA256 = Self.safeFingerprint(deliveryArtifactSHA256)
         self.presetID = presetID
-        self.presetName = Self.safeText(presetName, limit: 80)
+        self.presetName = Self.safePublicLabel(presetName, limit: 80)
         self.batchID = batchID
         self.batchItemID = batchItemID
     }
@@ -126,16 +208,32 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public var isValid: Bool {
         packageName == Self.safeFilename(packageName)
             && signedAt.timeIntervalSince1970.isFinite
-            && Self.isSafe(displayName, limit: 160)
+            && Self.isSafePublicLabel(displayName, limit: 160)
             && Self.isSafe(backendID, limit: 40)
             && Self.isSafe(backendName, limit: 80)
             && Self.isSafe(executedBackendID, limit: 40)
             && Self.isSafe(executedBackendName, limit: 80)
             && Self.isSafe(backendNote, limit: 500, diagnostic: true)
-            && Self.isSafe(certificateName, limit: 160)
+            && Self.isSafePublicLabel(certificateName, limit: 160)
             && Self.isSafe(profileUUID, limit: 80)
-            && Self.isSafe(bundleIdentifier, limit: 255)
+            && profileAssignments.map { $0.count <= 64 && $0.allSatisfy(\.isValid) } != false
+            && appBundleInventory.map {
+                $0.count <= 64 && $0.allSatisfy { Self.safeBundleIdentifier($0) == $0 }
+            } != false
+            && signedImageCount.map { $0 >= 0 } != false
+            && inputPackageSHA256.map { Self.safeFingerprint($0) == $0 } != false
+            && requestedEntitlementKeys.map {
+                $0.count <= 128 && $0.allSatisfy { Self.safeEntitlementKey($0) == $0 }
+            } != false
+            && [codeDirectoryVerification, cmsVerification, resourceSealVerification,
+                entitlementAuthorizationVerification].compactMap({ $0 }).allSatisfy {
+                    ($0 == .verified && outcome == .succeeded)
+                    || ($0 == .failed && outcome != .succeeded)
+                    || $0 == .notCompleted
+                }
+            && bundleIdentifier.map { Self.safeBundleIdentifier($0) == $0 } != false
             && Self.isSafe(version, limit: 80)
+            && Self.isSafe(failureStage, limit: 60)
             && Self.isSafe(failureReason, limit: 500, diagnostic: true)
             && Self.isSafe(recoverySuggestion, limit: 500, diagnostic: true)
             && deliveryChannel.map { ["export", "ota", "tunnel"].contains($0) } != false
@@ -144,7 +242,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
                 channel: deliveryChannel,
                 status: deliveryStatus,
                 digest: deliveryArtifactSHA256)
-            && Self.isSafe(presetName, limit: 80)
+            && Self.isSafePublicLabel(presetName, limit: 80)
             && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
     }
 
@@ -170,7 +268,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         guard !basename.isEmpty, basename != ".", basename != ".." else {
             return "package.ipa"
         }
-        return safeText(basename, limit: 200) ?? "package.ipa"
+        return safePublicLabel(basename, limit: 200) ?? "package.ipa"
     }
 
     private static func safeDiagnostic(_ value: String?) -> String? {
@@ -199,6 +297,24 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         return text
     }
 
+    private static func safeEntitlementKey(_ value: String) -> String? {
+        guard let key = safeText(value, limit: 255),
+            key.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+        else { return "[redacted sensitive entitlement key]" }
+        let lowercased = key.lowercased()
+        if ["password", "token", "secret", "private", "credential", "cookie"].contains(where: { lowercased.contains($0) }) {
+            return "[redacted sensitive entitlement key]"
+        }
+        return key
+    }
+
+    private static func safeBundleIdentifier(_ value: String) -> String? {
+        guard value.count <= 255,
+            value.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+        else { return nil }
+        return value
+    }
+
     private static func safeFingerprint(_ value: String?) -> String? {
         guard let value else { return nil }
         let normalized = value.lowercased()
@@ -216,6 +332,16 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             ? safeDiagnostic(value)
             : safeText(value, limit: limit)
         return sanitized == value
+    }
+
+    private static func safePublicLabel(_ value: String?, limit: Int) -> String? {
+        guard let text = safeText(value, limit: limit) else { return nil }
+        return safeDiagnostic(text).map { String($0.prefix(limit)) }
+    }
+
+    private static func isSafePublicLabel(_ value: String?, limit: Int) -> Bool {
+        guard let value else { return true }
+        return safePublicLabel(value, limit: limit) == value
     }
 
     private static func safeText(_ value: String?, limit: Int) -> String? {

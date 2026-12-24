@@ -23,12 +23,14 @@ struct SigningPreparationSummaryView: View {
     @State private var errorMessage: String?
 
     private var context: SigningStudioPackageContext? {
-        guard let report,
-            report.bundleIdentifier == expectedBundleIdentifier
+        guard let report, let integrity,
+            report.bundleIdentifier == expectedBundleIdentifier,
+            integrity.archiveMembersVerified,
+            integrity.status != .blocked, integrity.status != .unavailable
         else { return nil }
         return SigningStudioPackageContext(
-            packageURL: packageURL, report: report, sourceOrigin: sourceOrigin,
-            sourceProvenance: sourceProvenance)
+            packageURL: packageURL, report: report, integrity: integrity,
+            sourceOrigin: sourceOrigin, sourceProvenance: sourceProvenance)
     }
 
     var body: some View {

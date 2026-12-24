@@ -1235,6 +1235,38 @@ final class DownloadStore: ObservableObject {
                     + failure.attemptedBackends.map(\.displayName).joined(separator: " → ")
                     + ". " + failure.failures.joined(separator: " · ")
             }
+        var assignmentMap = request?.profileAssignments ?? [:]
+        if let result, assignmentMap[result.bundleIdentifier] == nil {
+            assignmentMap[result.bundleIdentifier] = result.profileUUID
+        }
+        let profileAssignments = assignmentMap.map {
+            SigningHistoryRecord.BundleProfileAssignment(
+                bundleIdentifier: $0.key, profileUUID: $0.value)
+        }
+        let appBundleInventory = Set(Array(assignmentMap.keys) + [result?.bundleIdentifier].compactMap { $0 })
+            .sorted()
+        var requestedEntitlementKeys: [String] = []
+        if let request, let values = try? request.entitlementOverrides.propertyListValues() {
+            requestedEntitlementKeys = Array(values.keys)
+        }
+        if let appGroups = request?.appGroups, !appGroups.isEmpty {
+            requestedEntitlementKeys.append("com.apple.security.application-groups")
+        }
+        let failureText = [failureReason, diagnostic?.summary, diagnostic?.recovery, backendNote]
+            .compactMap { $0 }.joined(separator: " ")
+        let verificationStatus: SigningHistoryRecord.VerificationStatus
+        if result != nil {
+            verificationStatus = .verified
+        } else if failureText.localizedCaseInsensitiveContains("verification failed")
+            || failureText.localizedCaseInsensitiveContains("signature verification")
+        {
+            verificationStatus = .failed
+        } else {
+            verificationStatus = .notCompleted
+        }
+        let stagedArtifactRecovery: SigningHistoryRecord.StagedArtifactRecoveryStatus? =
+            failureText.localizedCaseInsensitiveContains("recoverable staged artifact remains")
+                ? .retainedForRecovery : nil
         let record = SigningHistoryRecord(
             id: id,
             packageName: request?.displayName ?? title,
@@ -1248,9 +1280,20 @@ final class DownloadStore: ObservableObject {
             certificateFingerprint: result?.certificateFingerprint,
             certificateName: result?.certificateName,
             profileUUID: result?.profileUUID,
+            profileAssignments: profileAssignments,
+            appBundleInventory: appBundleInventory,
+            signedImageCount: result?.signedImageCount,
+            inputPackageSHA256: request?.expectedSourceSHA256,
+            requestedEntitlementKeys: requestedEntitlementKeys,
+            codeDirectoryVerification: verificationStatus,
+            cmsVerification: verificationStatus,
+            resourceSealVerification: verificationStatus,
+            entitlementAuthorizationVerification: verificationStatus,
+            stagedArtifactRecovery: stagedArtifactRecovery,
             bundleIdentifier: result?.bundleIdentifier ?? sourceProvenance?.appRecordID,
             version: result?.version ?? sourceProvenance?.version,
             sourceProvenance: sourceProvenance,
+            failureStage: diagnostic?.stage.displayName,
             failureReason: historyFailure,
             recoverySuggestion: recoverySuggestion,
             deliveryChannel: request?.channel.rawValue,

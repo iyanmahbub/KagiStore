@@ -53,6 +53,81 @@ final class SigningHistoryTests: XCTestCase {
         XCTAssertTrue(afterDelete.isEmpty)
     }
 
+    func testHistoryPersistsSigningReportWithoutEntitlementValuesOrSecrets() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-sign-report-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = SigningHistoryStore(fileURL: file)
+        let record = SigningHistoryRecord(
+            packageName: "Demo.ipa",
+            outcome: .succeeded,
+            backendName: "Core",
+            executedBackendName: "Native",
+            certificateFingerprint: String(repeating: "a", count: 64),
+            profileUUID: "MAIN-PROFILE",
+            profileAssignments: [
+                .init(bundleIdentifier: "com.example.demo", profileUUID: "MAIN-PROFILE"),
+                .init(bundleIdentifier: "com.example.demo.widget", profileUUID: "WIDGET-PROFILE"),
+            ],
+            appBundleInventory: ["com.example.demo", "com.example.demo.widget"],
+            signedImageCount: 7,
+            inputPackageSHA256: String(repeating: "b", count: 64),
+            requestedEntitlementKeys: ["com.apple.security.application-groups", "vendor.api-token"],
+            codeDirectoryVerification: .verified,
+            cmsVerification: .verified,
+            resourceSealVerification: .verified,
+            entitlementAuthorizationVerification: .verified)
+
+        try await store.append(record)
+        let restored = try await SigningHistoryStore(fileURL: file).load()
+        let report = try XCTUnwrap(restored.first)
+        XCTAssertEqual(report.profileAssignments?.count, 2)
+        XCTAssertEqual(report.appBundleInventory?.count, 2)
+        XCTAssertEqual(report.signedImageCount, 7)
+        XCTAssertEqual(report.inputPackageSHA256, String(repeating: "b", count: 64))
+        XCTAssertEqual(report.codeDirectoryVerification, .verified)
+        XCTAssertEqual(report.cmsVerification, .verified)
+        XCTAssertEqual(report.resourceSealVerification, .verified)
+        XCTAssertEqual(report.entitlementAuthorizationVerification, .verified)
+        let persisted = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(persisted.contains("vendor.api-token"))
+        XCTAssertFalse(persisted.contains("private-key"))
+    }
+
+    func testHistorySeparatesVerificationFailureFromCancellation() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kagi-terminal-sign-history-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = SigningHistoryStore(fileURL: file)
+        let failed = SigningHistoryRecord(
+            packageName: "Failed.ipa",
+            outcome: .failed,
+            failureStage: "Signing",
+            failureReason: "Deep signature verification failed.",
+            recoverySuggestion: "Correct the package or signing inputs, then retry.",
+            codeDirectoryVerification: .failed,
+            cmsVerification: .failed,
+            resourceSealVerification: .failed,
+            entitlementAuthorizationVerification: .notCompleted)
+        let cancelled = SigningHistoryRecord(
+            packageName: "Cancelled.ipa",
+            outcome: .cancelled,
+            codeDirectoryVerification: .notCompleted,
+            cmsVerification: .notCompleted,
+            resourceSealVerification: .notCompleted,
+            entitlementAuthorizationVerification: .notCompleted)
+        try await store.append(failed)
+        try await store.append(cancelled)
+
+        let restored = try await SigningHistoryStore(fileURL: file).load()
+        let failedReport = try XCTUnwrap(restored.first { $0.id == failed.id })
+        let cancelledReport = try XCTUnwrap(restored.first { $0.id == cancelled.id })
+        XCTAssertEqual(failedReport.codeDirectoryVerification, .failed)
+        XCTAssertEqual(failedReport.failureStage, "Signing")
+        XCTAssertEqual(cancelledReport.outcome, .cancelled)
+        XCTAssertEqual(cancelledReport.cmsVerification, .notCompleted)
+    }
+
     func testSigningHistoryRetainsSafeSourceProvenanceAcrossReload() async throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("kagi-source-sign-history-\(UUID().uuidString).json")
