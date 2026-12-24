@@ -47,6 +47,57 @@ final class SigningTests: XCTestCase {
         XCTAssertThrowsError(try reader.next())
     }
 
+    func testCodeSignatureStructuresUseNetworkByteOrderAndCMSBlobWrapper() throws {
+        func bigEndianUInt32(_ data: Data, at offset: Int) -> UInt32 {
+            UInt32(data[offset]) << 24
+                | UInt32(data[offset + 1]) << 16
+                | UInt32(data[offset + 2]) << 8
+                | UInt32(data[offset + 3])
+        }
+
+        let codeDirectory = CodeSignatureBuilder.codeDirectory(
+            .init(
+                identifier: "com.example.app", teamIdentifier: "TEAM123", flags: 0,
+                codeLimit: 4, pageHashes: [Data(repeating: 0xA5, count: 32)],
+                specialHashes: [:]))
+        let requirements = CodeSignatureBuilder.requirementsBlob(identifier: "com.example.app")
+        let cms = Data([0x30, 0x00])
+        let signature = CodeSignatureBuilder.embed(
+            codeDirectory: codeDirectory,
+            requirements: requirements,
+            entitlements: nil,
+            cms: cms)
+
+        XCTAssertEqual(Array(codeDirectory.prefix(4)), [0xFA, 0xDE, 0x0C, 0x02])
+        XCTAssertEqual(bigEndianUInt32(codeDirectory, at: 8), CodeSignatureBuilder.codeDirectoryVersion)
+        XCTAssertEqual(bigEndianUInt32(codeDirectory, at: 32), 4)
+        XCTAssertEqual(Array(requirements.prefix(4)), [0xFA, 0xDE, 0x0C, 0x01])
+        XCTAssertEqual(Array(signature.prefix(4)), [0xFA, 0xDE, 0x0C, 0xC0])
+        XCTAssertEqual(bigEndianUInt32(signature, at: 4), UInt32(signature.count))
+
+        let memberCount = Int(bigEndianUInt32(signature, at: 8))
+        var cmsWrapper: Data?
+        for index in 0..<memberCount {
+            let row = 12 + index * 8
+            let slot = Int(bigEndianUInt32(signature, at: row))
+            let memberOffset = Int(bigEndianUInt32(signature, at: row + 4))
+            if slot == CodeSignatureBuilder.slotSignature {
+                cmsWrapper = Data(signature[memberOffset...])
+            }
+        }
+        let wrapper = try XCTUnwrap(cmsWrapper)
+        XCTAssertEqual(Array(wrapper.prefix(4)), [0xFA, 0xDE, 0x0B, 0x01])
+        XCTAssertEqual(bigEndianUInt32(wrapper, at: 4), 10)
+        XCTAssertEqual(Data(wrapper[8..<10]), cms)
+        XCTAssertEqual(
+            CodeSignatureBuilder.embeddedSize(
+                codeDirectory: codeDirectory.count,
+                requirements: requirements.count,
+                entitlements: nil,
+                cms: cms.count),
+            signature.count)
+    }
+
     // MARK: - Signing preflight regressions
 
     func testStructuralVerifierRejectsMissingOrMismatchedExtensionProfiles() throws {

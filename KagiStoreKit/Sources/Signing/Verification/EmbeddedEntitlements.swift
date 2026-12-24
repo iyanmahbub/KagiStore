@@ -44,10 +44,10 @@ public enum EmbeddedEntitlements {
         func uint32(_ at: Int) -> UInt32? {
             guard at + 4 <= blob.count else { return nil }
             let base = blob.startIndex + at
-            return UInt32(blob[base])
-                | UInt32(blob[base + 1]) << 8
-                | UInt32(blob[base + 2]) << 16
-                | UInt32(blob[base + 3]) << 24
+            return UInt32(blob[base]) << 24
+                | UInt32(blob[base + 1]) << 16
+                | UInt32(blob[base + 2]) << 8
+                | UInt32(blob[base + 3])
         }
 
         guard uint32(0) == CodeSignatureBuilder.magicEmbeddedSignature else {

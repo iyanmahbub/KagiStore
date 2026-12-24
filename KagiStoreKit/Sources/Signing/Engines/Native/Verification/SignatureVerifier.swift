@@ -297,8 +297,8 @@ enum SignatureVerifier {
                     ? "32-bit Mach-O slice detected; this inspector currently verifies only supported 64-bit little-endian slices."
                     : "Mach-O slice header or load commands are malformed or unsupported.")
         }
-        let actualCPUType = readUInt32(imageData, at: 4)
-        let actualCPUSubtype = readUInt32(imageData, at: 8)
+        let actualCPUType = readLittleEndianUInt32(imageData, at: 4)
+        let actualCPUSubtype = readLittleEndianUInt32(imageData, at: 8)
         if let expectedCPUType, expectedCPUType != actualCPUType
             || (expectedCPUSubtype != nil && expectedCPUSubtype != actualCPUSubtype)
         {
@@ -412,9 +412,9 @@ enum SignatureVerifier {
         hashBudget: inout Int64
     ) -> ([CodeDirectoryCandidateReport], Data?, String?) {
         guard signatureBlob.count >= 12,
-            readUInt32(signatureBlob, at: 0) == CodeSignatureBuilder.magicEmbeddedSignature
+            readCSUInt32(signatureBlob, at: 0) == CodeSignatureBuilder.magicEmbeddedSignature
         else { return ([], nil, "CodeDirectory selection could not be determined: malformed superblob.") }
-        let count = Int(readUInt32(signatureBlob, at: 8))
+        let count = Int(readCSUInt32(signatureBlob, at: 8))
         guard count > 0, count <= 256, 12 + count * 8 <= signatureBlob.count else {
             return ([], nil, "CodeDirectory selection could not be determined: invalid superblob index.")
         }
@@ -423,8 +423,8 @@ enum SignatureVerifier {
         var seenOffsets = Set<Int>()
         for index in 0..<count {
             let base = 12 + index * 8
-            let slot = Int(readUInt32(signatureBlob, at: base))
-            let offset = Int(readUInt32(signatureBlob, at: base + 4))
+            let slot = Int(readCSUInt32(signatureBlob, at: base))
+            let offset = Int(readCSUInt32(signatureBlob, at: base + 4))
             guard seenSlots.insert(slot).inserted,
                 seenOffsets.insert(offset).inserted,
                 offset >= 12 + count * 8,
@@ -437,7 +437,7 @@ enum SignatureVerifier {
         let byOffset = indexed.sorted { $0.offset < $1.offset }
         var dataBySlot: [Int: Data] = [:]
         for (position, member) in byOffset.enumerated() {
-            let length = Int(readUInt32(signatureBlob, at: member.offset + 4))
+            let length = Int(readCSUInt32(signatureBlob, at: member.offset + 4))
             let nextOffset = position + 1 < byOffset.count
                 ? byOffset[position + 1].offset : signatureBlob.count
             guard length >= 8, length <= signatureBlob.count - member.offset,
@@ -536,19 +536,19 @@ enum SignatureVerifier {
         hashBudget: inout Int64
     ) -> CodeDirectoryCandidateReport {
         guard directory.count >= 88,
-            readUInt32(directory, at: 0) == CodeSignatureBuilder.magicCodeDirectory
+            readCSUInt32(directory, at: 0) == CodeSignatureBuilder.magicCodeDirectory
         else {
             return CodeDirectoryCandidateReport(
                 slot: slot, isPrimary: false,
                 diagnostic: "Alternate CodeDirectory has an invalid header or magic.")
         }
-        let length = Int(readUInt32(directory, at: 4))
+        let length = Int(readCSUInt32(directory, at: 4))
         guard length == directory.count else {
             return CodeDirectoryCandidateReport(
                 slot: slot, isPrimary: false,
                 diagnostic: "Alternate CodeDirectory length does not match its blob.")
         }
-        let version = readUInt32(directory, at: 8)
+        let version = readCSUInt32(directory, at: 8)
         let versionString = String(format: "0x%08x", version)
         let hashType = directory[37]
         let hashSize = Int(directory[36])
@@ -561,14 +561,14 @@ enum SignatureVerifier {
         case 1: algorithm = "SHA-1"; priority = 3
         default: algorithm = "Hash type \(hashType)"; priority = nil
         }
-        let identifierOffset = Int(readUInt32(directory, at: 20))
+        let identifierOffset = Int(readCSUInt32(directory, at: 20))
         let identifier: String? = {
             guard identifierOffset >= 88, identifierOffset < length,
                 let end = directory[identifierOffset..<length].firstIndex(of: 0)
             else { return nil }
             return String(data: directory[identifierOffset..<end], encoding: .utf8)
         }()
-        let teamOffset = version >= 0x20200 ? Int(readUInt32(directory, at: 48)) : 0
+        let teamOffset = version >= 0x20200 ? Int(readCSUInt32(directory, at: 48)) : 0
         let team: String? = {
             guard teamOffset > 0, teamOffset < length,
                 let end = directory[teamOffset..<length].firstIndex(of: 0)
@@ -588,10 +588,10 @@ enum SignatureVerifier {
                 selectionPriority: priority,
                     diagnostic: "Alternate CodeDirectory is structurally identified but its version/hash/identifier is unsupported; page hashes are unverified. CMS-to-directory binding is shown independently when supported.")
         }
-        let hashOffset = Int(readUInt32(directory, at: 16))
-        let specialCount = Int(readUInt32(directory, at: 24))
-        let codeCount = Int(readUInt32(directory, at: 28))
-        let codeLimit = Int(readUInt32(directory, at: 32))
+        let hashOffset = Int(readCSUInt32(directory, at: 16))
+        let specialCount = Int(readCSUInt32(directory, at: 24))
+        let codeCount = Int(readCSUInt32(directory, at: 28))
+        let codeLimit = Int(readCSUInt32(directory, at: 32))
         let pageLog2 = Int(directory[39])
         guard pageLog2 > 0, pageLog2 <= 20,
             hashOffset >= 88, specialCount * hashSize <= hashOffset - 88,
@@ -667,9 +667,9 @@ enum SignatureVerifier {
         range: Range<Int>
     ) -> [String: Any]? {
         guard range.count >= 8,
-            readUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
+            readCSUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
         else { return nil }
-        let length = Int(readUInt32(blob, at: range.lowerBound + 4))
+        let length = Int(readCSUInt32(blob, at: range.lowerBound + 4))
         guard length >= 8, length <= range.count else { return nil }
         let bytes = Data(blob[(range.lowerBound + 8)..<(range.lowerBound + length)])
         return (try? PropertyListSerialization.propertyList(
@@ -798,12 +798,12 @@ enum SignatureVerifier {
         guard blob.count >= 12 else {
             throw VerificationError.malformedSuperblob(path: path)
         }
-        let magic = readUInt32(blob, at: 0)
+        let magic = readCSUInt32(blob, at: 0)
         guard magic == CodeSignatureBuilder.magicEmbeddedSignature else {
             throw VerificationError.malformedSuperblob(path: path)
         }
-        let count = Int(readUInt32(blob, at: 8))
-        let declaredLength = Int(readUInt32(blob, at: 4))
+        let count = Int(readCSUInt32(blob, at: 8))
+        let declaredLength = Int(readCSUInt32(blob, at: 4))
         let indexEnd = 12 + count * 8
         guard count > 0, indexEnd <= blob.count,
             declaredLength == blob.count
@@ -821,15 +821,15 @@ enum SignatureVerifier {
         var requirementsRange: Range<Int>?
         for index in 0..<count {
             let base = 12 + index * 8
-            let slot = Int(readUInt32(blob, at: base))
-            let memberOffset = Int(readUInt32(blob, at: base + 4))
+            let slot = Int(readCSUInt32(blob, at: base))
+            let memberOffset = Int(readCSUInt32(blob, at: base + 4))
             guard seenSlots.insert(slot).inserted,
                 memberOffset >= indexEnd,
                 memberOffset <= blob.count - 8
             else {
                 throw VerificationError.malformedSuperblob(path: path)
             }
-            let memberLength = Int(readUInt32(blob, at: memberOffset + 4))
+            let memberLength = Int(readCSUInt32(blob, at: memberOffset + 4))
             guard memberLength >= 8, memberLength <= blob.count - memberOffset else {
                 throw VerificationError.malformedSuperblob(path: path)
             }
@@ -844,21 +844,26 @@ enum SignatureVerifier {
                 }
             }
             if slot == CodeSignatureBuilder.slotSignature {
-                cmsRange = memberOffset..<blob.count
+                guard memberLength >= 8,
+                    readCSUInt32(blob, at: memberOffset) == CodeSignatureBuilder.magicBlobWrapper
+                else {
+                    throw VerificationError.malformedSuperblob(path: path)
+                }
+                cmsRange = (memberOffset + 8)..<(memberOffset + memberLength)
             } else if slot == CodeSignatureBuilder.slotRequirements {
-                let length = Int(readUInt32(blob, at: memberOffset + 4))
+                let length = Int(readCSUInt32(blob, at: memberOffset + 4))
                 guard length >= 12, memberOffset + length <= blob.count else {
                     throw VerificationError.malformedSuperblob(path: path)
                 }
                 requirementsRange = memberOffset..<(memberOffset + length)
             } else if slot == CodeSignatureBuilder.slotEntitlements {
-                let length = Int(readUInt32(blob, at: memberOffset + 4))
+                let length = Int(readCSUInt32(blob, at: memberOffset + 4))
                 guard length >= 8, memberOffset + length <= blob.count else {
                     throw VerificationError.malformedSuperblob(path: path)
                 }
                 entitlementsRange = memberOffset..<(memberOffset + length)
             } else if slot == CodeSignatureBuilder.slotDEREntitlements {
-                let length = Int(readUInt32(blob, at: memberOffset + 4))
+                let length = Int(readCSUInt32(blob, at: memberOffset + 4))
                 guard length >= 8, memberOffset + length <= blob.count else {
                     throw VerificationError.malformedSuperblob(path: path)
                 }
@@ -884,28 +889,28 @@ enum SignatureVerifier {
         // hashType.
         let cd = Data(blob[cdRange])
         guard cd.count >= 88,
-            readUInt32(cd, at: 0) == CodeSignatureBuilder.magicCodeDirectory
+            readCSUInt32(cd, at: 0) == CodeSignatureBuilder.magicCodeDirectory
         else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
         // The recorded length must cover the header and stay inside the
         // member (the slice may run to the end of the superblob).
-        let cdLength = Int(readUInt32(cd, at: 4))
+        let cdLength = Int(readCSUInt32(cd, at: 4))
         guard cdLength >= 88, cdLength <= cd.count else {
             throw VerificationError.missingCodeDirectory(path: path)
         }
         let cdEnd = cd.startIndex + cdLength
-        let cdVersion = readUInt32(cd, at: 8)
+        let cdVersion = readCSUInt32(cd, at: 8)
         guard cdVersion == CodeSignatureBuilder.codeDirectoryVersion else {
             throw VerificationError.unsupportedSignature(
                 path: path, reason: "Only CodeDirectory version 2.4 is currently parsed.")
         }
-        let cdFlags = readUInt32(cd, at: 12)
-        let hashOffset = Int(readUInt32(cd, at: 16))
-        let identOffset = Int(readUInt32(cd, at: 20))
-        let nSpecialSlots = Int(readUInt32(cd, at: 24))
-        let nCodeSlots = Int(readUInt32(cd, at: 28))
-        let codeLimit = Int(readUInt32(cd, at: 32))
+        let cdFlags = readCSUInt32(cd, at: 12)
+        let hashOffset = Int(readCSUInt32(cd, at: 16))
+        let identOffset = Int(readCSUInt32(cd, at: 20))
+        let nSpecialSlots = Int(readCSUInt32(cd, at: 24))
+        let nCodeSlots = Int(readCSUInt32(cd, at: 28))
+        let codeLimit = Int(readCSUInt32(cd, at: 32))
         let hashSize = Int(cd[cd.startIndex + 36])
         let hashType = cd[cd.startIndex + 37]
         let pageSizeLog2 = Int(cd[cd.startIndex + 39])
@@ -1128,7 +1133,7 @@ enum SignatureVerifier {
             mismatchedProfileGrantKeys.sort()
             unsupportedProfileGrantKeys.sort()
         }
-        let teamOffset = cdVersion >= 0x20200 ? Int(readUInt32(cd, at: 48)) : 0
+        let teamOffset = cdVersion >= 0x20200 ? Int(readCSUInt32(cd, at: 48)) : 0
         let teamIdentifier = teamOffset > 0 && teamOffset < cdLength
             ? Self.cString(in: cd, start: teamOffset, end: cdEnd) : nil
         let certificate = try? X509Certificate(der: cmsFacts.signerCertificateDER)
@@ -1206,9 +1211,9 @@ enum SignatureVerifier {
         expectedIdentifier: String
     ) throws {
         guard range.count >= 8,
-            readUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
+            readCSUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
         else { throw VerificationError.malformedSuperblob(path: imagePath) }
-        let length = Int(readUInt32(blob, at: range.lowerBound + 4))
+        let length = Int(readCSUInt32(blob, at: range.lowerBound + 4))
         guard length >= 8, length <= range.count else {
             throw VerificationError.malformedSuperblob(path: imagePath)
         }
@@ -1236,9 +1241,9 @@ enum SignatureVerifier {
         archive: any SignatureArchiveAccess
     ) throws {
         guard range.count >= 8,
-            readUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
+            readCSUInt32(blob, at: range.lowerBound) == CodeSignatureBuilder.magicEntitlements
         else { throw VerificationError.malformedSuperblob(path: imagePath) }
-        let length = Int(readUInt32(blob, at: range.lowerBound + 4))
+        let length = Int(readCSUInt32(blob, at: range.lowerBound + 4))
         guard length >= 8, length <= range.count else {
             throw VerificationError.malformedSuperblob(path: imagePath)
         }
@@ -1249,9 +1254,9 @@ enum SignatureVerifier {
         else { throw VerificationError.malformedSuperblob(path: imagePath) }
         if let derRange {
             guard derRange.count >= 8,
-                readUInt32(blob, at: derRange.lowerBound) == CodeSignatureBuilder.magicEntitlementsDER
+                readCSUInt32(blob, at: derRange.lowerBound) == CodeSignatureBuilder.magicEntitlementsDER
             else { throw VerificationError.malformedSuperblob(path: imagePath) }
-            let derLength = Int(readUInt32(blob, at: derRange.lowerBound + 4))
+            let derLength = Int(readCSUInt32(blob, at: derRange.lowerBound + 4))
             guard derLength >= 8, derLength <= derRange.count else {
                 throw VerificationError.malformedSuperblob(path: imagePath)
             }
@@ -1393,25 +1398,25 @@ enum SignatureVerifier {
 
     private static func requirementDescription(_ blob: Data) -> String? {
         guard blob.count >= 12,
-            readUInt32(blob, at: 0) == CodeSignatureBuilder.magicRequirements,
-            Int(readUInt32(blob, at: 4)) == blob.count
+            readCSUInt32(blob, at: 0) == CodeSignatureBuilder.magicRequirements,
+            Int(readCSUInt32(blob, at: 4)) == blob.count
         else { return nil }
-        let count = Int(readUInt32(blob, at: 8))
+        let count = Int(readCSUInt32(blob, at: 8))
         guard count > 0, count <= 64, 12 + count * 8 <= blob.count else { return nil }
         var summaries: [String] = []
         for index in 0..<count {
             let row = 12 + index * 8
-            let kind = readUInt32(blob, at: row)
-            let offset = Int(readUInt32(blob, at: row + 4))
+            let kind = readCSUInt32(blob, at: row)
+            let offset = Int(readCSUInt32(blob, at: row + 4))
             guard offset >= 12 + count * 8, offset <= blob.count - 12,
-                readUInt32(blob, at: offset) == CodeSignatureBuilder.magicRequirement
+                readCSUInt32(blob, at: offset) == CodeSignatureBuilder.magicRequirement
             else { return nil }
-            let length = Int(readUInt32(blob, at: offset + 4))
+            let length = Int(readCSUInt32(blob, at: offset + 4))
             guard length >= 12, length <= blob.count - offset else { return nil }
             let expression = offset + 8
-            if readUInt32(blob, at: expression) == 2 {
+            if readCSUInt32(blob, at: expression) == 2 {
                 guard length >= 16 else { return nil }
-                let stringLength = Int(readUInt32(blob, at: expression + 4))
+                let stringLength = Int(readCSUInt32(blob, at: expression + 4))
                 guard stringLength <= offset + length - expression - 8 else { return nil }
                 let label = kind == 1 ? "designated" : "type \(kind)"
                 guard stringLength <= 512,
@@ -1871,12 +1876,20 @@ enum SignatureVerifier {
         return result
     }
 
-    private static func readUInt32(_ blob: BlobSlice, at offset: Int) -> UInt32 {
+    private static func readCSUInt32(_ blob: BlobSlice, at offset: Int) -> UInt32 {
         let base = blob.startIndex + offset
-        return UInt32(blob[base])
-            | UInt32(blob[base + 1]) << 8
-            | UInt32(blob[base + 2]) << 16
-            | UInt32(blob[base + 3]) << 24
+        return UInt32(blob[base]) << 24
+            | UInt32(blob[base + 1]) << 16
+            | UInt32(blob[base + 2]) << 8
+            | UInt32(blob[base + 3])
+    }
+
+    private static func readLittleEndianUInt32(_ data: Data, at offset: Int) -> UInt32 {
+        let base = data.startIndex + offset
+        return UInt32(data[base])
+            | UInt32(data[base + 1]) << 8
+            | UInt32(data[base + 2]) << 16
+            | UInt32(data[base + 3]) << 24
     }
 }
 

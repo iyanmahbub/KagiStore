@@ -60,25 +60,25 @@ public enum CodeSignatureBuilder {
     public static func requirementsBlob(identifier: String) -> Data {
         var expression = Data()
         // Opcode 2: identifier match.
-        expression.appendUInt32(2)
+        expression.appendCSUInt32(2)
         // Data item: length-prefixed string.
         let name = Data(identifier.utf8)
-        expression.appendUInt32(UInt32(name.count))
+        expression.appendCSUInt32(UInt32(name.count))
         expression.append(name)
 
         var requirement = Data()
-        requirement.appendUInt32(magicRequirement)
-        requirement.appendUInt32(UInt32(8 + expression.count))
+        requirement.appendCSUInt32(magicRequirement)
+        requirement.appendCSUInt32(UInt32(8 + expression.count))
         requirement.append(expression)
         padTo4(&requirement)
 
         var blob = Data()
-        blob.appendUInt32(magicRequirements)
+        blob.appendCSUInt32(magicRequirements)
         // placeholder length, filled below
-        blob.appendUInt32(0)
-        blob.appendUInt32(1)  // one requirement
-        blob.appendUInt32(1)  // type: designated
-        blob.appendUInt32(20)  // offset of first requirement
+        blob.appendCSUInt32(0)
+        blob.appendCSUInt32(1)  // one requirement
+        blob.appendCSUInt32(1)  // type: designated
+        blob.appendCSUInt32(20)  // offset of first requirement
         blob.append(requirement)
         let length = UInt32(blob.count)
         blob.replaceSubrange(4..<8, with: withUInt32(length))
@@ -90,8 +90,8 @@ public enum CodeSignatureBuilder {
     /// Wraps an entitlements plist in its blob container.
     public static func entitlementsBlob(_ plist: Data) -> Data {
         var blob = Data()
-        blob.appendUInt32(magicEntitlements)
-        blob.appendUInt32(UInt32(8 + plist.count))
+        blob.appendCSUInt32(magicEntitlements)
+        blob.appendCSUInt32(UInt32(8 + plist.count))
         blob.append(plist)
         return blob
     }
@@ -99,9 +99,19 @@ public enum CodeSignatureBuilder {
     /// Wraps DER-encoded entitlements in their blob container.
     public static func derEntitlementsBlob(_ der: Data) -> Data {
         var blob = Data()
-        blob.appendUInt32(magicEntitlementsDER)
-        blob.appendUInt32(UInt32(8 + der.count))
+        blob.appendCSUInt32(magicEntitlementsDER)
+        blob.appendCSUInt32(UInt32(8 + der.count))
         blob.append(der)
+        return blob
+    }
+
+    /// Wraps detached CMS SignedData in Apple's `CSMAGIC_BLOBWRAPPER`
+    /// member format used by the embedded-signature superblob.
+    public static func signatureBlobWrapper(_ cms: Data) -> Data {
+        var blob = Data()
+        blob.appendCSUInt32(magicBlobWrapper)
+        blob.appendCSUInt32(UInt32(8 + cms.count))
+        blob.append(cms)
         return blob
     }
 
@@ -163,30 +173,30 @@ public enum CodeSignatureBuilder {
         var blob = Data()
         blob.reserveCapacity(teamOffset + (teamData?.count ?? 0) + 1)
 
-        blob.appendUInt32(magicCodeDirectory)
-        blob.appendUInt32(0)  // length, patched below
-        blob.appendUInt32(codeDirectoryVersion)
-        blob.appendUInt32(spec.flags)
-        blob.appendUInt32(UInt32(hashOffset))
-        blob.appendUInt32(UInt32(identOffset))
-        blob.appendUInt32(UInt32(specialCount))
-        blob.appendUInt32(UInt32(nCode))
-        blob.appendUInt32(UInt32(spec.codeLimit))
+        blob.appendCSUInt32(magicCodeDirectory)
+        blob.appendCSUInt32(0)  // length, patched below
+        blob.appendCSUInt32(codeDirectoryVersion)
+        blob.appendCSUInt32(spec.flags)
+        blob.appendCSUInt32(UInt32(hashOffset))
+        blob.appendCSUInt32(UInt32(identOffset))
+        blob.appendCSUInt32(UInt32(specialCount))
+        blob.appendCSUInt32(UInt32(nCode))
+        blob.appendCSUInt32(UInt32(spec.codeLimit))
         blob.append(UInt8(hashSize))
         blob.append(hashTypeSHA256)
         blob.append(0)  // platform
         blob.append(pageSizeLog2)
-        blob.appendUInt32(0)  // spare2
-        blob.appendUInt32(0)  // scatterOffset
+        blob.appendCSUInt32(0)  // spare2
+        blob.appendCSUInt32(0)  // scatterOffset
         // teamOffset of 0 means "no team identifier" to every reader.
-        blob.appendUInt32(teamData == nil ? 0 : UInt32(teamOffset))
-        blob.appendUInt32(0)  // spare3
-        blob.appendUInt32(0)  // codeLimit64 low
-        blob.appendUInt32(0)  // codeLimit64 high
+        blob.appendCSUInt32(teamData == nil ? 0 : UInt32(teamOffset))
+        blob.appendCSUInt32(0)  // spare3
+        blob.appendCSUInt32(0)  // codeLimit64 low
+        blob.appendCSUInt32(0)  // codeLimit64 high
         let execBase = UInt64(spec.execSegmentRange?.lowerBound ?? 0)
         let execLimit = UInt64(spec.execSegmentRange?.upperBound ?? 0)
-        blob.appendUInt64(execBase)
-        blob.appendUInt64(execLimit)
+        blob.appendCSUInt64(execBase)
+        blob.appendCSUInt64(execLimit)
         var execFlags: UInt64 = 0
         if spec.isMainBinary {
             execFlags |= execSegmentMainBinary
@@ -194,7 +204,7 @@ public enum CodeSignatureBuilder {
                 execFlags |= execSegmentTaskUnrestricted
             }
         }
-        blob.appendUInt64(execFlags)
+        blob.appendCSUInt64(execFlags)
 
         // Special hashes, highest slot first: slot N sits at
         // hashOffset - N * hashSize, so slot 1 ends exactly at hashOffset.
@@ -275,7 +285,7 @@ public enum CodeSignatureBuilder {
         size += padded(requirements)
         if let entitlements { size += padded(entitlements) }
         if let derEntitlements { size += padded(derEntitlements) }
-        if let cms { size += padded(cms) }
+        if let cms { size += padded(cms + 8) }
         return size
     }
 
@@ -297,13 +307,13 @@ public enum CodeSignatureBuilder {
             members.append((slotDEREntitlements, derEntitlements))
         }
         if let cms {
-            members.append((slotSignature, cms))
+            members.append((slotSignature, signatureBlobWrapper(cms)))
         }
 
         var blob = Data()
-        blob.appendUInt32(magicEmbeddedSignature)
-        blob.appendUInt32(0)  // length, filled below
-        blob.appendUInt32(UInt32(members.count))
+        blob.appendCSUInt32(magicEmbeddedSignature)
+        blob.appendCSUInt32(0)  // length, filled below
+        blob.appendCSUInt32(UInt32(members.count))
 
         var offsets: [Int] = []
         let headerLength = 12 + 8 * members.count
@@ -314,8 +324,8 @@ public enum CodeSignatureBuilder {
         }
 
         for (index, member) in members.enumerated() {
-            blob.appendUInt32(UInt32(member.slot))
-            blob.appendUInt32(UInt32(offsets[index]))
+            blob.appendCSUInt32(UInt32(member.slot))
+            blob.appendCSUInt32(UInt32(offsets[index]))
         }
         for member in members {
             blob.append(member.blob)
@@ -350,15 +360,23 @@ public enum CodeSignatureBuilder {
 
     private static func withUInt32(_ value: UInt32) -> Data {
         var data = Data()
-        data.appendUInt32(value)
+        data.appendCSUInt32(value)
         return data
     }
 }
 
-extension Data {
-    /// Appends a little-endian 64-bit value.
-    mutating func appendUInt64(_ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
+private extension Data {
+    /// Code-signing blobs use network byte order; Mach-O fields have their
+    /// own explicit little-endian writers in `MachOImage`.
+    mutating func appendCSUInt32(_ value: UInt32) {
+        append(UInt8(truncatingIfNeeded: value >> 24))
+        append(UInt8(truncatingIfNeeded: value >> 16))
+        append(UInt8(truncatingIfNeeded: value >> 8))
+        append(UInt8(truncatingIfNeeded: value))
+    }
+
+    mutating func appendCSUInt64(_ value: UInt64) {
+        for shift in stride(from: 56, through: 0, by: -8) {
             append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
         }
     }
