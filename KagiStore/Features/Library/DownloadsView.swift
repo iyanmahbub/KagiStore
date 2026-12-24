@@ -180,6 +180,21 @@ struct DownloadsView: View {
             Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
             return
         }
+        if item.expectedBundleIdentifier != nil || item.expectedVersion != nil {
+            guard let expectedBundleIdentifier = item.expectedBundleIdentifier,
+                let expectedVersion = item.expectedVersion
+            else {
+                Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
+                return
+            }
+            if !ExpectedPackageIdentity(
+                bundleIdentifier: expectedBundleIdentifier,
+                version: expectedVersion
+            ).matches(bundleIdentifier: info.bundleIdentifier, version: info.versionString) {
+                Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
+                return
+            }
+        }
         let existing = environment.libraryStore.entries.first {
             $0.bundleIdentifier == info.bundleIdentifier
         }
@@ -399,6 +414,28 @@ private struct DownloadRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let expectedBundleIdentifier = item.expectedBundleIdentifier,
+                let expectedVersion = item.expectedVersion
+            {
+                Label(
+                    "Update candidate · \(expectedVersion) · \(item.releaseChannel ?? "stable")",
+                    systemImage: "arrow.up.circle")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Theme.accent)
+                Text("Expected bundle: \(expectedBundleIdentifier). This source claim is checked against the inspected IPA before Library publication.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                if let provenance = item.librarySourceProvenance {
+                    Text("Release \(provenance.version) · source \(provenance.feedID.host ?? "publisher feed")")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            } else if item.expectedBundleIdentifier != nil || item.expectedVersion != nil {
+                Label("Update identity metadata is incomplete; Library retention is blocked.", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
+            }
             if let completionNotice = item.completionNotice {
                 Text(completionNotice)
                     .font(.caption)
@@ -431,7 +468,9 @@ private struct DownloadRow: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Button(
-                        item.libraryImportError == nil ? "Store in Library" : "Retry Library storage",
+                        (item.expectedBundleIdentifier != nil || item.expectedVersion != nil)
+                            ? (item.libraryImportError == nil ? "Validate & retain update" : "Retry update validation")
+                            : (item.libraryImportError == nil ? "Store in Library" : "Retry Library storage"),
                         systemImage: "folder.badge.plus"
                     ) {
                         onAction(.storeInLibrary)

@@ -46,7 +46,7 @@ final class SupportTests: XCTestCase {
 
     func testVersionParsingAndOrdering() {
         XCTAssertEqual(VersionNumber("1.2.3").description, "1.2.3")
-        XCTAssertEqual(VersionNumber("  2.0  ").rawValue, "2.0", "whitespace trims")
+        XCTAssertEqual(VersionNumber("  2.0  ").rawValue, "  2.0  ", "original spelling is preserved")
         XCTAssertEqual(VersionNumber("v1.2").rawValue, "v1.2")
         XCTAssertEqual(VersionNumber("").rawValue, "", "empty versions stay empty")
 

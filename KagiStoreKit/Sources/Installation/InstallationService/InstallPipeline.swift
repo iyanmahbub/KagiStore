@@ -180,6 +180,20 @@ public actor InstallPipeline {
         if let problem = preflight.first {
             throw InstallFailure.invalidPackage(problem.message)
         }
+        if request.expectedBundleIdentifier != nil || request.expectedVersion != nil {
+            guard let expectedBundleIdentifier = request.expectedBundleIdentifier,
+                let expectedVersion = request.expectedVersion,
+                ExpectedPackageIdentity(
+                    bundleIdentifier: expectedBundleIdentifier,
+                    version: expectedVersion
+                ).matches(
+                    bundleIdentifier: appInfo.bundleIdentifier,
+                    version: appInfo.versionString)
+            else {
+                throw InstallFailure.invalidPackage(
+                    "The inspected package bundle identifier or version does not match the selected source release.")
+            }
+        }
         report(.inspecting, progress: 1, detail: appInfo.displayName)
 
         try Task.checkCancellation()

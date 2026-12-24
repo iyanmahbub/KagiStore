@@ -104,6 +104,12 @@ public final class PersistentDownloadQueue: @unchecked Sendable {
               }),
               request.expectedChecksum.map({ $0.count == 64 && $0.allSatisfy({ $0.isHexDigit }) }) ?? true,
               request.releaseChannel.map({ $0.utf8.count <= 64 }) ?? true,
+              request.expectedBundleIdentifier.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true,
+              request.expectedVersion.map({ !$0.isEmpty && $0.utf8.count <= 128 }) ?? true,
+              (request.expectedBundleIdentifier == nil) == (request.expectedVersion == nil),
+              request.expectedVersion.map({ expected in
+                  request.sourceProvenance?.version == expected
+              }) ?? true,
               request.sourceProvenance.map({
                   $0.feedID.absoluteString.utf8.count <= 2048
                       && $0.appRecordID.utf8.count <= 256

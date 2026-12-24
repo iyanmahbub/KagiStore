@@ -128,6 +128,27 @@ final class UpdateAdvertisingTests: XCTestCase {
         XCTAssertEqual(store.updatesAvailable.count, 1)
     }
 
+    func testSkippedNewestReleaseRevealsRemainingNewerCandidate() throws {
+        let (store, libraryURL) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: libraryURL) }
+        let source = AppSource(
+            id: URL(string: "https://sources.test/main")!, name: "Main",
+            apps: [StoreApp(
+                bundleIdentifier: "com.example.app", name: "Example",
+                versions: [
+                    AppVersion(versionString: "2.0", links: []),
+                    AppVersion(versionString: "3.0", links: []),
+                ])])
+        let catalog = SourceCatalog(sources: [source])
+
+        store.checkForUpdates(catalog: catalog)
+        store.skipUpdate(bundleIdentifier: "com.example.app", version: "3.0")
+        store.checkForUpdates(catalog: catalog)
+
+        XCTAssertEqual(store.entries[0].updateAvailableVersion, "2.0")
+        XCTAssertEqual(store.updatesAvailable.count, 1)
+    }
+
     func testSkipAppliesOnlyToTheSkippedVersion() throws {
         let (store, libraryURL) = try makeStore()
         defer { try? FileManager.default.removeItem(at: libraryURL) }

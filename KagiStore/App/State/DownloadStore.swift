@@ -48,6 +48,9 @@ final class DownloadStore: ObservableObject {
         /// Canonical source-feed provenance, not the possibly signed artifact URL.
         var libraryOrigin: LibraryEntry.Origin? = nil
         var librarySourceProvenance: LibraryEntry.SourceProvenance? = nil
+        var expectedBundleIdentifier: String? = nil
+        var expectedVersion: String? = nil
+        var releaseChannel: String? = nil
         /// Persisted terminal outcome retained when the runtime state is reconstructed.
         var restoredHistoryState: String? = nil
     }
@@ -99,6 +102,9 @@ final class DownloadStore: ObservableObject {
         var libraryImportError: String? = nil
         var libraryOrigin: LibraryEntry.Origin? = nil
         var librarySourceProvenance: LibraryEntry.SourceProvenance? = nil
+        var expectedBundleIdentifier: String? = nil
+        var expectedVersion: String? = nil
+        var releaseChannel: String? = nil
     }
 
     @Published private(set) var items: [Item] = []
@@ -335,7 +341,10 @@ final class DownloadStore: ObservableObject {
                 id: request.id, title: title, state: state, installProgress: nil,
                 isInstall: false, speed: nil, eta: nil,
                 libraryOrigin: request.libraryOrigin,
-                librarySourceProvenance: request.sourceProvenance))
+                librarySourceProvenance: request.sourceProvenance,
+                expectedBundleIdentifier: request.expectedBundleIdentifier,
+                expectedVersion: request.expectedVersion,
+                releaseChannel: request.releaseChannel))
             await observe(id: request.id, title: title)
         }
     }
@@ -347,7 +356,9 @@ final class DownloadStore: ObservableObject {
         expectedSize: Int64? = nil,
         releaseChannel: String? = nil,
         libraryOrigin: LibraryEntry.Origin? = nil,
-        librarySourceProvenance: LibraryEntry.SourceProvenance? = nil
+        librarySourceProvenance: LibraryEntry.SourceProvenance? = nil,
+        expectedBundleIdentifier: String? = nil,
+        expectedVersion: String? = nil
     ) async {
         let destination = reserveDownloadDestination(named: url.lastPathComponent)
         let request = DownloadRequest(
@@ -356,7 +367,9 @@ final class DownloadStore: ObservableObject {
             expectedSize: expectedSize, displayTitle: title,
             libraryOrigin: libraryOrigin,
             sourceProvenance: librarySourceProvenance,
-            releaseChannel: releaseChannel)
+            releaseChannel: releaseChannel,
+            expectedBundleIdentifier: expectedBundleIdentifier,
+            expectedVersion: expectedVersion)
         let id = await manager.enqueue(request)
         if let existing = items.first(where: { $0.id == id }) {
             // The actor admitted an identical source/release request. Preserve
@@ -370,7 +383,10 @@ final class DownloadStore: ObservableObject {
                 id: id, title: title, state: .queued,
                 installProgress: nil, speed: nil, eta: nil,
                 libraryOrigin: libraryOrigin,
-                librarySourceProvenance: librarySourceProvenance))
+                librarySourceProvenance: librarySourceProvenance,
+                expectedBundleIdentifier: expectedBundleIdentifier,
+                expectedVersion: expectedVersion,
+                releaseChannel: releaseChannel))
         await observe(id: id, title: title)
     }
 
@@ -876,6 +892,18 @@ final class DownloadStore: ObservableObject {
         items.first(where: { $0.id == id })?.librarySourceProvenance
     }
 
+    func expectedPackageIdentity(for id: UUID) -> (bundleIdentifier: String, version: String)? {
+        guard let item = items.first(where: { $0.id == id }),
+            let bundleIdentifier = item.expectedBundleIdentifier,
+            let version = item.expectedVersion else { return nil }
+        return (bundleIdentifier, version)
+    }
+
+    func hasExpectedPackageIdentityMetadata(for id: UUID) -> Bool {
+        guard let item = items.first(where: { $0.id == id }) else { return false }
+        return item.expectedBundleIdentifier != nil || item.expectedVersion != nil
+    }
+
     /// Records that a completed download is represented by a Library entry.
     /// Newly retained packages update history to their Imports URL so clearing
     /// this row cannot orphan the Library copy.
@@ -1041,7 +1069,12 @@ final class DownloadStore: ObservableObject {
         }
         if case .finished(let url) = state {
             log.info("downloads", "Finished \(title)")
-            if !wasFinished { onCompletedDownload?(url, title) }
+            if !wasFinished,
+                items.first(where: { $0.id == id })?.expectedBundleIdentifier == nil
+                    && items.first(where: { $0.id == id })?.expectedVersion == nil
+            {
+                onCompletedDownload?(url, title)
+            }
         }
         if let item = items.first(where: { $0.id == id }) {
             updateLiveActivity(for: item)
@@ -1376,6 +1409,9 @@ final class DownloadStore: ObservableObject {
                 libraryImportError: entry.libraryImportError,
                 libraryOrigin: entry.libraryOrigin,
                 librarySourceProvenance: entry.librarySourceProvenance,
+                expectedBundleIdentifier: entry.expectedBundleIdentifier,
+                expectedVersion: entry.expectedVersion,
+                releaseChannel: entry.releaseChannel,
                 restoredHistoryState: entry.state.rawValue)
         }
     }
@@ -1394,7 +1430,10 @@ final class DownloadStore: ObservableObject {
                     libraryPackageWasAlreadyPresent: item.libraryPackageWasAlreadyPresent,
                     libraryImportError: item.libraryImportError,
                     libraryOrigin: item.libraryOrigin,
-                    librarySourceProvenance: item.librarySourceProvenance)
+                    librarySourceProvenance: item.librarySourceProvenance,
+                    expectedBundleIdentifier: item.expectedBundleIdentifier,
+                    expectedVersion: item.expectedVersion,
+                    releaseChannel: item.releaseChannel)
             case .failed:
                 // Do not persist raw server errors; they may contain source URLs.
                 let state: HistoryState =
@@ -1408,7 +1447,10 @@ final class DownloadStore: ObservableObject {
                     signingBatchID: item.signingBatchID,
                     signingBatchItemID: item.signingBatchItemID,
                     libraryOrigin: item.libraryOrigin,
-                    librarySourceProvenance: item.librarySourceProvenance)
+                    librarySourceProvenance: item.librarySourceProvenance,
+                    expectedBundleIdentifier: item.expectedBundleIdentifier,
+                    expectedVersion: item.expectedVersion,
+                    releaseChannel: item.releaseChannel)
             case .cancelled:
                 return HistoryRecord(
                     id: item.id, title: item.title, createdAt: item.createdAt, state: .cancelled,
@@ -1417,7 +1459,10 @@ final class DownloadStore: ObservableObject {
                     signingBatchID: item.signingBatchID,
                     signingBatchItemID: item.signingBatchItemID,
                     libraryOrigin: item.libraryOrigin,
-                    librarySourceProvenance: item.librarySourceProvenance)
+                    librarySourceProvenance: item.librarySourceProvenance,
+                    expectedBundleIdentifier: item.expectedBundleIdentifier,
+                    expectedVersion: item.expectedVersion,
+                    releaseChannel: item.releaseChannel)
             case .queued, .running, .paused, .verifying:
                 return HistoryRecord(
                     id: item.id, title: item.title, createdAt: item.createdAt, state: .interrupted,
@@ -1426,7 +1471,10 @@ final class DownloadStore: ObservableObject {
                     signingBatchID: item.signingBatchID,
                     signingBatchItemID: item.signingBatchItemID,
                     libraryOrigin: item.libraryOrigin,
-                    librarySourceProvenance: item.librarySourceProvenance)
+                    librarySourceProvenance: item.librarySourceProvenance,
+                    expectedBundleIdentifier: item.expectedBundleIdentifier,
+                    expectedVersion: item.expectedVersion,
+                    releaseChannel: item.releaseChannel)
             }
         }
         do {

@@ -7,7 +7,50 @@
 import XCTest
 @testable import KagiStoreKit
 
+private actor InstallTestFlag {
+    private var value = false
+    func set() { value = true }
+    func isSet() -> Bool { value }
+}
+
 final class InstallTests: XCTestCase {
+    func testSourceIdentityMismatchStopsBeforeSigningMaterialLookup() async throws {
+        var writer = ZipArchiveWriter()
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.actual",
+                "CFBundleShortVersionString": "4.0",
+                "CFBundleExecutable": "Demo",
+            ], format: .xml, options: 0)
+        try writer.addFile(path: "Payload/Demo.app/Info.plist", data: plist)
+        try writer.addFile(path: "Payload/Demo.app/Demo", data: Data("binary".utf8))
+        let packageURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("update-identity-\(UUID().uuidString).ipa")
+        try writer.serialized().write(to: packageURL)
+        defer { try? FileManager.default.removeItem(at: packageURL) }
+        let materialLookedUp = InstallTestFlag()
+        let pipeline = InstallPipeline(material: { _ in
+            await materialLookedUp.set()
+            throw InstallFailure.identityUnavailable("must not run")
+        })
+        let request = InstallRequest(
+            source: .local(packageURL), channel: .export,
+            workspaceDirectory: FileManager.default.temporaryDirectory,
+            expectedBundleIdentifier: "com.example.expected",
+            expectedVersion: "4.0")
+
+        do {
+            _ = try await pipeline.run(request)
+            XCTFail("Unexpected package identity must be rejected")
+        } catch let failure as InstallFailure {
+            guard case .invalidPackage(let message) = failure else {
+                return XCTFail("Expected an identity validation error, got \(failure)")
+            }
+            XCTAssertTrue(message.contains("does not match"), message)
+        }
+        let wasLookedUp = await materialLookedUp.isSet()
+        XCTAssertFalse(wasLookedUp)
+    }
     func testUnavailableDeviceChannelIsRejectedBeforeSigningMaterialLookup() async throws {
         let pipeline = InstallPipeline(
             preflightDelivery: { _ in

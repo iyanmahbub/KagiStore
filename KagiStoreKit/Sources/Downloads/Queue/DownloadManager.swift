@@ -53,6 +53,11 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
     public let libraryOrigin: LibraryEntry.Origin?
     public let sourceProvenance: LibraryEntry.SourceProvenance?
     public let releaseChannel: String?
+    /// Expected package identity/version for source-backed update imports.
+    /// These are validated after transfer by the IPA inspector, not trusted as
+    /// evidence that the downloaded archive contains that identity.
+    public let expectedBundleIdentifier: String?
+    public let expectedVersion: String?
 
     public init(
         id: UUID = UUID(), url: URL, destination: URL,
@@ -60,7 +65,9 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
         suggestedName: String? = nil, displayTitle: String? = nil,
         libraryOrigin: LibraryEntry.Origin? = nil,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil,
-        releaseChannel: String? = nil
+        releaseChannel: String? = nil,
+        expectedBundleIdentifier: String? = nil,
+        expectedVersion: String? = nil
     ) {
         self.id = id
         self.url = url
@@ -72,11 +79,14 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
         self.libraryOrigin = libraryOrigin
         self.sourceProvenance = sourceProvenance
         self.releaseChannel = releaseChannel
+        self.expectedBundleIdentifier = expectedBundleIdentifier
+        self.expectedVersion = expectedVersion
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, url, destination, expectedChecksum, expectedSize, suggestedName
         case displayTitle, libraryOrigin, sourceProvenance, releaseChannel
+        case expectedBundleIdentifier, expectedVersion
     }
 
     /// Optional metadata was added after the initial queue schema. Decode it
@@ -95,6 +105,8 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
         sourceProvenance = try values.decodeIfPresent(
             LibraryEntry.SourceProvenance.self, forKey: .sourceProvenance)
         releaseChannel = try values.decodeIfPresent(String.self, forKey: .releaseChannel)
+        expectedBundleIdentifier = try values.decodeIfPresent(String.self, forKey: .expectedBundleIdentifier)
+        expectedVersion = try values.decodeIfPresent(String.self, forKey: .expectedVersion)
     }
 }
 
@@ -758,12 +770,16 @@ public actor DownloadManager {
     private static func hasSameAdmissionIdentity(
         _ lhs: DownloadRequest, _ rhs: DownloadRequest
     ) -> Bool {
-        lhs.url.absoluteString == rhs.url.absoluteString
+        (lhs.url.absoluteString == rhs.url.absoluteString
+            || (lhs.sourceProvenance != nil
+                && lhs.sourceProvenance == rhs.sourceProvenance))
             && lhs.expectedChecksum?.lowercased() == rhs.expectedChecksum?.lowercased()
             && lhs.expectedSize == rhs.expectedSize
             && lhs.libraryOrigin == rhs.libraryOrigin
             && lhs.sourceProvenance == rhs.sourceProvenance
             && lhs.releaseChannel == rhs.releaseChannel
+            && lhs.expectedBundleIdentifier == rhs.expectedBundleIdentifier
+            && lhs.expectedVersion == rhs.expectedVersion
     }
 
     /// Converts transport errors into safe, actionable text. Do not display

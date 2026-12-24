@@ -136,6 +136,30 @@ final class StorefrontCatalogTests: XCTestCase {
         ])
     }
 
+    func testExactPublicationLookupRetainsDuplicateBundleRecords() {
+        let feed = URL(string: "https://duplicates.example/feed.json")!
+        let first = StoreApp(
+            bundleIdentifier: "com.example.duplicate", name: "First publication",
+            versions: [AppVersion(versionString: "4.0", links: [
+                AppDownloadLink(url: URL(string: "https://cdn.example/first.ipa")!),
+            ])])
+        let second = StoreApp(
+            bundleIdentifier: "com.example.duplicate", name: "Second publication",
+            versions: [AppVersion(versionString: "4.0", links: [
+                AppDownloadLink(url: URL(string: "https://cdn.example/second.ipa")!),
+            ])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: feed, name: "Duplicate feed", apps: [first, second]),
+        ])
+
+        let publications = catalog.publications(
+            bundleIdentifier: "com.example.duplicate", versionString: "4.0")
+        XCTAssertEqual(publications.count, 2)
+        XCTAssertEqual(Set(publications.map(\.id)).count, 2)
+        XCTAssertEqual(publications.map(\.app.name), ["First publication", "Second publication"])
+        XCTAssertEqual(Set(publications.map(\.recordLabel)).count, 2)
+    }
+
     func testVersionPublicationsExposeEveryExactFeedLinkWithStableIdentity() {
         let feedA = URL(string: "https://one.example/feed.json")!
         let feedB = URL(string: "https://two.example/feed.json")!
@@ -164,6 +188,7 @@ final class StorefrontCatalogTests: XCTestCase {
         XCTAssertEqual(publications.map(\.source.id), [feedA, feedA, feedB])
         XCTAssertEqual(publications.map(\.link.url), [firstLink.url, alternateLink.url, secondFeedLink.url])
         XCTAssertEqual(publications[0].linkID, publications[2].linkID)
+        XCTAssertNotEqual(publications[0].recordLabel, publications[1].recordLabel)
         XCTAssertNotEqual(publications[0].id, publications[2].id)
         XCTAssertFalse(publications.contains { $0.id.contains("rotates") || $0.id.contains("temporary") })
     }

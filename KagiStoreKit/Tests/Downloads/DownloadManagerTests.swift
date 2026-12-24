@@ -28,6 +28,50 @@ final class DownloadManagerTests: XCTestCase {
         XCTAssertEqual(snapshot.first?.0.destination, first.destination)
     }
 
+    func testRotatedSignedURLForSamePublicationIsAdmittedOnlyOnce() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let manager = DownloadManager(
+            http: DownloadHTTPStub(body: Data("package".utf8)), allowedRoot: fixture.root)
+        let provenance = LibraryEntry.SourceProvenance(
+            feedID: URL(string: "https://feed.example/apps.json")!,
+            appRecordID: "com.example.app", version: "2.0",
+            linkID: "sha256:" + String(repeating: "b", count: 64))
+        let first = await manager.enqueue(DownloadRequest(
+            url: URL(string: "https://cdn.example/app.ipa?token=old")!,
+            destination: fixture.root.appendingPathComponent("one.ipa"),
+            expectedChecksum: String(repeating: "b", count: 64),
+            sourceProvenance: provenance,
+            expectedBundleIdentifier: "com.example.app", expectedVersion: "2.0"))
+        let rotated = await manager.enqueue(DownloadRequest(
+            url: URL(string: "https://cdn.example/app.ipa?token=new")!,
+            destination: fixture.root.appendingPathComponent("two.ipa"),
+            expectedChecksum: String(repeating: "b", count: 64),
+            sourceProvenance: provenance,
+            expectedBundleIdentifier: "com.example.app", expectedVersion: "2.0"))
+        XCTAssertEqual(first, rotated)
+        let snapshot = await manager.snapshot()
+        XCTAssertEqual(snapshot.count, 1)
+    }
+
+    func testAdmissionDoesNotCollapseDistinctExpectedUpdateIdentities() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let client = DownloadHTTPStub(body: Data("same source".utf8))
+        let manager = DownloadManager(http: client, allowedRoot: fixture.root)
+        let first = await manager.enqueue(DownloadRequest(
+            url: fixture.url,
+            destination: fixture.root.appendingPathComponent("first.ipa"),
+            expectedBundleIdentifier: "com.example.first", expectedVersion: "2.0"))
+        let differentIdentity = await manager.enqueue(DownloadRequest(
+            url: fixture.url,
+            destination: fixture.root.appendingPathComponent("second.ipa"),
+            expectedBundleIdentifier: "com.example.second", expectedVersion: "2.0"))
+        XCTAssertNotEqual(first, differentIdentity)
+        let snapshot = await manager.snapshot()
+        XCTAssertEqual(snapshot.count, 2)
+    }
+
     func testIntegrityIsCheckedBeforeDestinationPublication() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanup() }
@@ -162,6 +206,47 @@ final class DownloadManagerTests: XCTestCase {
         XCTAssertEqual(requests.count, 2)
         XCTAssertEqual(requests[0].value(forHTTPHeaderField: "Range"), "bytes=3-")
         XCTAssertNil(requests[1].value(forHTTPHeaderField: "Range"))
+    }
+
+    func testUpdateIdentityAndSourceMetadataSurvivePersistentQueueRestore() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let feed = URL(string: "https://source.example/feed.json")!
+        let request = DownloadRequest(
+            url: fixture.url,
+            destination: fixture.root.appendingPathComponent("update.ipa"),
+            sourceProvenance: LibraryEntry.SourceProvenance(
+                feedID: feed, appRecordID: "com.example.app", version: "2.0-beta.1",
+                linkID: "sha256:" + String(repeating: "a", count: 64)),
+            releaseChannel: "beta",
+            expectedBundleIdentifier: "com.example.app",
+            expectedVersion: "2.0-beta.1")
+        let persistence = PersistentDownloadQueue(
+            fileURL: fixture.root.appendingPathComponent("queue.json"))
+        try persistence.save([.init(request: request, state: "queued")])
+        let restored = try XCTUnwrap(persistence.load().first?.request)
+        XCTAssertEqual(restored.expectedBundleIdentifier, "com.example.app")
+        XCTAssertEqual(restored.expectedVersion, "2.0-beta.1")
+        XCTAssertEqual(restored.releaseChannel, "beta")
+        XCTAssertEqual(restored.sourceProvenance?.feedID, feed)
+    }
+
+    func testPersistentQueueRejectsMismatchedUpdateProvenance() throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        let request = DownloadRequest(
+            url: fixture.url,
+            destination: fixture.root.appendingPathComponent("update.ipa"),
+            sourceProvenance: LibraryEntry.SourceProvenance(
+                feedID: URL(string: "https://source.example/feed.json")!,
+                appRecordID: "com.example.app", version: "2.0",
+                linkID: "metadata:publication"),
+            expectedBundleIdentifier: "com.example.app",
+            expectedVersion: "2.1")
+        let persistence = PersistentDownloadQueue(
+            fileURL: fixture.root.appendingPathComponent("queue.json"))
+        try persistence.save([.init(request: request, state: "queued")])
+        XCTAssertTrue(persistence.load().isEmpty)
     }
 
     func testPersistentQueueOmitsSignedRetrievalURLs() throws {

@@ -19,6 +19,7 @@ struct LibraryView: View {
 
     @State private var showImporter = false
     @State private var showDownloads = false
+    @State private var showUpdates = false
     @State private var downloadActivityID: String?
     @State private var showLibraryDetail = false
     @State private var refreshReport: String?
@@ -95,7 +96,11 @@ struct LibraryView: View {
                 EmptyView()
             }
         }
+        .sheet(isPresented: $showUpdates) {
+            NavigationStack { UpdatesView() }
+        }
         .onAppear {
+            libraryStore.checkForUpdates(catalog: sourceStore.catalog)
             openPendingDownloads()
             openPendingLibraryDetail()
         }
@@ -109,6 +114,9 @@ struct LibraryView: View {
         }
         .onChange(of: libraryStore.revision) { _, _ in
             openPendingLibraryDetail()
+        }
+        .onChange(of: sourceStore.catalogRevision) { _, _ in
+            libraryStore.checkForUpdates(catalog: sourceStore.catalog)
         }
         .task(id: sortTaskID) {
             let snapshot = libraryStore.entries
@@ -443,10 +451,15 @@ struct LibraryView: View {
             Text("\(libraryStore.updatesAvailable.count) update\(libraryStore.updatesAvailable.count == 1 ? "" : "s") available")
                 .font(.subheadline.weight(.medium))
             Spacer()
-            Button("Check") {
-                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+            Button("Review") { showUpdates = true }
+                .font(.subheadline.weight(.medium))
+            Button("Refresh cache") {
+                Task {
+                    await sourceStore.refreshCatalogFromCache()
+                    libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+                }
             }
-            .font(.subheadline)
+            .font(.caption)
         }
         .cardStyle()
     }
@@ -487,7 +500,9 @@ struct LibraryView: View {
                 injections: options.injections,
                 injectionOptions: options.injectionOptions,
                 appGroups: options.installAppGroups,
-                entitlementOverrides: options.installEntitlementOverrides)
+                entitlementOverrides: options.installEntitlementOverrides,
+                expectedBundleIdentifier: entry.bundleIdentifier,
+                expectedVersion: entry.versionString)
             await downloadStore.startInstall(
                 request,
                 title: "Batch · \(entry.name)",
@@ -659,7 +674,7 @@ private struct LibraryDetailView: View {
     @State private var showIPAInspector = false
     @State private var showPackageEditor = false
     @State private var showPackageOptions = false
-    @State private var selectedUpdatePublicationID: String?
+    @State private var updateActionMessage: String?
     @State private var inspection: AppBundleInfo?
     @State private var compatibilityPassportReport: IPAInspectionReport?
     @State private var packageIntegrity: IPAPackageIntegrityValidator.Result?
@@ -676,53 +691,16 @@ private struct LibraryDetailView: View {
         }
     }
 
-    private var availableUpdate: AppVersion? {
-        guard let target = entry?.updateAvailableVersion,
-            let app = sourceStore.catalog.entry(bundleIdentifier: bundleIdentifier)?.app
-        else { return nil }
-        return app.versions.first { $0.versionString == target }
-    }
-
-    private var availableUpdatePublications: [SourceCatalog.Publication] {
-        guard let version = availableUpdate else { return [] }
-        return sourceStore.catalog.publications(
+    private var availableUpdateCandidates: [UpdateDiscovery.Candidate] {
+        guard let entry else { return [] }
+        let candidates = UpdateDiscovery.candidates(
             bundleIdentifier: bundleIdentifier,
-            versionString: version.versionString
-        ).filter {
-            $0.link.platform == .device && $0.link.url.scheme?.lowercased() == "https"
-        }
-    }
-
-    private var selectedUpdatePublication: SourceCatalog.Publication? {
-        AppDetailsPublicationSelection.resolve(
-            availableUpdatePublications,
-            selectedPublicationID: selectedUpdatePublicationID,
-            selectedSourceFeedURL: nil)
-    }
-
-    private var shouldChooseUpdatePublication: Bool {
-        availableUpdatePublications.count > 1
-            || (selectedUpdatePublication == nil
-                && selectedUpdatePublicationID != nil
-                && !availableUpdatePublications.isEmpty)
-    }
-
-    private var availableUpdateLink: AppDownloadLink? {
-        selectedUpdatePublication?.link
-    }
-
-    private func updatePublicationLabel(_ publication: SourceCatalog.Publication) -> String {
-        let size = publication.link.size.map { Theme.byteCount($0) } ?? "size unavailable"
-        return "\(publication.source.name) · \(size)"
-    }
-
-    private var updateSourceProvenance: LibraryEntry.SourceProvenance? {
-        guard let publication = selectedUpdatePublication else { return nil }
-        return LibraryEntry.SourceProvenance(
-            feedID: publication.source.id,
-            appRecordID: publication.app.bundleIdentifier,
-            version: publication.version.versionString,
-            linkID: publication.linkID)
+            currentVersion: entry.updateComparisonVersion.rawValue,
+            catalog: sourceStore.catalog).candidates.filter { candidate in
+                guard let skipped = entry.skippedVersion else { return true }
+                return candidate.version.parsedVersion != VersionNumber(skipped)
+            }
+        return UpdateDiscovery.latestCandidatesByChannel(candidates)
     }
 
     private var hasSigningInputs: Bool {
@@ -764,6 +742,8 @@ private struct LibraryDetailView: View {
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
             entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
+            expectedBundleIdentifier: entry.bundleIdentifier,
+            expectedVersion: entry.versionString,
             displayNameOverride: entry.name)
         Task {
             await downloadStore.startInstall(
@@ -774,12 +754,73 @@ private struct LibraryDetailView: View {
         }
     }
 
-    private func startUpdate(
-        _ version: AppVersion, link: AppDownloadLink,
-        sourceProvenance: LibraryEntry.SourceProvenance?,
+    private func refreshedUpdateCandidate(
+        _ candidate: UpdateDiscovery.Candidate
+    ) -> UpdateDiscovery.Candidate? {
+        guard let entry else { return nil }
+        let refreshed = UpdateDiscovery.candidates(
+            bundleIdentifier: entry.bundleIdentifier,
+            currentVersion: entry.updateComparisonVersion.rawValue,
+            catalog: sourceStore.catalog)
+            .candidates.first { candidateToRefresh in
+                candidateToRefresh.id == candidate.id
+                    && (entry.skippedVersion.map {
+                        candidateToRefresh.version.parsedVersion != VersionNumber($0)
+                    } ?? true)
+            }
+        guard let refreshed, refreshed.link != nil, refreshed.publication != nil,
+            refreshed.version.parsedVersion.isValid,
+            refreshed.version.parsedVersion > entry.updateComparisonVersion
+        else { return nil }
+        return refreshed
+    }
+
+    private func updateProvenance(
+        for candidate: UpdateDiscovery.Candidate
+    ) -> LibraryEntry.SourceProvenance? {
+        guard let publication = candidate.publication else { return nil }
+        return LibraryEntry.SourceProvenance(
+            feedID: publication.source.id,
+            appRecordID: publication.app.bundleIdentifier,
+            version: publication.version.versionString,
+            linkID: publication.linkID)
+    }
+
+    private func startUpdate(_ candidate: UpdateDiscovery.Candidate) {
+        guard let entry, let refreshed = refreshedUpdateCandidate(candidate),
+            let link = refreshed.link,
+            let provenance = updateProvenance(for: refreshed),
+            let publication = refreshed.publication
+        else {
+            updateActionMessage = "This source candidate changed or is no longer newer than the known package/device version. Refresh sources, review the available versions, and choose again."
+            return
+        }
+        Task {
+            await downloadStore.enqueueDownload(
+                url: link.url,
+                title: "Update · \(entry.name) · \(refreshed.version.versionString)",
+                expectedChecksum: link.checksum,
+                expectedSize: link.size,
+                releaseChannel: refreshed.channelLabel,
+                libraryOrigin: .source(publication.source.id),
+                librarySourceProvenance: provenance,
+                expectedBundleIdentifier: entry.bundleIdentifier,
+                expectedVersion: refreshed.version.versionString)
+        }
+    }
+
+    private func startUpdateDelivery(
+        _ candidate: UpdateDiscovery.Candidate,
         channel: InstallRequest.Channel
     ) {
-        guard hasSigningInputs else { return }
+        guard hasSigningInputs, let entry,
+            let refreshed = refreshedUpdateCandidate(candidate),
+            let link = refreshed.link,
+            let provenance = updateProvenance(for: refreshed)
+        else {
+            updateActionMessage = "The selected source candidate changed, is no longer newer, or signing prerequisites are unavailable. Refresh and review the release, then verify signing inputs in Profile."
+            return
+        }
         let request = InstallRequest(
             source: .remote(link.url),
             channel: channel,
@@ -791,13 +832,15 @@ private struct LibraryDetailView: View {
             appGroups: packageOptionsStore.installAppGroups,
             entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             expectedChecksum: link.checksum,
-            expectedSize: link.size)
+            expectedSize: link.size,
+            expectedBundleIdentifier: entry.bundleIdentifier,
+            expectedVersion: refreshed.version.versionString)
         Task {
             await downloadStore.startInstall(
                 request,
-                title: "Update · \(entry?.name ?? bundleIdentifier) · \(version.versionString)",
-                idempotencyKey: "library-update:\(bundleIdentifier):\(version.versionString):\(channel.rawValue)",
-                sourceProvenance: sourceProvenance)
+                title: "Update · \(entry.name) · \(refreshed.version.versionString)",
+                idempotencyKey: "library-update:\(entry.bundleIdentifier):\(refreshed.id):\(channel.rawValue)",
+                sourceProvenance: provenance)
         }
     }
 
@@ -1231,62 +1274,67 @@ private struct LibraryDetailView: View {
                         }
                     }
                     if entry.hasUpdate {
-                        Section("Available update") {
-                            if let update = availableUpdate {
-                                LabeledContent("Version", value: update.versionString)
-                                if shouldChooseUpdatePublication {
-                                    Picker("Update source and link", selection: Binding(
-                                        get: { selectedUpdatePublication?.id ?? "" },
-                                        set: { selectedUpdatePublicationID = $0.isEmpty ? nil : $0 }
-                                    )) {
-                                        Text("Choose exact source and link").tag("")
-                                        ForEach(availableUpdatePublications) { publication in
-                                            Text(updatePublicationLabel(publication)).tag(publication.id)
-                                        }
-                                    }
-                                    .pickerStyle(.menu)
-                                    .accessibilityLabel("Choose exact source and download link for this update")
-                                }
-                                if let link = availableUpdateLink {
-                                    Button {
-                                        startUpdate(
-                                            update, link: link,
-                                            sourceProvenance: updateSourceProvenance,
-                                            channel: .export)
-                                    } label: {
-                                        Label("Sign & Export Update", systemImage: "square.and.arrow.down")
-                                    }
-                                    .disabled(!hasSigningInputs)
-                                    Button {
-                                        startUpdate(
-                                            update, link: link,
-                                            sourceProvenance: updateSourceProvenance,
-                                            channel: .ota)
-                                    } label: {
-                                        Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
-                                    }
-                                    .disabled(!hasSigningInputs)
-                                    Text("OTA acceptance is not confirmation that the updated app was installed.")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                } else if !availableUpdatePublications.isEmpty {
-                                    Text("Choose the exact source and download link before queueing this update.")
-                                        .font(.footnote)
-                                        .foregroundStyle(Theme.warning)
-                                } else {
-                                    Text("The source has no HTTPS device IPA for this version. Simulator and tweak packages are not installable here.")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
-                            } else {
-                                Text("Refresh sources to load the published update package.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let signingPrerequisiteText {
-                                Text(signingPrerequisiteText)
+                        Section("Available updates") {
+                            if availableUpdateCandidates.isEmpty {
+                                Text("Source release metadata changed. Refresh sources to recompute update availability.")
                                     .font(.footnote)
                                     .foregroundStyle(Theme.warning)
+                            } else {
+                                ForEach(availableUpdateCandidates) { candidate in
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        HStack {
+                                            Text("\(candidate.version.versionString) · \(candidate.channelLabel)")
+                                                .font(.subheadline.weight(.semibold))
+                                            Spacer()
+                                            if let released = candidate.version.date {
+                                                Text(released.formatted(date: .abbreviated, time: .omitted))
+                                                    .font(.caption2).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        LabeledContent(
+                                            "Source",
+                                            value: "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed") · \(candidate.recordLabel)")
+                                        if let link = candidate.link {
+                                            let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
+                                            LabeledContent(
+                                                "Package metadata",
+                                                value: "\(size) · \(link.checksum == nil ? "no source digest" : "source SHA-256 published")")
+                                        }
+                                        if let notes = candidate.version.localizedDescription {
+                                            Text(notes).font(.footnote).foregroundStyle(.secondary)
+                                        }
+                                        if candidate.link != nil {
+                                            Button {
+                                                startUpdate(candidate)
+                                            } label: {
+                                                Label("Download this update", systemImage: "arrow.down.circle")
+                                            }
+                                            if hasSigningInputs {
+                                                Button {
+                                                    startUpdateDelivery(candidate, channel: .export)
+                                                } label: {
+                                                    Label("Sign & Export Update", systemImage: "square.and.arrow.down")
+                                                }
+                                                Button {
+                                                    startUpdateDelivery(candidate, channel: .ota)
+                                                } label: {
+                                                    Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
+                                                }
+                                                Text("Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package.")
+                                                    .font(.caption2).foregroundStyle(.secondary)
+                                            } else if let signingPrerequisiteText {
+                                                Text(signingPrerequisiteText)
+                                                    .font(.footnote).foregroundStyle(Theme.warning)
+                                            }
+                                        } else {
+                                            Text("This release has no HTTPS device package link.")
+                                                .font(.footnote).foregroundStyle(Theme.warning)
+                                        }
+                                        Text("Transfer goes to Downloads. The inspected IPA must match this bundle and version before Library publication; no retained package is replaced automatically.")
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
                             }
                         }
                     }
@@ -1317,6 +1365,13 @@ private struct LibraryDetailView: View {
                 .sheet(isPresented: $showPackageOptions) {
                     PackageOptionsSheet()
                 }
+                .alert("Update candidate changed", isPresented: Binding(
+                    get: { updateActionMessage != nil },
+                    set: { if !$0 { updateActionMessage = nil } })) {
+                        Button("OK", role: .cancel) { updateActionMessage = nil }
+                    } message: {
+                        Text(updateActionMessage ?? "")
+                    }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active,
                         settingsStore.configuration.expiryRecheckOnActive

@@ -548,6 +548,7 @@ final class SourceStore: ObservableObject {
                 }
             }
         }
+        guard !Task.isCancelled else { return }
         await rebuildCatalogAsync()
         save()
     }
@@ -569,6 +570,7 @@ final class SourceStore: ObservableObject {
         }.value
         do {
             let fetchResult = try await client.fetchWithStatus(record)
+            guard !Task.isCancelled else { return }
             let source = fetchResult.source
             if fetchResult.usedCachedFallback {
                 let message = "Offline; showing the last accepted cached feed."
@@ -598,6 +600,7 @@ final class SourceStore: ObservableObject {
             lastRefreshErrors.removeValue(forKey: record.feedURL.absoluteString)
             log.debug("sources", "Refreshed \(source.name)")
         } catch {
+            guard !Task.isCancelled else { return }
             let message = error.localizedDescription
             if let index = records.firstIndex(where: { $0.feedURL == record.feedURL }) {
                 records[index].lastChecked = Date()

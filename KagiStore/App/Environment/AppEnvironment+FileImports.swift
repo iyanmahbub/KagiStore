@@ -109,6 +109,25 @@ extension AppEnvironment {
             return
         }
 
+        let expectedIdentity = downloadStore.expectedPackageIdentity(for: id)
+        if downloadStore.hasExpectedPackageIdentityMetadata(for: id), expectedIdentity == nil {
+            let message = "The update is missing part of its expected package identity. No Library entry was changed; keep the download for review and select a source release again."
+            downloadStore.recordLibraryImportFailure(message, id: id)
+            importStatus = message
+            return
+        }
+        if let expectedIdentity,
+            !ExpectedPackageIdentity(
+                bundleIdentifier: expectedIdentity.bundleIdentifier,
+                version: expectedIdentity.version
+            ).matches(bundleIdentifier: info.bundleIdentifier, version: info.versionString)
+        {
+            let message = "The downloaded package does not match the selected update bundle and version. No Library entry was changed. The downloaded archive remains in Downloads for review or retry."
+            downloadStore.recordLibraryImportFailure(message, id: id)
+            importStatus = message
+            return
+        }
+
         if libraryStore.hasIdenticalPackage(
             bundleIdentifier: info.bundleIdentifier, to: resolved),
             let existing = libraryStore.entries.first(where: {
@@ -126,7 +145,9 @@ extension AppEnvironment {
         let provenance = downloadStore.librarySourceProvenance(for: id)
         guard let retainedURL = await libraryStore.importStagedPackage(
             at: resolved, origin: origin, sourceProvenance: provenance,
-            replaceExisting: replaceExisting),
+            replaceExisting: replaceExisting,
+            expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
+            expectedVersion: expectedIdentity?.version),
             libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
         else {
             let message = libraryStore.importError

@@ -82,7 +82,8 @@ struct AppDetailsView: View {
     }
 
     private var installableLink: AppDownloadLink? {
-        guard let link = selectedSourceCandidate?.link,
+        guard chosenVersion.parsedVersion.isValid,
+            let link = selectedSourceCandidate?.link,
             link.platform == .device,
             link.url.scheme?.lowercased() == "https"
         else { return nil }
@@ -115,10 +116,13 @@ struct AppDetailsView: View {
     private func publicationLabel(_ publication: SourceCatalog.Publication) -> String {
         let size = publication.link.size.map { Theme.byteCount($0) } ?? "size unavailable"
         let channel = publication.version.channel.map { " · \($0.capitalized)" } ?? ""
-        return "\(publication.source.name) · \(publication.link.platform.rawValue.capitalized) · \(size)\(channel)"
+        return "\(publication.source.name) · \(publication.app.name) · \(publication.recordLabel) · \(publication.link.platform.rawValue.capitalized) · \(size)\(channel)"
     }
 
     private var linkAvailabilityMessage: String {
+        guard chosenVersion.parsedVersion.isValid else {
+            return "This source release has a missing or malformed version and cannot be queued as an update."
+        }
         if selectedSourceCandidate == nil,
             selectedPublicationID != nil || selectedSourceFeedURL != nil
         {
@@ -139,6 +143,14 @@ struct AppDetailsView: View {
             return "This feed link is not HTTPS, so download and signing actions are disabled."
         }
         return "No installable device IPA is available for this version."
+    }
+
+    private var isSelectedVersionUpdate: Bool {
+        guard let existing = libraryStore.entries.first(where: {
+            $0.bundleIdentifier == app.bundleIdentifier
+        }), chosenVersion.parsedVersion.isValid
+        else { return false }
+        return chosenVersion.parsedVersion > existing.updateComparisonVersion
     }
 
     private var hasSigningInputs: Bool {
@@ -747,7 +759,11 @@ struct AppDetailsView: View {
                 if isDownloadingForLibrary {
                     Label("Queuing download…", systemImage: "arrow.down.circle")
                 } else {
-                    Label("Download IPA for Library", systemImage: "folder.badge.plus")
+                    Label(
+                        isSelectedVersionUpdate
+                            ? "Download update to Downloads"
+                            : "Download IPA for Library",
+                        systemImage: "folder.badge.plus")
                 }
             }
             .buttonStyle(.bordered)
@@ -787,7 +803,7 @@ struct AppDetailsView: View {
     }
 
     private var installTitle: String {
-        let action = managementSnapshot.contains(.updateAvailable)
+        let action = isSelectedVersionUpdate
             ? "Update"
             : (managementSnapshot.contains(.inLibrary) ? "Re-download" : "Get")
         return deliveryChannel == .export
@@ -808,9 +824,13 @@ struct AppDetailsView: View {
                 title: "Download · \(app.name) · \(chosenVersion.versionString)",
                 expectedChecksum: link.checksum,
                 expectedSize: link.size,
-                releaseChannel: chosenVersion.channel,
+                releaseChannel: chosenVersion.channel ?? "stable",
                 libraryOrigin: libraryOrigin,
-                librarySourceProvenance: provenance)
+                librarySourceProvenance: provenance,
+                expectedBundleIdentifier: isSelectedVersionUpdate
+                    ? app.bundleIdentifier : nil,
+                expectedVersion: isSelectedVersionUpdate
+                    ? chosenVersion.versionString : nil)
             isDownloadingForLibrary = false
             dismiss()
         }
@@ -828,6 +848,8 @@ struct AppDetailsView: View {
             workspaceDirectory: AppEnvironment.workspaceDirectory,
             expectedChecksum: link.checksum,
             expectedSize: link.size,
+            expectedBundleIdentifier: app.bundleIdentifier,
+            expectedVersion: chosenVersion.versionString,
             deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
             edits: custom.installEdits,
             injections: custom.injections,

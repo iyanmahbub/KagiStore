@@ -111,7 +111,7 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
 
     /// The newest build the feed publishes.
     public var latestVersion: AppVersion? {
-        versions.max { lhs, rhs in
+        versions.filter { $0.parsedVersion.isValid }.max { lhs, rhs in
             if lhs.parsedVersion != rhs.parsedVersion {
                 return lhs.parsedVersion < rhs.parsedVersion
             }
@@ -124,12 +124,15 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
 
     /// Builds newer than `version`, for update checks.
     public func versions(newerThan version: VersionNumber) -> [AppVersion] {
-        versions.filter { $0.parsedVersion > version }
+        guard version.isValid else { return [] }
+        return versions.filter { $0.parsedVersion.isValid && $0.parsedVersion > version }
     }
 
     /// True when a build newer than `version` exists in this entry.
     public func hasUpdate(since version: VersionNumber) -> Bool {
-        versions.contains { $0.parsedVersion > version }
+        version.isValid && versions.contains {
+            $0.parsedVersion.isValid && $0.parsedVersion > version
+        }
     }
 }
 

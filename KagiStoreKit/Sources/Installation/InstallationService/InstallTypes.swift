@@ -50,6 +50,10 @@ public struct InstallRequest: Sendable {
     /// Feed-published integrity metadata applied to remote package transfers.
     public let expectedChecksum: String?
     public let expectedSize: Int64?
+    /// Optional identity assertion for a selected source release. The pipeline
+    /// checks it against the inspected archive before signing or delivery.
+    public let expectedBundleIdentifier: String?
+    public let expectedVersion: String?
     /// Optional preset attribution for non-secret signing history.
     public let signingPresetID: UUID?
     public let signingPresetName: String?
@@ -81,6 +85,8 @@ public struct InstallRequest: Sendable {
         appGroups: Set<String>? = nil,
         expectedChecksum: String? = nil,
         expectedSize: Int64? = nil,
+        expectedBundleIdentifier: String? = nil,
+        expectedVersion: String? = nil,
         signingPresetID: UUID? = nil,
         signingPresetName: String? = nil,
         displayNameOverride: String? = nil,
@@ -103,6 +109,8 @@ public struct InstallRequest: Sendable {
         self.appGroups = appGroups
         self.expectedChecksum = expectedChecksum
         self.expectedSize = expectedSize
+        self.expectedBundleIdentifier = expectedBundleIdentifier
+        self.expectedVersion = expectedVersion
         self.signingPresetID = signingPresetID
         self.signingPresetName = signingPresetName
         self.displayNameOverride = displayNameOverride.map {

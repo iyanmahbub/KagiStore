@@ -20,10 +20,25 @@ public struct SourceCatalog: Sendable {
         public let app: StoreApp
         public let version: AppVersion
         public let link: AppDownloadLink
+        /// Disambiguates repeated app/version records inside the same feed.
+        public let recordDiscriminator: String
+        public var recordLabel: String {
+            let parts = recordDiscriminator.split(separator: ".")
+            guard parts.count >= 3,
+                let appIndex = Int(parts[1]), let versionIndex = Int(parts[2])
+            else { return "publisher metadata" }
+            let linkLabel: String
+            if parts.count >= 4, let linkIndex = Int(parts[3]) {
+                linkLabel = " · link \(linkIndex + 1)"
+            } else {
+                linkLabel = ""
+            }
+            return "app record \(appIndex + 1) · release record \(versionIndex + 1)\(linkLabel)"
+        }
 
         /// Stable per-publication identity without embedding a signed download URL.
         public var id: String {
-            "\(source.id.absoluteString)|\(app.bundleIdentifier)|\(version.versionString)|\(linkID)"
+            "\(source.id.absoluteString)|\(app.bundleIdentifier)|\(version.versionString)|\(version.channel ?? "stable")|\(linkID)|\(recordDiscriminator)"
         }
 
         /// Stable provenance identity. Prefer the publisher's artifact digest;
@@ -93,7 +108,7 @@ public struct SourceCatalog: Sendable {
         var builtIndex: [String: Int] = [:]
         for identifier in order {
             guard let value = merged[identifier] else { continue }
-            let newest = value.app.versions.max { lhs, rhs in
+            let newest = value.app.versions.filter { $0.parsedVersion.isValid }.max { lhs, rhs in
                 if lhs.parsedVersion != rhs.parsedVersion {
                     return lhs.parsedVersion < rhs.parsedVersion
                 }
@@ -225,24 +240,28 @@ public struct SourceCatalog: Sendable {
     /// Every distinct download publication for one exact source version.
     /// Source order and then feed link order are stable and deterministic.
     public func publications(bundleIdentifier: String, versionString: String) -> [Publication] {
-        sources.flatMap { source -> [Publication] in
-            guard
-                let app = source.apps.first(where: {
-                    $0.bundleIdentifier == bundleIdentifier
-                }),
-                let version = app.versions.first(where: {
-                    $0.versionString == versionString
-                })
-            else { return [] }
-            var distinctLinks: [AppDownloadLink] = []
-            for link in version.links
-            where !distinctLinks.contains(where: {
-                Self.samePackageLink($0, link)
-            }) {
-                distinctLinks.append(link)
-            }
-            return distinctLinks.map {
-                Publication(source: source, app: app, version: version, link: $0)
+        sources.enumerated().flatMap { sourcePair -> [Publication] in
+            let (sourceIndex, source) = sourcePair
+            return source.apps.enumerated().flatMap { appPair -> [Publication] in
+                let (appIndex, app) = appPair
+                guard app.bundleIdentifier == bundleIdentifier else { return [] }
+                return app.versions.enumerated().flatMap { versionPair -> [Publication] in
+                    let (versionIndex, version) = versionPair
+                    guard version.versionString == versionString else { return [] }
+                    var distinctLinks: [(Int, AppDownloadLink)] = []
+                    for (linkIndex, link) in version.links.enumerated()
+                    where !distinctLinks.contains(where: {
+                        Self.samePackageLink($0.1, link)
+                    }) {
+                        distinctLinks.append((linkIndex, link))
+                    }
+                    return distinctLinks.map { pair in
+                        let (linkIndex, link) = pair
+                        return Publication(
+                            source: source, app: app, version: version, link: link,
+                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
+                    }
+                }
             }
         }
     }
@@ -250,24 +269,30 @@ public struct SourceCatalog: Sendable {
     /// Publications for one selected release track. This prevents a stable
     /// build and beta build with the same marketing version from sharing links.
     public func publications(bundleIdentifier: String, version: AppVersion) -> [Publication] {
-        sources.flatMap { source -> [Publication] in
-            guard
-                let app = source.apps.first(where: {
-                    $0.bundleIdentifier == bundleIdentifier
-                }),
-                let publishedVersion = app.versions.first(where: {
-                    $0.versionString == version.versionString && $0.channel == version.channel
-                })
-            else { return [] }
-            var distinctLinks: [AppDownloadLink] = []
-            for link in publishedVersion.links
-            where !distinctLinks.contains(where: {
-                Self.samePackageLink($0, link)
-            }) {
-                distinctLinks.append(link)
-            }
-            return distinctLinks.map {
-                Publication(source: source, app: app, version: publishedVersion, link: $0)
+        sources.enumerated().flatMap { sourcePair -> [Publication] in
+            let (sourceIndex, source) = sourcePair
+            return source.apps.enumerated().flatMap { appPair -> [Publication] in
+                let (appIndex, app) = appPair
+                guard app.bundleIdentifier == bundleIdentifier else { return [] }
+                return app.versions.enumerated().flatMap { versionPair -> [Publication] in
+                    let (versionIndex, publishedVersion) = versionPair
+                    guard publishedVersion.versionString == version.versionString,
+                        publishedVersion.channel == version.channel
+                    else { return [] }
+                    var distinctLinks: [(Int, AppDownloadLink)] = []
+                    for (linkIndex, link) in publishedVersion.links.enumerated()
+                    where !distinctLinks.contains(where: {
+                        Self.samePackageLink($0.1, link)
+                    }) {
+                        distinctLinks.append((linkIndex, link))
+                    }
+                    return distinctLinks.map { pair in
+                        let (linkIndex, link) = pair
+                        return Publication(
+                            source: source, app: app, version: publishedVersion, link: link,
+                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
+                    }
+                }
             }
         }
     }

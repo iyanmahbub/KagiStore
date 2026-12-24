@@ -184,6 +184,19 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         VersionNumber(packageURL == nil ? (installedVersionString ?? versionString) : versionString)
     }
 
+    /// Never offer a source release older than either the retained IPA or the
+    /// latest device-reported version known for this bundle.
+    public var updateComparisonVersion: VersionNumber {
+        let packageVersion = parsedVersion
+        guard let installedVersionString else { return packageVersion }
+        let installedVersion = VersionNumber(installedVersionString)
+        guard installedVersion.isValid else { return packageVersion }
+        guard !packageVersion.isValid || installedVersion > packageVersion else {
+            return packageVersion
+        }
+        return installedVersion
+    }
+
     /// Health of the entry's provisioning profile, if it has one.
     public var expiryHealth: ExpiryCalculator.Health? {
         profileExpiry.map { ExpiryCalculator.health(for: $0) }
@@ -199,12 +212,12 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     /// honoring the user's skip and mute decisions.
     public var hasUpdate: Bool {
         guard let updateAvailableVersion, !updatesIgnored else { return false }
-        if let skippedVersion,
-            VersionNumber(updateAvailableVersion)
-                == VersionNumber(skippedVersion)
-        {
+        let available = VersionNumber(updateAvailableVersion)
+        let baseline = updateComparisonVersion
+        guard available.isValid, baseline.isValid else { return false }
+        if let skippedVersion, available == VersionNumber(skippedVersion) {
             return false
         }
-        return VersionNumber(updateAvailableVersion) > parsedVersion
+        return available > baseline
     }
 }

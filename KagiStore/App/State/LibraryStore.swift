@@ -137,7 +137,9 @@ final class LibraryStore: ObservableObject {
         at url: URL,
         origin: LibraryEntry.Origin = .file,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil,
-        replaceExisting: Bool = false
+        replaceExisting: Bool = false,
+        expectedBundleIdentifier: String? = nil,
+        expectedVersion: String? = nil
     ) async -> URL? {
         do {
             let integrity = await IPAPackageIntegrityValidator().validateInBackground(url)
@@ -146,6 +148,18 @@ final class LibraryStore: ObservableObject {
                 return nil
             }
             let info = try inspector.inspect(contentsOf: url)
+            let expectedIdentity: ExpectedPackageIdentity? = {
+                guard let expectedBundleIdentifier, let expectedVersion else { return nil }
+                return ExpectedPackageIdentity(
+                    bundleIdentifier: expectedBundleIdentifier, version: expectedVersion)
+            }()
+            guard (expectedBundleIdentifier == nil && expectedVersion == nil)
+                || (expectedIdentity?.matches(
+                    bundleIdentifier: info.bundleIdentifier, version: info.versionString) == true)
+            else {
+                importError = "The downloaded package identity or version does not match the selected source release. The existing Library package was not changed; keep the download for inspection or retry from a verified publication."
+                return nil
+            }
             if let existing = entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
                 if hasIdenticalPackage(bundleIdentifier: info.bundleIdentifier, to: url),
                     let existingURL = existing.packageURL
@@ -302,8 +316,11 @@ final class LibraryStore: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
             return
         }
-        guard let newest = catalog.entry(bundleIdentifier: bundleIdentifier)?.newestVersion,
-            newest.parsedVersion > entries[index].parsedVersion
+        guard entries[index].updateComparisonVersion.isValid,
+            let newest = newestPublishedVersion(
+                bundleIdentifier: bundleIdentifier, catalog: catalog,
+                excluding: entries[index].skippedVersion),
+            newest.parsedVersion > entries[index].updateComparisonVersion
         else {
             if entries[index].updateAvailableVersion != nil {
                 entries[index].updateAvailableVersion = nil
@@ -320,10 +337,12 @@ final class LibraryStore: ObservableObject {
     func checkForUpdates(catalog: SourceCatalog) {
         var updatedEntries = entries
         for index in updatedEntries.indices {
-            guard
-                let newest = catalog.entry(
-                    bundleIdentifier: updatedEntries[index].bundleIdentifier)?.newestVersion,
-                newest.parsedVersion > updatedEntries[index].parsedVersion
+            guard updatedEntries[index].updateComparisonVersion.isValid,
+                let newest = newestPublishedVersion(
+                    bundleIdentifier: updatedEntries[index].bundleIdentifier,
+                    catalog: catalog,
+                    excluding: updatedEntries[index].skippedVersion),
+                newest.parsedVersion > updatedEntries[index].updateComparisonVersion
             else {
                 updatedEntries[index].updateAvailableVersion = nil
                 continue
@@ -336,6 +355,28 @@ final class LibraryStore: ObservableObject {
         guard updatedEntries != entries else { return }
         entries = updatedEntries
         save()
+    }
+
+    private func newestPublishedVersion(
+        bundleIdentifier: String, catalog: SourceCatalog, excluding skippedVersion: String? = nil
+    ) -> AppVersion? {
+        let skipped = skippedVersion.map { VersionNumber($0) }
+        return catalog.sources
+            .flatMap { source in
+                source.apps.filter { $0.bundleIdentifier == bundleIdentifier }
+                    .flatMap(\.versions)
+            }
+            .filter { version in
+                version.parsedVersion.isValid
+                    && (skipped.map { version.parsedVersion != $0 } ?? true)
+            }
+            .max { lhs, rhs in
+                if lhs.parsedVersion != rhs.parsedVersion {
+                    return lhs.parsedVersion < rhs.parsedVersion
+                }
+                if lhs.channel != rhs.channel { return lhs.channel != nil }
+                return (lhs.date ?? .distantPast) < (rhs.date ?? .distantPast)
+            }
     }
 
     /// Stops this build from counting as an update until the catalog
