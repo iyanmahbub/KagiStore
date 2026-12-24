@@ -14,7 +14,7 @@ import Foundation
 /// (universal) binaries are detected and rejected with a clear error —
 /// packages installed on a single device are always thin.
 public struct MachOImage {
-    public enum MachOError: Error, Equatable {
+    public enum MachOError: LocalizedError, Equatable {
         case notMachO
         case universalUnsupported
         case truncated
@@ -22,6 +22,26 @@ public struct MachOImage {
         case missingLinkedit
         case encryptedBinary
         case notExecutable
+        case malformedCodeSignatureCommand
+        case duplicateCodeSignature
+        case invalidCodeSignatureRange
+        case unsupportedCodeSignatureSize
+
+        public var errorDescription: String? {
+            switch self {
+            case .notMachO: "The file is not a supported thin Mach-O image."
+            case .universalUnsupported: "A universal Mach-O slice was passed where a thin image is required."
+            case .truncated: "The Mach-O header, load commands, or referenced data are truncated."
+            case .noRoomForSignature: "The Mach-O has no safe room for a code-signature command."
+            case .missingLinkedit: "The Mach-O has no usable __LINKEDIT segment for its code signature."
+            case .encryptedBinary: "The Mach-O is FairPlay-encrypted and cannot be resigned."
+            case .notExecutable: "The Mach-O file type is not supported for this signing operation."
+            case .malformedCodeSignatureCommand: "The Mach-O contains a malformed LC_CODE_SIGNATURE command."
+            case .duplicateCodeSignature: "The Mach-O contains multiple LC_CODE_SIGNATURE commands; refusing ambiguous signature replacement."
+            case .invalidCodeSignatureRange: "The existing LC_CODE_SIGNATURE range is invalid or not at the end of the file; refusing to overwrite or discard image bytes."
+            case .unsupportedCodeSignatureSize: "This Mach-O exceeds the 32-bit LC_CODE_SIGNATURE offset or size limits supported by this signer."
+            }
+        }
     }
 
     /// `MH_MAGIC_64`: bytes CF FA ED FE read little-endian.
@@ -94,7 +114,9 @@ public struct MachOImage {
         self.sizeofcmds = Self.u32(bytes, at: 20)
         guard loadCommandsEnd <= bytes.count else { throw MachOError.truncated }
 
-        // Walk the load commands looking for the code signature slot.
+        // Walk the load commands looking for exactly one well-formed code
+        // signature slot. Ambiguous slots are never safe to replace.
+        var sawCodeSignature = false
         var cursor = headerSize
         let commandsEnd = loadCommandsEnd
         for _ in 0..<ncmds {
@@ -104,7 +126,12 @@ public struct MachOImage {
             guard commandSize >= 8, cursor + Int(commandSize) <= commandsEnd else {
                 throw MachOError.truncated
             }
-            if command == Self.lcCodeSignature, commandSize >= 16 {
+            if command == Self.lcCodeSignature {
+                guard commandSize == 16 else {
+                    throw MachOError.malformedCodeSignatureCommand
+                }
+                guard !sawCodeSignature else { throw MachOError.duplicateCodeSignature }
+                sawCodeSignature = true
                 codeSignatureCommandOffset = cursor
                 signatureDataOffset = Int(Self.u32(bytes, at: cursor + 8))
                 signatureDataSize = Int(Self.u32(bytes, at: cursor + 12))
@@ -143,6 +170,17 @@ public struct MachOImage {
                 isEncrypted = true
             }
             cursor += Int(commandSize)
+        }
+        if let offset = signatureDataOffset {
+            let size = signatureDataSize ?? 0
+            guard size == 0 || offset > 0,
+                offset == 0 || offset >= loadCommandsEnd,
+                offset <= bytes.count,
+                size <= bytes.count - offset,
+                offset == 0 || offset + size == bytes.count
+            else {
+                throw MachOError.invalidCodeSignatureRange
+            }
         }
     }
 
@@ -192,7 +230,11 @@ public struct MachOImage {
         guard let linkedit = linkeditRange else {
             throw MachOError.missingLinkedit
         }
-        return (linkedit.upperBound + 15) & ~15
+        let contentEnd = (linkedit.upperBound + 15) & ~15
+        guard contentEnd <= Int(UInt32.max) else {
+            throw MachOError.unsupportedCodeSignatureSize
+        }
+        return contentEnd
     }
 
     /// Commits the signature slot: rewrites (or inserts) the
@@ -200,6 +242,10 @@ public struct MachOImage {
     /// of `blobSize` bytes. Returns the content range the code directory
     /// must hash.
     public mutating func prepareSignatureSlot(contentEnd: Int, blobSize: Int) throws -> Range<Int> {
+        guard contentEnd >= 0, contentEnd <= Int(UInt32.max),
+            blobSize >= 0, blobSize <= Int(UInt32.max),
+            contentEnd <= Int.max - blobSize
+        else { throw MachOError.unsupportedCodeSignatureSize }
         if bytes.count < contentEnd {
             // Zero-fill up to the aligned signature offset.
             bytes.append(contentsOf: repeatElement(UInt8(0), count: contentEnd - bytes.count))

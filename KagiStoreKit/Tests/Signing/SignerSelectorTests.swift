@@ -27,15 +27,23 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testDeepVerificationResolvesToTheHybridThatDeliversIt() throws {
-        // Core runs Native first, so the preference walk may satisfy
-        // deep verification with the hybrid; the requirement itself
-        // must still be declared by whoever is picked.
+        // Core is preferred, and Standard also declares deep verification
+        // because its production pipeline runs the same strict signature verifier.
         var required = baseline
         required.insert(.deepVerification)
         let signer = try SignerSelector().select(
             required: required, configuration: .default)
         XCTAssertEqual(signer.id, .core)
         XCTAssertTrue(signer.supports(required))
+    }
+
+    func testExplicitStandardSelectionSatisfiesItsRealDeepVerificationCapability() throws {
+        var required = baseline
+        required.insert(.deepVerification)
+        let signer = try SignerSelector().select(
+            required: required,
+            configuration: SigningConfiguration(selection: .standard, allowFallback: false))
+        XCTAssertEqual(signer.id, .standard)
     }
 
     func testUnknownCapabilityFailsClosed() {
@@ -139,12 +147,13 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertEqual(report.executedBackendID, "native")
     }
 
-    func testCoreHasNoSafeStandardRuntimeFallbackForNativeOnlyCapabilities() {
+    func testCapabilitiesMatchActualEngineOperations() {
         XCTAssertTrue(CoreSigner().supports([.tweakInjection]))
         XCTAssertTrue(NativeSigner().supports([.tweakInjection]))
         XCTAssertFalse(StandardSigner().supports([.tweakInjection]))
         XCTAssertTrue(CoreSigner().supports([.deepVerification]))
-        XCTAssertFalse(StandardSigner().supports([.deepVerification]))
+        XCTAssertTrue(NativeSigner().supports([.deepVerification]))
+        XCTAssertTrue(StandardSigner().supports([.deepVerification]))
     }
 
     func testRunFailureRetainsAttemptedBackendsAndActionableDiagnostics() {
@@ -164,6 +173,6 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertEqual(StandardSigner().id, .standard)
         XCTAssertEqual(NativeSigner().id, .native)
         XCTAssertTrue(NativeSigner().supports([.deepVerification]))
-        XCTAssertFalse(StandardSigner().supports([.deepVerification]))
+        XCTAssertTrue(StandardSigner().supports([.deepVerification]))
     }
 }

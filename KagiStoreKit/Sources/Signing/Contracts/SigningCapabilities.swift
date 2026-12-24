@@ -33,8 +33,8 @@ public struct SigningCapabilities: OptionSet, Sendable, Codable {
     /// Re-opens the output and checks it structurally before reporting
     /// success (readable archive, profile present, signatures in place).
     public static let structuralVerification = SigningCapabilities(rawValue: 1 << 6)
-    /// Re-parses each produced signature: superblob walk, code-directory
-    /// page-hash re-check, CMS presence.
+    /// Re-parses each produced signature: superblob and CodeDirectory
+    /// validation, page/special-slot hashes, CMS signature and signer binding.
     public static let deepVerification = SigningCapabilities(rawValue: 1 << 7)
 
     /// The baseline every signer must provide to sign at all.

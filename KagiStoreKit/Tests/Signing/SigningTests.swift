@@ -375,6 +375,93 @@ final class SigningTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: request.outputURL.path))
         }
 
+        func testProductionImageSignerBuildsVerifiableMachOCodeSignature() throws {
+            let fixtureURL = try XCTUnwrap(
+                Bundle.module.url(
+                    forResource: "modern-pbes2",
+                    withExtension: "p12",
+                    subdirectory: "Certificates/Fixtures"))
+            let identity = try PKCS12Identity.importFrom(
+                Data(contentsOf: fixtureURL), password: "test-pass")
+            defer { try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER) }
+
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("production-image-signing-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let appDirectory = directory.appendingPathComponent("Payload/Demo.app", isDirectory: true)
+            try FileManager.default.createDirectory(at: appDirectory, withIntermediateDirectories: true)
+            let executableURL = appDirectory.appendingPathComponent("Demo")
+            let originalImage = Self.makeMachOWithCodeBytes()
+            try originalImage.write(to: executableURL)
+
+            let info: [String: Any] = [
+                "CFBundleIdentifier": "com.example.app",
+                "CFBundleExecutable": "Demo",
+            ]
+            let infoData = try PropertyListSerialization.data(
+                fromPropertyList: info, format: .xml, options: 0)
+            let entitlements: [String: Any] = [
+                "application-identifier": "TEAM123.com.example.app",
+                "team-identifier": "TEAM123",
+            ]
+            let inputURL = directory.appendingPathComponent("source.ipa")
+            var sourceWriter = ZipArchiveWriter()
+            try sourceWriter.addFile(path: "Payload/Demo.app/Info.plist", data: infoData)
+            try sourceWriter.addFile(path: "Payload/Demo.app/Demo", data: originalImage)
+            try sourceWriter.write(to: inputURL)
+            let originalInput = try Data(contentsOf: inputURL)
+            let context = BundleSigningSupport.ImageContext(
+                identifier: "com.example.app",
+                entitlements: try EntitlementsPolicy.encode(entitlements),
+                derEntitlements: try EntitlementsPolicy.encodeDER(entitlements),
+                infoPlist: infoData,
+                resourcesHash: nil,
+                taskUnrestricted: false,
+                isMainBinary: true)
+            let request = SigningRequest(
+                inputURL: inputURL,
+                outputURL: directory.appendingPathComponent("result.ipa"),
+                identity: identity,
+                profile: try ProvisioningProfile.parse(Self.makeProfileData()))
+
+            // Exercise the same production image writer used by all three
+            // signing paths; the input image and request remain unmodified.
+            try BundleSigningSupport.signImage(
+                at: executableURL, context: context, request: request)
+            let signedImage = try Data(contentsOf: executableURL)
+            let parsedImage = try MachOImage(data: signedImage)
+            XCTAssertGreaterThan(parsedImage.signatureDataSize ?? 0, 0)
+            XCTAssertEqual(try Data(contentsOf: inputURL), originalInput)
+
+            var writer = ZipArchiveWriter()
+            try writer.addFile(path: "Payload/Demo.app/Info.plist", data: infoData)
+            try writer.addFile(path: "Payload/Demo.app/Demo", data: signedImage)
+            let packageURL = directory.appendingPathComponent("generated.ipa")
+            try writer.write(to: packageURL)
+
+            let report = try SignatureVerifier.inspect(packageURL: packageURL)
+            let imageReport = try XCTUnwrap(report.images.first)
+            XCTAssertEqual(imageReport.codeDirectoryIdentifier, "com.example.app")
+            XCTAssertEqual(imageReport.pageHashesVerified, true)
+            XCTAssertEqual(imageReport.specialSlotsVerified, true)
+            XCTAssertEqual(imageReport.cmsSignatureVerified, true)
+            XCTAssertEqual(imageReport.cmsToCodeDirectoryBindingVerified, true)
+
+            var tampered = signedImage
+            // Flip an ARM64 instruction byte in the signed content region;
+            // leave the header and LC_CODE_SIGNATURE command untouched.
+            tampered[48] ^= 0x01
+            var tamperedWriter = ZipArchiveWriter()
+            try tamperedWriter.addFile(path: "Payload/Demo.app/Info.plist", data: infoData)
+            try tamperedWriter.addFile(path: "Payload/Demo.app/Demo", data: tampered)
+            let tamperedURL = directory.appendingPathComponent("tampered.ipa")
+            try tamperedWriter.write(to: tamperedURL)
+            let tamperedReport = try XCTUnwrap(
+                SignatureVerifier.inspect(packageURL: tamperedURL).images.first)
+            XCTAssertTrue(tamperedReport.diagnostic.contains("does not match its recorded hash"))
+        }
+
         func testDetachedCodeSignatureCMSVerifiesAgainstSelectedIdentity() throws {
             let fixtureURL = try XCTUnwrap(
                 Bundle.module.url(
@@ -734,6 +821,48 @@ final class SigningTests: XCTestCase {
         }
         XCTAssertTrue(MachOImage.looksLikeMachO(Data([0xCF, 0xFA, 0xED, 0xFE, 0])))
         XCTAssertFalse(MachOImage.looksLikeMachO(Data([0x50, 0x4B])))
+    }
+
+    func testMachORejectsAmbiguousMalformedAndDestructiveExistingSignatureSlots() throws {
+        func setUInt32(_ value: UInt32, at offset: Int, in data: inout Data) {
+            for byte in 0..<4 {
+                data[offset + byte] = UInt8(truncatingIfNeeded: value >> (byte * 8))
+            }
+        }
+
+        var duplicate = Self.makeMachO()
+        setUInt32(2, at: 16, in: &duplicate)
+        setUInt32(32, at: 20, in: &duplicate)
+        duplicate.append(Self.makeMachO()[32..<48])
+        XCTAssertThrowsError(try MachOImage(data: duplicate)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .duplicateCodeSignature)
+        }
+
+        var malformed = Self.makeMachO()
+        setUInt32(8, at: 36, in: &malformed)
+        XCTAssertThrowsError(try MachOImage(data: malformed)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .malformedCodeSignatureCommand)
+        }
+
+        var outOfBounds = Self.makeMachO()
+        setUInt32(4, at: 44, in: &outOfBounds)
+        XCTAssertThrowsError(try MachOImage(data: outOfBounds)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .invalidCodeSignatureRange)
+        }
+
+        var nonterminal = Self.makeMachO()
+        nonterminal.append(contentsOf: [0xAA, 0xBB, 0xCC, 0xDD])
+        XCTAssertThrowsError(try MachOImage(data: nonterminal)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .invalidCodeSignatureRange)
+            XCTAssertTrue(error.localizedDescription.contains("not at the end"))
+        }
+
+        var oversized = try MachOImage(data: Self.makeMachO())
+        XCTAssertThrowsError(
+            try oversized.prepareSignatureSlot(
+                contentEnd: Int(UInt32.max) + 1, blobSize: 64)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .unsupportedCodeSignatureSize)
+        }
     }
 
     func testSignatureContentEndRequiresRoomForNewSlot() throws {
@@ -1261,6 +1390,17 @@ final class SigningTests: XCTestCase {
         data.appendUInt32(48)  // dataoff
         data.appendUInt32(0)  // datasize (empty)
         while data.count < 48 { data.append(0) }
+        return data
+    }
+
+    /// Adds two ARM64 NOP instructions before an empty signature slot.
+    private static func makeMachOWithCodeBytes() -> Data {
+        var data = Self.makeMachO()
+        let signatureOffset: UInt32 = 56
+        for byte in 0..<4 {
+            data[40 + byte] = UInt8(truncatingIfNeeded: signatureOffset >> (byte * 8))
+        }
+        data.append(contentsOf: [0x1F, 0x20, 0x03, 0xD5, 0x1F, 0x20, 0x03, 0xD5])
         return data
     }
 

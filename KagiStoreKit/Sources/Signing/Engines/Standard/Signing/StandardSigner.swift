@@ -9,11 +9,10 @@ import Foundation
 /// The staged resign signer.
 ///
 /// Stages, in order: validate → stage → modify → embed → sign → verify.
-/// Each stage completes before the next begins, and the run only
-/// reports success after `StructuralVerifier` re-opens the output and
-/// confirms it structurally. This signer does not inject tweak
-/// payloads — requests that carry injections resolve to a signer that
-/// declares that capability instead.
+/// Each stage completes before the next begins, and success is reported
+/// only after structural and cryptographic signature verification of the
+/// staged IPA. This signer does not inject tweak payloads — requests that
+/// carry injections resolve to a signer that declares that capability.
 public struct StandardSigner: CodeSigner {
     private static let log = StoreLog.shared
 
@@ -22,6 +21,7 @@ public struct StandardSigner: CodeSigner {
     public let capabilities: SigningCapabilities = [
         .bundleStaging, .metadataEdits, .entitlementsRewrite,
         .profileEmbedding, .multiImageSigning, .structuralVerification,
+        .deepVerification,
     ]
 
     public init() {}

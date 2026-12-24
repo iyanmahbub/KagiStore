@@ -9,10 +9,10 @@ import Foundation
 /// The deep-verification signing signer.
 ///
 /// Runs the full resigning pipeline — staging, metadata edits, tweak
-/// injection, profile embedding, per-image signatures — and then does
-/// what no other signer does: re-opens the finished package and
-/// re-parses every signature it produced, re-hashing code-directory
-/// pages against the bytes on disk before the run may report success.
+/// injection, profile embedding, per-image signatures — then re-opens the
+/// finished package and re-parses every signature it produced, re-hashing
+/// code-directory pages against the bytes on disk before reporting success.
+/// Standard shares this verifier; Native adds tweak-injection support.
 public struct NativeSigner: CodeSigner {
     private static let log = StoreLog.shared
 

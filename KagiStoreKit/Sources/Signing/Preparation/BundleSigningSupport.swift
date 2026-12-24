@@ -709,11 +709,17 @@ enum BundleSigningSupport {
             do {
                 image = try MachOImage(data: originalData)
             } catch let error as MachOImage.MachOError {
-                if error == .universalUnsupported {
+                switch error {
+                case .universalUnsupported:
                     throw StoreError.signingFailed(
                         "universal binaries cannot be signed: " + name)
+                case .malformedCodeSignatureCommand, .duplicateCodeSignature,
+                    .invalidCodeSignatureRange, .unsupportedCodeSignatureSize:
+                    throw StoreError.signingFailed(
+                        "unsupported existing code-signature slot in \(name): \(error.localizedDescription)")
+                default:
+                    return nil
                 }
-                return nil
             } catch {
                 return nil
             }
