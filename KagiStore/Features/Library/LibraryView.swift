@@ -657,6 +657,7 @@ private struct LibraryDetailView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @State private var confirmDelete = false
     @State private var showIPAInspector = false
+    @State private var showPackageEditor = false
     @State private var showPackageOptions = false
     @State private var selectedUpdatePublicationID: String?
     @State private var inspection: AppBundleInfo?
@@ -1191,6 +1192,17 @@ private struct LibraryDetailView: View {
                             } label: {
                                 Label("Inspect package", systemImage: "doc.viewfinder")
                             }
+                            if let packageURL = entry.packageURL,
+                                ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
+                                Button {
+                                    showPackageEditor = true
+                                } label: {
+                                    Label("Edit package copy", systemImage: "pencil.and.list.clipboard")
+                                }
+                                Text("Edits are made in an isolated copy. The Library archive and its inspection results remain unchanged; each export is revalidated before signing handoff.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
                             Button {
                                 showPackageOptions = true
                             } label: {
@@ -1293,6 +1305,13 @@ private struct LibraryDetailView: View {
                 .sheet(isPresented: $showIPAInspector) {
                     NavigationStack {
                         IPAInspectionView(packageURL: entry?.packageURL)
+                    }
+                }
+                .sheet(isPresented: $showPackageEditor) {
+                    if let packageURL = entry?.packageURL {
+                        PackageEditWorkflowView(sourceURL: packageURL)
+                            .environmentObject(downloadStore)
+                            .environmentObject(packageOptionsStore)
                     }
                 }
                 .sheet(isPresented: $showPackageOptions) {

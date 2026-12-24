@@ -969,21 +969,30 @@ private struct ArchiveContentsSheet: View {
     }
 }
 
-private struct PackageEditWorkflowView: View {
+struct PackageEditWorkflowView: View {
     let sourceURL: URL
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @Environment(\.dismiss) private var dismiss
     @State private var packageDirectory: URL?
+    @State private var packageBaseline: IPAPackageWorkspace.Snapshot?
     @State private var plistPaths: [String] = []
+    @State private var showingFileBrowser = false
+    @State private var packageWasModified = false
     @State private var editingPath: String?
     @State private var exportedURL: URL?
     @State private var exportedInfo: AppBundleInfo?
     @State private var showingShare = false
+    @State private var showingExportInspection = false
     @State private var isPreparing = false
+    @State private var extractionControl: ArchiveExtractionControl?
     @State private var isRepacking = false
     @State private var isSubmitting = false
     @State private var notice: String?
+
+    init(sourceURL: URL) {
+        self.sourceURL = sourceURL
+    }
 
     private var workspaceRoot: URL {
         AppEnvironment.workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath()
@@ -996,6 +1005,16 @@ private struct PackageEditWorkflowView: View {
                     LabeledContent("File", value: sourceURL.lastPathComponent)
                     if isPreparing {
                         ProgressView("Validating and extracting safely…")
+                        HStack {
+                            Button(extractionControl?.isPaused == true ? "Resume" : "Pause", systemImage: extractionControl?.isPaused == true ? "play.fill" : "pause.fill") {
+                                guard let extractionControl else { return }
+                                if extractionControl.isPaused { extractionControl.resume() }
+                                else { extractionControl.pause() }
+                            }
+                            Button("Cancel extraction", systemImage: "xmark.circle", role: .destructive) {
+                                extractionControl?.cancel()
+                            }
+                        }
                     } else if packageDirectory == nil {
                         Button(
                             "Prepare package for editing",
@@ -1007,6 +1026,17 @@ private struct PackageEditWorkflowView: View {
                         Text(
                             "An isolated workspace copy is ready. "
                                 + "The imported archive remains unchanged.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if packageDirectory != nil {
+                    Section("Package contents") {
+                        Button("Browse and edit files", systemImage: "folder.badge.gearshape") {
+                            showingFileBrowser = true
+                        }
+                        Text("Add, replace, rename, or remove regular resource files. Executables, Info.plists, profiles, entitlements, and signature data remain protected and must use their existing review workflows.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -1068,6 +1098,25 @@ private struct PackageEditWorkflowView: View {
                                 + "against the selected provisioning profile.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                        LabeledContent("Package edits", value: packageOptionsStore.installEdits == nil ? "None" : "Configured for signing")
+                        LabeledContent("Injection payloads", value: "\(packageOptionsStore.injections.count)")
+                        ForEach(packageOptionsStore.injections, id: \.path) { injection in
+                            Label(injection.lastPathComponent, systemImage: "shippingbox")
+                                .font(.caption)
+                        }
+                        LabeledContent("App-group requests", value: "\(packageOptionsStore.installAppGroups?.count ?? 0)")
+                        LabeledContent("Entitlement override keys", value: "\(packageOptionsStore.installEntitlementOverrides.count)")
+                        ForEach(packageOptionsStore.installEntitlementOverrides.keys.sorted(), id: \.self) { key in
+                            Text(key)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("File editing does not grant entitlements or add injections. These queued signing requests are reviewed and authorized by the existing signing workflow; signing readiness is distinct from an unsigned repack and from installation.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button("Inspect edited IPA", systemImage: "doc.viewfinder") {
+                            showingExportInspection = true
+                        }
                         Button("Share / export IPA", systemImage: "square.and.arrow.up") {
                             showingShare = true
                         }
@@ -1091,7 +1140,7 @@ private struct PackageEditWorkflowView: View {
                     }
                 }
             }
-            .navigationTitle("Edit IPA metadata")
+            .navigationTitle("Edit IPA package")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1101,7 +1150,13 @@ private struct PackageEditWorkflowView: View {
             .task { preparePackage() }
             .sheet(isPresented: Binding(
                 get: { editingPath != nil },
-                set: { if !$0 { editingPath = nil; refreshPlistPaths() } }
+                set: {
+                    if !$0 {
+                        editingPath = nil
+                        refreshPlistPaths()
+                        invalidatePreviousExport()
+                    }
+                }
             )) {
                 if let packageDirectory, let editingPath {
                     WorkspacePropertyListEditor(
@@ -1114,6 +1169,29 @@ private struct PackageEditWorkflowView: View {
                     ShareSheet(items: [exportedURL])
                 }
             }
+            .sheet(isPresented: $showingExportInspection) {
+                NavigationStack {
+                    IPAInspectionView(packageURL: exportedURL)
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { showingFileBrowser },
+                set: {
+                    showingFileBrowser = $0
+                    if !$0, packageWasModified {
+                        refreshPlistPaths()
+                        invalidatePreviousExport()
+                        packageWasModified = false
+                    }
+                }
+            )) {
+                if let packageDirectory, let packageBaseline {
+                    PackageFileBrowserSheet(
+                        packageDirectory: packageDirectory,
+                        baseline: packageBaseline,
+                        packageWasModified: $packageWasModified)
+                }
+            }
         }
     }
 
@@ -1121,16 +1199,31 @@ private struct PackageEditWorkflowView: View {
         guard !isPreparing, packageDirectory == nil else { return }
         isPreparing = true
         notice = nil
+        let control = ArchiveExtractionControl()
+        extractionControl = control
         Task { @MainActor in
-            defer { isPreparing = false }
+            defer {
+                isPreparing = false
+                extractionControl = nil
+            }
             do {
                 let source = sourceURL
                 let root = workspaceRoot.appendingPathComponent(
                     "IPAEditWorkspaces", isDirectory: true)
-                let directory = try await Task.detached(priority: .userInitiated) {
-                    try IPAPackageWorkspace.extract(from: source, into: root)
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    let directory = try IPAPackageWorkspace.extract(
+                        from: source, into: root, control: control)
+                    do {
+                        let baseline = try IPAPackageWorkspace.snapshot(
+                            of: directory, control: control)
+                        return (directory, baseline)
+                    } catch {
+                        try? FileManager.default.removeItem(at: directory)
+                        throw error
+                    }
                 }.value
-                packageDirectory = directory
+                packageDirectory = prepared.0
+                packageBaseline = prepared.1
                 refreshPlistPaths()
                 if plistPaths.isEmpty {
                     notice =
@@ -1149,6 +1242,13 @@ private struct PackageEditWorkflowView: View {
         } catch {
             notice = "Bundle metadata could not be listed: \(error.localizedDescription)"
         }
+    }
+
+    private func invalidatePreviousExport() {
+        guard exportedURL != nil else { return }
+        exportedURL = nil
+        exportedInfo = nil
+        notice = "The editable package changed after the last export. That output was cleared from this session; make a new export, then review and sign that exact IPA."
     }
 
     private func repackPackage() {
@@ -1197,6 +1297,298 @@ private struct PackageEditWorkflowView: View {
             notice =
                 "Signing queue: \(queueResult) Check Downloads for the per-item signing and "
                     + "verification result; this does not claim installation."
+        }
+    }
+}
+
+private struct PackageFileBrowserSheet: View {
+    let packageDirectory: URL
+    @Binding var packageWasModified: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var currentPath = ""
+    @State private var entries: [IPAPackageWorkspace.FileEntry] = []
+    let baseline: IPAPackageWorkspace.Snapshot
+    @State private var changes: [IPAPackageWorkspace.FileChange] = []
+    @State private var hasReviewedCurrentPackage = false
+    @State private var showingImporter = false
+    @State private var pendingImportURL: URL?
+    @State private var pendingImportPath = ""
+    @State private var showingReplaceConfirmation = false
+    @State private var selectedForRemoval: IPAPackageWorkspace.FileEntry?
+    @State private var renamingEntry: IPAPackageWorkspace.FileEntry?
+    @State private var newName = ""
+    @State private var isLoading = false
+    @State private var notice: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("Package path", value: currentPath.isEmpty ? "/" : currentPath)
+                    Button("Add file…", systemImage: "doc.badge.plus") {
+                        showingImporter = true
+                    }
+                    .disabled(isLoading)
+                } header: {
+                    Text("Workspace copy")
+                } footer: {
+                    Text("Changes are local to the extracted copy. Exporting creates a new unsigned or signature-invalid IPA; signing readiness and installation are separate checks.")
+                }
+
+                Section("Review changes · \(changes.count)") {
+                        if changes.isEmpty {
+                            Text("No package content changes detected.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(changes) { change in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Label(change.kind.rawValue.capitalized, systemImage: change.kind == .removed ? "minus.circle" : "pencil.circle")
+                                    Text(change.previousPath.map { "\($0) → \(change.path)" } ?? change.path)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                    Text("\(ByteCountFormatter.string(fromByteCount: change.byteCount, countStyle: .file)) · \(change.signingSensitive ? "signing-sensitive; re-review profile and entitlements" : "resource changed; code signature invalidated") · resigning required")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    Text("Baseline captured \(baseline.capturedAt.formatted(date: .abbreviated, time: .shortened)). Reports for the original IPA remain tied to that unchanged archive; they do not describe this edited workspace. Validate and inspect the newly exported IPA before signing.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Files") {
+                    if !currentPath.isEmpty {
+                        Button("Parent folder", systemImage: "arrow.up.doc") {
+                            currentPath = String(currentPath.split(separator: "/").dropLast().joined(separator: "/"))
+                            refresh()
+                        }
+                    }
+                    if entries.isEmpty {
+                        ContentUnavailableView("No files here", systemImage: "folder", description: Text("Select Add file or go to a parent directory."))
+                    }
+                    ForEach(entries) { entry in
+                        HStack {
+                            Button {
+                                if entry.isDirectory {
+                                    currentPath = entry.path
+                                    refresh()
+                                }
+                            } label: {
+                                Label(entry.name, systemImage: entry.isDirectory ? "folder" : (entry.isProtected ? "lock.doc" : "doc"))
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            if !entry.isDirectory && !entry.isProtected {
+                                Menu {
+                                    Button("Rename…", systemImage: "pencil") {
+                                        renamingEntry = entry
+                                        newName = URL(fileURLWithPath: entry.path).lastPathComponent
+                                    }
+                                    Button("Remove", systemImage: "trash", role: .destructive) {
+                                        selectedForRemoval = entry
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .padding(.horizontal, 6)
+                                }
+                                .accessibilityLabel("Actions for \(entry.name)")
+                                .disabled(isLoading)
+                            }
+                        }
+                        LabeledContent(entry.isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file), value: entry.isProtected ? "Protected" : (entry.isExecutable ? "Executable · protected" : "Resource"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let notice {
+                    Section("Status") {
+                        Text(notice)
+                            .font(.footnote)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .navigationTitle("Package files")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Refresh", systemImage: "arrow.clockwise") { refresh(recomputeChanges: true) }
+                }
+            }
+            .task { refresh(recomputeChanges: true) }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data]) { result in
+                guard case .success(let source) = result else { return }
+                importFile(source)
+            }
+            .alert("Rename resource file", isPresented: Binding(
+                get: { renamingEntry != nil },
+                set: { if !$0 { renamingEntry = nil } }
+            )) {
+                TextField("New name", text: $newName)
+                Button("Cancel", role: .cancel) { renamingEntry = nil }
+                Button("Rename") { renameSelectedFile() }
+            } message: {
+                Text("Choose a name in this folder. Protected bundle files cannot be renamed.")
+            }
+            .confirmationDialog(
+                pendingImportURL == nil
+                    ? "Remove \(selectedForRemoval?.name ?? "file")?"
+                    : "Replace \(URL(fileURLWithPath: pendingImportPath).lastPathComponent)?",
+                isPresented: Binding(
+                    get: { showingReplaceConfirmation || selectedForRemoval != nil },
+                    set: {
+                        if !$0 {
+                            showingReplaceConfirmation = false
+                            pendingImportURL = nil
+                            pendingImportPath = ""
+                            selectedForRemoval = nil
+                        }
+                    }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let pendingImportURL {
+                    Button("Replace resource", role: .destructive) {
+                        copyImportedFile(pendingImportURL, to: pendingImportPath, replacing: true)
+                        self.pendingImportURL = nil
+                        pendingImportPath = ""
+                    }
+                } else if selectedForRemoval != nil {
+                    Button("Remove file", role: .destructive) { removeSelectedFile() }
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingImportURL = nil
+                    pendingImportPath = ""
+                    selectedForRemoval = nil
+                }
+            } message: {
+                if pendingImportURL != nil {
+                    Text("The existing regular resource will be moved to a recovery slot until the replacement validates. Protected bundle files cannot be replaced here.")
+                } else {
+                    Text("The file will be removed from this editable workspace. The source IPA is unchanged.")
+                }
+            }
+        }
+    }
+
+    private func refresh(recomputeChanges: Bool = false) {
+        guard !isLoading else { return }
+        isLoading = true
+        let needsDiff = recomputeChanges || !hasReviewedCurrentPackage
+        Task { @MainActor in
+            defer { isLoading = false }
+            do {
+                let directory = packageDirectory
+                let path = currentPath
+                let initialSnapshot = baseline
+                let shouldRecompute = needsDiff
+                let result = try await Task.detached(priority: .userInitiated) {
+                    let entries = try IPAPackageWorkspace.files(in: directory, relativeDirectory: path)
+                    let changes = shouldRecompute
+                        ? try IPAPackageWorkspace.changes(from: initialSnapshot, in: directory)
+                        : nil
+                    return (entries, changes)
+                }.value
+                entries = result.0
+                if let refreshedChanges = result.1 {
+                    changes = refreshedChanges
+                    hasReviewedCurrentPackage = true
+                }
+            } catch {
+                notice = "Package contents or change review could not be refreshed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func importFile(_ source: URL) {
+        guard !isLoading else { return }
+        let target = currentPath.isEmpty ? source.lastPathComponent : currentPath + "/" + source.lastPathComponent
+        if let existing = entries.first(where: {
+            $0.name.precomposedStringWithCanonicalMapping.lowercased()
+                == source.lastPathComponent.precomposedStringWithCanonicalMapping.lowercased()
+        }) {
+            guard !existing.isDirectory, !existing.isProtected else {
+                notice = "A protected file already occupies that package path; choose another file name."
+                return
+            }
+            pendingImportURL = source
+            pendingImportPath = target
+            showingReplaceConfirmation = true
+            return
+        }
+        copyImportedFile(source, to: target, replacing: false)
+    }
+
+    private func copyImportedFile(_ source: URL, to target: String, replacing: Bool) {
+        guard !isLoading else { return }
+        isLoading = true
+        let accessed = source.startAccessingSecurityScopedResource()
+        let directory = packageDirectory
+        Task { @MainActor in
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try IPAPackageWorkspace.copyFile(
+                        from: source, to: target, in: directory, replacing: replacing)
+                }.value
+                packageWasModified = true
+                notice = "\(replacing ? "Replaced" : "Added") \(source.lastPathComponent). Review the change list before exporting."
+                isLoading = false
+                refresh(recomputeChanges: true)
+            } catch {
+                notice = "File was not added: \(error.localizedDescription)"
+                isLoading = false
+            }
+            if accessed { source.stopAccessingSecurityScopedResource() }
+        }
+    }
+
+    private func renameSelectedFile() {
+        guard !isLoading, let selected = renamingEntry else { return }
+        let target = currentPath.isEmpty ? newName : currentPath + "/" + newName
+        let directory = packageDirectory
+        isLoading = true
+        Task { @MainActor in
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try IPAPackageWorkspace.renameFile(at: selected.path, to: target, in: directory)
+                }.value
+                packageWasModified = true
+                renamingEntry = nil
+                notice = "Renamed resource. Review the change list before exporting."
+                isLoading = false
+                refresh(recomputeChanges: true)
+            } catch {
+                notice = "File was not renamed: \(error.localizedDescription)"
+                isLoading = false
+            }
+        }
+    }
+
+    private func removeSelectedFile() {
+        guard !isLoading, let selected = selectedForRemoval else { return }
+        let directory = packageDirectory
+        isLoading = true
+        Task { @MainActor in
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try IPAPackageWorkspace.removeFile(at: selected.path, in: directory)
+                }.value
+                packageWasModified = true
+                selectedForRemoval = nil
+                notice = "Removed resource. Review the change list before exporting."
+                isLoading = false
+                refresh(recomputeChanges: true)
+            } catch {
+                notice = "File was not removed: \(error.localizedDescription)"
+                isLoading = false
+            }
         }
     }
 }

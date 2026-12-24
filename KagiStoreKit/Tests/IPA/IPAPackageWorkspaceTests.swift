@@ -15,6 +15,7 @@ final class IPAPackageWorkspaceTests: XCTestCase {
         let source = try makePackage(at: workspace.appendingPathComponent("source.ipa"))
         let sourceBytes = try Data(contentsOf: source)
         let extracted = try IPAPackageWorkspace.extract(from: source, into: workspace)
+        let changeBaseline = try IPAPackageWorkspace.snapshot(of: extracted)
         let infoPaths = try IPAPackageWorkspace.infoPlistPaths(in: extracted)
         XCTAssertEqual(infoPaths, [
             "Payload/Demo.app/Frameworks/Kit.framework/Info.plist",
@@ -43,6 +44,11 @@ final class IPAPackageWorkspaceTests: XCTestCase {
         try extensionDocument.replacingLeaf(
             at: [.key("CFBundleDisplayName")], with: .string("Edited Widget"))
             .write(to: extensionInfo, workspace: workspace)
+
+        let metadataChanges = try IPAPackageWorkspace.changes(
+            from: changeBaseline, in: extracted)
+        XCTAssertEqual(metadataChanges.count, 3)
+        XCTAssertTrue(metadataChanges.allSatisfy { $0.kind == .replaced && $0.signingSensitive })
 
         let outputDirectory = workspace.appendingPathComponent("Exports", isDirectory: true)
         let output = outputDirectory.appendingPathComponent("edited.ipa")
@@ -162,6 +168,113 @@ final class IPAPackageWorkspaceTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: output), sentinel)
     }
 
+    func testResourceEditingReviewAndRepackPreserveSource() throws {
+        let workspace = try makeTemporaryDirectory("IPAPackageResourceEditing")
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let source = try makePackage(at: workspace.appendingPathComponent("source.ipa"))
+        let originalArchiveBytes = try Data(contentsOf: source)
+        let package = try IPAPackageWorkspace.extract(from: source, into: workspace)
+        let appDirectory = package.appendingPathComponent("Payload/Demo.app", isDirectory: true)
+        let baseline = try IPAPackageWorkspace.snapshot(of: package)
+
+        let appFiles = try IPAPackageWorkspace.files(in: package, relativeDirectory: "Payload/Demo.app")
+        XCTAssertTrue(appFiles.contains(where: { $0.name == "Demo" && $0.isExecutable && $0.isProtected }))
+        XCTAssertTrue(appFiles.contains(where: { $0.name == "Info.plist" && $0.isProtected }))
+        XCTAssertTrue(appFiles.contains(where: { $0.name == "Readme.txt" && !$0.isProtected }))
+
+        let renamedPath = "Payload/Demo.app/Notes.txt"
+        try IPAPackageWorkspace.renameFile(
+            at: "Payload/Demo.app/Readme.txt", to: renamedPath, in: package)
+        var changes = try IPAPackageWorkspace.changes(from: baseline, in: package)
+        XCTAssertEqual(changes.count, 1)
+        XCTAssertEqual(changes[0].kind, .renamed)
+        XCTAssertEqual(changes[0].previousPath, "Payload/Demo.app/Readme.txt")
+        XCTAssertTrue(changes[0].requiresResigning)
+
+        let replacement = workspace.appendingPathComponent("replacement.txt")
+        try Data("replacement resource".utf8).write(to: replacement)
+        try IPAPackageWorkspace.copyFile(from: replacement, to: renamedPath, in: package, replacing: true)
+        changes = try IPAPackageWorkspace.changes(from: baseline, in: package)
+        XCTAssertEqual(Set(changes.map(\.kind)), Set([.removed, .added]))
+        XCTAssertTrue(changes.contains(where: { $0.path == "Payload/Demo.app/Notes.txt" && $0.kind == .added }))
+        XCTAssertTrue(changes.contains(where: { $0.path == "Payload/Demo.app/Readme.txt" && $0.kind == .removed }))
+
+        let newResource = "Payload/Demo.app/NewResource.txt"
+        try IPAPackageWorkspace.copyFile(from: replacement, to: newResource, in: package)
+        changes = try IPAPackageWorkspace.changes(from: baseline, in: package)
+        XCTAssertEqual(changes.filter { $0.kind == .added }.count, 2)
+        XCTAssertEqual(changes.filter { $0.kind == .removed }.count, 1)
+        XCTAssertThrowsError(try IPAPackageWorkspace.copyFile(
+            from: replacement, to: "Payload/Demo.app/Info.plist", in: package, replacing: true))
+        XCTAssertThrowsError(try IPAPackageWorkspace.copyFile(
+            from: replacement, to: "Payload/Demo.app/custom.entitlements", in: package))
+        XCTAssertThrowsError(try IPAPackageWorkspace.removeFile(
+            at: "Payload/Demo.app/embedded.mobileprovision", in: package))
+        XCTAssertThrowsError(try IPAPackageWorkspace.copyFile(
+            from: replacement, to: "../outside.txt", in: package))
+        let binaryPayload = workspace.appendingPathComponent("helper.bin")
+        try Data([0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0]).write(to: binaryPayload)
+        XCTAssertThrowsError(try IPAPackageWorkspace.copyFile(
+            from: binaryPayload, to: "Payload/Demo.app/helper.bin", in: package))
+        XCTAssertThrowsError(try IPAPackageWorkspace.renameFile(
+            at: "Payload/Demo.app/Demo", to: "Payload/Demo.app/renamed-executable", in: package))
+
+        try IPAPackageWorkspace.removeFile(at: newResource, in: package)
+        changes = try IPAPackageWorkspace.changes(from: baseline, in: package)
+        XCTAssertEqual(changes.filter { $0.kind == .added }.count, 1)
+        XCTAssertEqual(changes.filter { $0.kind == .removed }.count, 1)
+        XCTAssertEqual(try Data(contentsOf: source), originalArchiveBytes)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: appDirectory.appendingPathComponent("Notes.txt").path))
+
+        let output = workspace.appendingPathComponent("Exports/resources-edited.ipa")
+        let result = try IPAPackageWorkspace.repack(directory: package, to: output)
+        XCTAssertEqual(result.displayName, "Demo")
+        let integrity = IPAPackageIntegrityValidator().validate(output)
+        XCTAssertTrue(integrity.archiveMembersVerified)
+        XCTAssertNotNil(integrity.inspection)
+        XCTAssertEqual(try Data(contentsOf: source), originalArchiveBytes)
+    }
+
+    func testFailedReplacementRollsBackOriginalResource() throws {
+        let workspace = try makeTemporaryDirectory("IPAPackageReplacementRollback")
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let source = try makePackage(at: workspace.appendingPathComponent("source.ipa"))
+        let sourceBytes = try Data(contentsOf: source)
+        let package = try IPAPackageWorkspace.extract(from: source, into: workspace)
+        let info = package.appendingPathComponent("Payload/Demo.app/Info.plist")
+        let document = try WorkspacePlistDocument.load(at: info, workspace: workspace)
+        try document.replacingLeaf(
+            at: [.key("UIDeviceFamily"), .index(0)], with: .integer(99))
+            .write(to: info, workspace: workspace)
+
+        let originalResource = Data("original resource".utf8)
+        let incoming = workspace.appendingPathComponent("incoming.txt")
+        try Data("new replacement".utf8).write(to: incoming)
+        XCTAssertThrowsError(try IPAPackageWorkspace.copyFile(
+            from: incoming,
+            to: "Payload/Demo.app/Readme.txt",
+            in: package,
+            replacing: true))
+        XCTAssertEqual(
+            try Data(contentsOf: package.appendingPathComponent("Payload/Demo.app/Readme.txt")),
+            originalResource)
+        XCTAssertEqual(try Data(contentsOf: source), sourceBytes)
+    }
+
+    func testCancelledExtractionDoesNotPublishWorkspace() throws {
+        let workspace = try makeTemporaryDirectory("IPAPackageCancelledExtract")
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let source = try makePackage(at: workspace.appendingPathComponent("source.ipa"))
+        let control = ArchiveExtractionControl()
+        control.cancel()
+        XCTAssertThrowsError(try IPAPackageWorkspace.extract(
+            from: source, into: workspace, control: control))
+        let publishedWorkspaces = try FileManager.default.contentsOfDirectory(
+            at: workspace, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("IPA-Edit-") }
+        XCTAssertTrue(publishedWorkspaces.isEmpty)
+    }
+
     private func makePackage(at url: URL) throws -> URL {
         let appInfo = try PropertyListSerialization.data(
             fromPropertyList: [
@@ -209,6 +322,9 @@ final class IPAPackageWorkspaceTests: XCTestCase {
         try writer.addFile(
             path: "Payload/Demo.app/embedded.mobileprovision",
             data: Data("opaque profile fixture".utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/Readme.txt",
+            data: Data("original resource".utf8))
         try writer.write(to: url)
         return url
     }
