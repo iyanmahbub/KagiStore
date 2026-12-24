@@ -69,7 +69,7 @@ The eight IDs below are **the currently tracked subset**, not the complete featu
 | `SRC-001` | Source repository management and resilient refresh | Sources / Storefront | `SourceStore`, `SourceClient`, Sources UI, parser | PARTIALLY_IMPLEMENTED | KEEP | P1 |
 | `CAT-001` | Exact publication/version/link identity and provenance | Storefront / Library / Search | `SourceCatalog`, App Details, `LibraryEntry` provenance, `DownloadStore` | PARTIALLY_IMPLEMENTED | KEEP | P1 |
 | `APP-001` | App state, queue actions and explicit Library replacement | Storefront / Library / Downloads | App-management resolver, action menu, Library, DownloadStore | PARTIALLY_IMPLEMENTED | KEEP | P1 |
-| `IPA-001` | IPA inspection and staged package metadata editing | Tools / Signing Studio | IPA Inspector, `IPAInspector`, `PackageEditor`, signing engines | PARTIALLY_IMPLEMENTED | KEEP | P2 |
+| `IPA-001` | IPA inspection, package comparison, extension/dependency graph and staged metadata editing | Tools / Library / Signing Studio | IPA Inspector, `PackageComparisonService`, `PackageGraph`, `PackageEditor`, signing engines | PARTIALLY_IMPLEMENTED | KEEP | P2 |
 | `ARC-001` | Bounded archive extraction and durable recovery | Import / Library / IPA | File-backed reader, durable extraction store, Inspector/Library recovery UI | PARTIALLY_IMPLEMENTED | IMPROVE | P1 |
 | `SIGN-001` | Certificate signing, active engine routing and output verification | Signing Studio / Certificates | Native and Standard engines, signer selector, signing history | PARTIALLY_IMPLEMENTED | IMPROVE | P0 |
 | `PAIR-001` | Device discovery, pairing and installation transport | Device Center / Tools / Installation | Device links, pairing and install pipeline | PARTIALLY_IMPLEMENTED | IMPROVE | P0 |

@@ -28,6 +28,9 @@ struct IPAInspectionView: View {
     @State private var inspectionTask: Task<Void, Never>?
     @State private var packageComparison: PackageComparison?
     @State private var comparisonError: String?
+    @State private var comparisonLeftDigest: String?
+    @State private var comparisonRightDigest: String?
+    @State private var selectedRetainedEntryIDs: Set<String> = []
     @State private var scopedURLs: Set<URL> = []
     @State private var validatingDigest: String?
     @State private var failures: [(name: String, reason: String)] = []
@@ -36,9 +39,30 @@ struct IPAInspectionView: View {
     @State private var errorMessage: String?
     private let initialPackageURL: URL?
     @State private var didInspectInitialURL = false
+    private let maximumInspectedPackages = 16
 
     init(packageURL: URL? = nil) {
         self.initialPackageURL = packageURL
+    }
+
+    private var retainedPackageCandidates: [LibraryEntry] {
+        environment.libraryStore.entries.filter { entry in
+            guard let url = entry.packageURL else { return false }
+            return ["ipa", "tipa"].contains(url.pathExtension.lowercased())
+        }
+    }
+
+    private var retainedPackageEntries: [LibraryEntry] {
+        let root = AppEnvironment.workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        return retainedPackageCandidates.prefix(200).filter { entry in
+            guard let url = entry.packageURL, url.isFileURL,
+                ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+                let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                values.isRegularFile == true, values.isSymbolicLink != true
+            else { return false }
+            let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+            return resolved.path.hasPrefix(root.path + "/")
+        }
     }
 
     var body: some View {
@@ -90,6 +114,51 @@ struct IPAInspectionView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if !retainedPackageEntries.isEmpty {
+                Section("Retained Library packages (\(retainedPackageEntries.count))") {
+                    Text("Select retained packages to inspect alongside the current selection; each run is limited to 16 total inputs. Comparison uses actual archive contents; names and versions are selection labels only.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(Array(retainedPackageEntries.prefix(200))) { entry in
+                        Button {
+                            if selectedRetainedEntryIDs.contains(entry.bundleIdentifier) {
+                                selectedRetainedEntryIDs.remove(entry.bundleIdentifier)
+                            } else if reports.count + selectedRetainedEntryIDs.count < maximumInspectedPackages {
+                                selectedRetainedEntryIDs.insert(entry.bundleIdentifier)
+                            } else {
+                                errorMessage = "Inspection is limited to 16 total package inputs per run."
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
+                                    ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
+                                        ? Theme.accent : Color.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.name).font(.subheadline.weight(.medium))
+                                    Text("\(entry.bundleIdentifier) · Library package version \(entry.versionString)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if retainedPackageCandidates.count > 200 {
+                        Text("Only the first 200 retained package records are checked and shown here.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Button {
+                        inspectSelectedRetainedPackages()
+                    } label: {
+                        Label("Inspect selected retained packages (\(selectedRetainedEntryIDs.count))",
+                            systemImage: "arrow.clockwise")
+                    }
+                    .disabled(selectedRetainedEntryIDs.isEmpty || isInspecting || batchTask != nil)
+                }
+            }
+
             if isInspecting {
                 Section {
                     HStack(spacing: 10) {
@@ -119,6 +188,8 @@ struct IPAInspectionView: View {
                 reportSection(report)
                 if let manifest = manifestsByDigest[report.packageSHA256] {
                     packageAnalysisSection(report, manifest: manifest)
+                } else if !isInspecting {
+                    packageAnalysisUnavailableSection(report)
                 }
                 if let health = healthByDigest[report.packageSHA256] {
                     packageHealthSection(health)
@@ -128,7 +199,7 @@ struct IPAInspectionView: View {
             }
 
             if reports.count >= 2 {
-                comparisonSection(reports[0], reports[1])
+                comparisonSection
             }
         }
         .navigationTitle("IPA Inspector")
@@ -537,35 +608,12 @@ struct IPAInspectionView: View {
         Section("Bundle graph & static dependencies") {
             LabeledContent("Bundles inspected", value: "\(manifest.bundles.count)")
             LabeledContent("Run paths", value: "\(manifest.runPaths.count)")
-            LabeledContent("Dependency edges", value: "\(manifest.dependencies.count)")
+            LabeledContent("Dependency observations", value: "\(manifest.dependencies.count)")
             if manifest.nodeLimitReached || manifest.dependencyLimitReached {
                 Label("Analysis reached a bound; omitted evidence is unknown.", systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(Theme.warning)
             }
-            DisclosureGroup("Bundle hierarchy") {
-                ForEach(manifest.bundles) { bundle in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(bundle.displayName ?? bundle.path).font(.subheadline.weight(.medium))
-                        Text("\(bundle.kind.rawValue) · \(bundle.bundleIdentifier ?? "Identifier unavailable")")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text("Parent: \(bundle.parentPath ?? "package root") · version \(bundle.version ?? "unknown") (build \(bundle.build ?? "unknown"))")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Text("Executable: \(bundle.executablePath ?? "unresolved") · \(bundle.executablePresent.map { $0 ? "present" : "missing" } ?? "not established") · architectures: \(bundle.architectures.isEmpty ? "unknown" : bundle.architectures.joined(separator: ", "))")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Text("Profile: \(bundle.profileState.rawValue) · signature authentication: \(bundle.profileSignatureVerified.map { $0 ? "verified" : "not verified" } ?? "unknown") · entitlement keys: \(bundle.entitlementKeys.count)")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
-                }
-            }
-            DisclosureGroup("Dependency graph") {
-                ForEach(manifest.dependencies) { dependency in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(dependency.loadPath).font(.caption.monospaced())
-                        Text("\(dependency.sourceImagePath) · \(dependency.architecture ?? "architecture unknown") · \(dependency.resolution.rawValue)\(dependency.resolvedPath.map { " → " + $0 } ?? "")")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }.padding(.vertical, 2)
-                }
-            }
+            PackageGraphView(manifest: manifest)
             if !manifest.findings.isEmpty {
                 DisclosureGroup("Analysis findings (\(manifest.findings.count))") {
                     ForEach(manifest.findings) { finding in
@@ -581,6 +629,20 @@ struct IPAInspectionView: View {
             }
             Text("Dependency resolution and profile parsing are static observations only; no runtime compatibility, trust chain, or signing authorization is inferred.")
                 .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func packageAnalysisUnavailableSection(_ report: IPAInspectionReport) -> some View {
+        Section("Bundle graph unavailable") {
+            if let failure = failures.first(where: { $0.name == report.fileName }) {
+                Label("Package analysis did not complete: \(failure.reason)", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            } else {
+                ContentUnavailableView(
+                    "No completed graph analysis",
+                    systemImage: "point.3.connected.trianglepath.dotted",
+                    description: Text("Analysis was cancelled or unavailable. No bundle or dependency relationships are inferred without a completed manifest."))
+            }
         }
     }
 
@@ -697,33 +759,102 @@ struct IPAInspectionView: View {
         }.count
     }
 
-    private func comparisonSection(
-        _ first: IPAInspectionReport,
-        _ second: IPAInspectionReport
-    ) -> some View {
-        Section("Metadata comparison · first two packages") {
-            comparisonRow("Bundle ID", first.bundleIdentifier, second.bundleIdentifier)
-            comparisonRow("Version", first.version, second.version)
-            comparisonRow("Build", first.build, second.build)
-            comparisonRow("Minimum iOS", first.minimumOSVersion ?? "Unknown", second.minimumOSVersion ?? "Unknown")
-            comparisonRow("Architectures", first.architectures.joined(separator: ", "), second.architectures.joined(separator: ", "))
-            comparisonRow("Extension count", "\(first.extensionInventory.count)", "\(second.extensionInventory.count)")
-            comparisonRow("Profile", first.embeddedProfile?.applicationIdentifier ?? "None", second.embeddedProfile?.applicationIdentifier ?? "None")
-            comparisonRow("Entitlement keys", "\(first.embeddedEntitlementKeys.count)", "\(second.embeddedEntitlementKeys.count)")
-            comparisonRow("SHA-256", first.packageSHA256, second.packageSHA256)
-            if let packageComparison {
-                LabeledContent("Complete package bytes", value: packageComparison.packageBytesIdentical ? "Identical SHA-256" : "Different SHA-256")
+    private var comparisonSection: some View {
+        let first = reports[0]
+        let left = reports.first(where: { $0.packageSHA256 == comparisonLeftDigest }) ?? first
+        let fallbackRight = reports.first(where: { $0.packageSHA256 != left.packageSHA256 }) ?? reports[1]
+        let right = reports.first(where: { $0.packageSHA256 == comparisonRightDigest }) ?? fallbackRight
+        let taskKey = left.packageSHA256 + "|" + right.packageSHA256
+        return Section("Package comparison") {
+            Picker("Left package", selection: Binding(
+                get: { comparisonLeftDigest ?? first.packageSHA256 },
+                set: { comparisonLeftDigest = $0 })) {
+                    ForEach(reports, id: \.packageSHA256) { report in
+                        Text("\(report.fileName) · \(report.version) (\(report.build))")
+                            .tag(report.packageSHA256)
+                    }
+                }
+            Picker("Right package", selection: Binding(
+                get: { comparisonRightDigest ?? fallbackRight.packageSHA256 },
+                set: { comparisonRightDigest = $0 })) {
+                    ForEach(reports, id: \.packageSHA256) { report in
+                        Text("\(report.fileName) · \(report.version) (\(report.build))")
+                            .tag(report.packageSHA256)
+                    }
+                }
+            Text("Each side is matched to its inspected package SHA-256; file labels do not supply comparison data.")
+                .font(.caption).foregroundStyle(.secondary)
+
+            if left.packageSHA256 == right.packageSHA256 {
+                Label("Choose two different inspected packages.", systemImage: "arrow.left.arrow.right")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            } else if let packageComparison,
+                packageComparison.leftSHA256 == left.packageSHA256,
+                packageComparison.rightSHA256 == right.packageSHA256
+            {
+                LabeledContent("Complete package bytes", value: packageComparison.packageBytesIdentical
+                    ? "Identical SHA-256" : "Different SHA-256")
                 LabeledContent("Inspected executable comparison", value: packageComparison.executableComparison.displayTitle)
                 if packageComparison.provenanceConflict {
                     Label("Different publication provenance is recorded for these packages.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.warning)
                 }
-                if packageComparison.metadataComparisonIncomplete {
-                    Label("Some metadata exceeded safe comparison bounds.", systemImage: "questionmark.circle")
+                if packageComparison.metadataComparisonIncomplete || packageComparison.graphAnalysisIncomplete {
+                    Label("Some bundle or dependency evidence was unavailable or exceeded safe analysis bounds.",
+                        systemImage: "questionmark.circle")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+                let riskFields: Set<String> = ["Bundle identifier", "Minimum OS", "Architectures"]
+                let risky = packageComparison.metadataDifferences.contains { riskFields.contains($0.field) }
+                    || packageComparison.componentDifferences.contains {
+                        ["Extension", "Framework", "Watch app", "Static dependency", "Run path"]
+                            .contains($0.category)
+                    }
+                if risky {
+                    Label("Bundle identity, deployment target, architecture, or nested-component changes may affect signing or compatibility. Review before replacing a retained package.",
+                        systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(Theme.warning)
                 }
                 ForEach(packageComparison.metadataDifferences) { difference in
                     comparisonRow(difference.field, difference.left ?? "Unavailable", difference.right ?? "Unavailable")
+                }
+                if !packageComparison.componentDifferences.isEmpty {
+                    DisclosureGroup("Added, removed, or changed components (\(packageComparison.componentDifferences.count))") {
+                        ForEach(packageComparison.componentDifferences) { difference in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("\(difference.change.rawValue.capitalized) · \(difference.category)",
+                                    systemImage: componentChangeSymbol(difference.change))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(difference.change == .changed ? Theme.warning : Theme.accent)
+                                Text(difference.path).font(.caption2.monospaced()).textSelection(.enabled)
+                                if let leftSummary = difference.leftSummary {
+                                    Text("Left · \(leftSummary)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                if let rightSummary = difference.rightSummary {
+                                    Text("Right · \(rightSummary)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                } else if !packageComparison.graphAnalysisIncomplete {
+                    Label("No bundle or static dependency component changes were observed.", systemImage: "checkmark.circle")
+                        .font(.caption).foregroundStyle(Theme.success)
+                }
+                if !packageComparison.identifierCollisions.isEmpty {
+                    DisclosureGroup("Bundle identifier collisions (\(packageComparison.identifierCollisions.count))") {
+                        ForEach(packageComparison.identifierCollisions) { collision in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label("\(collision.side) package · \(collision.bundleIdentifier)",
+                                    systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
+                                ForEach(collision.bundlePaths, id: \.self) { path in
+                                    Text(path).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 3)
+                        }
+                    }
                 }
                 if !packageComparison.addedExecutablePaths.isEmpty {
                     diagnosticGroup("Added executable images", paths: packageComparison.addedExecutablePaths)
@@ -742,32 +873,58 @@ struct IPAInspectionView: View {
                     .font(.footnote).foregroundStyle(Theme.warning)
             } else {
                 ProgressView("Comparing inspected package evidence…")
-                    .task(id: first.packageSHA256 + second.packageSHA256) {
-                        guard let leftURL = packageURLsByDigest[first.packageSHA256],
-                            let rightURL = packageURLsByDigest[second.packageSHA256]
+                    .task(id: taskKey) {
+                        packageComparison = nil
+                        comparisonError = nil
+                        guard left.packageSHA256 != right.packageSHA256,
+                            let leftURL = packageURLsByDigest[left.packageSHA256],
+                            let rightURL = packageURLsByDigest[right.packageSHA256]
                         else {
-                            comparisonError = "The original package URL is no longer available."
+                            comparisonError = "A distinct inspected package file is no longer available. Reinspect both packages."
                             return
                         }
                         let leftSource = PackageComparisonService.Source(
-                            report: first, packageURL: leftURL,
-                            sourceProvenance: environment.libraryStore.entries.first(where: { $0.packageURL == leftURL })?.sourceProvenance)
+                            report: left,
+                            packageURL: leftURL,
+                            sourceProvenance: environment.libraryStore.entries.first(where: {
+                                $0.packageURL?.standardizedFileURL == leftURL.standardizedFileURL
+                            })?.sourceProvenance,
+                            manifest: manifestsByDigest[left.packageSHA256])
                         let rightSource = PackageComparisonService.Source(
-                            report: second, packageURL: rightURL,
-                            sourceProvenance: environment.libraryStore.entries.first(where: { $0.packageURL == rightURL })?.sourceProvenance)
+                            report: right,
+                            packageURL: rightURL,
+                            sourceProvenance: environment.libraryStore.entries.first(where: {
+                                $0.packageURL?.standardizedFileURL == rightURL.standardizedFileURL
+                            })?.sourceProvenance,
+                            manifest: manifestsByDigest[right.packageSHA256])
                         do {
                             packageComparison = try await PackageComparisonService.compareInBackground(
                                 leftSource, rightSource)
                         } catch is CancellationError {
                             return
                         } catch {
-                            comparisonError = "Comparison stopped: \\(error.localizedDescription)"
+                            comparisonError = "Comparison stopped: \(error.localizedDescription)"
                         }
                     }
             }
-            Text("Static executable-image comparisons are bounded and cannot establish runtime behavior, signature authenticity, target compatibility, or signing authorization.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text("Static dependency observations do not establish runtime dependency resolution, app compatibility, signature authenticity, or signing authorization.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onChange(of: comparisonLeftDigest) { _, _ in
+            packageComparison = nil
+            comparisonError = nil
+        }
+        .onChange(of: comparisonRightDigest) { _, _ in
+            packageComparison = nil
+            comparisonError = nil
+        }
+    }
+
+    private func componentChangeSymbol(_ change: PackageComparison.ComponentChange) -> String {
+        switch change {
+        case .added: "plus.circle"
+        case .removed: "minus.circle"
+        case .changed: "arrow.triangle.2.circlepath"
         }
     }
 
@@ -850,6 +1007,18 @@ struct IPAInspectionView: View {
         }
     }
 
+    private func inspectSelectedRetainedPackages() {
+        let chosen = retainedPackageEntries.filter {
+            selectedRetainedEntryIDs.contains($0.bundleIdentifier)
+        }.compactMap(\.packageURL)
+        guard !chosen.isEmpty else { return }
+        let existing = reports.compactMap { packageURLsByDigest[$0.packageSHA256] }
+        var seen = Set<URL>()
+        let combined = (existing + chosen).filter { seen.insert($0.standardizedFileURL).inserted }
+        selectedRetainedEntryIDs.removeAll()
+        inspectPackages(combined)
+    }
+
     private func handleSelection(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else {
             if case .failure(let error) = result { errorMessage = error.localizedDescription }
@@ -864,11 +1033,17 @@ struct IPAInspectionView: View {
     }
 
     private func inspectPackages(_ packages: [URL]) {
+        let boundedPackages = Array(packages.prefix(maximumInspectedPackages))
+        if packages.count > maximumInspectedPackages {
+            errorMessage = "Inspection is limited to the first 16 selected packages per run."
+        }
         scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
         scopedURLs.removeAll()
         packageURLsByDigest.removeAll()
         packageComparison = nil
         comparisonError = nil
+        comparisonLeftDigest = nil
+        comparisonRightDigest = nil
         manifestsByDigest.removeAll()
         healthByDigest.removeAll()
         batchResults = []
@@ -876,8 +1051,9 @@ struct IPAInspectionView: View {
         isInspecting = true
         reports = []
         failures = []
+        selectedRetainedEntryIDs.removeAll()
         inspectionTask = Task { @MainActor in
-            for url in packages {
+            for url in boundedPackages {
                 guard !Task.isCancelled else { break }
                 let hasAccess = url.startAccessingSecurityScopedResource()
                 if hasAccess { scopedURLs.insert(url) }
@@ -894,6 +1070,13 @@ struct IPAInspectionView: View {
                         continue
                     }
                     reports.append(report)
+                    if comparisonLeftDigest == nil {
+                        comparisonLeftDigest = report.packageSHA256
+                    } else if comparisonRightDigest == nil,
+                        comparisonLeftDigest != report.packageSHA256
+                    {
+                        comparisonRightDigest = report.packageSHA256
+                    }
                     packageURLsByDigest[report.packageSHA256] = url
                     let manifest = try await PackageAnalysisService.manifestInBackground(for: url, report: report)
                     manifestsByDigest[report.packageSHA256] = manifest

@@ -146,6 +146,297 @@ final class PackageOperationsTests: XCTestCase {
             }
     }
 
+    func testComparisonIdenticalPackageBytesAndDeterministicExport() throws {
+        let left = try makePackage()
+        let right = FileManager.default.temporaryDirectory
+            .appendingPathComponent("package-operations-copy-\(UUID().uuidString).ipa")
+        try FileManager.default.copyItem(at: left, to: right)
+        defer {
+            try? FileManager.default.removeItem(at: left)
+            try? FileManager.default.removeItem(at: right)
+        }
+
+        let first = try comparePackages(left, right)
+        let second = try comparePackages(left, right)
+
+        XCTAssertTrue(first.packageBytesIdentical)
+        XCTAssertEqual(first.executableComparison, .identicalPackageBytes)
+        XCTAssertTrue(first.componentDifferences.isEmpty)
+        XCTAssertEqual(first.exportJSON, second.exportJSON)
+    }
+
+    func testComparisonReportsVersionOnlyChangeAndBundleSummary() throws {
+        let left = try makePackage(version: "1.0")
+        let right = try makePackage(version: "2.0")
+        defer {
+            try? FileManager.default.removeItem(at: left)
+            try? FileManager.default.removeItem(at: right)
+        }
+
+        let comparison = try comparePackages(left, right)
+
+        XCTAssertTrue(comparison.metadataDifferences.contains { $0.field == "Version" })
+        let appChange = try XCTUnwrap(comparison.componentDifferences.first {
+            $0.category == "App bundle" && $0.path == "Payload/Demo.app"
+        })
+        XCTAssertEqual(appChange.change, .changed)
+        XCTAssertTrue(appChange.leftSummary?.contains("version 1.0") == true)
+        XCTAssertTrue(appChange.rightSummary?.contains("version 2.0") == true)
+    }
+
+    func testComparisonDetectsAddedRemovedExtensionsAndBundleIdentifierChanges() throws {
+        let baseline = try makePackage()
+        let added = try makePackage(nested: [
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil),
+        ])
+        let changedID = try makePackage(nested: [
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share.v2", "Share", nil),
+        ])
+        defer {
+            try? FileManager.default.removeItem(at: baseline)
+            try? FileManager.default.removeItem(at: added)
+            try? FileManager.default.removeItem(at: changedID)
+        }
+
+        let addition = try comparePackages(baseline, added)
+        XCTAssertTrue(addition.componentDifferences.contains {
+            $0.category == "Extension" && $0.change == .added
+                && $0.path == "Payload/Demo.app/PlugIns/Share.appex"
+        })
+        let removal = try comparePackages(added, baseline)
+        XCTAssertTrue(removal.componentDifferences.contains {
+            $0.category == "Extension" && $0.change == .removed
+        })
+        let identifierChange = try comparePackages(added, changedID)
+        XCTAssertTrue(identifierChange.componentDifferences.contains {
+            $0.category == "Extension" && $0.change == .changed
+                && $0.rightSummary?.contains("com.example.share.v2") == true
+        })
+    }
+
+    func testComparisonDetectsAddedFrameworksAndChangedProfileEntitlementKeys() throws {
+        let baseline = try makePackage()
+        let framework = try makePackage(nested: [
+            ("Payload/Demo.app/Frameworks/Extra.framework", "com.example.extra", "Extra", nil),
+        ])
+        func profile(extraKeys: [String]) throws -> Data {
+            var entitlements: [String: Any] = [
+                "application-identifier": "TEAM123456.com.example.demo",
+            ]
+            for key in extraKeys { entitlements[key] = true }
+            return try PropertyListSerialization.data(fromPropertyList: [
+                "UUID": UUID().uuidString,
+                "ExpirationDate": Date(timeIntervalSince1970: 2_000_000_000),
+                "Entitlements": entitlements,
+                "ApplicationIdentifierPrefix": ["TEAM123456"],
+            ], format: .xml, options: 0)
+        }
+        let leftProfile = try makePackage(profile: profile(extraKeys: []))
+        let rightProfile = try makePackage(profile: profile(extraKeys: ["com.apple.developer.networking.wifi-info"]))
+        defer {
+            try? FileManager.default.removeItem(at: baseline)
+            try? FileManager.default.removeItem(at: framework)
+            try? FileManager.default.removeItem(at: leftProfile)
+            try? FileManager.default.removeItem(at: rightProfile)
+        }
+
+        let frameworkComparison = try comparePackages(baseline, framework)
+        XCTAssertTrue(frameworkComparison.componentDifferences.contains {
+            $0.category == "Framework" && $0.change == .added
+        })
+        let profileComparison = try comparePackages(leftProfile, rightProfile)
+        XCTAssertTrue(profileComparison.componentDifferences.contains {
+            $0.category == "App bundle" && $0.change == .changed
+                && $0.rightSummary?.contains("com.apple.developer.networking.wifi-info") == true
+        })
+    }
+
+    func testComparisonHighlightsConflictingIdentifiersAndChangedArchitectures() throws {
+        let ordinary = try makePackage()
+        let duplicateIdentifier = try makePackage(nested: [
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.demo", "Share", nil),
+        ])
+        let differentArchitecture = try makePackage(executable: makeMachO(cpuType: 0x0100_0007))
+        defer {
+            try? FileManager.default.removeItem(at: ordinary)
+            try? FileManager.default.removeItem(at: duplicateIdentifier)
+            try? FileManager.default.removeItem(at: differentArchitecture)
+        }
+
+        let collision = try comparePackages(ordinary, duplicateIdentifier)
+        XCTAssertTrue(collision.identifierCollisions.contains {
+            $0.side == "Right" && $0.bundleIdentifier == "com.example.demo"
+                && $0.bundlePaths.count == 2
+        })
+        let architecture = try comparePackages(ordinary, differentArchitecture)
+        XCTAssertTrue(architecture.metadataDifferences.contains { $0.field == "Architectures" })
+        XCTAssertTrue(architecture.componentDifferences.contains {
+            $0.category == "App bundle" && $0.change == .changed
+        })
+    }
+
+    func testComparisonReportsAddedRemovedAndUnresolvedDependencies() throws {
+        let noDependency = try makePackage()
+        let unresolved = try makePackage(executable: makeMachO(
+            load: "@rpath/libMissing.dylib", runPath: "@loader_path/Frameworks"))
+        defer {
+            try? FileManager.default.removeItem(at: noDependency)
+            try? FileManager.default.removeItem(at: unresolved)
+        }
+
+        let added = try comparePackages(noDependency, unresolved)
+        XCTAssertTrue(added.componentDifferences.contains {
+            $0.category == "Static dependency" && $0.change == .added
+                && $0.rightSummary?.contains("unresolved") == true
+        })
+        XCTAssertTrue(added.componentDifferences.contains {
+            $0.category == "Run path" && $0.change == .added
+        })
+        let removed = try comparePackages(unresolved, noDependency)
+        XCTAssertTrue(removed.componentDifferences.contains {
+            $0.category == "Static dependency" && $0.change == .removed
+        })
+        let report = try IPAInspectionService().inspect(unresolved)
+        let manifest = try PackageAnalysisService.manifest(for: unresolved, report: report)
+        let graph = PackageGraph(manifest: manifest)
+        XCTAssertTrue(graph.dependencyObservations.contains {
+            $0.loadPath == "@rpath/libMissing.dylib" && $0.resolution == .unresolved
+        })
+        XCTAssertFalse(graph.edges.contains {
+            $0.relationship == .staticDependency && $0.targetPath.contains("libMissing")
+        })
+    }
+
+    func testGraphBuildsDistinctContainmentAndResolvedStaticEdges() throws {
+        let package = try makePackage(
+            nested: [("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil)],
+            dylibs: [("Payload/Demo.app/Frameworks/libThing.dylib", makeMachO(fileType: 6))],
+            executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"))
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        let graph = PackageGraph(manifest: manifest)
+
+        XCTAssertTrue(graph.nodes.contains { $0.kind == .appExtension })
+        XCTAssertTrue(graph.edges.contains {
+            $0.relationship == .archiveContainment
+                && $0.sourcePath == "Payload/Demo.app"
+                && $0.targetPath == "Payload/Demo.app/PlugIns/Share.appex"
+        })
+        XCTAssertTrue(graph.edges.contains {
+            $0.relationship == .staticDependency
+                && $0.targetPath == "Payload/Demo.app/Frameworks/libThing.dylib"
+        })
+        let repeatedGraph = PackageGraph(manifest: manifest)
+        XCTAssertEqual(graph.nodes, repeatedGraph.nodes)
+        XCTAssertEqual(graph.edges, repeatedGraph.edges)
+        let nodePaths = Set(graph.nodes.map(\.path))
+        XCTAssertTrue(graph.edges.allSatisfy {
+            nodePaths.contains($0.sourcePath) && nodePaths.contains($0.targetPath)
+        })
+        XCTAssertNotEqual(PackageGraph.Relationship.archiveContainment, .staticDependency)
+    }
+
+    func testAmbiguousDependencyIsObservedWithoutInventingAResolvedEdge() throws {
+        let package = try makePackage(
+            executable: makeMachO(
+                load: "@rpath/libDual.dylib",
+                runPath: "@loader_path/Frameworks",
+                additionalRunPaths: ["@loader_path/PlugIns/Share.appex/Frameworks"]),
+            nested: [("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil)],
+            dylibs: [
+                ("Payload/Demo.app/Frameworks/libDual.dylib", makeMachO(fileType: 6)),
+                ("Payload/Demo.app/PlugIns/Share.appex/Frameworks/libDual.dylib", makeMachO(fileType: 6)),
+            ])
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        let graph = PackageGraph(manifest: manifest)
+
+        XCTAssertTrue(graph.dependencyObservations.contains {
+            $0.loadPath == "@rpath/libDual.dylib" && $0.resolution == .ambiguous
+        })
+        XCTAssertFalse(graph.edges.contains {
+            $0.relationship == .staticDependency && $0.label.contains("libDual.dylib")
+        })
+    }
+
+    func testMissingMalformedAndLargeBundleMetadataRemainExplicitlyIncomplete() throws {
+        let missing = try makePackage(omitRootInfo: true)
+        let malformed = try makePackage(malformedRootInfo: true)
+        let manyBundles = try makePackage(nested: (0..<515).map { index in
+            ("Payload/Demo.app/PlugIns/Ext\(index).appex", "com.example.ext\(index)", "Ext\(index)", nil)
+        })
+        defer {
+            try? FileManager.default.removeItem(at: missing)
+            try? FileManager.default.removeItem(at: malformed)
+            try? FileManager.default.removeItem(at: manyBundles)
+        }
+
+        let missingManifest = try PackageAnalysisService.manifest(for: missing)
+        let malformedManifest = try PackageAnalysisService.manifest(for: malformed)
+        let boundedManifest = try PackageAnalysisService.manifest(for: manyBundles)
+        XCTAssertTrue(missingManifest.findings.contains { $0.id.hasPrefix("bundle-info-") })
+        XCTAssertTrue(PackageGraph(manifest: missingManifest).analysisIncomplete)
+        XCTAssertTrue(malformedManifest.findings.contains { $0.id.hasPrefix("bundle-info-") })
+        XCTAssertTrue(boundedManifest.nodeLimitReached)
+        XCTAssertTrue(PackageGraph(manifest: boundedManifest).analysisIncomplete)
+        XCTAssertLessThanOrEqual(PackageGraph(manifest: boundedManifest).nodes.count, 1_024)
+
+        let invalid = FileManager.default.temporaryDirectory
+            .appendingPathComponent("malformed-package-\(UUID().uuidString).ipa")
+        try Data("not a ZIP".utf8).write(to: invalid)
+        defer { try? FileManager.default.removeItem(at: invalid) }
+        XCTAssertThrowsError(try PackageAnalysisService.manifest(for: invalid))
+    }
+
+    func testComparisonMarksIncompleteManifestInsteadOfClaimingRemovedBundles() throws {
+        let left = try makePackage()
+        let right = try makePackage(version: "2.0")
+        defer {
+            try? FileManager.default.removeItem(at: left)
+            try? FileManager.default.removeItem(at: right)
+        }
+        let report = try IPAInspectionService().inspect(left)
+        let incomplete = PackageManifest(
+            packageSHA256: report.packageSHA256, bundles: [], runPaths: [], dependencies: [],
+            findings: [], nodeLimitReached: false, dependencyLimitReached: false)
+        let rightReport = try IPAInspectionService().inspect(right)
+
+        let result = try PackageComparisonService.compare(
+            .init(report: report, packageURL: left, manifest: incomplete),
+            .init(report: rightReport, packageURL: right))
+
+        XCTAssertTrue(result.graphAnalysisIncomplete)
+        XCTAssertTrue(result.componentDifferences.isEmpty)
+    }
+
+    func testComparisonCancellationBeforeWorkStartsThrowsCancellation() async throws {
+        let left = try makePackage()
+        let right = try makePackage(version: "2.0")
+        defer {
+            try? FileManager.default.removeItem(at: left)
+            try? FileManager.default.removeItem(at: right)
+        }
+        let leftReport = try IPAInspectionService().inspect(left)
+        let rightReport = try IPAInspectionService().inspect(right)
+        let gate = DispatchSemaphore(value: 0)
+        let task = Task.detached {
+            gate.wait()
+            return try PackageComparisonService.compare(
+                .init(report: leftReport, packageURL: left),
+                .init(report: rightReport, packageURL: right))
+        }
+        task.cancel()
+        gate.signal()
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled comparison should stop before package analysis.")
+        } catch is CancellationError {
+            // Expected: cancellation is checked before reading package data.
+        }
+    }
+
     func testBatchValidationKeepsPerItemFailuresAndReportsCancellation() async throws {
         let valid = try makePackage()
         let invalid = FileManager.default.temporaryDirectory
@@ -192,17 +483,35 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertTrue(health.exportJSON.contains("runtimeCompatibilityClaimed"))
     }
 
+    private func comparePackages(_ leftURL: URL, _ rightURL: URL) throws -> PackageComparison {
+        let inspector = IPAInspectionService()
+        let leftReport = try inspector.inspect(leftURL)
+        let rightReport = try inspector.inspect(rightURL)
+        let leftManifest = try PackageAnalysisService.manifest(for: leftURL, report: leftReport)
+        let rightManifest = try PackageAnalysisService.manifest(for: rightURL, report: rightReport)
+        return try PackageComparisonService.compare(
+            .init(report: leftReport, packageURL: leftURL, manifest: leftManifest),
+            .init(report: rightReport, packageURL: rightURL, manifest: rightManifest))
+    }
+
     private func makePackage(
         version: String = "1.0",
         executable: Data? = nil,
         resource: String = "stable",
         nested: [(String, String, String, Data?)] = [],
         dylibs: [(String, Data)] = [],
-        profile: Data? = nil
+        profile: Data? = nil,
+        identifier: String = "com.example.demo",
+        omitRootInfo: Bool = false,
+        malformedRootInfo: Bool = false
     ) throws -> URL {
         var writer = ZipArchiveWriter()
-        try writer.addFile(path: "Payload/Demo.app/Info.plist", data: try infoPlist(
-            identifier: "com.example.demo", executable: "Demo", version: version))
+        if !omitRootInfo {
+            let rootInfo = malformedRootInfo
+                ? Data("malformed plist".utf8)
+                : try infoPlist(identifier: identifier, executable: "Demo", version: version)
+            try writer.addFile(path: "Payload/Demo.app/Info.plist", data: rootInfo)
+        }
         try writer.addFile(path: "Payload/Demo.app/Demo", data: executable ?? makeMachO())
         try writer.addFile(path: "Payload/Demo.app/Resources/readme.txt", data: Data(resource.utf8))
         if let profile {
@@ -237,12 +546,14 @@ final class PackageOperationsTests: XCTestCase {
     private func makeMachO(
         load: String? = nil,
         runPath: String? = nil,
+        additionalRunPaths: [String] = [],
         cpuType: UInt32 = 0x0100_000C,
         fileType: UInt32 = 2
     ) -> Data {
         var commands = Data()
-        if let runPath {
-            commands.appendLoadCommand(0x8000_001C, string: runPath, nameOffset: 12)
+        let allRunPaths = ([runPath].compactMap { $0 }) + additionalRunPaths
+        for path in allRunPaths {
+            commands.appendLoadCommand(0x8000_001C, string: path, nameOffset: 12)
         }
         if let load {
             commands.appendLoadCommand(0x0000_000C, string: load, nameOffset: 24)
@@ -251,7 +562,7 @@ final class PackageOperationsTests: XCTestCase {
         data.appendLittleEndian(cpuType)
         data.appendLittleEndian(0)
         data.appendLittleEndian(fileType)
-        data.appendLittleEndian(UInt32((runPath == nil ? 0 : 1) + (load == nil ? 0 : 1)))
+        data.appendLittleEndian(UInt32(allRunPaths.count + (load == nil ? 0 : 1)))
         data.appendLittleEndian(UInt32(commands.count))
         data.appendLittleEndian(0)
         data.appendLittleEndian(0)

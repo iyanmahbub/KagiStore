@@ -130,7 +130,7 @@
     },
     {
       "id":"IPA-001",
-      "function":"Inspect IPA/TIPA package structure and metadata, present advisory compatibility/entitlement/signature findings, and apply user-requested metadata edits only to a staged package before signing.",
+      "function":"Inspect IPA/TIPA package structure, compare retained package contents and component changes, interactively review bounded extension/dependency graph evidence, present advisory findings, and apply user-requested metadata edits only to a staged package before signing.",
       "product_area":"IPA Inspector / Signing Studio / Files",
       "workstream":"4. Advanced Tools",
       "source_evidence":[
@@ -142,10 +142,10 @@
       "license_dependency_constraints":"No source reuse; reviewed comparison sources are GPL-3.0 with separately licensed nested components.",
       "kagistore_destinations":["KagiStoreKit/Sources/IPA/Inspection/IPAInspector.swift","KagiStoreKit/Sources/IPA/Modification/PackageEditor.swift","KagiStore/Features/Tools/IPAInspectionView.swift","KagiStore/Features/Signing/"],
       "status":"PARTIALLY_IMPLEMENTED",
-      "integration_evidence":"Progress note documents inspection findings/limitations and staged package editing before signing; original package remains unchanged in the described workflow.",
-      "gap":"Map each visible inspection/edit field to tests and both active signing engines; validate iOS 17 compatibility and real fixture coverage.",
+      "integration_evidence":"Existing bounded IPA inspection and PackageAnalysisService results feed PackageComparisonService and PackageGraph; IPA Inspector supports inspected multi-package selection and Library-retained package selection, deterministic diff export, interactive containment/static-dependency exploration, and explicit incomplete/unresolved evidence states. Focused XCTest sources cover comparison and graph logic but have not run without the Apple toolchain.",
+      "gap":"Run the focused Swift/XCTest suite and verify iOS 17 UI behavior on Apple tooling; broader IPA field-to-test mapping and real-device compatibility remain unverified.",
       "integration_work":"Preserve package inspection/editing and explicit signature invalidation notice; never present advisory compatibility as install guarantee.",
-      "kagistore_tests":"Package editing/IPA inspection tests are present in source; not executed.",
+      "kagistore_tests":"Package editing/IPA inspection tests plus new PackageOperations comparison/graph tests are present in source; XCTest not run in this environment.",
       "upstream_tests":"Quill core test path found; not run.",
       "ci":"No pass claimed.",
       "priority":"P2",

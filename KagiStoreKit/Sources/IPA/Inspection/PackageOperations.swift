@@ -161,7 +161,54 @@ public struct PackageComparison: Codable, Sendable, Equatable {
     public let metadataComparisonIncomplete: Bool
     public let leftSHA256: String
     public let rightSHA256: String
+    public enum ComponentChange: String, Codable, Sendable, Equatable {
+        case added
+        case removed
+        case changed
+    }
+
+    public struct ComponentDifference: Codable, Sendable, Equatable, Identifiable {
+        public let category: String
+        public let path: String
+        public let change: ComponentChange
+        public let leftSummary: String?
+        public let rightSummary: String?
+        public var id: String { "\(category)|\(path)" }
+
+        public init(
+            category: String, path: String, change: ComponentChange,
+            leftSummary: String?, rightSummary: String?
+        ) {
+            self.category = safePackageOperationText(category, limit: 128) ?? "Component"
+            self.path = safePackageOperationText(path, limit: 3_072) ?? "Path unavailable"
+            self.change = change
+            self.leftSummary = safePackageOperationText(leftSummary, limit: 2_048)
+            self.rightSummary = safePackageOperationText(rightSummary, limit: 2_048)
+        }
+    }
+
+    public struct IdentifierCollision: Codable, Sendable, Equatable, Identifiable {
+        public let side: String
+        public let bundleIdentifier: String
+        public let bundlePaths: [String]
+        public let omittedBundlePathCount: Int
+        public var id: String { "\(side)|\(bundleIdentifier)" }
+
+        public init(side: String, bundleIdentifier: String, bundlePaths: [String]) {
+            self.side = safePackageOperationText(side, limit: 16) ?? "Package"
+            self.bundleIdentifier = safePackageOperationText(bundleIdentifier, limit: 256)
+                ?? "Identifier redacted"
+            self.bundlePaths = Array(bundlePaths.prefix(32).compactMap {
+                safePackageOperationText($0, limit: 512)
+            })
+            self.omittedBundlePathCount = max(0, bundlePaths.count - 32)
+        }
+    }
+
     public let metadataDifferences: [Difference]
+    public let componentDifferences: [ComponentDifference]
+    public let identifierCollisions: [IdentifierCollision]
+    public let graphAnalysisIncomplete: Bool
     public let addedExecutablePaths: [String]
     public let removedExecutablePaths: [String]
     public let changedExecutablePaths: [String]
@@ -179,11 +226,147 @@ public struct PackageComparison: Codable, Sendable, Equatable {
     }
 }
 
+/// A bounded, deterministic projection of a package manifest for interactive
+/// graph presentation. Containment is derived from inspected archive bundle
+/// paths; dependency links are static Mach-O load-path observations only.
+public struct PackageGraph: Sendable, Equatable {
+    public enum NodeKind: String, Sendable, Equatable {
+        case app
+        case watchApp
+        case appExtension
+        case framework
+        case executable
+        case dynamicLibrary
+        case image
+    }
+
+    public enum Relationship: String, Sendable, Hashable {
+        case archiveContainment
+        case staticDependency
+    }
+
+    public struct Node: Sendable, Equatable, Identifiable {
+        public let path: String
+        public let title: String
+        public let kind: NodeKind
+        public let bundleIdentifier: String?
+        public var id: String { path }
+    }
+
+    public struct Edge: Sendable, Hashable, Identifiable {
+        public let sourcePath: String
+        public let targetPath: String
+        public let relationship: Relationship
+        public let label: String
+        public var id: String { "\(relationship.rawValue)|\(sourcePath)|\(targetPath)|\(label)" }
+    }
+
+    public let nodes: [Node]
+    public let edges: [Edge]
+    public let dependencyObservations: [PackageManifest.Dependency]
+    public let analysisIncomplete: Bool
+
+    public init(manifest: PackageManifest) {
+        var nodeByPath: [String: Node] = [:]
+        for bundle in manifest.bundles {
+            let title = bundle.displayName.flatMap { $0.isEmpty ? nil : $0 }
+                ?? URL(fileURLWithPath: bundle.path).lastPathComponent
+            nodeByPath[bundle.path] = Node(
+                path: bundle.path, title: title, kind: NodeKind(rawValue: bundle.kind.rawValue) ?? .app,
+                bundleIdentifier: bundle.bundleIdentifier)
+            if let executable = bundle.executablePath, bundle.executablePresent == true {
+                nodeByPath[executable] = Node(
+                    path: executable,
+                    title: URL(fileURLWithPath: executable).lastPathComponent,
+                    kind: .executable,
+                    bundleIdentifier: bundle.bundleIdentifier)
+            }
+        }
+        for dependency in manifest.dependencies {
+            if nodeByPath[dependency.sourceImagePath] == nil {
+                nodeByPath[dependency.sourceImagePath] = Node(
+                    path: dependency.sourceImagePath,
+                    title: URL(fileURLWithPath: dependency.sourceImagePath).lastPathComponent,
+                    kind: dependency.sourceImagePath.lowercased().hasSuffix(".dylib")
+                        ? .dynamicLibrary : .image,
+                    bundleIdentifier: nil)
+            }
+            if let target = dependency.resolvedPath, nodeByPath[target] == nil {
+                nodeByPath[target] = Node(
+                    path: target,
+                    title: URL(fileURLWithPath: target).lastPathComponent,
+                    kind: target.lowercased().hasSuffix(".dylib") ? .dynamicLibrary : .image,
+                    bundleIdentifier: nil)
+            }
+        }
+        let nodes = nodeByPath.values.sorted { $0.path < $1.path }
+        let byBundlePath = Dictionary(uniqueKeysWithValues: manifest.bundles.map { ($0.path, $0) })
+        var edges: [Edge] = []
+        for bundle in manifest.bundles {
+            if let parent = bundle.parentPath, byBundlePath[parent] != nil {
+                edges.append(Edge(
+                    sourcePath: parent, targetPath: bundle.path,
+                    relationship: .archiveContainment, label: "contained bundle"))
+            }
+            if let executable = bundle.executablePath, bundle.executablePresent == true,
+                nodeByPath[executable] != nil
+            {
+                edges.append(Edge(
+                    sourcePath: bundle.path, targetPath: executable,
+                    relationship: .archiveContainment, label: "declared executable"))
+            }
+        }
+        for dependency in manifest.dependencies {
+            guard let target = dependency.resolvedPath,
+                dependency.resolution == .bundled || dependency.resolution == .architectureMismatch
+            else { continue }
+            let label = "\(dependency.resolution.rawValue) · \(dependency.architecture ?? "architecture unknown") · \(dependency.loadPath)"
+            edges.append(Edge(
+                sourcePath: dependency.sourceImagePath, targetPath: target,
+                relationship: .staticDependency, label: label))
+        }
+        let selectedNodes = Array(nodes.prefix(1_024))
+        let selectedNodePaths = Set(selectedNodes.map(\.path))
+        let selectedEdges = Set(edges).filter {
+            selectedNodePaths.contains($0.sourcePath) && selectedNodePaths.contains($0.targetPath)
+        }.sorted {
+            let leftKey = [$0.relationship.rawValue, $0.sourcePath, $0.targetPath, $0.label]
+            let rightKey = [$1.relationship.rawValue, $1.sourcePath, $1.targetPath, $1.label]
+            return leftKey.lexicographicallyPrecedes(rightKey)
+        }
+        self.nodes = selectedNodes
+        self.edges = Array(selectedEdges.prefix(2_560))
+        self.dependencyObservations = manifest.dependencies.sorted {
+            [ $0.sourceImagePath, $0.architecture ?? "", $0.loadPath, $0.resolution.rawValue ]
+                .lexicographicallyPrecedes([
+                    $1.sourceImagePath, $1.architecture ?? "", $1.loadPath, $1.resolution.rawValue,
+                ])
+        }
+        self.analysisIncomplete = manifest.nodeLimitReached || manifest.dependencyLimitReached
+            || nodes.count > 1_024 || edges.count > 2_560
+            || !manifest.bundles.contains(where: { $0.kind == .app })
+            || manifest.findings.contains {
+                $0.id.hasPrefix("bundle-info-") || $0.id == "metadata-budget"
+            }
+    }
+}
+
 public enum PackageComparisonService {
-    public enum ComparisonError: Error, Equatable {
+    public enum ComparisonError: LocalizedError, Equatable {
         case invalidPackage
         case packageChangedSinceInspection
         case analysisBudgetExceeded
+
+        public var errorDescription: String? {
+            switch self {
+            case .invalidPackage:
+                "Comparison requires readable regular IPA/TIPA packages within the configured size limit."
+            case .packageChangedSinceInspection:
+                "A package changed after inspection. Reinspect both packages before comparing."
+            case .analysisBudgetExceeded:
+                "Comparison reached a safe analysis budget; omitted evidence remains unknown."
+            }
+        }
     }
 
     public struct Source: Sendable {
@@ -191,15 +374,18 @@ public enum PackageComparisonService {
         public let packageURL: URL
         public let provenance: String?
         public let sourceProvenance: LibraryEntry.SourceProvenance?
+        public let manifest: PackageManifest?
 
         public init(
             report: IPAInspectionReport, packageURL: URL, provenance: String? = nil,
-            sourceProvenance: LibraryEntry.SourceProvenance? = nil
+            sourceProvenance: LibraryEntry.SourceProvenance? = nil,
+            manifest: PackageManifest? = nil
         ) {
             self.report = report
             self.packageURL = packageURL
             self.provenance = Self.safeProvenance(provenance)
             self.sourceProvenance = sourceProvenance
+            self.manifest = manifest
         }
 
         private static func safeProvenance(_ value: String?) -> String? {
@@ -240,38 +426,71 @@ public enum PackageComparisonService {
         if Task.isCancelled { throw CancellationError() }
         try assertUnchanged(left)
         try assertUnchanged(right)
-        let metadata = metadataDifferences(left.report, right.report)
-        let incompleteMetadata = metadataNeedsSummary(left.report) || metadataNeedsSummary(right.report)
+        let leftHash = left.report.packageSHA256.lowercased()
+        let rightHash = right.report.packageSHA256.lowercased()
         let provenanceConflict: Bool = {
             guard let l = left.sourceProvenance, let r = right.sourceProvenance else { return false }
             return l != r
         }()
-        let leftHash = left.report.packageSHA256.lowercased()
-        let rightHash = right.report.packageSHA256.lowercased()
-        if leftHash == rightHash {
-            return PackageComparison(
-                leftFileName: safeLabel(left.report.fileName), rightFileName: safeLabel(right.report.fileName),
-                leftProvenance: left.provenance, rightProvenance: right.provenance,
+        let leftManifest = try manifest(for: left)
+        let rightManifest = try manifest(for: right)
+        try assertUnchanged(left)
+        try assertUnchanged(right)
+        let componentResult: (items: [PackageComparison.ComponentDifference], truncated: Bool)
+        let collisions: [PackageComparison.IdentifierCollision]
+        let leftBundleIndexIncomplete = leftManifest.map { bundleIndexIncomplete($0) } ?? true
+        let rightBundleIndexIncomplete = rightManifest.map { bundleIndexIncomplete($0) } ?? true
+        if let leftManifest, let rightManifest,
+            !leftBundleIndexIncomplete, !rightBundleIndexIncomplete
+        {
+            componentResult = componentDifferences(leftManifest, rightManifest)
+            collisions = identifierCollisions(leftManifest, rightManifest)
+        } else {
+            componentResult = ([], false)
+            collisions = []
+        }
+        let graphIncomplete = leftBundleIndexIncomplete || rightBundleIndexIncomplete
+            || leftManifest?.nodeLimitReached == true || rightManifest?.nodeLimitReached == true
+            || leftManifest?.dependencyLimitReached == true || rightManifest?.dependencyLimitReached == true
+            || componentResult.truncated
+        let metadata = metadataDifferences(left.report, right.report)
+        let incompleteMetadata = metadataNeedsSummary(left.report) || metadataNeedsSummary(right.report)
+            || graphIncomplete
+
+        func result(
+            _ executableComparison: PackageComparison.ExecutableComparison,
+            added: [String] = [], removed: [String] = [], changed: [String] = []
+        ) -> PackageComparison {
+            PackageComparison(
+                leftFileName: safeLabel(left.report.fileName),
+                rightFileName: safeLabel(right.report.fileName),
+                leftProvenance: left.provenance,
+                rightProvenance: right.provenance,
                 provenanceConflict: provenanceConflict,
                 metadataComparisonIncomplete: incompleteMetadata,
-                leftSHA256: leftHash, rightSHA256: rightHash,
+                leftSHA256: leftHash,
+                rightSHA256: rightHash,
                 metadataDifferences: metadata,
-                addedExecutablePaths: [], removedExecutablePaths: [], changedExecutablePaths: [],
-                executableComparison: .identicalPackageBytes)
+                componentDifferences: Array(componentResult.items.prefix(2_048)),
+                identifierCollisions: collisions,
+                graphAnalysisIncomplete: graphIncomplete,
+                addedExecutablePaths: boundedPaths(added),
+                removedExecutablePaths: boundedPaths(removed),
+                changedExecutablePaths: boundedPaths(changed),
+                executableComparison: executableComparison)
         }
-        guard let l = imageDigests(left), let r = imageDigests(right), !l.isEmpty || !r.isEmpty else {
+
+        if leftHash == rightHash {
+            return result(.identicalPackageBytes)
+        }
+        guard let leftManifest, let rightManifest,
+            let l = imageDigests(left, manifest: leftManifest),
+            let r = imageDigests(right, manifest: rightManifest), !l.isEmpty || !r.isEmpty
+        else {
             if Task.isCancelled { throw CancellationError() }
             try assertUnchanged(left)
             try assertUnchanged(right)
-            return PackageComparison(
-                leftFileName: safeLabel(left.report.fileName), rightFileName: safeLabel(right.report.fileName),
-                leftProvenance: left.provenance, rightProvenance: right.provenance,
-                provenanceConflict: provenanceConflict,
-                metadataComparisonIncomplete: incompleteMetadata,
-                leftSHA256: leftHash, rightSHA256: rightHash,
-                metadataDifferences: metadata,
-                addedExecutablePaths: [], removedExecutablePaths: [], changedExecutablePaths: [],
-                executableComparison: .incomplete)
+            return result(.incomplete)
         }
         let leftPaths = Set(l.keys)
         let rightPaths = Set(r.keys)
@@ -280,19 +499,148 @@ public enum PackageComparisonService {
         let changed = leftPaths.intersection(rightPaths).filter { l[$0] != r[$0] }.sorted()
         try assertUnchanged(left)
         try assertUnchanged(right)
-        return PackageComparison(
-            leftFileName: safeLabel(left.report.fileName), rightFileName: safeLabel(right.report.fileName),
-            leftProvenance: left.provenance, rightProvenance: right.provenance,
-            provenanceConflict: provenanceConflict,
-            metadataComparisonIncomplete: incompleteMetadata,
-            leftSHA256: leftHash, rightSHA256: rightHash,
-            metadataDifferences: metadata,
-            addedExecutablePaths: boundedPaths(added),
-            removedExecutablePaths: boundedPaths(removed),
-            changedExecutablePaths: boundedPaths(changed),
-            executableComparison: added.isEmpty && removed.isEmpty && changed.isEmpty
+        return result(
+            added.isEmpty && removed.isEmpty && changed.isEmpty
                 ? .inspectedExecutableImagesMatchButPackageBytesDiffer
-                : .inspectedExecutableImagesDiffer)
+                : .inspectedExecutableImagesDiffer,
+            added: added, removed: removed, changed: changed)
+    }
+
+    private static func manifest(for source: Source) throws -> PackageManifest? {
+        if let manifest = source.manifest,
+            manifest.packageSHA256.lowercased() == source.report.packageSHA256.lowercased()
+        { return manifest }
+        do {
+            return try PackageAnalysisService.manifest(for: source.packageURL, report: source.report)
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            return nil
+        }
+    }
+
+    private static func bundleIndexIncomplete(_ manifest: PackageManifest) -> Bool {
+        !manifest.bundles.contains(where: { $0.kind == .app })
+            || manifest.nodeLimitReached
+            || manifest.findings.contains {
+                $0.id.hasPrefix("bundle-info-") || $0.id == "metadata-budget"
+            }
+    }
+
+    private static func componentDifferences(
+        _ left: PackageManifest, _ right: PackageManifest
+    ) -> (items: [PackageComparison.ComponentDifference], truncated: Bool) {
+        func bundleCategory(_ bundle: PackageManifest.Bundle) -> String {
+            switch bundle.kind {
+            case .app: "App bundle"
+            case .watchApp: "Watch app"
+            case .appExtension: "Extension"
+            case .framework: "Framework"
+            }
+        }
+        func summary(_ bundle: PackageManifest.Bundle) -> String {
+            let identifier = bundle.bundleIdentifier ?? "identifier unavailable"
+            let version = bundle.version ?? "version unknown"
+            let build = bundle.build ?? "build unknown"
+            let architecture = bundle.architectures.isEmpty ? "architectures unknown"
+                : bundle.architectures.joined(separator: ", ")
+            let entitlementKeys = bundle.entitlementKeys.sorted().joined(separator: ", ")
+            return [bundleCategory(bundle), identifier, bundle.displayName ?? "name unavailable",
+                "version \(version) (\(build))", "parent \(bundle.parentPath ?? "package root")",
+                "minimum OS \(bundle.minimumOS ?? "unknown")", architecture,
+                "executable \(bundle.executableReference ?? "unknown") @ \(bundle.executablePath ?? "unresolved") · \(bundle.executablePresent.map { $0 ? "present" : "missing" } ?? "not established")",
+                "profile \(bundle.profileState.rawValue) · UUID \(bundle.profileUUID ?? "unknown")",
+                "profile signature \(bundle.profileSignatureVerified.map { $0 ? "verified" : "not verified" } ?? "unknown")",
+                "entitlement keys \(entitlementKeys.isEmpty ? "none observed" : entitlementKeys)"]
+                .joined(separator: " · ")
+        }
+        var differences: [PackageComparison.ComponentDifference] = []
+        let leftBundles = Dictionary(uniqueKeysWithValues: left.bundles.map { ($0.path, $0) })
+        let rightBundles = Dictionary(uniqueKeysWithValues: right.bundles.map { ($0.path, $0) })
+        for path in Set(leftBundles.keys).union(rightBundles.keys).sorted() {
+            guard let lhs = leftBundles[path] else {
+                if let rhs = rightBundles[path] {
+                    differences.append(.init(category: bundleCategory(rhs), path: path,
+                        change: .added, leftSummary: nil, rightSummary: summary(rhs)))
+                }
+                continue
+            }
+            guard let rhs = rightBundles[path] else {
+                differences.append(.init(category: bundleCategory(lhs), path: path,
+                    change: .removed, leftSummary: summary(lhs), rightSummary: nil))
+                continue
+            }
+            if lhs != rhs {
+                differences.append(.init(category: bundleCategory(rhs), path: path,
+                    change: .changed, leftSummary: summary(lhs), rightSummary: summary(rhs)))
+            }
+        }
+        func indexDependencies(_ values: [PackageManifest.Dependency]) -> [String: PackageManifest.Dependency] {
+            Dictionary(grouping: values, by: \.id).compactMapValues { $0.first }
+        }
+        let leftDependencies = indexDependencies(left.dependencies)
+        let rightDependencies = indexDependencies(right.dependencies)
+        func dependencySummary(_ item: PackageManifest.Dependency) -> String {
+            "\(item.resolution.rawValue)\(item.resolvedPath.map { " → \($0)" } ?? "")"
+        }
+        for id in Set(leftDependencies.keys).union(rightDependencies.keys).sorted() {
+            guard let lhs = leftDependencies[id] else {
+                if let rhs = rightDependencies[id] {
+                    differences.append(.init(category: "Static dependency", path: id,
+                        change: .added, leftSummary: nil, rightSummary: dependencySummary(rhs)))
+                }
+                continue
+            }
+            guard let rhs = rightDependencies[id] else {
+                differences.append(.init(category: "Static dependency", path: id,
+                    change: .removed, leftSummary: dependencySummary(lhs), rightSummary: nil))
+                continue
+            }
+            if lhs != rhs {
+                differences.append(.init(category: "Static dependency", path: id,
+                    change: .changed, leftSummary: dependencySummary(lhs),
+                    rightSummary: dependencySummary(rhs)))
+            }
+        }
+        let leftRunPaths = Dictionary(grouping: left.runPaths, by: \.id).compactMapValues { $0.first }
+        let rightRunPaths = Dictionary(grouping: right.runPaths, by: \.id).compactMapValues { $0.first }
+        for id in Set(leftRunPaths.keys).union(rightRunPaths.keys).sorted() {
+            guard let lhs = leftRunPaths[id] else {
+                if let rhs = rightRunPaths[id] {
+                    differences.append(.init(category: "Run path", path: id, change: .added,
+                        leftSummary: nil, rightSummary: rhs.path))
+                }
+                continue
+            }
+            if rightRunPaths[id] == nil {
+                differences.append(.init(category: "Run path", path: id, change: .removed,
+                    leftSummary: lhs.path, rightSummary: nil))
+            }
+        }
+        let ordered = differences.sorted {
+            [$0.category, $0.path].lexicographicallyPrecedes([$1.category, $1.path])
+        }
+        return (Array(ordered.prefix(2_048)), ordered.count > 2_048)
+    }
+
+    private static func identifierCollisions(
+        _ left: PackageManifest, _ right: PackageManifest
+    ) -> [PackageComparison.IdentifierCollision] {
+        func collisions(_ manifest: PackageManifest, side: String) -> [PackageComparison.IdentifierCollision] {
+            let groups = Dictionary(grouping: manifest.bundles.compactMap { bundle -> (String, String)? in
+                guard let identifier = bundle.bundleIdentifier else { return nil }
+                return (identifier, bundle.path)
+            }, by: { $0.0 })
+            return groups.compactMap { identifier, items in
+                let paths = Array(Set(items.map(\.1))).sorted()
+                guard paths.count > 1 else { return nil }
+                return PackageComparison.IdentifierCollision(
+                    side: side, bundleIdentifier: identifier, bundlePaths: paths)
+            }
+        }
+        return (collisions(left, side: "Left") + collisions(right, side: "Right"))
+            .sorted {
+                [$0.side, $0.bundleIdentifier].lexicographicallyPrecedes([$1.side, $1.bundleIdentifier])
+            }
     }
 
     private static func safeLabel(_ value: String) -> String {
@@ -317,9 +665,11 @@ public enum PackageComparisonService {
         }
     }
 
-    private static func imageDigests(_ source: Source) -> [String: String]? {
+    private static func imageDigests(
+        _ source: Source,
+        manifest: PackageManifest
+    ) -> [String: String]? {
         guard source.report.codeSignatureImages.count <= 256,
-            let manifest = try? PackageAnalysisService.manifest(for: source.packageURL, report: source.report),
             !manifest.nodeLimitReached, !manifest.dependencyLimitReached,
             let archive = try? FileBackedZipArchiveReader(contentsOf: source.packageURL)
         else { return nil }
@@ -606,6 +956,15 @@ public enum PackageAnalysisService {
                 architectures.formUnion(Self.parseImageSlices(bytes)?.map(\.architecture) ?? [])
             }
             let parentPath = parent.map { String($0.dropLast()) }
+            var entitlementKeys = Set(profileKeys)
+            if item.identifier == report?.bundleIdentifier {
+                entitlementKeys.formUnion(report?.embeddedEntitlementKeys ?? [])
+            }
+            if let safeExecutable {
+                entitlementKeys.formUnion(report?.codeSignatureImages
+                    .filter { $0.imagePath == safeExecutable }
+                    .flatMap(\.embeddedEntitlementKeys) ?? [])
+            }
             bundleModels.append(.init(
                 path: bounded(String(directory.dropLast()), 512) ?? "Bundle path redacted",
                 parentPath: bounded(parentPath, 512), kind: kind,
@@ -618,7 +977,7 @@ public enum PackageAnalysisService {
                 executablePath: bounded(safeExecutable, 512), executablePresent: executablePresent,
                 architectures: architectures.sorted(), profileState: profileState,
                 profileUUID: profileUUID, profileSignatureVerified: profileVerified,
-                entitlementKeys: profileKeys))
+                entitlementKeys: entitlementKeys.sorted().prefix(128).map { String($0.prefix(256)) }))
         }
         if metadataBudgetReached {
             finding("metadata-budget", "Package metadata reads reached the 128 MiB aggregate bound.",

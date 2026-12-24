@@ -22,6 +22,7 @@ struct LibraryView: View {
     @State private var showUpdates = false
     @State private var downloadActivityID: String?
     @State private var showLibraryDetail = false
+    @State private var packageComparisonURL: URL?
     @State private var refreshReport: String?
     @State private var selectedLibraryID: String?
     @State private var isSelectingBatch = false
@@ -99,6 +100,18 @@ struct LibraryView: View {
         .sheet(isPresented: $showUpdates) {
             NavigationStack { UpdatesView() }
         }
+        .sheet(isPresented: Binding(
+            get: { packageComparisonURL != nil },
+            set: { if !$0 { packageComparisonURL = nil } })) {
+                NavigationStack {
+                    IPAInspectionView(packageURL: packageComparisonURL)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { packageComparisonURL = nil }
+                            }
+                        }
+                }
+            }
         .onAppear {
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
             openPendingDownloads()
@@ -414,7 +427,10 @@ struct LibraryView: View {
                 selectedLibraryID = entry.bundleIdentifier
                 showLibraryDetail = presentsDetail
             } label: {
-                LibraryRow(entry: entry)
+                LibraryRow(
+                    entry: entry,
+                    canComparePackage: safeLocalPackageURL(for: entry) != nil,
+                    onComparePackage: { openPackageComparison(for: entry) })
             }
             .buttonStyle(.plain)
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -548,6 +564,11 @@ struct LibraryView: View {
         }
     }
 
+    private func openPackageComparison(for entry: LibraryEntry) {
+        guard let packageURL = safeLocalPackageURL(for: entry) else { return }
+        packageComparisonURL = packageURL
+    }
+
     private func refreshAll() async {
         await sourceStore.refreshCatalogFromCache()
         libraryStore.checkForUpdates(catalog: sourceStore.catalog)
@@ -561,6 +582,8 @@ struct LibraryView: View {
 /// Row for one library entry.
 struct LibraryRow: View {
     let entry: LibraryEntry
+    var canComparePackage = false
+    var onComparePackage: () -> Void = {}
     @EnvironmentObject private var libraryStore: LibraryStore
 
     var body: some View {
@@ -613,6 +636,11 @@ struct LibraryRow: View {
         }
         .cardStyle()
         .contextMenu {
+            if canComparePackage {
+                Button(action: onComparePackage) {
+                    Label("Compare with Library packages", systemImage: "arrow.left.arrow.right")
+                }
+            }
             Button {
                 libraryStore.toggleFavorite(bundleIdentifier: entry.bundleIdentifier)
             } label: {
@@ -1264,8 +1292,10 @@ private struct LibraryDetailView: View {
                             Button {
                                 showIPAInspector = true
                             } label: {
-                                Label("Inspect package", systemImage: "doc.viewfinder")
+                                Label("Inspect or compare package", systemImage: "doc.viewfinder")
                             }
+                            Text("IPA Inspector can compare this retained package with other retained Library packages or a multi-file selection.")
+                                .font(.caption).foregroundStyle(.secondary)
                             if let packageURL = entry.packageURL,
                                 ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
                                 Button(role: .destructive) {
