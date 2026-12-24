@@ -25,6 +25,37 @@ struct CertificatesView: View {
     @State private var pendingProtectedExport: Data?
     @State private var pendingIdentityRemoval: String?
     @State private var pendingProfileRemoval: String?
+    @State private var identityFilter: LifecycleFilter = .all
+    @State private var profileFilter: LifecycleFilter = .all
+    @State private var lifecycleSort: LifecycleSort = .expiration
+    @State private var teamQuery = ""
+
+    private enum LifecycleFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case actionNeeded = "Action needed"
+        case usable = "Usable"
+        case expired = "Expired"
+        case notYetValid = "Not yet valid"
+        case invalid = "Invalid"
+        case missingPrivateKey = "Missing private key"
+        case unsupported = "Unsupported"
+        case revocationUnknown = "Revocation not verified"
+        case revoked = "Verified revoked"
+        case within7Days = "Within 7 days"
+        case within30Days = "Within 30 days"
+        case within90Days = "Within 90 days"
+        case unverified = "Unverified"
+
+        var id: String { rawValue }
+    }
+
+    private enum LifecycleSort: String, CaseIterable, Identifiable {
+        case expiration = "Expiration"
+        case status = "Status"
+        case team = "Team"
+
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
@@ -197,6 +228,7 @@ struct CertificatesView: View {
                         }
                         .cardStyle()
                     }
+                    lifecycleOverview
                     accountSection
                     identitiesSection
                     profilesSection
@@ -204,6 +236,191 @@ struct CertificatesView: View {
                 .padding()
             }
         }
+    }
+
+    private var lifecycleOverview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Lifecycle dashboard")
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                lifecycleCountCard(
+                    title: "Certificates · 7 days",
+                    count: signingStore.identities.filter { identity in
+                        identity.notAfter.map {
+                            CertificateProfileLifecycle.expiryForecast(expiration: $0) == .within7Days
+                        } ?? false
+                    }.count,
+                    systemImage: "clock.badge.exclamationmark")
+                lifecycleCountCard(
+                    title: "Profiles · 7 days",
+                    count: signingStore.profiles.filter {
+                        CertificateProfileLifecycle.expiryForecast(expiration: $0.expirationDate)
+                            == .within7Days
+                    }.count,
+                    systemImage: "doc.badge.clock")
+                lifecycleCountCard(
+                    title: "Certificates unusable",
+                    count: signingStore.identities.filter { !identityStatus($0).isUsable }.count,
+                    systemImage: "xmark.shield")
+                lifecycleCountCard(
+                    title: "Profiles not ready",
+                    count: signingStore.profiles.filter { !profileStatus($0).isUsable }.count,
+                    systemImage: "exclamationmark.shield")
+            }
+            Text("Expiry forecasts use parsed dates from the currently imported certificate and profile records. Verified revocation is shown only when a fresh, fingerprint-bound OCSP result exists; no result does not mean ‘not revoked.’")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Expiry affects future signing readiness; it does not by itself stop an app already installed. Library records and saved preferences do not retain profile UUID-to-package assignments, so no package or saved-profile impact is inferred from display names or old expiry dates. Profile revocation is not inferred without trusted evidence.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("The dashboard never substitutes the main app profile for an extension. Assign each nested bundle explicitly in Signing Studio; the production signing checks still decide authorization.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Apple account sessions remain separate from imported certificates. Certificates are identified by SHA-256 fingerprint, not the currently selected account.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .cardStyle()
+    }
+
+    private func lifecycleCountCard(
+        title: String,
+        count: Int,
+        systemImage: String
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage).foregroundStyle(count == 0 ? Theme.success : Theme.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(count)").font(.headline.monospacedDigit())
+                Text(title).font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(9)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func identityStatus(
+        _ identity: PKCS12Identity,
+        now: Date = Date()
+    ) -> CertificateProfileLifecycle.CertificateStatus {
+        CertificateProfileLifecycle.certificateStatus(
+            CertificateProfileLifecycle.IdentityEvidence(identity: identity),
+            revocation: signingStore.revocation[identity.stableReference],
+            certificateDER: identity.certificateDER,
+            now: now)
+    }
+
+    private func profileStatus(
+        _ profile: ProvisioningProfile,
+        now: Date = Date()
+    ) -> CertificateProfileLifecycle.ProfileStatus {
+        CertificateProfileLifecycle.profileStatus(profile, now: now)
+    }
+
+    private func passesFilter(
+        _ filter: LifecycleFilter,
+        isUsable: Bool,
+        isExpired: Bool,
+        isUnverified: Bool = false,
+        statusCode: String,
+        expiryForecast: CertificateProfileLifecycle.ExpiryForecast
+    ) -> Bool {
+        switch filter {
+        case .all: true
+        case .actionNeeded: !isUsable
+        case .usable: isUsable
+        case .expired: isExpired
+        case .notYetValid: statusCode == "notYetValid"
+        case .invalid: statusCode == "invalid"
+        case .missingPrivateKey: statusCode == "missingPrivateKey"
+        case .unsupported: statusCode == "unsupportedKey" || statusCode == "unsupported"
+        case .revocationUnknown: statusCode == "revocationUnknown"
+        case .revoked: statusCode == "revoked"
+        case .within7Days: expiryForecast == .within7Days
+        case .within30Days: expiryForecast == .within30Days
+        case .within90Days: expiryForecast == .within90Days
+        case .unverified: isUnverified
+        }
+    }
+
+    private var visibleIdentities: [PKCS12Identity] {
+        let now = Date()
+        return signingStore.identities.filter { identity in
+            let status = identityStatus(identity, now: now)
+            let matchesTeam = teamQuery.isEmpty
+                || (identity.teamIdentifier ?? "").localizedCaseInsensitiveContains(teamQuery)
+            let forecast = identity.notAfter.map {
+                CertificateProfileLifecycle.expiryForecast(expiration: $0, now: now)
+            } ?? .beyond90Days
+            return matchesTeam && passesFilter(
+                identityFilter, isUsable: status.isUsable,
+                isExpired: status == .expired,
+                statusCode: status.rawValue,
+                expiryForecast: forecast)
+        }.sorted { lhs, rhs in
+            switch lifecycleSort {
+            case .expiration:
+                if lhs.notAfter != rhs.notAfter {
+                    return (lhs.notAfter ?? .distantFuture) < (rhs.notAfter ?? .distantFuture)
+                }
+            case .status:
+                if identityStatus(lhs, now: now) != identityStatus(rhs, now: now) {
+                    return identityStatus(lhs, now: now).rawValue < identityStatus(rhs, now: now).rawValue
+                }
+            case .team:
+                let left = lhs.teamIdentifier ?? ""
+                let right = rhs.teamIdentifier ?? ""
+                if left != right { return left.localizedStandardCompare(right) == .orderedAscending }
+            }
+            return lhs.stableReference < rhs.stableReference
+        }
+    }
+
+    private var visibleProfiles: [ProvisioningProfile] {
+        let now = Date()
+        return signingStore.profiles.filter { profile in
+            let status = profileStatus(profile, now: now)
+            let teams = (profile.teamIdentifiers + [profile.teamName].compactMap { $0 })
+                .joined(separator: " ")
+            let matchesTeam = teamQuery.isEmpty || teams.localizedCaseInsensitiveContains(teamQuery)
+            let forecast = CertificateProfileLifecycle.expiryForecast(
+                expiration: profile.expirationDate, now: now)
+            return matchesTeam && passesFilter(
+                profileFilter, isUsable: status.isUsable,
+                isExpired: status == .expired,
+                isUnverified: status == .unverified,
+                statusCode: status.rawValue,
+                expiryForecast: forecast)
+        }.sorted { lhs, rhs in
+            switch lifecycleSort {
+            case .expiration:
+                if lhs.expirationDate != rhs.expirationDate {
+                    return lhs.expirationDate < rhs.expirationDate
+                }
+            case .status:
+                if profileStatus(lhs, now: now) != profileStatus(rhs, now: now) {
+                    return profileStatus(lhs, now: now).rawValue < profileStatus(rhs, now: now).rawValue
+                }
+            case .team:
+                let left = lhs.teamIdentifiers.sorted().joined(separator: ",")
+                let right = rhs.teamIdentifiers.sorted().joined(separator: ",")
+                if left != right { return left.localizedStandardCompare(right) == .orderedAscending }
+            }
+            return lhs.uuid < rhs.uuid
+        }
+    }
+
+    private func lifecycleStatusColor(_ title: String, usable: Bool) -> Color {
+        if usable {
+            return title.contains("within") ? Theme.warning : Theme.success
+        }
+        if title.localizedCaseInsensitiveContains("unverified")
+            || title.localizedCaseInsensitiveContains("not yet")
+            || title.localizedCaseInsensitiveContains("revocation")
+        {
+            return Theme.warning
+        }
+        return Theme.danger
     }
 
     @ViewBuilder
@@ -271,17 +488,23 @@ struct CertificatesView: View {
     private var identitiesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Certificates")
+            lifecycleControls(filter: $identityFilter)
+            teamFilterField
             if signingStore.identities.isEmpty {
                 Text("None imported")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .cardStyle()
+            } else if visibleIdentities.isEmpty {
+                Text("No certificates match this filter. Change the filter or import another identity.")
+                    .font(.subheadline).foregroundStyle(.secondary).cardStyle()
             }
-            ForEach(signingStore.identities, id: \.certificateDER) { identity in
+            ForEach(visibleIdentities, id: \.stableReference) { identity in
+                let status = identityStatus(identity)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Image(systemName: identity.isValid() ? "checkmark.shield" : "xmark.shield")
-                            .foregroundStyle(identity.isValid() ? Theme.success : Theme.danger)
+                        Image(systemName: status.isUsable ? "checkmark.shield" : "xmark.shield")
+                            .foregroundStyle(lifecycleStatusColor(status.title, usable: status.isUsable))
                         Text(identity.label)
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
@@ -299,7 +522,9 @@ struct CertificatesView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .accessibilityLabel("Certificate actions")
-                        ExpiryPill(expiry: identity.notAfter)
+                        StatusPill(
+                            text: status.title,
+                            color: lifecycleStatusColor(status.title, usable: status.isUsable))
                     }
                     Text(
                         identity.commonName
@@ -316,6 +541,38 @@ struct CertificatesView: View {
                         .font(.caption)
                     LabeledContent("Signing key", value: signingKeyDescription(identity.signingKeyStatus))
                         .font(.caption)
+                    if let notAfter = identity.notAfter {
+                        Text("Expires \(notAfter.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(notAfter)) · \(CertificateProfileLifecycle.expiryForecast(expiration: notAfter).title)")
+                            .font(.caption)
+                            .foregroundStyle(status.isUsable ? Theme.warning : .secondary)
+                    }
+                    let linkedProfiles = signingStore.profiles.filter { profile in
+                        CertificateProfileLifecycle.relationship(
+                            identity: CertificateProfileLifecycle.IdentityEvidence(identity: identity),
+                            profile: profile,
+                            revocation: signingStore.revocation[identity.stableReference],
+                            certificateDER: identity.certificateDER) == .authorized
+                    }
+                    let preferenceBundles = CertificateProfileLifecycle.configuredBundles(
+                        referencing: identity.stableReference,
+                        referencesByBundleIdentifier: settingsStore.configuration.signingIdentityReferencesByBundleIdentifier)
+                    if !preferenceBundles.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("Exact-fingerprint saved signing preferences: \(preferenceBundles.count)", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                                .font(.caption.weight(.medium))
+                            Text(preferenceBundles.prefix(4).joined(separator: ", ")
+                                + (preferenceBundles.count > 4 ? ", …" : ""))
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                            Text("These are preference references, not proof that a saved package currently uses this identity. Signing eligibility is recomputed when signing starts.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if !linkedProfiles.isEmpty {
+                        Label("Verified certificate/team fingerprint match in \(linkedProfiles.count) profile(s)", systemImage: "link")
+                            .font(.caption)
+                            .foregroundStyle(Theme.success)
+                    }
                     if let assessment = identityAssessment(for: identity) {
                         LabeledContent("Local identity status", value: assessment.state.title)
                             .font(.caption)
@@ -350,7 +607,7 @@ struct CertificatesView: View {
                     }
                     .font(.caption)
                     if let status = signingStore.revocation[identity.stableReference] {
-                        revocationRow(status)
+                        revocationRow(status, identity: identity)
                     }
                 }
                 .cardStyle()
@@ -371,6 +628,33 @@ struct CertificatesView: View {
         }
     }
 
+    private func lifecycleControls(filter: Binding<LifecycleFilter>) -> some View {
+        HStack {
+            Picker("Filter", selection: filter) {
+                ForEach(LifecycleFilter.allCases) { value in
+                    Text(value.rawValue).tag(value)
+                }
+            }
+            .pickerStyle(.menu)
+            Picker("Sort", selection: $lifecycleSort) {
+                ForEach(LifecycleSort.allCases) { value in
+                    Text(value.rawValue).tag(value)
+                }
+            }
+            .pickerStyle(.menu)
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+    }
+
+    private var teamFilterField: some View {
+        TextField("Filter by team ID or team name", text: $teamQuery)
+            .font(.caption)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .accessibilityLabel("Filter certificates and profiles by team")
+    }
+
     private func identityAssessment(for selected: PKCS12Identity) -> SigningIdentityAssessment? {
         let inputs = SigningPreparationDiagnostics.identityInputs(signingStore.identities)
         return SigningPreparationDiagnostics.assessIdentities(inputs)
@@ -389,27 +673,16 @@ struct CertificatesView: View {
         SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func identityValidityMessage(_ identity: PKCS12Identity) -> String {
-        let now = Date()
-        if let notAfter = identity.notAfter, notAfter <= now {
-            return "Certificate expired; signing is unavailable."
-        }
-        if let notBefore = identity.notBefore, notBefore > now {
-            return "Certificate is not valid until \(notBefore.formatted(date: .abbreviated, time: .shortened))."
-        }
-        return "Certificate validity dates are missing or invalid; signing is unavailable."
-    }
-
     @ViewBuilder
-    private func revocationRow(_ status: RevocationStatus) -> some View {
+    private func revocationRow(_ status: RevocationStatus, identity: PKCS12Identity) -> some View {
         switch status.state {
-        case .valid:
-            Label("OCSP: good", systemImage: "checkmark.seal")
+        case .valid where status.isFreshVerifiedGood(for: identity.certificateDER):
+            Label("OCSP: good (fresh, verified)", systemImage: "checkmark.seal")
                 .font(.caption)
                 .foregroundStyle(Theme.success)
-        case .revoked:
+        case .revoked where status.isFreshVerifiedRevoked(for: identity.certificateDER):
             VStack(alignment: .leading, spacing: 2) {
-                Label("OCSP: revoked", systemImage: "xmark.octagon.fill")
+                Label("OCSP: revoked (fresh, verified)", systemImage: "xmark.octagon.fill")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(Theme.danger)
                 if let date = status.revokedAt {
@@ -423,6 +696,10 @@ struct CertificatesView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        case .valid, .revoked:
+            Label("OCSP response is stale, unbound, or unverified; revocation status is unknown.", systemImage: "questionmark.shield")
+                .font(.caption)
+                .foregroundStyle(Theme.warning)
         case .unknown:
             Label("OCSP: unknown", systemImage: "questionmark.circle")
                 .font(.caption)
@@ -455,25 +732,37 @@ struct CertificatesView: View {
     private var profilesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Provisioning profiles")
+            lifecycleControls(filter: $profileFilter)
+            teamFilterField
             if signingStore.profiles.isEmpty {
-                Text("None imported")
+                Text("None imported. Import a profile file or retrieve one through the selected Apple Developer account.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .cardStyle()
+            } else if visibleProfiles.isEmpty {
+                Text("No profiles match this filter. Change the filter or import another profile.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .cardStyle()
             }
-            ForEach(signingStore.profiles.map(ProfileRow.init)) { row in
-                profileCard(row.profile)
+            ForEach(Array(visibleProfiles.enumerated()), id: \.offset) { item in
+                profileCard(item.element)
             }
         }
     }
 
-    /// Identifiable view of a profile so the row list needs no key path.
-    private struct ProfileRow: Identifiable {
-        let profile: ProvisioningProfile
-        var id: String { profile.uuid }
-    }
-
     private func profileCard(_ profile: ProvisioningProfile) -> some View {
+        let status = profileStatus(profile)
+        let exactIdentityMatches = signingStore.identities.filter { identity in
+            profile.developerCertificates.contains(identity.certificateDER)
+        }
+        let authorizedIdentities = exactIdentityMatches.filter { identity in
+            CertificateProfileLifecycle.relationship(
+                identity: CertificateProfileLifecycle.IdentityEvidence(identity: identity),
+                profile: profile,
+                revocation: signingStore.revocation[identity.stableReference],
+                certificateDER: identity.certificateDER) == .authorized
+        }
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Image(systemName: "doc.badge.gearshape")
@@ -482,11 +771,9 @@ struct CertificatesView: View {
                     .font(.subheadline.weight(.medium))
                     .lineLimit(1)
                 Spacer()
-                if profile.signatureVerified {
-                    ExpiryPill(expiry: profile.expirationDate)
-                } else {
-                    StatusPill(text: "Untrusted payload", color: Theme.warning)
-                }
+                StatusPill(
+                    text: status.title,
+                    color: lifecycleStatusColor(status.title, usable: status.isUsable))
                 Menu {
                     Button("Remove profile", systemImage: "trash", role: .destructive) {
                         pendingProfileRemoval = profile.uuid
@@ -512,12 +799,51 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(profile.signatureVerified ? Theme.success : Theme.warning)
             }
+            LabeledContent("Lifecycle status", value: status.title)
+                .font(.caption)
+            LabeledContent("Date validity", value: profileDateValidity(profile))
+                .font(.caption)
+            LabeledContent("Team", value: profile.teamName.map { "\($0) · \(profile.teamIdentifiers.joined(separator: ", "))" } ?? profile.teamIdentifiers.joined(separator: ", "))
+                .font(.caption)
+            LabeledContent("Distribution", value: CertificateProfileLifecycle.distributionType(of: profile))
+                .font(.caption)
+            LabeledContent("Device scope", value: CertificateProfileLifecycle.deviceScope(of: profile))
+                .font(.caption)
+            Text("Expires \(profile.expirationDate.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(profile.expirationDate)) · \(CertificateProfileLifecycle.expiryForecast(expiration: profile.expirationDate).title)")
+                .font(.caption)
+                .foregroundStyle(status.isUsable ? Theme.warning : Theme.danger)
+            if profile.signatureVerified {
+                if authorizedIdentities.isEmpty {
+                    Label(
+                        profile.developerCertificates.isEmpty
+                            ? "No authorized developer certificates are present in this verified profile."
+                            : exactIdentityMatches.isEmpty
+                                ? "No imported private-key identity fingerprint is listed in this profile's authorization data."
+                                : "An exact certificate fingerprint is present, but team, validity, key availability, or fresh verified OCSP checks prevent a current relationship.",
+                        systemImage: "person.crop.circle.badge.xmark")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                } else {
+                    Label(
+                        "Verified certificate/team match: " + authorizedIdentities.map(\.label).sorted().joined(separator: ", "),
+                        systemImage: "link")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                }
+            } else {
+                Label("Unverified payload metadata is inspection-only and never authorizes signing.", systemImage: "exclamationmark.shield")
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
+            }
             Text(profileCompatibilityMessage(profile))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             DisclosureGroup("Profile inspection") {
                 LabeledContent("UUID", value: profile.uuid)
+                    .textSelection(.enabled)
+                LabeledContent("Created", value: profile.creationDate?.formatted(date: .abbreviated, time: .shortened) ?? "Not present")
+                LabeledContent("Expires", value: profile.expirationDate.formatted(date: .abbreviated, time: .shortened))
                 LabeledContent("Team IDs", value: profile.teamIdentifiers.joined(separator: ", "))
                 LabeledContent("App ID prefixes", value: profile.applicationIdentifierPrefixes.joined(separator: ", "))
                 LabeledContent("Provisioned devices", value: profile.provisionedDevices.map { "\($0.count)" } ?? "All eligible devices")
@@ -570,15 +896,30 @@ struct CertificatesView: View {
             break
         }
         if profile.provisionsAllDevices {
-            return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; exact app and extension App ID compatibility is checked in Signing Studio."
+            return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; fresh verified OCSP, exact app/extension assignment, and strict signing authorization are still checked when you sign."
         }
         if let deviceUDID = UserDefaults.standard.string(forKey: "deviceUDID"), !deviceUDID.isEmpty {
             guard profile.isEligible(forDeviceUDID: deviceUDID) else {
                 return "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
             }
-            return "Verified profile and signing identity \(identity.label) match the selected device. Exact app and extension App ID compatibility is checked in Signing Studio."
+            return "Verified profile and signing identity \(identity.label) match the selected device. Fresh verified OCSP and every app/extension assignment are rechecked by the strict signing path."
         }
-        return "Certificate and team match \(identity.label), but the profile is device-scoped and no target UDID is available. Select a device or import an authenticated all-device profile. Exact app/extension compatibility is checked in Signing Studio."
+        return "Certificate and team match \(identity.label), but this device-scoped profile has no target UDID to evaluate. Select a device or import an authenticated all-device profile. Fresh OCSP and exact app/extension authorization still run at signing time."
+    }
+
+    private func profileDateValidity(_ profile: ProvisioningProfile, now: Date = Date()) -> String {
+        if let creationDate = profile.creationDate, creationDate > now {
+            return "Not valid until \(creationDate.formatted(date: .abbreviated, time: .shortened))"
+        }
+        if profile.expirationDate <= now { return "Expired" }
+        return "Current · \(expiryRemainingLabel(profile.expirationDate, now: now)) · \(CertificateProfileLifecycle.expiryForecast(
+            expiration: profile.expirationDate, now: now).title.lowercased())"
+    }
+
+    private func expiryRemainingLabel(_ expiration: Date, now: Date = Date()) -> String {
+        guard expiration > now else { return "expired" }
+        let days = CertificateProfileLifecycle.remainingWholeDays(until: expiration, now: now)
+        return days == 0 ? "less than 1 day remains" : "\(days) complete days remain"
     }
 
     /// The platforms a profile declares, defaulting to the one platform

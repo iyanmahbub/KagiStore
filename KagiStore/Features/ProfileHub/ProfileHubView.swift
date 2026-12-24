@@ -122,7 +122,7 @@ struct ProfileHubView: View {
 
                 Section {
                     row(.signing, title: "Signing Studio", icon: "signature")
-                    row(.certificates, title: "Certificates", icon: "lock.shield")
+                    row(.certificates, title: "Certificates & Profiles", icon: "lock.shield")
                     row(.accounts, title: "Accounts", icon: "person.crop.circle")
                 } header: {
                     Text("Signing")
@@ -168,10 +168,10 @@ struct ProfileHubView: View {
                 StatusPill(
                     text: signingStore.identities.isEmpty
                         ? "No signing identity"
-                        : "Ready to sign",
+                        : "Identities stored",
                     color: signingStore.identities.isEmpty
                         ? Theme.warning
-                        : Theme.success)
+                        : Theme.accentSoft)
                 Spacer()
                 identityCaption
             }
@@ -186,6 +186,23 @@ struct ProfileHubView: View {
                 Spacer()
                 accountCaption
             }
+            let certificateAttention = signingStore.identities.filter { identity in
+                !CertificateProfileLifecycle.certificateStatus(
+                    CertificateProfileLifecycle.IdentityEvidence(identity: identity),
+                    revocation: signingStore.revocation[identity.stableReference],
+                    certificateDER: identity.certificateDER).isUsable
+            }.count
+            let profileAttention = signingStore.profiles.filter {
+                !CertificateProfileLifecycle.profileStatus($0).isUsable
+            }.count
+            Label(
+                "\(certificateAttention) certificate(s) and \(profileAttention) profile(s) need review",
+                systemImage: "clock.badge.exclamationmark")
+                .font(.caption)
+                .foregroundStyle(certificateAttention + profileAttention == 0 ? Theme.success : Theme.warning)
+            Text("Package-specific authorization is rechecked in Signing Studio; stored identities alone do not mean an IPA is ready to sign.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
     }

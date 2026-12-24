@@ -95,6 +95,30 @@ public struct RevocationStatus: Sendable, Equatable {
         #endif
     }
 
+    /// Whether a recent authenticated OCSP response proves this exact
+    /// certificate was revoked. Unverified or stale observations never
+    /// become lifecycle claims.
+    public func isFreshVerifiedRevoked(
+        for certificateDER: Data,
+        now: Date = Date()
+    ) -> Bool {
+        #if canImport(CryptoKit)
+            let expectedFingerprint = Data(CryptoKit.SHA256.hash(data: certificateDER))
+            guard state == .revoked, signatureVerified,
+                certificateFingerprint == expectedFingerprint,
+                let producedAt,
+                producedAt <= now.addingTimeInterval(5 * 60),
+                now.timeIntervalSince(producedAt) <= 4 * 24 * 60 * 60,
+                now.timeIntervalSince(checkedAt) >= -5 * 60,
+                now.timeIntervalSince(checkedAt) <= 15 * 60,
+                revokedAt.map({ $0 <= now.addingTimeInterval(5 * 60) }) ?? true
+            else { return false }
+            return true
+        #else
+            return false
+        #endif
+    }
+
     /// RFC 5280 CRLReason names for the reason code an OCSP answer carried.
     public static func reasonName(_ reason: Int?) -> String? {
         guard let reason else { return nil }
