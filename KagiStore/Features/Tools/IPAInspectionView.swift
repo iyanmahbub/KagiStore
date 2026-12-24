@@ -31,18 +31,24 @@ struct IPAInspectionView: View {
     @State private var comparisonLeftDigest: String?
     @State private var comparisonRightDigest: String?
     @State private var selectedRetainedEntryIDs: Set<String> = []
+    @State private var conflictSeverityFilter = "all"
+    @State private var conflictPackageFilter = "all"
     @State private var scopedURLs: Set<URL> = []
     @State private var validatingDigest: String?
     @State private var failures: [(name: String, reason: String)] = []
     @State private var isImporting = false
     @State private var isInspecting = false
     @State private var errorMessage: String?
-    private let initialPackageURL: URL?
+    private let initialPackageURLs: [URL]
     @State private var didInspectInitialURL = false
     private let maximumInspectedPackages = 16
 
     init(packageURL: URL? = nil) {
-        self.initialPackageURL = packageURL
+        self.initialPackageURLs = packageURL.map { [$0] } ?? []
+    }
+
+    init(packageURLs: [URL]) {
+        self.initialPackageURLs = Array(packageURLs.prefix(16))
     }
 
     private var retainedPackageCandidates: [LibraryEntry] {
@@ -97,15 +103,17 @@ struct IPAInspectionView: View {
                         ForEach(batchResults) { item in
                             let packageName = reports.first(where: { $0.packageSHA256 == item.id })?.fileName
                                 ?? String(item.id.prefix(12))
-                            let title: String = switch item.status {
-                            case .valid: "Valid"
-                            case .warnings: "Warnings"
-                            case .blocked: "Blocked"
-                            case .unavailable: "Unavailable"
+                            DisclosureGroup {
+                                LabeledContent("Outcome", value: item.outcome.rawValue.capitalized)
+                                LabeledContent("Validator status", value: item.status.rawValue.capitalized)
+                                ForEach(Array(item.diagnostics.enumerated()), id: \.offset) { diagnostic in
+                                    Text(diagnostic.element).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } label: {
+                                Label("\(packageName) · \(item.outcome.rawValue.capitalized) · \(item.findingCount) finding(s)",
+                                    systemImage: item.outcome == .succeeded ? "checkmark.shield" : "exclamationmark.shield")
+                                    .font(.footnote)
                             }
-                            Label("\(packageName) · \(title) · \(item.findingCount) finding(s)",
-                                systemImage: item.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
-                                .font(.footnote)
                         }
                     }
                 }
@@ -198,6 +206,9 @@ struct IPAInspectionView: View {
                     report: report, packageURL: packageURLsByDigest[report.packageSHA256])
             }
 
+            if !reports.isEmpty {
+                packageConflictSection
+            }
             if reports.count >= 2 {
                 comparisonSection
             }
@@ -211,9 +222,9 @@ struct IPAInspectionView: View {
             onCompletion: handleSelection)
         .task {
             environment.refreshDurableExtractionSessions()
-            guard !didInspectInitialURL, let initialPackageURL else { return }
+            guard !didInspectInitialURL, !initialPackageURLs.isEmpty else { return }
             didInspectInitialURL = true
-            inspectPackages([initialPackageURL])
+            inspectPackages(initialPackageURLs)
         }
         .onDisappear {
             scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
@@ -759,6 +770,98 @@ struct IPAInspectionView: View {
         }.count
     }
 
+    private var conflictPackages: [PackageConflictAnalyzer.PackageEvidence] {
+        reports.map { report in
+            let url = packageURLsByDigest[report.packageSHA256]
+            let entry = environment.libraryStore.entries.first { item in
+                item.packageURL?.standardizedFileURL == url?.standardizedFileURL
+            }
+            return PackageConflictAnalyzer.PackageEvidence(
+                entry: entry, report: report,
+                manifest: manifestsByDigest[report.packageSHA256],
+                displayLabel: report.fileName)
+        }
+    }
+
+    private var packageConflictSection: some View {
+        let findings = PackageConflictAnalyzer.analyze(conflictPackages)
+        let severityFiltered = conflictSeverityFilter == "all" ? findings : findings.filter {
+            $0.severity.rawValue == conflictSeverityFilter
+        }
+        let visible = conflictPackageFilter == "all" ? severityFiltered : severityFiltered.filter {
+            $0.packageIDs.contains(conflictPackageFilter)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let export = (try? encoder.encode(findings)).flatMap { data -> String? in
+            guard data.count <= 2 * 1_024 * 1_024 else { return nil }
+            return String(data: data, encoding: .utf8)
+        } ?? "Conflict report exceeded the safe 2 MiB export limit; narrow the package set and retry."
+        return Section("Package conflicts & review (\(findings.count))") {
+            Text("Findings combine inspected package evidence and Library lineage. Static observations are not proof of runtime incompatibility; missing evidence remains unknown.")
+                .font(.caption).foregroundStyle(.secondary)
+            Picker("Severity", selection: $conflictSeverityFilter) {
+                Text("All").tag("all")
+                ForEach(PackageConflictAnalyzer.Severity.allCases, id: \.rawValue) { severity in
+                    Text(severity.rawValue.capitalized).tag(severity.rawValue)
+                }
+            }
+            .pickerStyle(.menu)
+            Picker("Package", selection: $conflictPackageFilter) {
+                Text("All packages").tag("all")
+                ForEach(conflictPackages, id: \.stableID) { package in
+                    Text(package.displayLabel).tag(package.stableID)
+                }
+            }
+            .pickerStyle(.menu)
+            if findings.isEmpty {
+                Label("No conflicts were observed in the inspected package set.", systemImage: "checkmark.circle")
+                    .font(.footnote).foregroundStyle(Theme.success)
+            } else if visible.isEmpty {
+                ContentUnavailableView("No findings at this severity", systemImage: "line.3.horizontal.decrease.circle")
+            } else {
+                ForEach(visible) { finding in
+                    DisclosureGroup {
+                        Text(finding.explanation).font(.footnote)
+                        LabeledContent("Certainty", value: finding.certainty.rawValue)
+                        LabeledContent("Source", value: finding.source)
+                        ForEach(Array(finding.evidence.enumerated()), id: \.offset) { item in
+                            Text(item.element).font(.caption2.monospaced()).textSelection(.enabled)
+                        }
+                        Text("Next step · \(finding.recommendedAction)")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if !finding.packageIDs.isEmpty {
+                            Button("Select affected package(s) in comparison") {
+                                let affected = conflictPackages.filter { finding.packageIDs.contains($0.stableID) }
+                                if let first = affected.first?.report?.packageSHA256 {
+                                    comparisonLeftDigest = first
+                                }
+                                if affected.count > 1 {
+                                    comparisonRightDigest = affected[1].report?.packageSHA256
+                                }
+                            }
+                            .disabled(finding.packageIDs.allSatisfy { id in
+                                !conflictPackages.contains(where: { $0.stableID == id && $0.report != nil })
+                            })
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("\(finding.severity.rawValue.capitalized) · \(finding.kind.rawValue)",
+                                systemImage: finding.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(finding.severity == .critical ? Theme.danger : Theme.warning)
+                            Text("\(finding.component) · \(finding.packageLabels.joined(separator: ", "))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                ShareLink(item: export, subject: Text("KagiStore Package Conflict Review")) {
+                    Label("Export conflict findings", systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+    }
+
     private var comparisonSection: some View {
         let first = reports[0]
         let left = reports.first(where: { $0.packageSHA256 == comparisonLeftDigest }) ?? first
@@ -1044,6 +1147,8 @@ struct IPAInspectionView: View {
         comparisonError = nil
         comparisonLeftDigest = nil
         comparisonRightDigest = nil
+        conflictSeverityFilter = "all"
+        conflictPackageFilter = "all"
         manifestsByDigest.removeAll()
         healthByDigest.removeAll()
         batchResults = []

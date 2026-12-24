@@ -4,8 +4,10 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Foundation
 import XCTest
 import KagiStoreKit
+@testable import KagiStore
 
 final class LibraryLifecycleTests: XCTestCase {
     func testImportedPackageVersionDoesNotReplaceInstalledVersion() throws {
@@ -92,7 +94,59 @@ final class LibraryLifecycleTests: XCTestCase {
     }
 }
 
+@MainActor
 extension LibraryLifecycleTests {
+    func testBatchRemovalPersistsOnceAndPreservesPackageArtifacts() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-batch-remove-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        let artifact = root.appendingPathComponent("Retained.ipa")
+        try Data("retained archive".utf8).write(to: artifact)
+        let entries = [
+            LibraryEntry(bundleIdentifier: "org.example.one", name: "One", versionString: "1", origin: .file, packageURL: artifact),
+            LibraryEntry(bundleIdentifier: "org.example.two", name: "Two", versionString: "1", origin: .file),
+        ]
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(entries).write(to: indexURL)
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        store.load()
+
+        let results = store.removeBatch(bundleIdentifiers: ["org.example.one", "org.example.two", "org.example.missing"])
+
+        XCTAssertEqual(results.filter { $0.status == .succeeded }.count, 2)
+        XCTAssertEqual(results.filter { $0.status == .skipped }.count, 1)
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: artifact.path), "Batch removal keeps package bytes for recovery.")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        XCTAssertTrue(try decoder.decode([LibraryEntry].self, from: Data(contentsOf: indexURL)).isEmpty)
+    }
+
+    func testBatchRemovalRollsBackAllInMemoryRecordsWhenIndexSaveFails() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-batch-rollback-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.rollback", name: "Rollback", versionString: "1", origin: .file)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([entry]).write(to: indexURL)
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        store.load()
+        try FileManager.default.removeItem(at: indexURL)
+        try FileManager.default.createDirectory(at: indexURL, withIntermediateDirectories: true)
+
+        let results = store.removeBatch(bundleIdentifiers: [entry.bundleIdentifier])
+
+        XCTAssertEqual(results.first?.status, .failed)
+        XCTAssertEqual(store.entries, [entry], "A failed atomic index write must not drop records from the live store.")
+    }
+
     func testPackageLineageRoundTripsAndLegacyEntriesDefaultToEmptyHistory() throws {
         let feed = try XCTUnwrap(URL(string: "https://catalog.example/feed.json"))
         let provenance = LibraryEntry.SourceProvenance(

@@ -89,7 +89,11 @@ extension AppEnvironment {
     /// Explicit, user-initiated Files replacement. The source is staged into
     /// app storage; the previous managed package remains until validation and
     /// Library-index persistence both succeed.
-    func replaceLibraryPackage(bundleIdentifier: String, from url: URL) async -> String? {
+    func replaceLibraryPackage(
+        bundleIdentifier: String, from url: URL,
+        expectedPackageSHA256: String? = nil,
+        expectedExistingSHA256: String? = nil
+    ) async -> String? {
         guard url.isFileURL,
             ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
@@ -105,7 +109,9 @@ extension AppEnvironment {
             guard let retainedURL = await libraryStore.importStagedPackage(
                 at: staged, origin: .file, replaceExisting: true,
                 expectedBundleIdentifier: bundleIdentifier,
-                expectedVersion: info.versionString),
+                expectedVersion: info.versionString,
+                expectedPackageSHA256: expectedPackageSHA256,
+                expectedExistingSHA256: expectedExistingSHA256),
                 libraryStore.entries.contains(where: {
                     $0.bundleIdentifier == bundleIdentifier && $0.packageURL == retainedURL
                 })
@@ -115,7 +121,7 @@ extension AppEnvironment {
             }
             return nil
         } catch {
-            return "The replacement could not be staged: \\(error.localizedDescription)"
+            return "The replacement could not be staged: \(error.localizedDescription)"
         }
     }
 

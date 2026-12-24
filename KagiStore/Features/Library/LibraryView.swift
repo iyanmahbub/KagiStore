@@ -10,6 +10,20 @@ import UniformTypeIdentifiers
 
 /// The local library: imported and installed apps, expiry, updates.
 struct LibraryView: View {
+    private struct BatchReplacementPreview: Identifiable {
+        let entry: LibraryEntry
+        let sourceURL: URL
+        let candidateReport: IPAInspectionReport
+        let candidateSHA256: String
+        let existingSHA256: String
+        let validationStatus: IPAPackageIntegrityValidator.Status
+        let validationDiagnostics: [String]
+        let assessment: PackageConflictAnalyzer.ReplacementAssessment
+        let comparison: PackageComparison?
+        var canProceed: Bool { assessment.canContinueToConfirmation && comparison != nil }
+        var id: String { entry.bundleIdentifier }
+    }
+
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var sourceStore: SourceStore
@@ -22,7 +36,23 @@ struct LibraryView: View {
     @State private var showUpdates = false
     @State private var downloadActivityID: String?
     @State private var showLibraryDetail = false
-    @State private var packageComparisonURL: URL?
+    @State private var packageComparisonURLs: [URL]?
+    @State private var batchShareURLs: [URL]?
+    @State private var confirmBatchRemoval = false
+    @State private var batchValidationTask: Task<Void, Never>?
+    @State private var batchValidationProgress: (completed: Int, total: Int)?
+    @State private var batchValidationResults: [PackageBatchValidationService.ItemResult] = []
+    @State private var batchCancelledIDs: [String] = []
+    @State private var batchRemovalResults: [LibraryStore.BatchRemovalResult] = []
+    @State private var showBatchReplacementImporter = false
+    @State private var confirmBatchReplacement = false
+    @State private var preparingBatchReplacement = false
+    @State private var batchReplacementPreparationTask: Task<Void, Never>?
+    @State private var batchReplacementTask: Task<Void, Never>?
+    @State private var batchReplacementProgress: (completed: Int, total: Int)?
+    @State private var pendingBatchReplacements: [BatchReplacementPreview] = []
+    @State private var replacementScopedURLs: Set<URL> = []
+    @State private var batchReplacementResults: [String] = []
     @State private var refreshReport: String?
     @State private var selectedLibraryID: String?
     @State private var isSelectingBatch = false
@@ -35,6 +65,27 @@ struct LibraryView: View {
 
     private var sortTaskID: String {
         "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)"
+    }
+
+    private var selectedBatchEntries: [LibraryEntry] {
+        libraryStore.entries.filter { selectedBatchIDs.contains($0.bundleIdentifier) }
+    }
+
+    private var selectedBatchPackageURLs: [URL] {
+        Array(selectedBatchEntries.compactMap { safeLocalPackageURL(for: $0) }.prefix(64))
+    }
+
+    private var localPackageEntries: [LibraryEntry] {
+        libraryStore.entries.filter { safeLocalPackageURL(for: $0) != nil }
+            .sorted { $0.bundleIdentifier < $1.bundleIdentifier }
+    }
+
+    private var libraryPackageURLsForConflictReview: [URL] {
+        Array(localPackageEntries.prefix(16).compactMap { safeLocalPackageURL(for: $0) })
+    }
+
+    private var retryableBatchIDs: [String] {
+        batchValidationResults.filter { $0.outcome == .failed }.map(\.id).sorted()
     }
 
     private var hasActionableSelectedBatchEntry: Bool {
@@ -101,17 +152,71 @@ struct LibraryView: View {
             NavigationStack { UpdatesView() }
         }
         .sheet(isPresented: Binding(
-            get: { packageComparisonURL != nil },
-            set: { if !$0 { packageComparisonURL = nil } })) {
+            get: { packageComparisonURLs != nil },
+            set: { if !$0 { packageComparisonURLs = nil } })) {
                 NavigationStack {
-                    IPAInspectionView(packageURL: packageComparisonURL)
+                    IPAInspectionView(packageURLs: packageComparisonURLs ?? [])
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) {
-                                Button("Done") { packageComparisonURL = nil }
+                                Button("Done") { packageComparisonURLs = nil }
                             }
                         }
                 }
             }
+        .sheet(isPresented: Binding(
+            get: { batchShareURLs != nil },
+            set: { if !$0 { batchShareURLs = nil } })) {
+                if let batchShareURLs {
+                    ShareSheet(items: batchShareURLs)
+                }
+            }
+        .fileImporter(
+            isPresented: $showBatchReplacementImporter,
+            allowedContentTypes: [.data], allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result,
+                batchReplacementPreparationTask == nil else { return }
+            batchReplacementPreparationTask = Task { @MainActor in
+                await prepareBatchReplacements(from: urls)
+                if Task.isCancelled { releaseReplacementSecurityScopes() }
+                batchReplacementPreparationTask = nil
+            }
+        }
+        .confirmationDialog(
+            "Replace validated selected package(s)?",
+            isPresented: $confirmBatchReplacement, titleVisibility: .visible
+        ) {
+            Button("Replace eligible packages", role: .destructive) {
+                Task { await commitBatchReplacements() }
+            }
+            .disabled(!pendingBatchReplacements.contains(where: { $0.canProceed }))
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(pendingBatchReplacements.filter { $0.canProceed }.count) package(s) will be individually revalidated and committed. Any failure leaves that app's current package in place; earlier successful items remain committed. Package history and provenance are retained. The active item completes before cancellation takes effect.\n\(pendingBatchReplacements.filter { $0.canProceed }.map { "\($0.entry.name): \($0.entry.versionString) → \($0.candidateReport.version)" }.joined(separator: "; "))")
+        }
+        .confirmationDialog(
+            "Remove selected apps from Library?",
+            isPresented: $confirmBatchRemoval, titleVisibility: .visible
+        ) {
+            Button("Remove selected records", role: .destructive) {
+                batchRemovalResults = libraryStore.removeBatch(
+                    bundleIdentifiers: selectedBatchIDs.sorted())
+                selectedBatchIDs.removeAll()
+                isSelectingBatch = false
+                batchNotice = "Batch removal finished. Stored archives were preserved; the Library index was saved as one transaction."
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes up to 64 selected Library records after one atomic index save. Package files are not deleted. Completed signing or installation jobs are not cancelled.")
+        }
+        .onDisappear {
+            batchValidationTask?.cancel()
+            batchReplacementPreparationTask?.cancel()
+            batchReplacementTask?.cancel()
+            if batchReplacementPreparationTask == nil && batchReplacementTask == nil {
+                releaseReplacementSecurityScopes()
+            }
+        }
         .onAppear {
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
             openPendingDownloads()
@@ -277,6 +382,48 @@ struct LibraryView: View {
             }
             if isSelectingBatch {
                 Button {
+                    startBatchValidation(selectedBatchEntries)
+                } label: {
+                    Label("Validate selected (\(selectedBatchIDs.count))", systemImage: "checkmark.shield")
+                }
+                .disabled(selectedBatchIDs.isEmpty || batchValidationTask != nil)
+                Button {
+                    guard selectedBatchPackageURLs.count >= 2 else { return }
+                    packageComparisonURLs = Array(selectedBatchPackageURLs.prefix(16))
+                } label: {
+                    Label("Compare selected packages", systemImage: "arrow.left.arrow.right")
+                }
+                .disabled(selectedBatchPackageURLs.count < 2 || batchValidationTask != nil)
+                Button {
+                    batchShareURLs = selectedBatchPackageURLs
+                } label: {
+                    Label("Export selected package files", systemImage: "square.and.arrow.up")
+                }
+                .disabled(selectedBatchPackageURLs.isEmpty)
+                Button {
+                    showBatchReplacementImporter = true
+                } label: {
+                    Label("Review replacements for selected apps…", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(selectedBatchIDs.isEmpty || preparingBatchReplacement
+                    || batchReplacementTask != nil || batchValidationTask != nil
+                    || !pendingBatchReplacements.isEmpty)
+                Button(role: .destructive) {
+                    confirmBatchRemoval = true
+                } label: {
+                    Label("Remove selected from Library", systemImage: "trash")
+                }
+                .disabled(selectedBatchIDs.isEmpty || batchValidationTask != nil)
+                if !retryableBatchIDs.isEmpty {
+                    Button {
+                        let entries = libraryStore.entries.filter { retryableBatchIDs.contains($0.bundleIdentifier) }
+                        startBatchValidation(entries)
+                    } label: {
+                        Label("Retry failed validations (\(retryableBatchIDs.count))", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(batchValidationTask != nil)
+                }
+                Button {
                     Task { await signSelectedApps() }
                 } label: {
                     Label(
@@ -285,11 +432,19 @@ struct LibraryView: View {
                 }
                 .disabled(
                     selectedBatchIDs.isEmpty || !signingStore.hasUsableIdentity
-                        || !hasActionableSelectedBatchEntry)
+                        || !hasActionableSelectedBatchEntry || preparingBatchReplacement
+                        || batchReplacementTask != nil)
                 if !signingStore.hasUsableIdentity {
                     Text("Import a usable signing identity before queueing signing work.")
                 } else if !selectedBatchIDs.isEmpty && !hasActionableSelectedBatchEntry {
                     Text("Select an app with a safe local IPA/TIPA and a valid covering profile.")
+                }
+            }
+            if !libraryPackageURLsForConflictReview.isEmpty {
+                Button {
+                    packageComparisonURLs = Array(libraryPackageURLsForConflictReview.prefix(16))
+                } label: {
+                    Label("Review package conflicts (up to 16)", systemImage: "exclamationmark.triangle")
                 }
             }
             Button {
@@ -343,6 +498,29 @@ struct LibraryView: View {
                                 .cardStyle()
                         }
                         DurableExtractionSessionsSection(finishZIPImportsInLibrary: true)
+                        if !libraryPackageURLsForConflictReview.isEmpty {
+                            Section("Package conflict review") {
+                                Text("Inspect up to 16 retained IPA/TIPA packages for duplicate bundle identities, variants, hierarchy, dependency observations, provenance, and unavailable metadata.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                if localPackageEntries.count > 16 {
+                                    Text("Showing the first 16 of \(localPackageEntries.count) safe retained package records. Review later batches separately.")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Button {
+                                    packageComparisonURLs = libraryPackageURLsForConflictReview
+                                } label: {
+                                    Label("Review conflicts (\(libraryPackageURLsForConflictReview.count) package(s))",
+                                        systemImage: "exclamationmark.triangle")
+                                }
+                            }
+                        }
+                        if isSelectingBatch || batchValidationTask != nil
+                            || !batchValidationResults.isEmpty || !batchRemovalResults.isEmpty
+                            || !pendingBatchReplacements.isEmpty || preparingBatchReplacement
+                            || batchReplacementTask != nil || !batchReplacementResults.isEmpty
+                        {
+                            batchOperationsSection
+                        }
                         ForEach(environment.activeImports) { controller in
                             LibraryImportProgressRow(controller: controller)
                         }
@@ -406,8 +584,12 @@ struct LibraryView: View {
     private func entryRow(_ entry: LibraryEntry, presentsDetail: Bool) -> some View {
         if isSelectingBatch {
             Button {
-                if !selectedBatchIDs.insert(entry.bundleIdentifier).inserted {
+                if selectedBatchIDs.contains(entry.bundleIdentifier) {
                     selectedBatchIDs.remove(entry.bundleIdentifier)
+                } else if selectedBatchIDs.count < 64 {
+                    selectedBatchIDs.insert(entry.bundleIdentifier)
+                } else {
+                    batchNotice = "Select up to 64 apps per batch operation."
                 }
             } label: {
                 HStack(spacing: 10) {
@@ -484,6 +666,357 @@ struct LibraryView: View {
     /// Submits selected local packages to the existing serial install queue.
     /// The queue supplies the established validation, signing, verification,
     /// cancellation, retry, and export lifecycles for each row.
+    private var batchOperationsSection: some View {
+        Section("Batch package operations") {
+            if isSelectingBatch {
+                Text("Selected \(selectedBatchIDs.count) of up to 64 apps. Validation/removal/export are bounded to 64; comparison and replacement review use at most 16 safe local IPA/TIPA inputs per run.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let progress = batchValidationProgress {
+                ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1))) {
+                    Text("Validating \(progress.completed) of \(progress.total)")
+                }
+                Button("Cancel remaining validation", role: .destructive) {
+                    batchValidationTask?.cancel()
+                }
+                .disabled(batchValidationTask == nil)
+            }
+            ForEach(batchValidationResults) { result in
+                DisclosureGroup {
+                    LabeledContent("Validator status", value: result.status.rawValue.capitalized)
+                    if result.diagnostics.isEmpty {
+                        Text("No package-level diagnostics were reported.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(result.diagnostics.enumerated()), id: \.offset) { item in
+                        Text(item.element).font(.caption).foregroundStyle(.secondary)
+                    }
+                } label: {
+                    Label("\(result.id) · \(result.outcome.rawValue.capitalized) · \(result.findingCount) finding(s)",
+                        systemImage: result.outcome == .succeeded ? "checkmark.circle" : "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(result.outcome == .failed ? Theme.warning : .primary)
+                }
+            }
+            if !batchCancelledIDs.isEmpty {
+                Label("Cancelled before validation: \(batchCancelledIDs.joined(separator: ", "))",
+                    systemImage: "pause.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Retry remaining cancelled items") {
+                    let entries = libraryStore.entries.filter { batchCancelledIDs.contains($0.bundleIdentifier) }
+                    batchCancelledIDs = []
+                    startBatchValidation(entries)
+                }
+            }
+            if preparingBatchReplacement {
+                ProgressView("Inspecting replacement candidates before any Library mutation…")
+                Button("Cancel replacement review", role: .cancel) {
+                    batchReplacementPreparationTask?.cancel()
+                }
+                .disabled(batchReplacementPreparationTask == nil)
+            }
+            if let progress = batchReplacementProgress {
+                ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1))) {
+                    Text("Replacing \(progress.completed) of \(progress.total)")
+                }
+                Button("Cancel remaining replacements", role: .destructive) {
+                    batchReplacementTask?.cancel()
+                }
+            }
+            ForEach(pendingBatchReplacements) { preview in
+                DisclosureGroup {
+                    LabeledContent("Current version", value: preview.entry.versionString)
+                    LabeledContent("Candidate version", value: preview.candidateReport.version)
+                    LabeledContent("Current SHA-256", value: String(preview.existingSHA256.prefix(16)))
+                    LabeledContent("Candidate SHA-256", value: String(preview.candidateSHA256.prefix(16)))
+                    LabeledContent("Validator status", value: preview.validationStatus.rawValue.capitalized)
+                    LabeledContent("Review state", value: preview.assessment.state.rawValue)
+                    ForEach(Array(preview.validationDiagnostics.prefix(8).enumerated()), id: \.offset) { item in
+                        Text(item.element).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if let comparison = preview.comparison {
+                        LabeledContent("Package bytes", value: comparison.packageBytesIdentical ? "Identical" : "Different")
+                        LabeledContent("Inspected executables", value: comparison.executableComparison.displayTitle)
+                        ForEach(Array(comparison.metadataDifferences.prefix(16))) { difference in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(difference.field).font(.caption.weight(.semibold))
+                                Text("Before · \(difference.left ?? "Unavailable")").font(.caption2)
+                                Text("After · \(difference.right ?? "Unavailable")").font(.caption2)
+                            }
+                        }
+                        ForEach(Array(comparison.componentDifferences.prefix(16))) { difference in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(difference.change.rawValue.capitalized) · \(difference.category) · \(difference.path)")
+                                    .font(.caption.weight(.semibold))
+                                if let before = difference.leftSummary { Text("Before · \(before)").font(.caption2) }
+                                if let after = difference.rightSummary { Text("After · \(after)").font(.caption2) }
+                            }
+                        }
+                        if comparison.graphAnalysisIncomplete {
+                            Label("Some before/after component evidence is unknown or bounded.", systemImage: "questionmark.circle")
+                                .font(.caption).foregroundStyle(Theme.warning)
+                        }
+                    } else {
+                        Label("Complete before/after comparison is unavailable; this candidate cannot be committed from this review.",
+                            systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(Theme.warning)
+                    }
+                    ForEach(preview.assessment.findings) { finding in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(finding.severity.rawValue.capitalized) · \(finding.certainty.rawValue) · \(finding.component)")
+                                .font(.caption.weight(.semibold))
+                            Text(finding.explanation).font(.caption)
+                            Text(finding.recommendedAction).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("The replacement changes the retained package bytes. Bundle identifiers, entitlements, profiles and signatures are never silently rewritten.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                } label: {
+                    Label("Replacement preview · \(preview.entry.name) · \(preview.assessment.state.rawValue)",
+                        systemImage: preview.assessment.state == .blocked ? "xmark.octagon" : "arrow.triangle.2.circlepath")
+                        .font(.footnote)
+                }
+            }
+            if pendingBatchReplacements.contains(where: { $0.canProceed }) {
+                Button("Confirm replacement of eligible package(s)…", role: .destructive) {
+                    confirmBatchReplacement = true
+                }
+            }
+            if !pendingBatchReplacements.isEmpty {
+                Button("Discard replacement review", role: .cancel) {
+                    pendingBatchReplacements.removeAll()
+                    releaseReplacementSecurityScopes()
+                }
+                .disabled(batchReplacementTask != nil || preparingBatchReplacement)
+            }
+            ForEach(Array(batchReplacementResults.enumerated()), id: \.offset) { item in
+                Text(item.element).font(.caption).foregroundStyle(.secondary)
+            }
+            if !batchRemovalResults.isEmpty {
+                ForEach(batchRemovalResults) { result in
+                    Label("\(result.bundleIdentifier) · \(result.status.rawValue.capitalized)",
+                        systemImage: result.status == .succeeded ? "checkmark.circle" : "exclamationmark.circle")
+                        .font(.caption)
+                    Text(result.detail).font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            if isSelectingBatch, !retryableBatchIDs.isEmpty {
+                Button("Retry failed validations (\(retryableBatchIDs.count))") {
+                    let entries = libraryStore.entries.filter { retryableBatchIDs.contains($0.bundleIdentifier) }
+                    startBatchValidation(entries)
+                }
+                .disabled(batchValidationTask != nil)
+            }
+        }
+    }
+
+    private func prepareBatchReplacements(from urls: [URL]) async {
+        guard !preparingBatchReplacement, batchReplacementTask == nil else { return }
+        preparingBatchReplacement = true
+        pendingBatchReplacements = []
+        batchReplacementResults = []
+        var selected: [String: LibraryEntry] = [:]
+        for entry in selectedBatchEntries where selected[entry.bundleIdentifier] == nil {
+            selected[entry.bundleIdentifier] = entry
+        }
+        var matched = Set<String>()
+        for sourceURL in urls.prefix(16) {
+            guard !Task.isCancelled else {
+                batchReplacementResults.append("Cancelled before reviewing remaining replacement candidates. No additional packages were inspected or changed.")
+                break
+            }
+            guard ["ipa", "tipa"].contains(sourceURL.pathExtension.lowercased()), sourceURL.isFileURL else {
+                batchReplacementResults.append("Skipped \(sourceURL.lastPathComponent): choose a regular IPA/TIPA.")
+                continue
+            }
+            if sourceURL.startAccessingSecurityScopedResource() {
+                replacementScopedURLs.insert(sourceURL)
+            }
+            guard let inputValues = try? sourceURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                inputValues.isRegularFile == true, inputValues.isSymbolicLink != true,
+                let fileSize = inputValues.fileSize, fileSize >= 0, Int64(fileSize) <= 8_589_934_592
+            else {
+                batchReplacementResults.append("Skipped \(sourceURL.lastPathComponent): not a safe regular IPA/TIPA within the 8 GiB input limit.")
+                continue
+            }
+            do {
+                let candidateTask = Task.detached(priority: .utility) {
+                    let report = try IPAInspectionService().inspect(sourceURL)
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    let digest = try InstallPipeline.artifactSHA256(at: sourceURL).lowercased()
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    let manifest = try? PackageAnalysisService.manifest(for: sourceURL, report: report)
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    let validation = await IPAPackageIntegrityValidator().validateInBackground(sourceURL)
+                    return (report, digest, manifest, validation)
+                }
+                let candidate = try await withTaskCancellationHandler {
+                    try await candidateTask.value
+                } onCancel: {
+                    candidateTask.cancel()
+                }
+                guard !Task.isCancelled else {
+                    batchReplacementResults.append("Cancelled after finishing the active candidate inspection. This candidate was not committed.")
+                    break
+                }
+                guard let entry = selected[candidate.0.bundleIdentifier],
+                    matched.insert(entry.bundleIdentifier).inserted,
+                    let currentURL = safeLocalPackageURL(for: entry)
+                else {
+                    batchReplacementResults.append("Skipped \(sourceURL.lastPathComponent): package identity was not selected or was duplicated.")
+                    continue
+                }
+                let currentTask = Task.detached(priority: .utility) {
+                    let report = try IPAInspectionService().inspect(currentURL)
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    let digest = try InstallPipeline.artifactSHA256(at: currentURL).lowercased()
+                    guard !Task.isCancelled else { throw CancellationError() }
+                    let manifest = try? PackageAnalysisService.manifest(for: currentURL, report: report)
+                    return (report, digest, manifest)
+                }
+                let current = try await withTaskCancellationHandler {
+                    try await currentTask.value
+                } onCancel: {
+                    currentTask.cancel()
+                }
+                if current.1.caseInsensitiveCompare(candidate.1) == .orderedSame {
+                    batchReplacementResults.append("Skipped \(entry.bundleIdentifier): candidate bytes are already the retained package; no replacement was needed.")
+                    continue
+                }
+                let currentEvidence = PackageConflictAnalyzer.PackageEvidence(
+                    entry: entry, report: current.0, manifest: current.2,
+                    verifiedFileSHA256: current.1, displayLabel: "Current · \(entry.name)")
+                let candidateEvidence = PackageConflictAnalyzer.PackageEvidence(
+                    report: candidate.0, manifest: candidate.2,
+                    verifiedFileSHA256: candidate.1,
+                    displayLabel: "Candidate · \(sourceURL.lastPathComponent)")
+                let comparison = try? await PackageComparisonService.compareInBackground(
+                    .init(report: current.0, packageURL: currentURL,
+                        sourceProvenance: entry.sourceProvenance, manifest: current.2),
+                    .init(report: candidate.0, packageURL: sourceURL, manifest: candidate.2))
+                guard !Task.isCancelled else {
+                    batchReplacementResults.append("Cancelled after finishing the active package comparison. No replacement was committed.")
+                    break
+                }
+                let assessment = PackageConflictAnalyzer.assessReplacement(
+                    current: currentEvidence, candidate: candidateEvidence,
+                    integrityStatus: candidate.3.status, comparison: comparison)
+                pendingBatchReplacements.append(BatchReplacementPreview(
+                    entry: entry, sourceURL: sourceURL, candidateReport: candidate.0,
+                    candidateSHA256: candidate.1, existingSHA256: current.1,
+                    validationStatus: candidate.3.status,
+                    validationDiagnostics: candidate.3.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" },
+                    assessment: assessment, comparison: comparison))
+            } catch {
+                batchReplacementResults.append("Failed to inspect \(sourceURL.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        if !Task.isCancelled {
+            for entry in selectedBatchEntries where !matched.contains(entry.bundleIdentifier) {
+                batchReplacementResults.append("Skipped \(entry.bundleIdentifier): no unique selected replacement package matched this app.")
+            }
+        }
+        if urls.count > 16 {
+            batchReplacementResults.append("Only the first 16 replacement candidates were reviewed. Remaining files were not changed.")
+        }
+        preparingBatchReplacement = false
+        if !pendingBatchReplacements.contains(where: \.canProceed) {
+            releaseReplacementSecurityScopes()
+        }
+        if pendingBatchReplacements.isEmpty {
+            batchNotice = "No replacement candidate passed identity and inspection review. Existing Library packages were unchanged."
+        }
+    }
+
+    private func commitBatchReplacements() async {
+        guard batchReplacementTask == nil else { return }
+        let eligible = pendingBatchReplacements.filter(\.canProceed)
+        guard !eligible.isEmpty else { return }
+        batchReplacementResults.removeAll()
+        batchReplacementProgress = (0, eligible.count)
+        batchReplacementTask = Task { @MainActor in
+            var completed = 0
+            for preview in eligible {
+                guard !Task.isCancelled else {
+                    batchReplacementResults.append("Cancelled before replacing \(preview.entry.bundleIdentifier). This and later items remain unchanged.")
+                    continue
+                }
+                if !replacementScopedURLs.contains(preview.sourceURL),
+                    preview.sourceURL.startAccessingSecurityScopedResource()
+                {
+                    replacementScopedURLs.insert(preview.sourceURL)
+                }
+                let error = await environment.replaceLibraryPackage(
+                    bundleIdentifier: preview.entry.bundleIdentifier,
+                    from: preview.sourceURL,
+                    expectedPackageSHA256: preview.candidateSHA256,
+                    expectedExistingSHA256: preview.existingSHA256)
+                if let error {
+                    batchReplacementResults.append("Failed · \(preview.entry.bundleIdentifier): \(error)")
+                } else {
+                    batchReplacementResults.append("Succeeded · \(preview.entry.bundleIdentifier) replaced after revalidation; lineage remains recorded.")
+                    pendingBatchReplacements.removeAll { $0.id == preview.id }
+                }
+                completed += 1
+                batchReplacementProgress = (completed, eligible.count)
+            }
+            batchReplacementProgress = nil
+            batchReplacementTask = nil
+            if Task.isCancelled || !pendingBatchReplacements.contains(where: \.canProceed) {
+                releaseReplacementSecurityScopes()
+            }
+            if !batchReplacementResults.isEmpty {
+                batchNotice = "Batch replacement finished item by item. Completed items remain committed; failed or cancelled items keep their existing package and can be reviewed again."
+            }
+        }
+    }
+
+    private func releaseReplacementSecurityScopes() {
+        replacementScopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
+        replacementScopedURLs.removeAll()
+    }
+
+    private func startBatchValidation(_ entries: [LibraryEntry]) {
+        guard batchValidationTask == nil else { return }
+        let selected = Array(entries.prefix(64))
+        let unavailable = selected.filter { safeLocalPackageURL(for: $0) == nil }.map {
+            PackageBatchValidationService.ItemResult.skipped(
+                $0.bundleIdentifier, reason: "No safe local retained IPA/TIPA is available.")
+        }
+        let items = selected.compactMap { entry -> PackageBatchValidationService.Item? in
+            guard let url = safeLocalPackageURL(for: entry) else { return nil }
+            return PackageBatchValidationService.Item(id: entry.bundleIdentifier, url: url)
+        }
+        guard !items.isEmpty else {
+            batchValidationResults = unavailable
+            batchNotice = "No selected package has a safe local IPA/TIPA to validate."
+            return
+        }
+        batchValidationResults = unavailable
+        batchCancelledIDs = []
+        batchValidationProgress = (0, items.count)
+        batchValidationTask = Task { @MainActor in
+            let result = await PackageBatchValidationService.validate(items) { item, completed, total in
+                if let index = batchValidationResults.firstIndex(where: { $0.id == item.id }) {
+                    batchValidationResults[index] = item
+                } else {
+                    batchValidationResults.append(item)
+                }
+                batchValidationProgress = (completed, total)
+            }
+            for item in result.items where !batchValidationResults.contains(where: { $0.id == item.id }) {
+                batchValidationResults.append(item)
+            }
+            batchCancelledIDs = result.cancelled ? result.remainingItemIDs : []
+            batchValidationProgress = nil
+            batchValidationTask = nil
+            if result.cancelled {
+                batchNotice = "Validation cancelled. \(result.items.count) completed; \(result.remainingItemCount) remain available for retry. Completed package results were preserved."
+            }
+        }
+    }
+
     private func signSelectedApps() async {
         guard !selectedBatchIDs.isEmpty else { return }
         let workspace = AppEnvironment.workspaceDirectory.standardizedFileURL
@@ -566,7 +1099,7 @@ struct LibraryView: View {
 
     private func openPackageComparison(for entry: LibraryEntry) {
         guard let packageURL = safeLocalPackageURL(for: entry) else { return }
-        packageComparisonURL = packageURL
+        packageComparisonURLs = [packageURL]
     }
 
     private func refreshAll() async {
@@ -1438,7 +1971,7 @@ private struct LibraryDetailView: View {
                     Task {
                         replacementMessage = await environment.replaceLibraryPackage(
                             bundleIdentifier: bundleIdentifier, from: url)
-                            ?? "Replacement completed. The new package passed validation and was committed; the previous package was retired afterward."
+                            ?? "Replacement completed after validation and index commit. The previous package archive and provenance remain available in Library lineage."
                     }
                 }
                 .alert("Package replacement", isPresented: Binding(

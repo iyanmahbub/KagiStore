@@ -437,6 +437,147 @@ final class PackageOperationsTests: XCTestCase {
         }
     }
 
+    func testConflictAnalyzerConfirmsDuplicateMainAndExtensionBundleIdentifiersDeterministically() throws {
+        let package = try makePackage(nested: [
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.demo", "Share", nil),
+            ("Payload/Demo.app/Frameworks/Demo.framework", "com.example.demo", "Demo", nil),
+        ])
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        let evidence = PackageConflictAnalyzer.PackageEvidence(report: report, manifest: manifest)
+
+        let first = PackageConflictAnalyzer.analyze([evidence])
+        let second = PackageConflictAnalyzer.analyze([evidence])
+        let duplicates = first.filter { $0.kind == .duplicateBundleIdentifier }
+        XCTAssertEqual(first, second)
+        XCTAssertTrue(duplicates.contains { $0.severity == .critical && $0.certainty == .confirmed })
+        XCTAssertTrue(duplicates.contains { $0.evidence.contains(where: { $0.contains("appExtension") }) })
+        XCTAssertTrue(duplicates.allSatisfy { !$0.source.isEmpty && !$0.explanation.isEmpty && !$0.recommendedAction.isEmpty })
+    }
+
+    func testConflictAnalyzerLabelsVersionsAndStaticDependencyDivergenceWithoutOverclaiming() throws {
+        let bundled = try makePackage(version: "1.0",
+            executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"),
+            dylibs: [("Payload/Demo.app/Frameworks/libThing.dylib", makeMachO(fileType: 6))])
+        let unresolved = try makePackage(version: "2.0",
+            executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"))
+        defer {
+            try? FileManager.default.removeItem(at: bundled)
+            try? FileManager.default.removeItem(at: unresolved)
+        }
+        let aReport = try IPAInspectionService().inspect(bundled)
+        let bReport = try IPAInspectionService().inspect(unresolved)
+        let a = PackageConflictAnalyzer.PackageEvidence(
+            report: aReport, manifest: try PackageAnalysisService.manifest(for: bundled, report: aReport),
+            displayLabel: "Version 1")
+        let b = PackageConflictAnalyzer.PackageEvidence(
+            report: bReport, manifest: try PackageAnalysisService.manifest(for: unresolved, report: bReport),
+            displayLabel: "Version 2")
+        let findings = PackageConflictAnalyzer.analyze([a, b])
+        XCTAssertTrue(findings.contains { $0.kind == .versionDivergence && $0.certainty == .staticObservation })
+        XCTAssertTrue(findings.contains { $0.kind == .duplicateBundleIdentifier && $0.packageIDs.count == 2 })
+        XCTAssertTrue(findings.contains { $0.kind == .dependencyDivergence && $0.certainty == .staticObservation })
+        XCTAssertFalse(findings.contains { $0.severity == .critical && $0.packageIDs.count == 2 })
+    }
+
+    func testConflictAnalyzerReportsDigestAndProvenanceInconsistencyAndUnknownMetadata() throws {
+        let package = try makePackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        let oldProvenance = LibraryEntry.SourceProvenance(
+            feedID: URL(string: "https://catalog.example/feed.json")!, appRecordID: report.bundleIdentifier,
+            version: report.version, linkID: "old")
+        let currentProvenance = LibraryEntry.SourceProvenance(
+            feedID: URL(string: "https://catalog.example/feed.json")!, appRecordID: report.bundleIdentifier,
+            version: report.version, linkID: "current")
+        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
+            operation: .replaced, packageSHA256: String(repeating: "a", count: 64),
+            sourceProvenance: oldProvenance))
+        var entry = LibraryEntry(
+            bundleIdentifier: report.bundleIdentifier, name: report.displayName,
+            versionString: report.version, origin: .file, packageLineage: [lineage])
+        entry.sourceProvenance = currentProvenance
+        let evidence = PackageConflictAnalyzer.PackageEvidence(
+            entry: entry, report: report, manifest: manifest,
+            verifiedFileSHA256: String(repeating: "b", count: 64))
+        let findings = PackageConflictAnalyzer.analyze([evidence])
+        XCTAssertTrue(findings.contains { $0.kind == .digestMismatch && $0.certainty == .confirmed })
+        XCTAssertTrue(findings.contains { $0.kind == .provenanceMismatch })
+
+        let unknown = PackageConflictAnalyzer.analyze([
+            PackageConflictAnalyzer.PackageEvidence(entry: entry, report: report, manifest: nil),
+        ])
+        XCTAssertTrue(unknown.contains { $0.severity == .unknown && $0.certainty == .uncertain })
+        XCTAssertFalse(unknown.contains { $0.kind == .duplicateBundleIdentifier && $0.certainty == .confirmed })
+    }
+
+    func testReplacementAssessmentBlocksIdentityMismatchAndRequiresReviewForChangedMetadata() throws {
+        let currentURL = try makePackage(version: "1.0")
+        let nextURL = try makePackage(version: "2.0")
+        let wrongURL = try makePackage(version: "2.0", identifier: "com.other.app")
+        defer {
+            try? FileManager.default.removeItem(at: currentURL)
+            try? FileManager.default.removeItem(at: nextURL)
+            try? FileManager.default.removeItem(at: wrongURL)
+        }
+        func evidence(_ url: URL) throws -> PackageConflictAnalyzer.PackageEvidence {
+            let report = try IPAInspectionService().inspect(url)
+            return PackageConflictAnalyzer.PackageEvidence(
+                report: report, manifest: try PackageAnalysisService.manifest(for: url, report: report),
+                verifiedFileSHA256: report.packageSHA256)
+        }
+        let current = try evidence(currentURL)
+        let candidate = try evidence(nextURL)
+        let changed = PackageConflictAnalyzer.assessReplacement(
+            current: current, candidate: candidate, integrityStatus: .valid)
+        XCTAssertEqual(changed.state, .reviewRequired)
+        XCTAssertTrue(changed.canContinueToConfirmation)
+
+        let wrong = PackageConflictAnalyzer.assessReplacement(
+            current: current, candidate: try evidence(wrongURL), integrityStatus: .valid)
+        XCTAssertEqual(wrong.state, .blocked)
+        XCTAssertFalse(wrong.canContinueToConfirmation)
+
+        let unavailable = PackageConflictAnalyzer.assessReplacement(
+            current: current, candidate: candidate, integrityStatus: .unavailable)
+        XCTAssertEqual(unavailable.state, .blocked)
+    }
+
+    func testConflictAnalyzerTreatsMalformedReportDigestAsUnknownNotConfirmedMismatch() throws {
+        let package = try makePackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(report)) as? [String: Any])
+        object["packageSHA256"] = "not-a-digest"
+        let malformedReport = try JSONDecoder().decode(
+            IPAInspectionReport.self, from: JSONSerialization.data(withJSONObject: object))
+
+        let findings = PackageConflictAnalyzer.analyze([
+            PackageConflictAnalyzer.PackageEvidence(
+                report: malformedReport, manifest: manifest,
+                verifiedFileSHA256: report.packageSHA256),
+        ])
+
+        XCTAssertTrue(findings.contains { $0.kind == .metadataUnavailable && $0.certainty == .uncertain })
+        XCTAssertFalse(findings.contains { $0.kind == .digestMismatch && $0.severity == .critical })
+    }
+
+    func testConflictAnalyzerBoundsPackageCountAndKeepsOutputStable() throws {
+        let package = try makePackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let report = try IPAInspectionService().inspect(package)
+        let manifest = try PackageAnalysisService.manifest(for: package, report: report)
+        let evidence = PackageConflictAnalyzer.PackageEvidence(report: report, manifest: manifest)
+        let many = Array(repeating: evidence, count: 65)
+        let first = PackageConflictAnalyzer.analyze(many)
+        let second = PackageConflictAnalyzer.analyze(many)
+        XCTAssertEqual(first, second)
+        XCTAssertTrue(first.contains { $0.kind == .metadataUnavailable && $0.component == "Package set" })
+    }
+
     func testBatchValidationKeepsPerItemFailuresAndReportsCancellation() async throws {
         let valid = try makePackage()
         let invalid = FileManager.default.temporaryDirectory
@@ -452,7 +593,10 @@ final class PackageOperationsTests: XCTestCase {
             onItemResult: { item, _, _ in progress.ids.append(item.id) })
         XCTAssertEqual(result.items.map(\.id), ["good", "bad"])
         XCTAssertEqual(result.items[0].status, .valid)
+        XCTAssertEqual(result.items[0].outcome, .succeeded)
         XCTAssertEqual(result.items[1].status, .unavailable)
+        XCTAssertEqual(result.items[1].outcome, .failed)
+        XCTAssertFalse(result.items[1].diagnostics.isEmpty)
         let progressIDs = await MainActor.run { progress.ids }
         XCTAssertEqual(progressIDs, ["good", "bad"])
 
@@ -470,6 +614,9 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertTrue(cancelledResult.cancelled)
         XCTAssertTrue(cancelledResult.items.isEmpty)
         XCTAssertEqual(cancelledResult.remainingItemCount, 2)
+        XCTAssertEqual(cancelledResult.remainingItemIDs, ["one", "two"])
+        let retried = await PackageBatchValidationService.validate([.init(id: "one", url: valid)])
+        XCTAssertEqual(retried.succeeded.map(\.id), ["one"])
     }
 
     func testHealthReportKeepsUnverifiedEvidenceUnknownAndDoesNotClaimRuntimeCompatibility() throws {

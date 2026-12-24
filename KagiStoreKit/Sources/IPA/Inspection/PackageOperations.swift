@@ -1202,15 +1202,52 @@ public enum PackageBatchValidationService {
     }
 
     public struct ItemResult: Sendable, Equatable, Identifiable {
+        public enum Outcome: String, Sendable, Equatable {
+            case succeeded
+            case failed
+            case skipped
+        }
+
         public let id: String
         public let status: IPAPackageIntegrityValidator.Status
         public let findingCount: Int
+        public let diagnostics: [String]
+        public let outcome: Outcome
+
+        public init(id: String, status: IPAPackageIntegrityValidator.Status, diagnostics: [String]) {
+            self.id = safePackageOperationText(id, limit: 256) ?? "Package"
+            self.status = status
+            self.findingCount = diagnostics.count
+            self.diagnostics = Array(diagnostics.prefix(64).map { String($0.prefix(512)) })
+            self.outcome = status == .valid || status == .warnings ? .succeeded : .failed
+        }
+
+        public static func skipped(_ id: String, reason: String) -> ItemResult {
+            ItemResult(id: id, status: .unavailable, findingCount: 1,
+                diagnostics: [String(reason.prefix(512))], outcome: .skipped)
+        }
+
+        private init(
+            id: String, status: IPAPackageIntegrityValidator.Status,
+            findingCount: Int, diagnostics: [String], outcome: Outcome
+        ) {
+            self.id = safePackageOperationText(id, limit: 256) ?? "Package"
+            self.status = status
+            self.findingCount = findingCount
+            self.diagnostics = diagnostics
+            self.outcome = outcome
+        }
     }
 
     public struct Result: Sendable, Equatable {
         public let items: [ItemResult]
         public let cancelled: Bool
         public let remainingItemCount: Int
+        public let remainingItemIDs: [String]
+
+        public var succeeded: [ItemResult] { items.filter { $0.outcome == .succeeded } }
+        public var failed: [ItemResult] { items.filter { $0.outcome == .failed } }
+        public var skipped: [ItemResult] { items.filter { $0.outcome == .skipped } }
     }
 
     public static func validate(
@@ -1218,20 +1255,60 @@ public enum PackageBatchValidationService {
         using validateItem: @escaping @Sendable (URL) async -> IPAPackageIntegrityValidator.Result,
         onItemResult: @escaping @MainActor @Sendable (ItemResult, Int, Int) -> Void = { _, _, _ in }
     ) async -> Result {
+        let boundedItems = Array(items.prefix(64))
         var completed: [ItemResult] = []
-        for (index, item) in items.enumerated() {
+        var seenURLs = Set<URL>()
+        for (index, item) in boundedItems.enumerated() {
             guard !Task.isCancelled else {
-                return Result(items: completed, cancelled: true, remainingItemCount: items.count - index)
+                let remainingCount = items.count - completed.count
+                var remainingIDs = boundedItems[index...].prefix(64).map { safePackageOperationText($0.id, limit: 256) ?? "Package" }
+                if remainingIDs.count < 64 {
+                    remainingIDs += items.dropFirst(boundedItems.count)
+                        .prefix(64 - remainingIDs.count).map { safePackageOperationText($0.id, limit: 256) ?? "Package" }
+                }
+                return Result(items: completed, cancelled: true,
+                    remainingItemCount: remainingCount, remainingItemIDs: remainingIDs)
+            }
+            guard seenURLs.insert(item.url.standardizedFileURL).inserted else {
+                let skipped = ItemResult.skipped(item.id, reason: "This exact package URL was already included in the batch.")
+                completed.append(skipped)
+                await onItemResult(skipped, index + 1, boundedItems.count)
+                continue
+            }
+            guard item.url.isFileURL,
+                ["ipa", "tipa"].contains(item.url.pathExtension.lowercased()),
+                let values = try? item.url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                values.isRegularFile == true, values.isSymbolicLink != true
+            else {
+                let skipped = ItemResult.skipped(item.id, reason: "The selected item is not a regular IPA/TIPA package.")
+                completed.append(skipped)
+                await onItemResult(skipped, index + 1, boundedItems.count)
+                continue
             }
             let outcome = await validateItem(item.url)
             if Task.isCancelled {
-                return Result(items: completed, cancelled: true, remainingItemCount: items.count - index)
+                let remainingCount = items.count - completed.count
+                var remainingIDs = boundedItems[index...].prefix(64).map { safePackageOperationText($0.id, limit: 256) ?? "Package" }
+                if remainingIDs.count < 64 {
+                    remainingIDs += items.dropFirst(boundedItems.count)
+                        .prefix(64 - remainingIDs.count).map { safePackageOperationText($0.id, limit: 256) ?? "Package" }
+                }
+                return Result(items: completed, cancelled: true,
+                    remainingItemCount: remainingCount, remainingItemIDs: remainingIDs)
             }
-            let result = ItemResult(id: item.id, status: outcome.status, findingCount: outcome.findings.count)
+            let result = ItemResult(
+                id: item.id, status: outcome.status,
+                diagnostics: outcome.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" })
             completed.append(result)
-            await onItemResult(result, index + 1, items.count)
+            await onItemResult(result, index + 1, boundedItems.count)
         }
-        return Result(items: completed, cancelled: Task.isCancelled, remainingItemCount: 0)
+        let omittedCount = max(0, items.count - boundedItems.count)
+        if omittedCount > 0 {
+            completed.append(ItemResult.skipped(
+                "batch-limit", reason: "\(omittedCount) package(s) were not processed; the per-run limit is 64."))
+        }
+        return Result(items: completed, cancelled: false,
+            remainingItemCount: 0, remainingItemIDs: [])
     }
 
     public static func validate(
