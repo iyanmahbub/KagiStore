@@ -236,10 +236,13 @@ struct SettingsView: View {
                 value: "\(signingStore.nativeAppleSessions.count)")
             Text(
                 "Sign in and manage native Apple sessions from Profile Hub → Accounts. "
-                    + "Apple ID credentials are not sent to a relay. Full session refresh, remote revocation, and team inventory remain unavailable until their authenticated contracts are verified."
+                    + "Apple ID credentials are not sent to a relay. Full session refresh and remote revocation remain unavailable until their authenticated contracts are verified."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+            NavigationLink("App Store Connect API key") {
+                AppStoreConnectAPIKeyView(vault: environment.credentialVault)
+            }
             Toggle(
                 "Recheck Library signing readiness when the app becomes active",
                 isOn: Binding(

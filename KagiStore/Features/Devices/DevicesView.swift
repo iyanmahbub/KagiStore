@@ -7,12 +7,19 @@
 import SwiftUI
 import KagiStoreKit
 
-/// Device management entry point. Pairing records are the currently supported
-/// local device capability; Apple Developer Portal registration remains gated
-/// until authenticated Apple session credentials are available.
+/// Device management entry point. Pairing records support local discovery and
+/// Apple App Store Connect Team API credentials support development-device
+/// registration. Neither capability implies direct installation.
 struct DevicesView: View {
     @EnvironmentObject private var pairingStore: PairingStore
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var environment: AppEnvironment
+    @State private var registrationUDID = ""
+    @State private var registrationName = ""
+    @State private var hasAppStoreConnectKey = false
+    @State private var isRegisteringDevice = false
+    @State private var showingRegistrationConfirmation = false
+    @State private var registrationStatus: String?
 
     var body: some View {
         List {
@@ -61,19 +68,66 @@ struct DevicesView: View {
             }
 
             Section {
-                Label("Developer Portal registration is unavailable", systemImage: "lock.shield")
-                    .font(.subheadline)
-                Text(
-                    "Device registration requires an authenticated Apple developer session. No relay token or imported pairing record is used as an Apple account credential."
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                TextField("Device UDID", text: $registrationUDID)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                TextField("Device name", text: $registrationName)
+                    .textContentType(.name)
+                if hasAppStoreConnectKey {
+                    Button {
+                        showingRegistrationConfirmation = true
+                    } label: {
+                        if isRegisteringDevice { ProgressView("Registering…") }
+                        else { Text("Register development device with Apple") }
+                    }
+                    .disabled(isRegisteringDevice || registrationUDID.isEmpty || registrationName.isEmpty)
+                } else {
+                    Label("Configure an App Store Connect API key in Settings first.", systemImage: "key")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let registrationStatus {
+                    Text(registrationStatus)
+                        .font(.footnote)
+                        .foregroundStyle(registrationStatus.hasPrefix("Registered") ? Theme.success : Theme.warning)
+                }
             } header: {
-                Text("Apple registration")
+                Text("Apple development-device registration")
+            } footer: {
+                Text("Uses Apple's documented App Store Connect Devices API with the API key configured in Settings. The UDID is user-supplied; KagiStore does not infer it from Bonjour or a pairing record. Registration may consume one of the team's device slots and does not create a provisioning profile, sign an app, install it, or confirm device connectivity.")
             }
         }
         .navigationTitle("Devices")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            hasAppStoreConnectKey = (try? AppStoreConnectAPIKeyVault(vault: environment.credentialVault).load()) != nil
+        }
+        .confirmationDialog(
+            "Register this development device with Apple?",
+            isPresented: $showingRegistrationConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Register device", role: .destructive) {
+                Task { await registerDevice() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apple may count a newly registered UDID against the team's device limit. This does not install an app or generate a provisioning profile.")
+        }
+    }
+
+    @MainActor
+    private func registerDevice() async {
+        isRegisteringDevice = true
+        defer { isRegisteringDevice = false }
+        do {
+            let apiKey = try AppStoreConnectAPIKeyVault(vault: environment.credentialVault).load()
+            let device = try await AppStoreConnectAPI(apiKey: apiKey).registerDevice(
+                udid: registrationUDID, name: registrationName)
+            registrationStatus = "Registered or already present: \(device.name) (\(device.id))."
+        } catch {
+            registrationStatus = error.localizedDescription
+        }
     }
 
     private var capabilityAssessment: DeviceCapabilityAssessment {

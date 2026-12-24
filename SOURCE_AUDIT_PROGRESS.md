@@ -352,3 +352,17 @@ The MIT license is included and attribution is in `NOTICE` and
 Regression tests were added for the encrypted `source[...]` and base64-delimited
 formats plus oversized direct codec input. `git diff --check` passes; XCTest,
 Swift build, simulator, Apple service, and device validation were not run.
+
+## 2026-12-18 continuation: signed API-key path and Zsign security boundary
+
+Implemented an opt-in App Store Connect Team API-key flow against Apple's documented public Devices API. The .p8 key is size-bounded, parsed as P-256 PKCS#8, signed into a five-minute ES256 JWT, and persisted in the device-only Keychain only after `GET /v1/devices?limit=1` succeeds. Device registration uses exact-UDID lookup before `POST /v1/devices`, asks for confirmation because a new registration can consume a team slot, and reports that registration neither creates profiles nor installs apps. Pairing/Bonjour metadata is not used to infer a UDID. This is an incremental supported Developer Portal capability, not a complete certificate/profile portal.
+
+The recovered Zsign variants were compared at their pinned commits and reviewed at the package, wrapper, key-loading, bundle-signing, and Mach-O open/sign paths. MIT licensing and the existing local Apache-2.0 OpenSSL package are not blockers. The path-based P12 API, missing OpenSSL key/certificate ownership cleanup, insufficient FAT-slice range validation in the reviewed parser path, ignored loose-file signing result, in-place mutation, and KagiStore's stronger Security.framework/non-exportable-key and staged-verification contracts make the upstream complete signer unsuitable unchanged. No Zsign code is copied or claimed as integrated. Exact pins, paths, and the decision are in `docs/engineering/source-provenance-index.md`.
+
+Compared current KagiStore native GrandSlam handling with Quill's `AppleIDGrandSlam.swift`/`AppleIDDeveloperServices.swift` and Odysseus's `ODAppleIDManager.swift`/`ODAnisette.swift`. KagiStore already has native SRP, challenge execution, credential separation, and Anisette error classification. Quill/Odysseus developer-service calls depend on Apple private Xcode/Developer Services contracts, not the documented public App Store Connect API. Odysseus's Anisette failover sends account-authentication material through additional third-party servers; KagiStore does not adopt that failover. The new Team API key route restores a supported device-registration path without conflating it with Apple ID sign-in.
+
+Validation performed: `scripts/check_repo.py` and `git diff --check` pass. Added XCTest source but not run. Swift/Xcode, Apple-network integration, provisioning-profile creation, authenticated direct device transport, and device verification remain unavailable/unimplemented.
+
+### Authenticated direct-install research continuation
+
+Inspected the exact AltLoad `device.rs` flow and the RyukSign `AppInstaller.swift` → `IDeviceKit` `InstallationProxy.swift` flow. Both describe a paired RSD/provider-to-AFC upload followed by Apple's installation proxy, rather than an `itms-services` handoff. AltLoad's custom non-commercial/similar-app restrictions prohibit reuse without permission. RyukSign's GPLv3 app and MIT IDeviceKit wrapper/crate are license-usable in principle, but the referenced package downloads a 213 MB prebuilt XCFramework and its Swift wrapper imports SwiftUI. It has not been added; KagiStore's transport remains fail-closed. Pins and paths are recorded in the provenance index. No direct-install claim is made.

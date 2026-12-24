@@ -1,0 +1,288 @@
+//
+//  AppStoreConnectAPI.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import CryptoKit
+import Foundation
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
+/// A user-created App Store Connect Team API key for the supported public API.
+/// The .p8 private key is kept in memory only while a request is being signed
+/// and is redacted from textual representations.
+public struct AppStoreConnectAPIKey: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+    public let issuerID: String
+    public let keyID: String
+    fileprivate let privateKeyPEM: String
+
+    public init(issuerID: String, keyID: String, privateKeyPEM: String) throws {
+        let issuer = issuerID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = keyID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pem = privateKeyPEM.trimmingCharacters(in: .whitespacesAndNewlines)
+        let beginMarker = ["-----BEGIN ", "PRIVATE KEY-----"].joined()
+        let endMarker = ["-----END ", "PRIVATE KEY-----"].joined()
+        guard UUID(uuidString: issuer) != nil,
+            key.utf8.count == 10,
+            key.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }),
+            pem.utf8.count <= 32 * 1_024,
+            pem.contains(beginMarker),
+            pem.contains(endMarker)
+        else {
+            throw AppStoreConnectAPIError.invalidCredentials
+        }
+        do {
+            _ = try P256.Signing.PrivateKey(pemRepresentation: pem)
+        } catch {
+            throw AppStoreConnectAPIError.invalidCredentials
+        }
+        self.issuerID = issuer
+        self.keyID = key
+        self.privateKeyPEM = pem
+    }
+
+    public var description: String { "AppStoreConnectAPIKey([redacted])" }
+    public var debugDescription: String { description }
+
+    /// Creates a short-lived ES256 bearer token. App Store Connect rejects
+    /// tokens with lifetimes over 20 minutes; this client uses five minutes.
+    func bearerToken(now: Date = .now) throws -> String {
+        let issuedAt = Int64(now.timeIntervalSince1970)
+        guard issuedAt > 0 else { throw AppStoreConnectAPIError.invalidCredentials }
+        let header: [String: String] = ["alg": "ES256", "kid": keyID, "typ": "JWT"]
+        let claims: [String: Any] = [
+            "aud": "appstoreconnect-v1",
+            "exp": issuedAt + 300,
+            "iat": issuedAt,
+            "iss": issuerID,
+        ]
+        let encodedHeader = try Self.base64URL(JSONSerialization.data(withJSONObject: header, options: [.sortedKeys]))
+        let encodedClaims = try Self.base64URL(JSONSerialization.data(withJSONObject: claims, options: [.sortedKeys]))
+        let signingInput = "\(encodedHeader).\(encodedClaims)"
+        let key: P256.Signing.PrivateKey
+        do {
+            key = try P256.Signing.PrivateKey(pemRepresentation: privateKeyPEM)
+        } catch {
+            throw AppStoreConnectAPIError.invalidCredentials
+        }
+        let signature: P256.Signing.ECDSASignature
+        do {
+            signature = try key.signature(for: Data(signingInput.utf8))
+        } catch {
+            throw AppStoreConnectAPIError.tokenCreationFailed
+        }
+        return "\(signingInput).\(Self.base64URL(signature.rawRepresentation))"
+    }
+
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+/// Minimal supported App Store Connect Devices API representation.
+public struct AppStoreConnectDevice: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let udid: String
+    public let platform: String
+    public let status: String?
+
+    public init(id: String, name: String, udid: String, platform: String, status: String? = nil) {
+        self.id = id
+        self.name = name
+        self.udid = udid
+        self.platform = platform
+        self.status = status
+    }
+}
+
+public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
+    case invalidCredentials
+    case tokenCreationFailed
+    case invalidDevice
+    case malformedResponse
+    case httpStatus(Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidCredentials:
+            "The App Store Connect API key is invalid. Check the Issuer ID, Key ID, and downloaded .p8 file."
+        case .tokenCreationFailed:
+            "A short-lived App Store Connect authorization token could not be created."
+        case .invalidDevice:
+            "The device name or UDID is invalid."
+        case .malformedResponse:
+            "App Store Connect returned an unreadable response."
+        case .httpStatus(let status):
+            "App Store Connect returned HTTP \(status). Verify the API key role and team permissions."
+        }
+    }
+}
+
+/// Client for Apple's documented App Store Connect API. Its base host is
+/// fixed; credentials are never sent to a URL supplied by a caller.
+public struct AppStoreConnectAPI: Sendable {
+    private static let baseURL = URL(string: "https://api.appstoreconnect.apple.com")!
+    private let apiKey: AppStoreConnectAPIKey
+    private let http: HTTPClient
+
+    public init(apiKey: AppStoreConnectAPIKey, http: HTTPClient = URLSessionHTTPClient()) {
+        self.apiKey = apiKey
+        self.http = http
+    }
+
+    /// Validates the key and its Certificates, Identifiers & Profiles access.
+    /// A successful response only confirms the API call; it does not claim an
+    /// Apple ID/GrandSlam session or a device connection.
+    public func validateCredentials() async throws {
+        _ = try await request(path: "/v1/devices", query: [("limit", "1")], method: "GET")
+    }
+
+    /// Lists at most 200 devices, optionally filtering by exact UDID.
+    public func devices(matchingUDID udid: String? = nil, limit: Int = 200) async throws -> [AppStoreConnectDevice] {
+        let boundedLimit = min(max(limit, 1), 200)
+        var query = [("limit", String(boundedLimit))]
+        if let udid {
+            guard Self.isSafeDeviceIdentifier(udid) else { throw AppStoreConnectAPIError.invalidDevice }
+            query.append(("filter[udid]", udid))
+        }
+        let data = try await request(path: "/v1/devices", query: query, method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap { item in
+            guard let id = item["id"] as? String,
+                let attributes = item["attributes"] as? [String: Any],
+                let name = attributes["name"] as? String,
+                let deviceUDID = attributes["udid"] as? String,
+                let platform = attributes["platform"] as? String
+            else { return nil }
+            return AppStoreConnectDevice(
+                id: id, name: name, udid: deviceUDID,
+                platform: platform, status: attributes["status"] as? String)
+        }
+    }
+
+    /// Registers a development device through Apple's documented endpoint.
+    /// Existing exact UDID matches are returned instead of consuming another
+    /// device slot. HTTP conflicts are rechecked before being surfaced.
+    @discardableResult
+    public func registerDevice(udid: String, name: String) async throws -> AppStoreConnectDevice {
+        let normalizedUDID = udid.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Self.isSafeDeviceIdentifier(normalizedUDID),
+            !normalizedName.isEmpty, normalizedName.utf8.count <= 255,
+            !normalizedName.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { throw AppStoreConnectAPIError.invalidDevice }
+        if let existing = try await devices(matchingUDID: normalizedUDID, limit: 1).first {
+            return existing
+        }
+        let body: [String: Any] = [
+            "data": [
+                "type": "devices",
+                "attributes": ["name": normalizedName, "platform": "IOS", "udid": normalizedUDID],
+            ]
+        ]
+        do {
+            let data = try await request(
+                path: "/v1/devices", query: [], method: "POST",
+                body: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
+            guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                let item = root["data"] as? [String: Any],
+                let id = item["id"] as? String,
+                let attributes = item["attributes"] as? [String: Any],
+                let returnedUDID = attributes["udid"] as? String,
+                returnedUDID.caseInsensitiveCompare(normalizedUDID) == .orderedSame
+            else { throw AppStoreConnectAPIError.malformedResponse }
+            return AppStoreConnectDevice(
+                id: id,
+                name: (attributes["name"] as? String) ?? normalizedName,
+                udid: returnedUDID,
+                platform: (attributes["platform"] as? String) ?? "IOS",
+                status: attributes["status"] as? String)
+        } catch AppStoreConnectAPIError.httpStatus(409) {
+            if let existing = try await devices(matchingUDID: normalizedUDID, limit: 1).first {
+                return existing
+            }
+            throw AppStoreConnectAPIError.httpStatus(409)
+        }
+    }
+
+    private func request(
+        path: String, query: [(String, String)], method: String,
+        body: Data? = nil
+    ) async throws -> Data {
+        guard path.hasPrefix("/v1/"), !path.contains(".."),
+            var components = URLComponents(url: Self.baseURL.appendingPathComponent(String(path.dropFirst())), resolvingAgainstBaseURL: false)
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        if !query.isEmpty {
+            components.queryItems = query.map { URLQueryItem(name: $0.0, value: $0.1) }
+        }
+        guard let url = components.url, url.scheme == "https",
+            url.host == "api.appstoreconnect.apple.com"
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("Bearer \(try apiKey.bearerToken())", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+        }
+        let (data, response) = try await http.data(for: request, maximumSize: 4 * 1_024 * 1_024)
+        guard (200..<300).contains(response.statusCode) else {
+            throw AppStoreConnectAPIError.httpStatus(response.statusCode)
+        }
+        return data
+    }
+
+    private static func isSafeDeviceIdentifier(_ value: String) -> Bool {
+        (16...128).contains(value.utf8.count)
+            && value.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45
+            }
+    }
+}
+
+/// Keychain storage for the user-provided App Store Connect API key. This is
+/// intentionally separate from GrandSlam and relay account-session entries.
+public struct AppStoreConnectAPIKeyVault: Sendable {
+    private struct StoredKey: Codable {
+        let issuerID: String
+        let keyID: String
+        let privateKeyPEM: String
+    }
+
+    private let vault: CredentialVault
+    private static let key = "appstoreconnect.api-key.v1"
+    private static let maximumStoredBytes = 48 * 1_024
+
+    public init(vault: CredentialVault) { self.vault = vault }
+
+    public func load() throws -> AppStoreConnectAPIKey {
+        let data = try vault.read(forKey: Self.key)
+        guard data.count <= Self.maximumStoredBytes,
+            let stored = try? JSONDecoder().decode(StoredKey.self, from: data)
+        else { throw VaultError.unexpectedData }
+        return try AppStoreConnectAPIKey(
+            issuerID: stored.issuerID, keyID: stored.keyID,
+            privateKeyPEM: stored.privateKeyPEM)
+    }
+
+    public func save(_ key: AppStoreConnectAPIKey) throws {
+        let stored = StoredKey(
+            issuerID: key.issuerID, keyID: key.keyID,
+            privateKeyPEM: key.privateKeyPEM)
+        let data = try JSONEncoder().encode(stored)
+        guard data.count <= Self.maximumStoredBytes else { throw VaultError.unexpectedData }
+        try vault.store(data, forKey: Self.key)
+    }
+
+    public func remove() throws { try vault.delete(forKey: Self.key) }
+}
