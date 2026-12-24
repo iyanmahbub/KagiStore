@@ -169,7 +169,18 @@ final class PairingStore: ObservableObject {
     func importFrom(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), (1...1_000_000).contains(data.count) else {
+        let data: Data
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            guard let bytes = try handle.read(upToCount: PairingRecord.maximumImportSize + 1),
+                (1...PairingRecord.maximumImportSize).contains(bytes.count)
+            else {
+                errorMessage = "The selected pairing record could not be read or is too large."
+                return
+            }
+            data = bytes
+        } catch {
             errorMessage = "The selected pairing record could not be read or is too large."
             return
         }

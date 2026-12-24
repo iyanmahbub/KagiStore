@@ -38,6 +38,13 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertThrowsError(try PairingRecord.importPlist(bytes))
     }
 
+    func testRejectsOversizedPairingPayloadBeforePlistParsing() {
+        let oversized = Data(repeating: 0, count: PairingRecord.maximumImportSize + 1)
+        XCTAssertThrowsError(try PairingRecord.importPlist(oversized)) { error in
+            XCTAssertEqual(error as? PairingRecord.PairingError, .tooLarge)
+        }
+    }
+
     func testImportsSourceFormatRemotePairingCredentialAndPeerMetadata() throws {
         let privateKey = Curve25519.Signing.PrivateKey()
         let plist: [String: Any] = [

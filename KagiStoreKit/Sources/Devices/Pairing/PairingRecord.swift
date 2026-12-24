@@ -44,6 +44,10 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     public let createdAt: Date
     /// The record payload as imported, kept byte-for-byte.
     public let payload: Data
+    /// Maximum accepted serialized pairing plist size, shared with the import UI.
+    /// Pairing records contain a small set of credentials; larger files are
+    /// rejected before plist parsing to bound memory and parser work.
+    public static let maximumImportSize = 1_000_000
     /// Where the record came from, for the UI's provenance line.
     public let originDescription: String?
 
@@ -65,10 +69,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         }
     }
 
-    public enum PairingError: Error, Equatable {
+    public enum PairingError: Error, LocalizedError, Equatable {
         case unreadable(String)
+        case tooLarge
         case missingField(String)
         case wrongType(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unreadable(let detail): "The pairing record is unreadable: \(detail)."
+            case .tooLarge: "The pairing record exceeds the \(PairingRecord.maximumImportSize)-byte import limit."
+            case .missingField(let field): "The pairing record is missing \(field)."
+            case .wrongType(let field): "The pairing record has an invalid \(field) value."
+            }
+        }
     }
 
     /// Imports a pairing record from its plist representation.
@@ -77,6 +91,7 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     /// and `HostID`) and remote-pairing identity plists (with `Identifier`
     /// and device keys), extracting the UDID and name the list UI shows.
     public static func importPlist(_ data: Data, origin: String? = nil) throws -> PairingRecord {
+        guard data.count <= maximumImportSize else { throw PairingError.tooLarge }
         guard
             let plist = try? PropertyListSerialization.propertyList(
                 from: data,
