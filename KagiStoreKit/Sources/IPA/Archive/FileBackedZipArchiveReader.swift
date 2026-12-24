@@ -292,7 +292,8 @@ public struct FileBackedZipArchiveReader: Sendable {
                 do {
                     decoded = try Self.stream(
                         entry, input: input, output: output,
-                        directoryOffset: centralDirectoryOffset)
+                        directoryOffset: centralDirectoryOffset,
+                        cancellationCheck: cancellationCheck)
                     try output.synchronize()
                     try output.close()
                 } catch {
@@ -318,9 +319,14 @@ public struct FileBackedZipArchiveReader: Sendable {
 
     /// Reads only selected small members. Payloads are first streamed to a
     /// temporary file; the declared/actual size is checked before returning Data.
-    public func readEntry(named name: String, maximumBytes: Int64) throws -> Data {
+    public func readEntry(
+        named name: String,
+        maximumBytes: Int64,
+        allowSymbolicLinkPayload: Bool = false,
+        cancellationCheck: () throws -> Void = {}
+    ) throws -> Data {
         guard let entry = entries.first(where: { $0.name == name }),
-            !entry.isDirectory, !entry.isSymbolicLink,
+            !entry.isDirectory, (allowSymbolicLinkPayload || !entry.isSymbolicLink),
             entry.compressionMethod == 0 || entry.compressionMethod == 8,
             maximumBytes >= 0,
             entry.uncompressedSize <= maximumBytes,
@@ -336,9 +342,12 @@ public struct FileBackedZipArchiveReader: Sendable {
         let input = try FileHandle(forReadingFrom: archiveURL)
         let output = try FileHandle(forWritingTo: temp)
         defer { try? input.close(); try? output.close() }
+        try cancellationCheck()
         let count = try Self.stream(
             entry, input: input, output: output,
-            directoryOffset: centralDirectoryOffset)
+            directoryOffset: centralDirectoryOffset,
+            cancellationCheck: cancellationCheck)
+        try cancellationCheck()
         try output.synchronize()
         guard count == entry.uncompressedSize, try Self.checksum(of: temp) == entry.checksum else {
             throw ReaderError.invalidArchive("Selected ZIP member failed size or CRC validation.")
@@ -348,7 +357,8 @@ public struct FileBackedZipArchiveReader: Sendable {
 
     private static func stream(
         _ entry: Entry, input: FileHandle, output: FileHandle,
-        directoryOffset: UInt64
+        directoryOffset: UInt64,
+        cancellationCheck: () throws -> Void
     ) throws -> Int64 {
         let payloadOffset = try payloadOffset(
             for: entry, in: input,
@@ -361,6 +371,7 @@ public struct FileBackedZipArchiveReader: Sendable {
             var remaining = entry.compressedSize
             var count: Int64 = 0
             while remaining > 0 {
+                try cancellationCheck()
                 let bytes = try input.read(upToCount: Int(min(64 * 1024, remaining))) ?? Data()
                 guard !bytes.isEmpty else { throw ReaderError.invalidArchive("Truncated stored ZIP member.") }
                 try output.write(contentsOf: bytes)

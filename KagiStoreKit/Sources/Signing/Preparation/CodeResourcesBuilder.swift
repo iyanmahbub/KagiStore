@@ -7,135 +7,334 @@
 import CryptoKit
 import Foundation
 
-/// Builds the `_CodeSignature/CodeResources` resource seal for a code
-/// bundle.
-///
-/// The seal records every file in the bundle — SHA-1 in `files`, SHA-1
-/// plus SHA-256 in `files2` — together with the standard rule sets the
-/// platform's validator applies when it re-checks the bundle after
-/// install. `_CodeSignature/`, the bundle's own executable, `.DS_Store`,
-/// and localized `locversion.plist` are excluded; localization folders
-/// other than `Base.lproj` are marked optional; symlinks record their
-/// target instead of a hash.
+/// Produces a deterministic `_CodeSignature/CodeResources` plist for a
+/// code bundle. Resource bytes are streamed through bounded SHA-1/SHA-256
+/// hashers; paths, symlinks, and special files are checked before a record
+/// is emitted. The enclosing executable is deliberately excluded because
+/// its CodeDirectory hashes it directly.
 enum CodeResourcesBuilder {
+    struct Limits: Sendable {
+        let maximumEntries: Int
+        let maximumFileBytes: Int64
+        let maximumTotalBytes: Int64
+        let maximumManifestBytes: Int = 16 * 1_024 * 1_024
+
+        static let standard = Limits(
+            maximumEntries: 250_000,
+            maximumFileBytes: 512 * 1_024 * 1_024,
+            maximumTotalBytes: 2 * 1_024 * 1_024 * 1_024)
+    }
+
     enum BuildError: Error, Equatable {
         case unreadableBundle(URL)
         case unreadableFile(URL)
+        case unsafeResourcePath(String)
+        case invalidSymlink(URL)
+        case unsupportedFileType(URL)
+        case resourceLimitExceeded(String)
     }
 
-    /// Code bundle suffixes that carry their own seal.
+    private indirect enum PlistValue {
+        case dictionary([String: PlistValue])
+        case data(Data)
+        case string(String)
+        case bool(Bool)
+        case real(String)
+    }
+
+    /// Code bundle suffixes that carry their own resource seal.
     static func isCodeBundleDirectory(_ name: String) -> Bool {
         name.hasSuffix(".app") || name.hasSuffix(".appex")
             || name.hasSuffix(".framework") || name.hasSuffix(".xctest")
             || name.hasSuffix(".bundle") || name.hasSuffix(".xpc")
     }
 
-    /// Produces the CodeResources plist for the bundle at
-    /// `bundleDirectory`, excluding `mainExecutableName` (the executable
-    /// hashes itself through the code directory, not the seal).
+    /// Produces the standard `files`, `files2`, `rules`, and `rules2` maps.
+    /// The walk is deterministic, safe-path constrained, cancellation-aware,
+    /// and bounded by both file count and total bytes read.
     static func build(
         bundleDirectory: URL,
-        mainExecutableName: String?
+        mainExecutableName: String?,
+        limits: Limits = .standard,
+        cancellationCheck: () throws -> Void = {}
     ) throws -> Data {
+        guard limits.maximumEntries > 0,
+            limits.maximumFileBytes >= 0,
+            limits.maximumTotalBytes >= 0,
+            limits.maximumManifestBytes > 0
+        else { throw BuildError.resourceLimitExceeded("invalid configured limits") }
+
         let manager = FileManager.default
-        let rootPath = bundleDirectory.standardizedFileURL.path
-        guard
-            let enumerator = manager.enumerator(
-                at: bundleDirectory,
-                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-                options: [])
-        else {
+        let bundleURL = bundleDirectory.standardizedFileURL
+        let rootPath = bundleURL.path
+        var mainExecutablePaths = Set<String>()
+        if let mainExecutableName {
+            guard !mainExecutableName.contains("/"),
+                !mainExecutableName.contains("\\"),
+                ArchivePathGuard.isSafe(mainExecutableName),
+                isXMLSafe(mainExecutableName)
+            else { throw BuildError.unsafeResourcePath(mainExecutableName) }
+            mainExecutablePaths.insert(mainExecutableName)
+            let executableURL = bundleURL.appendingPathComponent(mainExecutableName)
+                .resolvingSymlinksInPath().standardizedFileURL
+            if executableURL.path.hasPrefix(rootPath + "/") {
+                mainExecutablePaths.insert(
+                    String(executableURL.path.dropFirst(rootPath.count + 1)))
+            }
+        }
+        let rootValues: URLResourceValues
+        do {
+            rootValues = try bundleURL.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        } catch {
             throw BuildError.unreadableBundle(bundleDirectory)
         }
+        guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
+            throw BuildError.unreadableBundle(bundleDirectory)
+        }
+        guard let enumerator = manager.enumerator(
+            at: bundleURL,
+            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+            options: [])
+        else { throw BuildError.unreadableBundle(bundleDirectory) }
 
         var entries: [(path: String, url: URL)] = []
+        var seenPaths = Set<String>()
+        var canonicalPaths = Set<String>()
         for case let url as URL in enumerator {
+            try cancellationCheck()
             let path = url.standardizedFileURL.path
-            guard path.hasPrefix(rootPath + "/") else { continue }
+            guard path.hasPrefix(rootPath + "/") else {
+                throw BuildError.unsafeResourcePath(url.path)
+            }
             let relative = String(path.dropFirst(rootPath.count + 1))
-            if relative.hasPrefix("_CodeSignature/") { continue }
-            if let mainExecutableName, relative == mainExecutableName { continue }
-            let name = url.lastPathComponent
-            if name == ".DS_Store" { continue }
-            if relative.contains(".lproj/"), name == "locversion.plist" { continue }
+            let canonical = relative.precomposedStringWithCanonicalMapping.lowercased()
+            guard ArchivePathGuard.isSafe(relative), isXMLSafe(relative),
+                seenPaths.insert(relative).inserted,
+                canonicalPaths.insert(canonical).inserted
+            else { throw BuildError.unsafeResourcePath(relative) }
             entries.append((relative, url))
         }
         entries.sort { $0.path < $1.path }
 
-        var files: [String: Any] = [:]
-        var files2: [String: Any] = [:]
+        var files: [String: PlistValue] = [:]
+        var files2: [String: PlistValue] = [:]
+        var totalBytes: Int64 = 0
+        var resourceCount = 0
         for entry in entries {
+            try cancellationCheck()
             let values: URLResourceValues
             do {
                 values = try entry.url.resourceValues(
-                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey])
             } catch {
                 throw BuildError.unreadableFile(entry.url)
             }
+
             if values.isSymbolicLink == true {
-                guard
-                    let target = try? manager.destinationOfSymbolicLink(
-                        atPath: entry.url.path)
-                else {
-                    throw BuildError.unreadableFile(entry.url)
+                guard let target = try? manager.destinationOfSymbolicLink(atPath: entry.url.path),
+                    target.utf8.count <= 16 * 1_024,
+                    isXMLSafe(target),
+                    try safeSymlinkTarget(target, linkPath: entry.path, bundleRoot: bundleURL)
+                else { throw BuildError.invalidSymlink(entry.url) }
+                if shouldOmit(entry.path, mainExecutablePaths: mainExecutablePaths) { continue }
+                resourceCount += 1
+                guard resourceCount <= limits.maximumEntries else {
+                    throw BuildError.resourceLimitExceeded("resource entry count")
                 }
-                files2[entry.path] = ["symlink": target]
+                files2[entry.path] = .dictionary(["symlink": .string(target)])
                 continue
             }
-            guard values.isRegularFile == true else { continue }
-            guard let data = try? Data(contentsOf: entry.url) else {
-                throw BuildError.unreadableFile(entry.url)
+            if values.isDirectory == true { continue }
+            guard values.isRegularFile == true else {
+                throw BuildError.unsupportedFileType(entry.url)
             }
-            let sha1 = Data(Insecure.SHA1.hash(data: data))
-            let optional =
-                entry.path.contains(".lproj/")
-                && !entry.path.hasPrefix("Base.lproj/")
+            if shouldOmit(entry.path, mainExecutablePaths: mainExecutablePaths) { continue }
+            resourceCount += 1
+            guard resourceCount <= limits.maximumEntries else {
+                throw BuildError.resourceLimitExceeded("resource entry count")
+            }
+
+            let hashes = try hashFile(
+                at: entry.url,
+                maximumFileBytes: limits.maximumFileBytes,
+                maximumRemainingBytes: limits.maximumTotalBytes - totalBytes,
+                cancellationCheck: cancellationCheck)
+            totalBytes += hashes.size
+            let optional = isOptionalLocalization(entry.path)
             if optional {
-                files[entry.path] = ["hash": sha1, "optional": true]
+                files[entry.path] = .dictionary([
+                    "hash": .data(hashes.sha1), "optional": .bool(true),
+                ])
             } else {
-                files[entry.path] = sha1
+                files[entry.path] = .data(hashes.sha1)
             }
-            if entry.path == "Info.plist" || entry.path == "PkgInfo" {
-                continue
-            }
-            let sha256 = SHA256.hash(data)
-            if optional {
-                files2[entry.path] = [
-                    "hash": sha1, "hash2": sha256,
-                    "optional": true,
-                ]
-            } else {
-                files2[entry.path] = ["hash": sha1, "hash2": sha256]
-            }
+            if entry.path == "Info.plist" || entry.path == "PkgInfo" { continue }
+            var record: [String: PlistValue] = [
+                "hash": .data(hashes.sha1), "hash2": .data(hashes.sha256),
+            ]
+            if optional { record["optional"] = .bool(true) }
+            files2[entry.path] = .dictionary(record)
         }
 
-        let rules: [String: Any] = [
-            "^.*": true,
-            "^.*\\.lproj/": ["optional": true, "weight": 1000.0],
-            "^.*\\.lproj/locversion.plist$": ["omit": true, "weight": 1100.0],
-            "^Base\\.lproj/": ["weight": 1010.0],
-            "^version.plist$": true,
-        ]
-        let rules2: [String: Any] = [
-            ".*\\.dSYM($|/)": ["weight": 11.0],
-            "^(.*/)?\\.DS_Store$": ["omit": true, "weight": 2000.0],
-            "^.*": true,
-            "^.*\\.lproj/": ["optional": true, "weight": 1000.0],
-            "^.*\\.lproj/locversion.plist$": ["omit": true, "weight": 1100.0],
-            "^Base\\.lproj/": ["weight": 1010.0],
-            "^Info\\.plist$": ["omit": true, "weight": 20.0],
-            "^PkgInfo$": ["omit": true, "weight": 20.0],
-            "^embedded\\.provisionprofile$": ["weight": 20.0],
-            "^version\\.plist$": ["weight": 20.0],
-        ]
-        let root: [String: Any] = [
-            "files": files,
-            "files2": files2,
+        let manifest = serialize(.dictionary([
+            "files": .dictionary(files),
+            "files2": .dictionary(files2),
             "rules": rules,
             "rules2": rules2,
-        ]
-        return try PropertyListSerialization.data(
-            fromPropertyList: root,
-            format: .xml, options: 0)
+        ]))
+        guard manifest.count <= limits.maximumManifestBytes else {
+            throw BuildError.resourceLimitExceeded("CodeResources manifest bytes")
+        }
+        return manifest
+    }
+
+    private static func hashFile(
+        at url: URL,
+        maximumFileBytes: Int64,
+        maximumRemainingBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> (sha1: Data, sha256: Data, size: Int64) {
+        let input: FileHandle
+        do { input = try FileHandle(forReadingFrom: url) } catch {
+            throw BuildError.unreadableFile(url)
+        }
+        defer { try? input.close() }
+
+        var sha1 = Insecure.SHA1()
+        var sha256 = SHA256()
+        var size: Int64 = 0
+        while true {
+            try cancellationCheck()
+            let chunk: Data
+            do { chunk = try input.read(upToCount: 64 * 1_024) ?? Data() } catch {
+                throw BuildError.unreadableFile(url)
+            }
+            if chunk.isEmpty { break }
+            let (nextSize, overflow) = size.addingReportingOverflow(Int64(chunk.count))
+            guard !overflow, nextSize <= maximumFileBytes,
+                nextSize <= maximumRemainingBytes
+            else { throw BuildError.resourceLimitExceeded("resource bytes") }
+            size = nextSize
+            sha1.update(data: chunk)
+            sha256.update(data: chunk)
+        }
+        return (Data(sha1.finalize()), Data(sha256.finalize()), size)
+    }
+
+    private static func shouldOmit(_ path: String, mainExecutablePaths: Set<String>) -> Bool {
+        path.hasPrefix("_CodeSignature/")
+            || mainExecutablePaths.contains(path)
+            || path.split(separator: "/").last == ".DS_Store"
+            || (path.contains(".lproj/")
+                && path.split(separator: "/").last == "locversion.plist")
+    }
+
+    private static func isOptionalLocalization(_ path: String) -> Bool {
+        path.contains(".lproj/") && !path.hasPrefix("Base.lproj/")
+    }
+
+    /// Validates a relative symlink lexically and after filesystem resolution.
+    /// `..` is permitted only while the resolved path remains under the bundle.
+    private static func safeSymlinkTarget(
+        _ target: String,
+        linkPath: String,
+        bundleRoot: URL
+    ) throws -> Bool {
+        guard !target.isEmpty, !target.hasPrefix("/"), !target.hasPrefix("~"),
+            !target.contains("\\"), !target.contains("//"),
+            !target.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return false }
+
+        var components = linkPath.split(separator: "/").dropLast().map(String.init)
+        for component in target.split(separator: "/", omittingEmptySubsequences: false).map(String.init) {
+            if component.isEmpty { return false }
+            if component == "." { continue }
+            if component == ".." {
+                guard !components.isEmpty else { return false }
+                components.removeLast()
+            } else {
+                components.append(component)
+            }
+        }
+        let resolved = components.reduce(bundleRoot) {
+            $0.appendingPathComponent($1, isDirectory: false)
+        }.standardizedFileURL
+        guard resolved.path == bundleRoot.path
+                || resolved.path.hasPrefix(bundleRoot.path + "/")
+        else { return false }
+        let actual = resolved.resolvingSymlinksInPath().standardizedFileURL.path
+        guard actual == bundleRoot.path || actual.hasPrefix(bundleRoot.path + "/") else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: resolved.path)
+    }
+
+    private static var rules: PlistValue {
+        .dictionary([
+            "^.*": .bool(true),
+            "^.*\\.lproj/": .dictionary(["optional": .bool(true), "weight": .real("1000.0")]),
+            "^.*\\.lproj/locversion.plist$": .dictionary(["omit": .bool(true), "weight": .real("1100.0")]),
+            "^Base\\.lproj/": .dictionary(["weight": .real("1010.0")]),
+            "^version.plist$": .bool(true),
+        ])
+    }
+
+    private static var rules2: PlistValue {
+        .dictionary([
+            ".*\\.dSYM($|/)": .dictionary(["weight": .real("11.0")]),
+            "^(.*/)?\\.DS_Store$": .dictionary(["omit": .bool(true), "weight": .real("2000.0")]),
+            "^.*": .bool(true),
+            "^.*\\.lproj/": .dictionary(["optional": .bool(true), "weight": .real("1000.0")]),
+            "^.*\\.lproj/locversion.plist$": .dictionary(["omit": .bool(true), "weight": .real("1100.0")]),
+            "^Base\\.lproj/": .dictionary(["weight": .real("1010.0")]),
+            "^Info\\.plist$": .dictionary(["omit": .bool(true), "weight": .real("20.0")]),
+            "^PkgInfo$": .dictionary(["omit": .bool(true), "weight": .real("20.0")]),
+            "^embedded\\.provisionprofile$": .dictionary(["weight": .real("20.0")]),
+            "^version\\.plist$": .dictionary(["weight": .real("20.0")]),
+        ])
+    }
+
+    private static func serialize(_ value: PlistValue) -> Data {
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        xml += "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+        xml += "<plist version=\"1.0\">\n"
+        appendXML(value, to: &xml)
+        xml += "\n</plist>\n"
+        return Data(xml.utf8)
+    }
+
+    private static func appendXML(_ value: PlistValue, to output: inout String) {
+        switch value {
+        case .dictionary(let dictionary):
+            output += "<dict>"
+            for key in dictionary.keys.sorted() {
+                output += "<key>\(escapeXML(key))</key>"
+                if let value = dictionary[key] { appendXML(value, to: &output) }
+            }
+            output += "</dict>"
+        case .data(let data): output += "<data>\(data.base64EncodedString())</data>"
+        case .string(let string): output += "<string>\(escapeXML(string))</string>"
+        case .bool(let value): output += value ? "<true/>" : "<false/>"
+        case .real(let value): output += "<real>\(value)</real>"
+        }
+    }
+
+    private static func escapeXML(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&apos;")
+    }
+
+    private static func isXMLSafe(_ value: String) -> Bool {
+        value.unicodeScalars.allSatisfy { scalar in
+            let value = scalar.value
+            return value == 0x09 || value == 0x0A || value == 0x0D
+                || (0x20...0xD7FF).contains(value)
+                || (0xE000...0xFFFD).contains(value)
+                || (0x10000...0x10FFFF).contains(value)
+        }
     }
 }

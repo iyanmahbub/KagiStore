@@ -73,17 +73,22 @@ enum SignatureVerifier {
 
     static func verify(
         outputURL: URL,
-        expectedCertificateDER: Data
+        expectedCertificateDER: Data,
+        cancellationCheck: () throws -> Void = {}
     ) throws {
-        let archive: ZipArchiveReader
+        let archive: FileBackedZipArchiveReader
         do {
-            archive = try ZipArchiveReader(contentsOf: outputURL)
+            archive = try FileBackedZipArchiveReader(contentsOf: outputURL)
         } catch {
             throw VerificationError.unreadablePackage
         }
 
-        for entry in archive.allEntries where !entry.isDirectory {
-            let data = try archive.extract(entry)
+        for entry in archive.entries where !entry.isDirectory && !entry.isSymbolicLink {
+            try cancellationCheck()
+            let data = try archive.readEntry(
+                named: entry.name,
+                maximumBytes: 512 * 1_024 * 1_024,
+                cancellationCheck: cancellationCheck)
             let prefix = Data(data.prefix(4))
             if MachOFatImage.isFatContainer(prefix) {
                 let slices: [MachOFatImage.Slice]
@@ -109,6 +114,8 @@ enum SignatureVerifier {
                 archive: archive,
                 expectedCertificateDER: expectedCertificateDER)
         }
+        try CodeResourcesVerifier.verify(
+            archive: archive, cancellationCheck: cancellationCheck)
     }
 
     private static func verifyThinImage(

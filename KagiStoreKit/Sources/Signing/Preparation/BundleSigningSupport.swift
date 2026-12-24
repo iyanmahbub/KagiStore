@@ -108,7 +108,9 @@ enum BundleSigningSupport {
                 signedCount += 1
             }
 
-            let sealHash = try sealBundle(bundle)
+            let sealHash = try sealBundle(bundle) {
+                try Task.checkCancellation()
+            }
             if let executable {
                 try Task.checkCancellation()
                 let context = try executableContext(
@@ -528,14 +530,18 @@ enum BundleSigningSupport {
     /// Rewrites one bundle's `_CodeSignature/CodeResources` over its
     /// finished bytes and returns the seal's SHA-256 (the value the
     /// executable's code directory records in special slot 3).
-    private static func sealBundle(_ bundle: CodeBundle) throws -> Data {
+    private static func sealBundle(
+        _ bundle: CodeBundle,
+        cancellationCheck: () throws -> Void
+    ) throws -> Data {
         let manager = FileManager.default
         let signatureDirectory = bundle.directory
             .appendingPathComponent("_CodeSignature")
         try? manager.removeItem(at: signatureDirectory)
         let seal = try CodeResourcesBuilder.build(
             bundleDirectory: bundle.directory,
-            mainExecutableName: bundle.executableName)
+            mainExecutableName: bundle.executableName,
+            cancellationCheck: cancellationCheck)
         try manager.createDirectory(
             at: signatureDirectory,
             withIntermediateDirectories: true)
@@ -543,7 +549,7 @@ enum BundleSigningSupport {
             to:
                 signatureDirectory
                 .appendingPathComponent("CodeResources"), options: .atomic)
-        return SHA256.hash(seal)
+        return Data(SHA256.hash(data: seal))
     }
 
     // MARK: - Contexts

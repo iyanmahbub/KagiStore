@@ -155,7 +155,10 @@ public struct NativeSigner: CodeSigner {
                 do {
                     try SignatureVerifier.verify(
                         outputURL: stagedOutput,
-                        expectedCertificateDER: request.identity.certificateDER)
+                        expectedCertificateDER: request.identity.certificateDER,
+                        cancellationCheck: { try Task.checkCancellation() })
+                } catch is CancellationError {
+                    throw CancellationError()
                 } catch {
                     throw StoreError.signingFailed(
                         "Deep signature verification failed: \(error.localizedDescription)")

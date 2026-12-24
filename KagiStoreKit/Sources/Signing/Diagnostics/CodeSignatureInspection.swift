@@ -198,13 +198,33 @@ public struct CodeSignatureImageReport: Codable, Sendable, Equatable, Identifiab
 /// verifier to validate a file-backed IPA without materializing the ZIP.
 protocol SignatureArchiveAccess {
     var signatureEntries: [SignatureArchiveEntry] { get }
-    func signatureRead(named name: String, maximumBytes: Int64) throws -> Data
+    func signatureRead(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> Data
+    func signatureSymlinkTarget(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> String
+}
+
+extension SignatureArchiveAccess {
+    func signatureRead(named name: String, maximumBytes: Int64) throws -> Data {
+        try signatureRead(named: name, maximumBytes: maximumBytes, cancellationCheck: {})
+    }
+
+    func signatureSymlinkTarget(named name: String, maximumBytes: Int64) throws -> String {
+        try signatureSymlinkTarget(named: name, maximumBytes: maximumBytes, cancellationCheck: {})
+    }
 }
 
 struct SignatureArchiveEntry: Sendable {
     let name: String
     let isDirectory: Bool
     let isSymbolicLink: Bool
+    let unixMode: UInt32
     let uncompressedSize: Int64
 }
 
@@ -215,12 +235,39 @@ extension FileBackedZipArchiveReader: SignatureArchiveAccess {
                 name: $0.name,
                 isDirectory: $0.isDirectory,
                 isSymbolicLink: $0.isSymbolicLink,
+                unixMode: $0.externalAttributes >> 16,
                 uncompressedSize: $0.uncompressedSize)
         }
     }
 
-    func signatureRead(named name: String, maximumBytes: Int64) throws -> Data {
-        try readEntry(named: name, maximumBytes: maximumBytes)
+    func signatureRead(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> Data {
+        try readEntry(
+            named: name, maximumBytes: maximumBytes,
+            cancellationCheck: cancellationCheck)
+    }
+
+    func signatureSymlinkTarget(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> String {
+        guard let entry = entries.first(where: { $0.name == name }), entry.isSymbolicLink else {
+            throw FileBackedZipArchiveReader.ReaderError.invalidArchive(
+                "Selected ZIP member is not a symbolic link.")
+        }
+        let data = try readEntry(
+            named: name, maximumBytes: maximumBytes,
+            allowSymbolicLinkPayload: true,
+            cancellationCheck: cancellationCheck)
+        guard let target = String(data: data, encoding: .utf8) else {
+            throw FileBackedZipArchiveReader.ReaderError.invalidArchive(
+                "Symbolic link target is not UTF-8.")
+        }
+        return target
     }
 }
 
@@ -231,11 +278,17 @@ extension ZipArchiveReader: SignatureArchiveAccess {
                 name: $0.name,
                 isDirectory: $0.isDirectory,
                 isSymbolicLink: $0.isSymlink,
+                unixMode: $0.externalAttributes >> 16,
                 uncompressedSize: $0.uncompressedSize)
         }
     }
 
-    func signatureRead(named name: String, maximumBytes: Int64) throws -> Data {
+    func signatureRead(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> Data {
+        try cancellationCheck()
         guard let entry = entry(named: name), !entry.isDirectory, !entry.isSymlink else {
             throw ZipArchiveReader.ZipError.entryNotFound(name)
         }
@@ -243,7 +296,26 @@ extension ZipArchiveReader: SignatureArchiveAccess {
             throw ZipArchiveReader.ZipError.extractionLimitExceeded(
                 limit: "entry bytes", maximum: maximumBytes, actual: entry.uncompressedSize)
         }
-        return try extract(entry, maximumUncompressedBytes: maximumBytes)
+        let data = try extract(entry, maximumUncompressedBytes: maximumBytes)
+        try cancellationCheck()
+        return data
+    }
+
+    func signatureSymlinkTarget(
+        named name: String,
+        maximumBytes: Int64,
+        cancellationCheck: () throws -> Void
+    ) throws -> String {
+        guard let entry = entry(named: name), entry.isSymlink else {
+            throw ZipArchiveReader.ZipError.entryNotFound(name)
+        }
+        try cancellationCheck()
+        let data = try extract(entry, maximumUncompressedBytes: maximumBytes)
+        try cancellationCheck()
+        guard let target = String(data: data, encoding: .utf8) else {
+            throw ZipArchiveReader.ZipError.unsupportedFeature("symbolic-link target is not UTF-8")
+        }
+        return target
     }
 }
 
