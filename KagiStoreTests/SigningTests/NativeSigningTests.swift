@@ -7,8 +7,8 @@
 import XCTest
 import KagiStoreKit
 
-/// Native backend contract: the only signer that declares deep
-/// verification, reached when a request demands it.
+/// Native backend contract: supports the full verified signing flow,
+/// including injection and deep signature verification.
 final class NativeSigningTests: XCTestCase {
     func testIdentity() {
         let signer = NativeSigner()

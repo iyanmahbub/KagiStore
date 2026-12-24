@@ -7,8 +7,8 @@
 import XCTest
 import KagiStoreKit
 
-/// Standard backend contract: staged resign without injection or
-/// deep verification, and fail-closed selection when asked for more.
+/// Standard backend contract: staged resign without injection, with the
+/// same mandatory deep signature verification used by the other backends.
 final class StandardSigningTests: XCTestCase {
     func testIdentity() {
         let signer = StandardSigner()
@@ -16,14 +16,22 @@ final class StandardSigningTests: XCTestCase {
         XCTAssertEqual(signer.displayName, "Standard")
     }
 
-    func testNeverDeclaresInjectionOrDeepVerification() {
+    func testDeclaresDeepVerificationButNotInjection() {
         let signer = StandardSigner()
         XCTAssertTrue(signer.supports(.baseline))
+        XCTAssertTrue(signer.supports(.deepVerification))
         XCTAssertFalse(signer.supports(.tweakInjection))
-        XCTAssertFalse(signer.supports(.deepVerification))
     }
 
-    func testExplicitStandardWithoutFallbackFailsClosed() {
+    func testExplicitStandardSatisfiesDeepVerificationWithoutFallback() throws {
+        let configuration = SigningConfiguration(
+            selection: .standard, allowFallback: false)
+        let signer = try SignerSelector().select(
+            required: [.deepVerification], configuration: configuration)
+        XCTAssertEqual(signer.id, .standard)
+    }
+
+    func testExplicitStandardWithoutFallbackFailsClosedForInjection() {
         let configuration = SigningConfiguration(
             selection: .standard, allowFallback: false)
         XCTAssertThrowsError(

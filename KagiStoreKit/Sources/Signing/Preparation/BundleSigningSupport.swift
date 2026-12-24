@@ -592,6 +592,19 @@ enum BundleSigningSupport {
             entitlements: entitlements)
     }
 
+    /// Reads the bundle metadata that contributes to CodeDirectory special
+    /// slot 1. A missing or unreadable Info.plist must not silently turn into
+    /// an unsigned slot: callers fail before writing a signature that omits it.
+    static func infoPlistData(for bundleDirectory: URL) throws -> Data {
+        let infoURL = bundleDirectory.appendingPathComponent("Info.plist")
+        do {
+            return try Data(contentsOf: infoURL)
+        } catch {
+            throw StoreError.signingFailed(
+                "Could not read code bundle metadata at \(infoURL.path): \(error.localizedDescription)")
+        }
+    }
+
     private static func supportContext(for url: URL) -> ImageContext {
         ImageContext(
             identifier: bundleIdentifierForSupportBinary(at: url),
@@ -633,9 +646,7 @@ enum BundleSigningSupport {
                 }
                 entitlements = authorization.entitlements
             }
-            let infoPlist = try? Data(
-                contentsOf:
-                    bundle.directory.appendingPathComponent("Info.plist"))
+            let infoPlist = try infoPlistData(for: bundle.directory)
             let encoded = try entitlements.map(EntitlementsPolicy.encode)
             let der = try entitlements.map(EntitlementsPolicy.encodeDER)
             return ImageContext(
