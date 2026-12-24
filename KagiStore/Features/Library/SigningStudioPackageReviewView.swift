@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import CryptoKit
 import KagiStoreKit
 
 /// A user-reviewed, package-specific entry point into the existing strict
@@ -37,6 +38,23 @@ struct SigningStudioPackageReviewView: View {
         let inputs = SigningPreparationDiagnostics.identityInputs(signingStore.identities)
         return SigningPreparationDiagnostics.assessIdentities(inputs)
             .first { $0.id == selectedIdentity.stableReference }
+    }
+
+    private var passportSigningEvidence: AppCompatibilityPassport.SigningEvidence {
+        let selectedUUID = profileAssignments[mainBundleIdentifier]
+        let profile = selectedUUID.flatMap { uuid in signingStore.profiles.first { $0.uuid == uuid } }
+        let codeCMSVerified = !context.report.codeSignatureImages.isEmpty
+            && context.report.codeSignatureImages.allSatisfy { $0.cmsSignatureVerified == true }
+        return AppCompatibilityPassport.SigningEvidence(
+            identityReference: selectedIdentity?.stableReference,
+            profileUUID: selectedUUID,
+            profileRevision: profile.map {
+                SHA256.hash(data: $0.rawData)
+                    .map { String(format: "%02x", $0) }.joined()
+            },
+            profileCMSVerified: profile?.signatureVerified == true,
+            codeCMSVerified: codeCMSVerified,
+            eligibility: .notChecked)
     }
 
     private var mainBundleIdentifier: String {
@@ -90,6 +108,10 @@ struct SigningStudioPackageReviewView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+
+            CompatibilityPassportSection(
+                report: context.report, packageURL: context.packageURL,
+                signing: passportSigningEvidence)
 
             Section("Retained package") {
                 LabeledContent("App", value: context.report.displayName)

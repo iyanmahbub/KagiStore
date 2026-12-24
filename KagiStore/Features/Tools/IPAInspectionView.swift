@@ -72,6 +72,8 @@ struct IPAInspectionView: View {
 
             ForEach(reports, id: \.packageSHA256) { report in
                 reportSection(report)
+                CompatibilityPassportSection(
+                    report: report, packageURL: packageURLsByDigest[report.packageSHA256])
             }
 
             if reports.count >= 2 {

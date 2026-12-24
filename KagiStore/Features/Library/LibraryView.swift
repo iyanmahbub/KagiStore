@@ -660,6 +660,7 @@ private struct LibraryDetailView: View {
     @State private var showPackageOptions = false
     @State private var selectedUpdatePublicationID: String?
     @State private var inspection: AppBundleInfo?
+    @State private var compatibilityPassportReport: IPAInspectionReport?
     @State private var packageIntegrity: IPAPackageIntegrityValidator.Result?
     @State private var readiness: RefreshReadiness?
     @Environment(\.scenePhase) private var scenePhase
@@ -805,6 +806,11 @@ private struct LibraryDetailView: View {
         recomputeReadiness()
         guard let url = entry?.packageURL else { return }
         if inspection == nil { inspection = libraryStore.inspectPackage(at: url) }
+        if compatibilityPassportReport == nil {
+            compatibilityPassportReport = await Task.detached(priority: .utility) {
+                try? IPAInspectionService().inspect(url)
+            }.value
+        }
         if packageIntegrity == nil {
             packageIntegrity = await IPAPackageIntegrityValidator().validateInBackground(url)
         }
@@ -1159,6 +1165,12 @@ private struct LibraryDetailView: View {
                     if let inspection {
                         inspectionSection(inspection)
                     }
+                    if let compatibilityPassportReport {
+                        CompatibilityPassportSection(
+                            report: compatibilityPassportReport,
+                            packageURL: entry.packageURL,
+                            publisher: sourceStore.catalog.entry(bundleIdentifier: entry.bundleIdentifier)?.app.developerName)
+                    }
                     provisioningCoverageSection
                     refreshReadinessSection
                     if entry.packageURL != nil {
@@ -1274,6 +1286,7 @@ private struct LibraryDetailView: View {
                 }
                 .task(id: entry?.packageURL) {
                     inspection = nil
+                    compatibilityPassportReport = nil
                     packageIntegrity = nil
                     await loadInspection()
                 }
