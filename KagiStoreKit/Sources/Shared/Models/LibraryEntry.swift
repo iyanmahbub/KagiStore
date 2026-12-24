@@ -86,6 +86,75 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             return components.url ?? fallback
         }
     }
+    /// Persisted artifact history for imported, downloaded, replaced, and
+    /// edited packages. LibraryStore bounds this list when appending records.
+    public struct PackageLineage: Codable, Hashable, Sendable, Identifiable {
+        public enum Operation: String, Codable, Hashable, Sendable {
+            case imported
+            case downloaded
+            case replaced
+            case edited
+        }
+
+        public let id: UUID
+        public let operation: Operation
+        public let packageSHA256: String
+        public let parentSHA256: String?
+        public let packageURL: URL?
+        public let sourceProvenance: SourceProvenance?
+        public let recordedAt: Date
+
+        public init?(
+            id: UUID = UUID(), operation: Operation, packageSHA256: String,
+            parentSHA256: String? = nil, packageURL: URL? = nil,
+            sourceProvenance: SourceProvenance? = nil, recordedAt: Date = Date()
+        ) {
+            guard let digest = Self.validDigest(packageSHA256),
+                parentSHA256 == nil || Self.validDigest(parentSHA256 ?? "") != nil
+            else { return nil }
+            self.id = id
+            self.operation = operation
+            self.packageSHA256 = digest
+            self.parentSHA256 = parentSHA256.flatMap(Self.validDigest)
+            self.packageURL = packageURL
+            self.sourceProvenance = sourceProvenance
+            self.recordedAt = recordedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id, operation, packageSHA256, parentSHA256, packageURL, sourceProvenance, recordedAt
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            let digest = try values.decode(String.self, forKey: .packageSHA256)
+            let parent = try values.decodeIfPresent(String.self, forKey: .parentSHA256)
+            guard let normalized = Self.validDigest(digest),
+                parent == nil || Self.validDigest(parent ?? "") != nil
+            else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .packageSHA256, in: values,
+                    debugDescription: "Package lineage digests must be 64 hexadecimal characters.")
+            }
+            id = try values.decode(UUID.self, forKey: .id)
+            operation = try values.decode(Operation.self, forKey: .operation)
+            packageSHA256 = normalized
+            parentSHA256 = parent.flatMap(Self.validDigest)
+            packageURL = try values.decodeIfPresent(URL.self, forKey: .packageURL)
+            sourceProvenance = try values.decodeIfPresent(SourceProvenance.self, forKey: .sourceProvenance)
+            recordedAt = try values.decode(Date.self, forKey: .recordedAt)
+        }
+
+        private static func validDigest(_ value: String) -> String? {
+            guard value.count == 64,
+                value.unicodeScalars.allSatisfy({ CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0) })
+            else { return nil }
+            return value.lowercased()
+        }
+    }
+
+    public var packageLineage: [PackageLineage]
+
     /// Local path of the package inside the app container, when retained.
     public var packageURL: URL?
     public var status: Status
@@ -120,7 +189,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         installedVersionString: String? = nil,
         isFavorite: Bool = false, isPinned: Bool = false,
         profileExpiry: Date? = nil, signedWith: String? = nil,
-        lastError: String? = nil
+        lastError: String? = nil,
+        packageLineage: [PackageLineage] = []
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
@@ -131,6 +201,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.isPinned = isPinned
         self.origin = origin
         self.sourceProvenance = nil
+        self.packageLineage = packageLineage
         self.packageURL = packageURL
         self.status = status
         self.importedAt = importedAt
@@ -146,7 +217,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         case bundleIdentifier, name, versionString, installedVersionString,
             isFavorite, isPinned, origin, packageURL, status, importedAt,
             profileExpiry, signedWith, lastError, updateAvailableVersion,
-            skippedVersion, updatesIgnored, sourceProvenance
+            skippedVersion, updatesIgnored, sourceProvenance, packageLineage
     }
 
     /// Reads entries saved before the update controls existed.
@@ -160,6 +231,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         origin = try container.decode(Origin.self, forKey: .origin)
         sourceProvenance = try container.decodeIfPresent(
             SourceProvenance.self, forKey: .sourceProvenance)
+        packageLineage = try container.decodeIfPresent(
+            [PackageLineage].self, forKey: .packageLineage) ?? []
         packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
         installedVersionString = try container.decodeIfPresent(

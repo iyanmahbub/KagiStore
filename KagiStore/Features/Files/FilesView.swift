@@ -971,7 +971,9 @@ private struct ArchiveContentsSheet: View {
 
 struct PackageEditWorkflowView: View {
     let sourceURL: URL
+    private let libraryBundleIdentifier: String?
     @EnvironmentObject private var downloadStore: DownloadStore
+    @EnvironmentObject private var libraryStore: LibraryStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @Environment(\.dismiss) private var dismiss
     @State private var packageDirectory: URL?
@@ -990,8 +992,9 @@ struct PackageEditWorkflowView: View {
     @State private var isSubmitting = false
     @State private var notice: String?
 
-    init(sourceURL: URL) {
+    init(sourceURL: URL, libraryBundleIdentifier: String? = nil) {
         self.sourceURL = sourceURL
+        self.libraryBundleIdentifier = libraryBundleIdentifier
     }
 
     private var workspaceRoot: URL {
@@ -1272,6 +1275,13 @@ struct PackageEditWorkflowView: View {
                 notice =
                     "Repacking and structural validation succeeded. The output is unsigned or "
                         + "signature-invalid until the existing signing workflow completes successfully."
+                if let libraryBundleIdentifier {
+                    let recorded = await libraryStore.recordEditedPackage(
+                        bundleIdentifier: libraryBundleIdentifier, at: outputURL)
+                    notice += recorded
+                        ? " Verified parent/output digest lineage was added to the Library."
+                        : " The export remains available, but Library lineage could not be recorded: \(libraryStore.importError ?? "no matching retained package")."
+                }
             } catch {
                 notice =
                     "No output IPA was published; the original archive and editable workspace "

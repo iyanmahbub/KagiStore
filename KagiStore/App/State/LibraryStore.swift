@@ -19,15 +19,20 @@ final class LibraryStore: ObservableObject {
     private let inspector: IPAInspector
     private let log: StoreLog
     private let fileURL: URL
+    private let workspaceDirectory: URL
+    private var packageTransactions = Set<String>()
 
-    init(inspector: IPAInspector, log: StoreLog = .shared, fileURL: URL? = nil) {
+    init(
+        inspector: IPAInspector, log: StoreLog = .shared, fileURL: URL? = nil,
+        workspaceDirectory: URL = AppEnvironment.workspaceDirectory
+    ) {
         self.inspector = inspector
         self.log = log
+        self.workspaceDirectory = workspaceDirectory
         if let fileURL {
             self.fileURL = fileURL
         } else {
-            self.fileURL = AppEnvironment.workspaceDirectory
-                .appendingPathComponent("library.json")
+            self.fileURL = workspaceDirectory.appendingPathComponent("library.json")
         }
     }
 
@@ -73,65 +78,73 @@ final class LibraryStore: ObservableObject {
 
     /// True only when one existing retained package has identical bytes.
     /// Bundle ID/version equality alone is not treated as a content duplicate.
-    func hasIdenticalPackage(bundleIdentifier: String, to sourceURL: URL) -> Bool {
-        guard let sourceDigest = try? InstallPipeline.artifactSHA256(at: sourceURL) else {
-            return false
-        }
-        return entries.contains { entry in
-            guard entry.bundleIdentifier == bundleIdentifier,
-                let packageURL = entry.packageURL,
-                let existingDigest = try? InstallPipeline.artifactSHA256(at: packageURL)
-            else { return false }
-            return existingDigest == sourceDigest
-        }
+    func hasIdenticalPackage(bundleIdentifier: String, to sourceURL: URL) async -> Bool {
+        let candidates = entries.filter { $0.bundleIdentifier == bundleIdentifier }
+            .compactMap(\.packageURL)
+        return await Task.detached(priority: .utility) {
+            func digest(_ url: URL) -> String? {
+                guard url.isFileURL, ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+                    let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                    values.isRegularFile == true, values.isSymbolicLink != true
+                else { return nil }
+                return try? InstallPipeline.artifactSHA256(at: url)
+            }
+            guard let wanted = digest(sourceURL) else { return false }
+            return candidates.contains { digest($0) == wanted }
+        }.value
     }
 
-    /// Inspects a retained package through the store-owned inspector.
+    /// Synchronous inspection for small, noninteractive call sites.
     func inspectPackage(at url: URL) -> AppBundleInfo? {
         guard url.isFileURL,
-            let values = try? url.resourceValues(forKeys: [
-                .isRegularFileKey, .isSymbolicLinkKey,
-            ]),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
             values.isRegularFile == true, values.isSymbolicLink != true
-        else {
-            return nil
-        }
+        else { return nil }
         return try? inspector.inspect(contentsOf: url)
     }
 
-    /// Inspects a package from Files and adds it to the library.
-    func importPackage(at url: URL) async {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-
-        do {
-            let integrity = await IPAPackageIntegrityValidator().validateInBackground(url)
-            guard integrity.status != .blocked, integrity.status != .unavailable else {
-                importError = integrity.findings.map(\.message).joined(separator: " ")
-                return
-            }
-            let info = try inspector.inspect(contentsOf: url)
-            if entries.contains(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
-                if hasIdenticalPackage(bundleIdentifier: info.bundleIdentifier, to: url) {
-                    importError = "This exact package is already stored in your Library."
-                    return
-                }
-                importError = "A different package for this bundle is already in your Library. Review and explicitly replace it before importing. The existing package was not changed."
-                return
-            }
-            guard let retainedURL = copyIntoWorkspace(url) else {
-                importError = "The package was inspected but could not be copied into KagiStore storage. Check available space and try again."
-                return
-            }
-            adopt(info: info, packageURL: retainedURL)
-        } catch {
-            importError = "Could not read that package: \(error.localizedDescription)"
-            log.error("library", "Import failed: \(error.localizedDescription)")
+    /// Performs package inspection away from the UI actor and forwards
+    /// cancellation into the archive reader.
+    func inspectPackageInBackground(at url: URL) async -> AppBundleInfo? {
+        guard url.isFileURL,
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true
+        else { return nil }
+        let inspector = self.inspector
+        let task = Task.detached(priority: .utility) { try? inspector.inspect(contentsOf: url) }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
         }
     }
 
-    /// Adds a package that has already been staged inside app storage,
-    /// moving it into the workspace under a unique name.
+    /// Coordinates a Files selection into app-owned staging and routes it through
+    /// the same validated, transactional adoption path as storefront downloads.
+    func importPackage(at url: URL) async {
+        guard Self.isSafePackageURL(url) else {
+            importError = "Select a readable regular IPA/TIPA package."
+            return
+        }
+        let staging = workspaceDirectory.appendingPathComponent("IncomingImports", isDirectory: true)
+        let staged: URL
+        do {
+            staged = try await Task.detached(priority: .utility) {
+                try SecurityScopedFileCopier.copy(
+                    from: url, to: staging, maximumSize: 8_589_934_592)
+            }.value
+        } catch {
+            importError = "The package could not be staged safely: \(error.localizedDescription)"
+            return
+        }
+        guard await importStagedPackage(at: staged) != nil else {
+            removeRetainedPackageIfSafe(staged)
+            return
+        }
+    }
+
+    /// Validates and adopts an app-owned staged IPA/TIPA. The previous retained
+    /// package is deleted only after the new index entry is atomically saved.
     @discardableResult
     func importStagedPackage(
         at url: URL,
@@ -141,64 +154,202 @@ final class LibraryStore: ObservableObject {
         expectedBundleIdentifier: String? = nil,
         expectedVersion: String? = nil
     ) async -> URL? {
+        guard Self.isSafePackageURL(url),
+            let fileSize = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+            fileSize >= 0, Int64(fileSize) <= 8_589_934_592
+        else {
+            importError = "The staged input must be a regular IPA/TIPA within the 8 GiB limit."
+            return nil
+        }
         do {
             let integrity = await IPAPackageIntegrityValidator().validateInBackground(url)
-            guard integrity.status != .blocked, integrity.status != .unavailable else {
+            guard integrity.status != .blocked, integrity.status != .unavailable,
+                let verifiedReport = integrity.inspection
+            else {
                 importError = integrity.findings.map(\.message).joined(separator: " ")
                 return nil
             }
-            let info = try inspector.inspect(contentsOf: url)
+            let inspector = self.inspector
+            let (info, packageDigest) = try await Task.detached(priority: .utility) {
+                (try inspector.inspect(contentsOf: url), try InstallPipeline.artifactSHA256(at: url))
+            }.value
+            guard packageDigest.lowercased() == verifiedReport.packageSHA256.lowercased() else {
+                importError = "The package changed while validation was running. Nothing was adopted."
+                return nil
+            }
+            guard packageTransactions.insert(info.bundleIdentifier).inserted else {
+                importError = "Another package transaction for this bundle is in progress. The staged package remains available for retry."
+                return nil
+            }
+            defer { packageTransactions.remove(info.bundleIdentifier) }
             let expectedIdentity: ExpectedPackageIdentity? = {
                 guard let expectedBundleIdentifier, let expectedVersion else { return nil }
                 return ExpectedPackageIdentity(
                     bundleIdentifier: expectedBundleIdentifier, version: expectedVersion)
             }()
             guard (expectedBundleIdentifier == nil && expectedVersion == nil)
-                || (expectedIdentity?.matches(
-                    bundleIdentifier: info.bundleIdentifier, version: info.versionString) == true)
+                || expectedIdentity?.matches(
+                    bundleIdentifier: info.bundleIdentifier, version: info.versionString) == true
             else {
-                importError = "The downloaded package identity or version does not match the selected source release. The existing Library package was not changed; keep the download for inspection or retry from a verified publication."
+                importError = "The downloaded package does not match the selected bundle/version. Nothing was replaced."
                 return nil
             }
-            if let existing = entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
-                if hasIdenticalPackage(bundleIdentifier: info.bundleIdentifier, to: url),
-                    let existingURL = existing.packageURL
-                {
-                    importError = "This exact package is already stored in your Library."
-                    return existingURL
-                }
-                guard replaceExisting else {
-                    importError = "A different package for this bundle is already in your Library. Review and explicitly replace it before importing. The existing package was not changed."
-                    return nil
-                }
+            let existing = entries.first { $0.bundleIdentifier == info.bundleIdentifier }
+            let existingDigest = await digest(of: existing?.packageURL)
+            guard entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier }) == existing else {
+                importError = "The Library entry changed during validation. Review it and retry."
+                return nil
+            }
+            if let existing, existingDigest == packageDigest, let existingURL = existing.packageURL {
+                importError = "This exact package is already stored in your Library."
+                return existingURL
+            }
+            if existing != nil, !replaceExisting {
+                importError = "A different package for this bundle is already in your Library. Explicitly confirm replacement first; the existing package remains unchanged."
+                return nil
             }
             let destination = uniqueDestination(for: url)
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: url, to: destination)
+            do {
+                try await Task.detached(priority: .utility) {
+                    try FileManager.default.createDirectory(
+                        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.moveItem(at: url, to: destination)
+                }.value
+            } catch {
+                importError = "The validated package could not be moved into Library storage: \(error.localizedDescription)"
+                return nil
+            }
+            let latestExistingDigest = await digest(of: existing?.packageURL)
+            guard entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier })?.packageURL
+                    == existing?.packageURL,
+                latestExistingDigest == existingDigest
+            else {
+                do {
+                    try await Task.detached(priority: .utility) {
+                        try FileManager.default.moveItem(at: destination, to: url)
+                    }.value
+                    importError = "The retained package changed during replacement. The validated staged package was restored; retry after reviewing the Library."
+                } catch {
+                    importError = "The retained package changed during replacement and the staged archive could not be restored. It remains in Library storage at \\(destination.lastPathComponent)."
+                }
+                return nil
+            }
+            let operation: LibraryEntry.PackageLineage.Operation
+            if existing != nil { operation = .replaced }
+            else if case .source = origin { operation = .downloaded }
+            else { operation = .imported }
             guard adopt(
-                info: info, packageURL: destination,
-                origin: origin, sourceProvenance: sourceProvenance,
-                removePackageOnFailure: false)
+                info: info, packageURL: destination, origin: origin,
+                sourceProvenance: sourceProvenance,
+                packageSHA256: packageDigest, parentSHA256: existingDigest,
+                operation: operation, removePackageOnFailure: false)
             else {
                 let reason = persistenceError ?? "The Library index could not be saved."
                 do {
-                    try FileManager.default.moveItem(at: destination, to: url)
+                    try await Task.detached(priority: .utility) {
+                        try FileManager.default.moveItem(at: destination, to: url)
+                    }.value
                     importError = reason + " The staged package was restored for retry."
                 } catch {
-                    importError = reason
-                        + " The package remains in KagiStore storage for recovery."
+                    importError = reason + " The validated package remains in Library storage for recovery."
                 }
                 return nil
             }
+            importError = nil
             return destination
         } catch {
-            importError = "Could not read that package: \(error.localizedDescription)"
-            log.error("library", "Import failed: \(error.localizedDescription)")
+            importError = "Could not validate that package: \(error.localizedDescription)"
+            log.error("library", "Staged package import failed: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// Records a re-packed derivative only after the production validator,
+    /// inspected bundle identity, package digest, and current parent digest agree.
+    func recordEditedPackage(bundleIdentifier: String, at url: URL) async -> Bool {
+        guard let original = entries.first(where: { $0.bundleIdentifier == bundleIdentifier }),
+            let parentURL = original.packageURL,
+            Self.isSafePackageURL(url),
+            packageTransactions.insert(bundleIdentifier).inserted
+        else { return false }
+        defer { packageTransactions.remove(bundleIdentifier) }
+        let workspace = workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let exports = workspace.appendingPathComponent("IPAExports", isDirectory: true)
+            .standardizedFileURL.resolvingSymlinksInPath()
+        let output = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard exports.path.hasPrefix(workspace.path + "/"),
+            output.path.hasPrefix(exports.path + "/")
+        else {
+            importError = "Edited exports must remain inside KagiStore's IPAExports workspace."
+            return false
+        }
+        guard let parentDigest = await digest(of: parentURL) else {
+            importError = "The retained parent package could not be hashed; no edit lineage was recorded."
+            return false
+        }
+        let validation = await IPAPackageIntegrityValidator().validateInBackground(output)
+        guard validation.status != .blocked, validation.status != .unavailable,
+            let report = validation.inspection,
+            report.bundleIdentifier == bundleIdentifier,
+            let outputDigest = await digest(of: output),
+            outputDigest.caseInsensitiveCompare(report.packageSHA256) == .orderedSame
+        else {
+            importError = "The edited copy did not pass package validation or bundle/digest verification. No lineage was recorded."
+            return false
+        }
+        guard await digest(of: parentURL) == parentDigest,
+            let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+            entries[index] == original,
+            let lineage = LibraryEntry.PackageLineage(
+                operation: .edited, packageSHA256: outputDigest,
+                parentSHA256: parentDigest, packageURL: output,
+                sourceProvenance: original.sourceProvenance)
+        else {
+            importError = "The retained parent or Library entry changed during validation. No edit lineage was recorded."
+            return false
+        }
+        let previous = entries
+        entries[index].packageLineage = Array((entries[index].packageLineage + [lineage]).suffix(100))
+        guard save() else {
+            entries = previous
+            importError = persistenceError ?? "Edited-package lineage could not be saved."
+            return false
+        }
+        importError = nil
+        return true
+    }
+
+    /// Preserves a second publication attribution when its downloaded archive
+    /// is byte-identical to the current retained package; original attribution
+    /// is never silently overwritten.
+    func recordIdenticalPackageObservation(
+        bundleIdentifier: String, downloadedURL: URL,
+        sourceProvenance: LibraryEntry.SourceProvenance
+    ) async -> Bool {
+        guard let original = entries.first(where: { $0.bundleIdentifier == bundleIdentifier }),
+            let retainedURL = original.packageURL,
+            packageTransactions.insert(bundleIdentifier).inserted
+        else { return false }
+        defer { packageTransactions.remove(bundleIdentifier) }
+        guard sourceProvenance.appRecordID == bundleIdentifier,
+            sourceProvenance.version == original.versionString,
+            let downloadedDigest = await digest(of: downloadedURL),
+            let retainedDigest = await digest(of: retainedURL),
+            downloadedDigest == retainedDigest,
+            let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+            entries[index] == original,
+            let lineage = LibraryEntry.PackageLineage(
+                operation: .downloaded, packageSHA256: downloadedDigest,
+                parentSHA256: retainedDigest, packageURL: retainedURL,
+                sourceProvenance: sourceProvenance)
+        else { return false }
+        let previous = entries
+        entries[index].packageLineage = Array((entries[index].packageLineage + [lineage]).suffix(100))
+        guard save() else {
+            entries = previous
+            return false
+        }
+        return true
     }
 
     /// Inserts the entry or refreshes the existing one for the same bundle.
@@ -208,9 +359,17 @@ final class LibraryStore: ObservableObject {
         packageURL: URL?,
         origin: LibraryEntry.Origin = .file,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil,
+        packageSHA256: String,
+        parentSHA256: String? = nil,
+        operation: LibraryEntry.PackageLineage.Operation,
         removePackageOnFailure: Bool = true
     ) -> Bool {
         let oldEntries = entries
+        guard let lineage = LibraryEntry.PackageLineage(
+            operation: operation, packageSHA256: packageSHA256,
+            parentSHA256: parentSHA256, packageURL: packageURL,
+            sourceProvenance: sourceProvenance)
+        else { return false }
         if let index = entries.firstIndex(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
             entries[index].versionString = info.versionString
             entries[index].name = info.displayName
@@ -218,6 +377,8 @@ final class LibraryStore: ObservableObject {
             entries[index].sourceProvenance = sourceProvenance
             entries[index].importedAt = Date()
             entries[index].packageURL = packageURL
+            entries[index].packageLineage = Array(
+                (entries[index].packageLineage + [lineage]).suffix(100))
             // A newer local package does not change the device's installed state.
             if entries[index].status != .installed {
                 entries[index].status = .imported
@@ -232,7 +393,8 @@ final class LibraryStore: ObservableObject {
                     name: info.displayName,
                     versionString: info.versionString,
                     origin: origin,
-                    packageURL: packageURL))
+                    packageURL: packageURL,
+                    packageLineage: [lineage]))
             entries[entries.count - 1].sourceProvenance = sourceProvenance
         }
         guard save() else {
@@ -253,51 +415,60 @@ final class LibraryStore: ObservableObject {
         return true
     }
 
+    private static func isSafePackageURL(_ url: URL) -> Bool {
+        guard url.isFileURL,
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true
+        else { return false }
+        return true
+    }
+
+    private func digest(of url: URL?) async -> String? {
+        guard let url, Self.isSafePackageURL(url) else { return nil }
+        return await Task.detached(priority: .utility) {
+            try? InstallPipeline.artifactSHA256(at: url)
+        }.value
+    }
+
     /// A collision-free name inside the workspace Imports directory.
     private func uniqueDestination(for url: URL) -> URL {
-        let directory = AppEnvironment.workspaceDirectory
-            .appendingPathComponent("Imports", isDirectory: true)
+        let directory = workspaceDirectory.appendingPathComponent("Imports", isDirectory: true)
         let incoming = URL(fileURLWithPath: url.lastPathComponent)
         let rawStem = incoming.deletingPathExtension().lastPathComponent
-        let stem = rawStem.isEmpty || rawStem == "." || rawStem == ".."
-            ? "Imported App" : rawStem
+        let safeScalars = rawStem.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) || $0 == " " || $0 == "-" || $0 == "_"
+        }
+        let sanitizedStem = safeScalars.prefix(80).map { String($0) }.joined()
+        let stem = sanitizedStem.isEmpty ? "Imported App" : sanitizedStem
         let incomingExtension = incoming.pathExtension.lowercased()
         let fileExtension = ["ipa", "tipa"].contains(incomingExtension)
             ? incomingExtension : "ipa"
-        let candidate = directory.appendingPathComponent("\(stem).\(fileExtension)")
-        guard FileManager.default.fileExists(atPath: candidate.path) else { return candidate }
-        return directory.appendingPathComponent(
-            "\(stem)-\(UUID().uuidString.prefix(8)).\(fileExtension)")
-    }
-
-    private func copyIntoWorkspace(_ url: URL) -> URL? {
-        let destination = uniqueDestination(for: url)
-        do {
-            try FileManager.default.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: url, to: destination)
-            return destination
-        } catch {
-            return nil
+        var candidate = directory.appendingPathComponent("\(stem).\(fileExtension)")
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = directory.appendingPathComponent(
+                "\(stem)-\(UUID().uuidString.prefix(12)).\(fileExtension)")
         }
+        return candidate
     }
 
-    /// Only remove a superseded library-owned IPA/TIPA, never an arbitrary
-    /// path restored from an old or malformed Library record.
+    /// Only remove regular packages under managed Import staging folders,
+    /// never an arbitrary path restored from an old or malformed Library record.
     private func removeRetainedPackageIfSafe(_ url: URL) {
-        let workspace = AppEnvironment.workspaceDirectory.standardizedFileURL
+        let workspace = workspaceDirectory.standardizedFileURL
             .resolvingSymlinksInPath()
-        let importsDirectory = workspace.appendingPathComponent("Imports", isDirectory: true)
-            .standardizedFileURL.resolvingSymlinksInPath()
+        let managedDirectories = ["Imports", "IncomingImports"].map {
+            workspace.appendingPathComponent($0, isDirectory: true)
+                .standardizedFileURL.resolvingSymlinksInPath()
+        }
         let originalValues = try? url.resourceValues(
             forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
         guard originalValues?.isRegularFile == true,
             originalValues?.isSymbolicLink != true,
-            importsDirectory.path.hasPrefix(workspace.path + "/"),
+            managedDirectories.contains(where: { $0.path.hasPrefix(workspace.path + "/")
+                && resolved.path.hasPrefix($0.path + "/") }),
             resolved.isFileURL,
-            resolved.path.hasPrefix(importsDirectory.path + "/"),
             ["ipa", "tipa"].contains(resolved.pathExtension.lowercased()),
             let values = try? resolved.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),

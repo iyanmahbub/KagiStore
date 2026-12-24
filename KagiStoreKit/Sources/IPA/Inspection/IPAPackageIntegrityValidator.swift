@@ -10,7 +10,7 @@ import Foundation
 /// IPA/TIPA packages. This is diagnostic only: signing eligibility and CMS
 /// trust continue to be decided by the signing pipeline.
 public struct IPAPackageIntegrityValidator: Sendable {
-    public enum Status: String, Codable, Sendable {
+    public enum Status: String, Codable, Sendable, Equatable {
         case valid
         case warnings
         case blocked

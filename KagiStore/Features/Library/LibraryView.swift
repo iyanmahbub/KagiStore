@@ -665,12 +665,16 @@ private struct LibraryDetailView: View {
     let bundleIdentifier: String
 
     @EnvironmentObject private var libraryStore: LibraryStore
+    @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @State private var confirmDelete = false
+    @State private var confirmPackageReplacement = false
+    @State private var showingReplacementImporter = false
+    @State private var replacementMessage: String?
     @State private var showIPAInspector = false
     @State private var showPackageEditor = false
     @State private var showPackageOptions = false
@@ -849,7 +853,9 @@ private struct LibraryDetailView: View {
     private func loadInspection() async {
         recomputeReadiness()
         guard let url = entry?.packageURL else { return }
-        if inspection == nil { inspection = libraryStore.inspectPackage(at: url) }
+        if inspection == nil {
+            inspection = await libraryStore.inspectPackageInBackground(at: url)
+        }
         if compatibilityPassportReport == nil {
             compatibilityPassportReport = await Task.detached(priority: .utility) {
                 try? IPAInspectionService().inspect(url)
@@ -1206,6 +1212,30 @@ private struct LibraryDetailView: View {
                     if let packageURL = entry?.packageURL {
                         packageIntegritySection(packageURL)
                     }
+                    if !entry.packageLineage.isEmpty {
+                        Section("Package provenance & history") {
+                            ForEach(Array(entry.packageLineage.reversed().prefix(25))) { event in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(event.operation.rawValue.capitalized)
+                                        .font(.subheadline.weight(.medium))
+                                    Text(event.recordedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Text("Package SHA-256 · \(event.packageSHA256)")
+                                        .font(.caption2.monospaced()).textSelection(.enabled)
+                                    if let parent = event.parentSHA256 {
+                                        Text("Parent SHA-256 · \(parent)")
+                                            .font(.caption2.monospaced()).textSelection(.enabled)
+                                    }
+                                    if let source = event.sourceProvenance {
+                                        Text("Feed \(source.feedID.absoluteString) · app \(source.appRecordID) · version \(source.version) · link \(source.linkID)")
+                                            .font(.caption2).textSelection(.enabled)
+                                    }
+                                }.padding(.vertical, 3)
+                            }
+                            Text("History is limited to the latest 100 recorded events. Provenance identifies publication metadata; it is not proof of publisher identity or package authenticity.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     if let inspection {
                         inspectionSection(inspection)
                     }
@@ -1237,6 +1267,13 @@ private struct LibraryDetailView: View {
                             }
                             if let packageURL = entry.packageURL,
                                 ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
+                                Button(role: .destructive) {
+                                    confirmPackageReplacement = true
+                                } label: {
+                                    Label("Replace retained package…", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                Text("Replacement requires explicit confirmation, matching bundle identity, full package validation, and a successful Library-index save. The previous retained archive is kept until that transaction succeeds.")
+                                    .font(.caption).foregroundStyle(.secondary)
                                 Button {
                                     showPackageEditor = true
                                 } label: {
@@ -1350,6 +1387,36 @@ private struct LibraryDetailView: View {
                     packageIntegrity = nil
                     await loadInspection()
                 }
+                .confirmationDialog(
+                    "Replace the retained package for \(entry.name)?",
+                    isPresented: $confirmPackageReplacement,
+                    titleVisibility: .visible
+                ) {
+                    Button("Choose replacement IPA/TIPA", role: .destructive) {
+                        showingReplacementImporter = true
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("The selected package must match \(entry.bundleIdentifier). The old archive is preserved unless validation and index persistence both succeed.")
+                }
+                .fileImporter(
+                    isPresented: $showingReplacementImporter,
+                    allowedContentTypes: [.data], allowsMultipleSelection: false
+                ) { result in
+                    guard case .success(let urls) = result, let url = urls.first else { return }
+                    Task {
+                        replacementMessage = await environment.replaceLibraryPackage(
+                            bundleIdentifier: bundleIdentifier, from: url)
+                            ?? "Replacement completed. The new package passed validation and was committed; the previous package was retired afterward."
+                    }
+                }
+                .alert("Package replacement", isPresented: Binding(
+                    get: { replacementMessage != nil },
+                    set: { if !$0 { replacementMessage = nil } })) {
+                        Button("OK", role: .cancel) { replacementMessage = nil }
+                    } message: {
+                        Text(replacementMessage ?? "")
+                    }
                 .sheet(isPresented: $showIPAInspector) {
                     NavigationStack {
                         IPAInspectionView(packageURL: entry?.packageURL)
@@ -1357,8 +1424,11 @@ private struct LibraryDetailView: View {
                 }
                 .sheet(isPresented: $showPackageEditor) {
                     if let packageURL = entry?.packageURL {
-                        PackageEditWorkflowView(sourceURL: packageURL)
+                        PackageEditWorkflowView(
+                            sourceURL: packageURL,
+                            libraryBundleIdentifier: entry.bundleIdentifier)
                             .environmentObject(downloadStore)
+                            .environmentObject(libraryStore)
                             .environmentObject(packageOptionsStore)
                     }
                 }

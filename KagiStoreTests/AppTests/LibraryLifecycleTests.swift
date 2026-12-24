@@ -91,3 +91,32 @@ final class LibraryLifecycleTests: XCTestCase {
         XCTAssertFalse(restored.isPinned)
     }
 }
+
+extension LibraryLifecycleTests {
+    func testPackageLineageRoundTripsAndLegacyEntriesDefaultToEmptyHistory() throws {
+        let feed = try XCTUnwrap(URL(string: "https://catalog.example/feed.json"))
+        let provenance = LibraryEntry.SourceProvenance(
+            feedID: feed, appRecordID: "org.example.app", version: "2.0", linkID: "stable-release")
+        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
+            operation: .replaced, packageSHA256: String(repeating: "A", count: 64),
+            parentSHA256: String(repeating: "b", count: 64),
+            packageURL: URL(fileURLWithPath: "/tmp/replacement.ipa"),
+            sourceProvenance: provenance))
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.app", name: "Example", versionString: "2.0",
+            origin: .source(feed), packageURL: lineage.packageURL,
+            packageLineage: [lineage])
+        let encoded = try JSONEncoder().encode(entry)
+        let restored = try JSONDecoder().decode(LibraryEntry.self, from: encoded)
+        XCTAssertEqual(restored.packageLineage, [lineage])
+        XCTAssertEqual(restored.packageLineage.first?.packageSHA256, String(repeating: "a", count: 64))
+        XCTAssertNil(LibraryEntry.PackageLineage(
+            operation: .imported, packageSHA256: "not-a-digest"))
+
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy.removeValue(forKey: "packageLineage")
+        let migrated = try JSONDecoder().decode(
+            LibraryEntry.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(migrated.packageLineage, [])
+    }
+}

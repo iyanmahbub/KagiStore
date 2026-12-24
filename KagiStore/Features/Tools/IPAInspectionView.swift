@@ -20,6 +20,14 @@ struct IPAInspectionView: View {
     @State private var importingDigest: String?
     @State private var importedDigests: Set<String> = []
     @State private var packageURLsByDigest: [String: URL] = [:]
+    @State private var manifestsByDigest: [String: PackageManifest] = [:]
+    @State private var healthByDigest: [String: PackageHealthReport] = [:]
+    @State private var batchResults: [PackageBatchValidationService.ItemResult] = []
+    @State private var batchProgress: (completed: Int, total: Int)?
+    @State private var batchTask: Task<Void, Never>?
+    @State private var inspectionTask: Task<Void, Never>?
+    @State private var packageComparison: PackageComparison?
+    @State private var comparisonError: String?
     @State private var scopedURLs: Set<URL> = []
     @State private var validatingDigest: String?
     @State private var failures: [(name: String, reason: String)] = []
@@ -42,7 +50,41 @@ struct IPAInspectionView: View {
                 } label: {
                     Label("Choose IPA/TIPA packages", systemImage: "doc.viewfinder")
                 }
-                .disabled(isInspecting || validatingDigest != nil)
+                .disabled(isInspecting || validatingDigest != nil || batchTask != nil)
+                if !reports.isEmpty {
+                    Button {
+                        validateBatch()
+                    } label: {
+                        Label("Validate all inspected packages", systemImage: "checkmark.shield")
+                    }
+                    .disabled(isInspecting || batchTask != nil)
+                }
+                if let progress = batchProgress {
+                    HStack {
+                        ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1)))
+                        Text("\(progress.completed) / \(progress.total)")
+                            .font(.caption.monospacedDigit())
+                    }
+                    Button("Cancel batch validation", role: .destructive) { batchTask?.cancel() }
+                        .disabled(batchTask == nil)
+                }
+                if !batchResults.isEmpty {
+                    DisclosureGroup("Batch validation results (\(batchResults.count))") {
+                        ForEach(batchResults) { item in
+                            let packageName = reports.first(where: { $0.packageSHA256 == item.id })?.fileName
+                                ?? String(item.id.prefix(12))
+                            let title: String = switch item.status {
+                            case .valid: "Valid"
+                            case .warnings: "Warnings"
+                            case .blocked: "Blocked"
+                            case .unavailable: "Unavailable"
+                            }
+                            Label("\(packageName) · \(title) · \(item.findingCount) finding(s)",
+                                systemImage: item.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
+                                .font(.footnote)
+                        }
+                    }
+                }
                 Text("Inspection reads bounded metadata from each package. It does not modify, sign, export, or install the IPA.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -53,6 +95,9 @@ struct IPAInspectionView: View {
                     HStack(spacing: 10) {
                         ProgressView()
                         Text("Inspecting packages…")
+                    }
+                    Button("Cancel inspection", role: .destructive) {
+                        inspectionTask?.cancel()
                     }
                 }
             }
@@ -72,6 +117,12 @@ struct IPAInspectionView: View {
 
             ForEach(reports, id: \.packageSHA256) { report in
                 reportSection(report)
+                if let manifest = manifestsByDigest[report.packageSHA256] {
+                    packageAnalysisSection(report, manifest: manifest)
+                }
+                if let health = healthByDigest[report.packageSHA256] {
+                    packageHealthSection(health)
+                }
                 CompatibilityPassportSection(
                     report: report, packageURL: packageURLsByDigest[report.packageSHA256])
             }
@@ -96,6 +147,8 @@ struct IPAInspectionView: View {
         .onDisappear {
             scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
             scopedURLs.removeAll()
+            batchTask?.cancel()
+            inspectionTask?.cancel()
         }
         .alert("Inspection", isPresented: Binding(
             get: { errorMessage != nil },
@@ -479,6 +532,113 @@ struct IPAInspectionView: View {
         }
     }
 
+    @ViewBuilder
+    private func packageAnalysisSection(_ report: IPAInspectionReport, manifest: PackageManifest) -> some View {
+        Section("Bundle graph & static dependencies") {
+            LabeledContent("Bundles inspected", value: "\(manifest.bundles.count)")
+            LabeledContent("Run paths", value: "\(manifest.runPaths.count)")
+            LabeledContent("Dependency edges", value: "\(manifest.dependencies.count)")
+            if manifest.nodeLimitReached || manifest.dependencyLimitReached {
+                Label("Analysis reached a bound; omitted evidence is unknown.", systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            }
+            DisclosureGroup("Bundle hierarchy") {
+                ForEach(manifest.bundles) { bundle in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(bundle.displayName ?? bundle.path).font(.subheadline.weight(.medium))
+                        Text("\(bundle.kind.rawValue) · \(bundle.bundleIdentifier ?? "Identifier unavailable")")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Parent: \(bundle.parentPath ?? "package root") · version \(bundle.version ?? "unknown") (build \(bundle.build ?? "unknown"))")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Text("Executable: \(bundle.executablePath ?? "unresolved") · \(bundle.executablePresent.map { $0 ? "present" : "missing" } ?? "not established") · architectures: \(bundle.architectures.isEmpty ? "unknown" : bundle.architectures.joined(separator: ", "))")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        Text("Profile: \(bundle.profileState.rawValue) · signature authentication: \(bundle.profileSignatureVerified.map { $0 ? "verified" : "not verified" } ?? "unknown") · entitlement keys: \(bundle.entitlementKeys.count)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
+                }
+            }
+            DisclosureGroup("Dependency graph") {
+                ForEach(manifest.dependencies) { dependency in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(dependency.loadPath).font(.caption.monospaced())
+                        Text("\(dependency.sourceImagePath) · \(dependency.architecture ?? "architecture unknown") · \(dependency.resolution.rawValue)\(dependency.resolvedPath.map { " → " + $0 } ?? "")")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }.padding(.vertical, 2)
+                }
+            }
+            if !manifest.findings.isEmpty {
+                DisclosureGroup("Analysis findings (\(manifest.findings.count))") {
+                    ForEach(manifest.findings) { finding in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(finding.message, systemImage: finding.severity == .warning ? "exclamationmark.triangle" : "questionmark.circle")
+                            Text(finding.recommendation).font(.caption).foregroundStyle(.secondary)
+                        }.padding(.vertical, 2)
+                    }
+                }
+            }
+            ShareLink(item: manifest.exportJSON, subject: Text("KagiStore Package Manifest")) {
+                Label("Export bundle/dependency manifest", systemImage: "square.and.arrow.up")
+            }
+            Text("Dependency resolution and profile parsing are static observations only; no runtime compatibility, trust chain, or signing authorization is inferred.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func packageHealthSection(_ report: PackageHealthReport) -> some View {
+        Section("Evidence-based package health") {
+            ForEach(report.checks) { check in
+                DisclosureGroup {
+                    ForEach(check.evidence, id: \.self) { evidence in
+                        Text(evidence).font(.caption).textSelection(.enabled)
+                    }
+                    Text(check.recommendation).font(.caption).foregroundStyle(.secondary)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("\(check.category.rawValue) · \(check.state.rawValue)",
+                            systemImage: check.state == .verified ? "checkmark.circle" : "exclamationmark.circle")
+                        Text(check.summary).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            ShareLink(item: report.exportJSON, subject: Text("KagiStore Package Health Report")) {
+                Label("Export health report", systemImage: "square.and.arrow.up")
+            }
+            Text("This categorized review does not establish that an app will install or run.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func validateBatch() {
+        guard batchTask == nil else { return }
+        let items = reports.compactMap { report -> PackageBatchValidationService.Item? in
+            guard let url = packageURLsByDigest[report.packageSHA256] else { return nil }
+            return PackageBatchValidationService.Item(id: report.packageSHA256, url: url)
+        }
+        guard !items.isEmpty else { return }
+        batchResults = []
+        batchProgress = (0, items.count)
+        batchTask = Task { @MainActor in
+            let result = await PackageBatchValidationService.validate(items) { item, completed, total in
+                if let index = batchResults.firstIndex(where: { $0.id == item.id }) {
+                    batchResults[index] = item
+                } else {
+                    batchResults.append(item)
+                }
+                if let report = reports.first(where: { $0.packageSHA256 == item.id }),
+                    let manifest = manifestsByDigest[report.packageSHA256]
+                {
+                    healthByDigest[report.packageSHA256] = PackageHealthReport.assess(
+                        report: report, manifest: manifest, integrityStatus: item.status)
+                }
+                batchProgress = (completed, total)
+            }
+            if result.cancelled {
+                errorMessage = "Batch validation was cancelled after \(result.items.count) completed package(s); \(result.remainingItemCount) remain unvalidated."
+            }
+            batchTask = nil
+        }
+    }
+
     private func privacyPromptName(for key: String) -> String {
         switch key {
         case "NSCameraUsageDescription": "Camera"
@@ -551,7 +711,61 @@ struct IPAInspectionView: View {
             comparisonRow("Profile", first.embeddedProfile?.applicationIdentifier ?? "None", second.embeddedProfile?.applicationIdentifier ?? "None")
             comparisonRow("Entitlement keys", "\(first.embeddedEntitlementKeys.count)", "\(second.embeddedEntitlementKeys.count)")
             comparisonRow("SHA-256", first.packageSHA256, second.packageSHA256)
-            Text("Values are compared as metadata only; this is not a signing compatibility or signature-validity verdict.")
+            if let packageComparison {
+                LabeledContent("Complete package bytes", value: packageComparison.packageBytesIdentical ? "Identical SHA-256" : "Different SHA-256")
+                LabeledContent("Inspected executable comparison", value: packageComparison.executableComparison.displayTitle)
+                if packageComparison.provenanceConflict {
+                    Label("Different publication provenance is recorded for these packages.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Theme.warning)
+                }
+                if packageComparison.metadataComparisonIncomplete {
+                    Label("Some metadata exceeded safe comparison bounds.", systemImage: "questionmark.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(packageComparison.metadataDifferences) { difference in
+                    comparisonRow(difference.field, difference.left ?? "Unavailable", difference.right ?? "Unavailable")
+                }
+                if !packageComparison.addedExecutablePaths.isEmpty {
+                    diagnosticGroup("Added executable images", paths: packageComparison.addedExecutablePaths)
+                }
+                if !packageComparison.removedExecutablePaths.isEmpty {
+                    diagnosticGroup("Removed executable images", paths: packageComparison.removedExecutablePaths)
+                }
+                if !packageComparison.changedExecutablePaths.isEmpty {
+                    diagnosticGroup("Changed executable images", paths: packageComparison.changedExecutablePaths)
+                }
+                ShareLink(item: packageComparison.exportJSON, subject: Text("KagiStore Package Comparison")) {
+                    Label("Export package comparison", systemImage: "square.and.arrow.up")
+                }
+            } else if let comparisonError {
+                Label(comparisonError, systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            } else {
+                ProgressView("Comparing inspected package evidence…")
+                    .task(id: first.packageSHA256 + second.packageSHA256) {
+                        guard let leftURL = packageURLsByDigest[first.packageSHA256],
+                            let rightURL = packageURLsByDigest[second.packageSHA256]
+                        else {
+                            comparisonError = "The original package URL is no longer available."
+                            return
+                        }
+                        let leftSource = PackageComparisonService.Source(
+                            report: first, packageURL: leftURL,
+                            sourceProvenance: environment.libraryStore.entries.first(where: { $0.packageURL == leftURL })?.sourceProvenance)
+                        let rightSource = PackageComparisonService.Source(
+                            report: second, packageURL: rightURL,
+                            sourceProvenance: environment.libraryStore.entries.first(where: { $0.packageURL == rightURL })?.sourceProvenance)
+                        do {
+                            packageComparison = try await PackageComparisonService.compareInBackground(
+                                leftSource, rightSource)
+                        } catch is CancellationError {
+                            return
+                        } catch {
+                            comparisonError = "Comparison stopped: \\(error.localizedDescription)"
+                        }
+                    }
+            }
+            Text("Static executable-image comparisons are bounded and cannot establish runtime behavior, signature authenticity, target compatibility, or signing authorization.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -653,24 +867,51 @@ struct IPAInspectionView: View {
         scopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
         scopedURLs.removeAll()
         packageURLsByDigest.removeAll()
+        packageComparison = nil
+        comparisonError = nil
+        manifestsByDigest.removeAll()
+        healthByDigest.removeAll()
+        batchResults = []
+        batchProgress = nil
         isInspecting = true
         reports = []
         failures = []
-        Task {
+        inspectionTask = Task { @MainActor in
             for url in packages {
+                guard !Task.isCancelled else { break }
                 let hasAccess = url.startAccessingSecurityScopedResource()
                 if hasAccess { scopedURLs.insert(url) }
                 do {
-                    let report = try await Task.detached(priority: .userInitiated) {
+                    let inspection = Task.detached(priority: .userInitiated) {
                         try IPAInspectionService().inspect(url)
-                    }.value
+                    }
+                    let report = try await withTaskCancellationHandler {
+                        try await inspection.value
+                    } onCancel: {
+                        inspection.cancel()
+                    }
+                    guard !reports.contains(where: { $0.packageSHA256 == report.packageSHA256 }) else {
+                        continue
+                    }
                     reports.append(report)
                     packageURLsByDigest[report.packageSHA256] = url
+                    let manifest = try await PackageAnalysisService.manifestInBackground(for: url, report: report)
+                    manifestsByDigest[report.packageSHA256] = manifest
+                    healthByDigest[report.packageSHA256] = PackageHealthReport.assess(
+                        report: report, manifest: manifest)
+                } catch is CancellationError {
+                    break
                 } catch {
-                    failures.append((url.lastPathComponent, error.localizedDescription))
+                    if !Task.isCancelled {
+                        failures.append((url.lastPathComponent, error.localizedDescription))
+                    }
                 }
             }
+            if Task.isCancelled {
+                errorMessage = "Inspection was cancelled. Completed results remain available; unfinished packages were not analyzed."
+            }
             isInspecting = false
+            inspectionTask = nil
         }
     }
 }

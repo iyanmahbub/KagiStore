@@ -172,10 +172,10 @@ struct DownloadsView: View {
         }
     }
 
-    private func requestLibraryAdoption(for item: DownloadStore.Item) {
+    private func requestLibraryAdoption(for item: DownloadStore.Item) async {
         guard case .finished(let url) = item.state else { return }
         guard isSafeDownloadPackage(url),
-            let info = environment.libraryStore.inspectPackage(at: url)
+            let info = await environment.libraryStore.inspectPackageInBackground(at: url)
         else {
             Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
             return
@@ -199,8 +199,8 @@ struct DownloadsView: View {
             $0.bundleIdentifier == info.bundleIdentifier
         }
         if existing != nil,
-            !environment.libraryStore.hasIdenticalPackage(
-                bundleIdentifier: info.bundleIdentifier, to: url)
+            !(await environment.libraryStore.hasIdenticalPackage(
+                bundleIdentifier: info.bundleIdentifier, to: url))
         {
             replacementItem = item
             showingReplacementConfirmation = true
@@ -272,7 +272,7 @@ struct DownloadsView: View {
         case .retry: downloadStore.retry(id: item.id)
         case .cancel: downloadStore.cancel(id: item.id)
         case .storeInLibrary:
-            requestLibraryAdoption(for: item)
+            Task { await requestLibraryAdoption(for: item) }
         case .openLibraryEntry:
             guard let identifier = item.libraryBundleIdentifier else { return }
             environment.pendingLibraryDetail = identifier

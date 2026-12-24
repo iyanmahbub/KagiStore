@@ -67,7 +67,7 @@ extension AppEnvironment {
             return false
         }
         do {
-            let staged = try await stageSelection(from: url)
+            let staged = try await stageSelection(from: url, maximumSize: 8_589_934_592)
             guard let imported = await importStagedPackageAndMaybeSign(at: staged) else {
                 importStatus = libraryStore.importError
                     ?? "The inspected package could not be added to the Library."
@@ -83,6 +83,39 @@ extension AppEnvironment {
             importStatus = "Could not add the inspected package to the Library: "
                 + error.localizedDescription
             return false
+        }
+    }
+
+    /// Explicit, user-initiated Files replacement. The source is staged into
+    /// app storage; the previous managed package remains until validation and
+    /// Library-index persistence both succeed.
+    func replaceLibraryPackage(bundleIdentifier: String, from url: URL) async -> String? {
+        guard url.isFileURL,
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased()),
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true
+        else { return "Choose a regular IPA/TIPA package for replacement." }
+        do {
+            let staged = try await stageSelection(from: url, maximumSize: 8_589_934_592)
+            guard let info = await libraryStore.inspectPackageInBackground(at: staged),
+                info.bundleIdentifier == bundleIdentifier
+            else {
+                return "The selected package does not match this Library bundle identifier. The retained package was not changed."
+            }
+            guard let retainedURL = await libraryStore.importStagedPackage(
+                at: staged, origin: .file, replaceExisting: true,
+                expectedBundleIdentifier: bundleIdentifier,
+                expectedVersion: info.versionString),
+                libraryStore.entries.contains(where: {
+                    $0.bundleIdentifier == bundleIdentifier && $0.packageURL == retainedURL
+                })
+            else {
+                return libraryStore.importError
+                    ?? "The replacement could not be committed; the previous Library package remains available."
+            }
+            return nil
+        } catch {
+            return "The replacement could not be staged: \\(error.localizedDescription)"
         }
     }
 
@@ -102,7 +135,7 @@ extension AppEnvironment {
             let values = try? resolved.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
             values.isRegularFile == true, values.isSymbolicLink != true,
-            let info = libraryStore.inspectPackage(at: resolved)
+            let info = await libraryStore.inspectPackageInBackground(at: resolved)
         else {
             downloadStore.recordLibraryImportFailure(
                 "Only a readable, downloaded IPA or TIPA can be stored in the Library.", id: id)
@@ -128,21 +161,33 @@ extension AppEnvironment {
             return
         }
 
-        if libraryStore.hasIdenticalPackage(
+        let provenance = downloadStore.librarySourceProvenance(for: id)
+        if await libraryStore.hasIdenticalPackage(
             bundleIdentifier: info.bundleIdentifier, to: resolved),
             let existing = libraryStore.entries.first(where: {
                 $0.bundleIdentifier == info.bundleIdentifier
             }), let existingURL = existing.packageURL
         {
+            let conflict = existing.sourceProvenance != nil && provenance != nil
+                && existing.sourceProvenance != provenance
+            var observationSaved = false
+            if let provenance {
+                observationSaved = await libraryStore.recordIdenticalPackageObservation(
+                    bundleIdentifier: info.bundleIdentifier,
+                    downloadedURL: resolved, sourceProvenance: provenance)
+            }
             downloadStore.recordLibraryPackage(
                 id: id, bundleIdentifier: existing.bundleIdentifier,
                 retainedURL: existingURL, alreadyPresent: true)
-            importStatus = "This exact package is already stored in your Library."
+            importStatus = conflict
+                ? (observationSaved
+                    ? "These archives have identical bytes but different feed/app/version/link provenance. Original attribution was retained and the second observation was saved."
+                    : "These archives have identical bytes but different provenance. Original attribution was retained; the second observation could not be saved.")
+                : "This exact package is already stored in your Library."
             return
         }
 
         let origin = downloadStore.libraryOrigin(for: id) ?? .file
-        let provenance = downloadStore.librarySourceProvenance(for: id)
         guard let retainedURL = await libraryStore.importStagedPackage(
             at: resolved, origin: origin, sourceProvenance: provenance,
             replaceExisting: replaceExisting,
@@ -189,16 +234,18 @@ extension AppEnvironment {
     }
 
     /// Stages a selection with a progress card the Library can display.
-    private func stageSelection(from url: URL) async throws -> URL {
+    private func stageSelection(from url: URL, maximumSize: Int64? = nil) async throws -> URL {
         let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
-        let controller = LibraryImportController(source: url, directory: directory)
+        let controller = LibraryImportController(
+            source: url, directory: directory, maximumSize: maximumSize)
         activeImports.append(controller)
         defer { activeImports.removeAll { $0.id == controller.id } }
         do {
             return try await controller.run()
         } catch SecurityScopedFileCopier.CopyError.notRegularFile {
             // Packages such as tweak bundles are folders, so they are copied whole.
-            return try SecurityScopedFileCopier.copy(from: url, to: directory)
+            return try SecurityScopedFileCopier.copy(
+                from: url, to: directory, maximumSize: maximumSize)
         }
     }
 
