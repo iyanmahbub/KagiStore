@@ -94,6 +94,28 @@ final class PKCS12ImportTests: XCTestCase {
         }
     }
 
+    func testOversizedArchiveIsRejectedBeforePlatformImport() {
+        let oversized = Data(repeating: 0, count: PKCS12Identity.maximumImportSize + 1)
+        XCTAssertThrowsError(
+            try PKCS12Identity.importFrom(oversized, password: Self.password)
+        ) { error in
+            XCTAssertEqual(error as? PKCS12Identity.ImportError, .tooLarge)
+        }
+    }
+
+    func testFileURLConvenienceRejectsOversizedInput() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("oversized-\(UUID().uuidString).p12")
+        try Data(repeating: 0, count: PKCS12Identity.maximumImportSize + 1).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertThrowsError(
+            try PKCS12Identity.importFrom(contentsOf: url, password: Self.password)
+        ) { error in
+            XCTAssertEqual(error as? PKCS12Identity.ImportError, .tooLarge)
+        }
+    }
+
     func testFileURLConvenienceMatchesTheDataPath() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("fixture-\(UUID().uuidString).p12")

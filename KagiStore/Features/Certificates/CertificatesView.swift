@@ -23,6 +23,8 @@ struct CertificatesView: View {
     @State private var pendingExportP12: Data?
     @State private var pendingExportPassword = ""
     @State private var pendingProtectedExport: Data?
+    @State private var pendingIdentityRemoval: String?
+    @State private var pendingProfileRemoval: String?
 
     var body: some View {
         NavigationStack {
@@ -122,6 +124,44 @@ struct CertificatesView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(signingStore.lastError ?? "")
+            }
+            .confirmationDialog(
+                "Remove this signing identity?",
+                isPresented: Binding(
+                    get: { pendingIdentityRemoval != nil },
+                    set: { if !$0 { pendingIdentityRemoval = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Remove Certificate", role: .destructive) {
+                    guard let reference = pendingIdentityRemoval else { return }
+                    do {
+                        try signingStore.removeIdentity(stableReference: reference)
+                    } catch {
+                        signingStore.lastError = "Could not remove the certificate: \(error.localizedDescription)"
+                    }
+                    pendingIdentityRemoval = nil
+                }
+            } message: {
+                Text("Its private credential will be removed from this device's Keychain. Signing history is retained.")
+            }
+            .confirmationDialog(
+                "Remove this provisioning profile?",
+                isPresented: Binding(
+                    get: { pendingProfileRemoval != nil },
+                    set: { if !$0 { pendingProfileRemoval = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Remove Profile", role: .destructive) {
+                    guard let uuid = pendingProfileRemoval else { return }
+                    do {
+                        try signingStore.removeProfile(uuid: uuid)
+                    } catch {
+                        signingStore.lastError = "Could not remove the profile: \(error.localizedDescription)"
+                    }
+                    pendingProfileRemoval = nil
+                }
+            } message: {
+                Text("Signing jobs that selected this profile will be revalidated and blocked until a compatible profile is selected.")
             }
         }
     }
@@ -246,15 +286,19 @@ struct CertificatesView: View {
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                         Spacer()
-                        Button {
-                            exportIdentity(identity)
+                        Menu {
+                            Button("Export .p12", systemImage: "square.and.arrow.up") {
+                                exportIdentity(identity)
+                            }
+                            Button("Remove certificate", systemImage: "trash", role: .destructive) {
+                                pendingIdentityRemoval = identity.stableReference
+                            }
                         } label: {
-                            Image(systemName: "square.and.arrow.up")
+                            Image(systemName: "ellipsis.circle")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Export certificate")
+                        .accessibilityLabel("Certificate actions")
                         ExpiryPill(expiry: identity.notAfter)
                     }
                     Text(
@@ -303,7 +347,7 @@ struct CertificatesView: View {
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)
-                    if let status = signingStore.revocation[identity.label] {
+                    if let status = signingStore.revocation[identity.stableReference] {
                         revocationRow(status)
                     }
                 }
@@ -395,8 +439,8 @@ struct CertificatesView: View {
     /// Hands the stored `.p12` bytes of one identity to the export surface.
     private func exportIdentity(_ identity: PKCS12Identity) {
         guard
-            let stored = signingStore.exportableCertificates()
-                .first(where: { $0.label == identity.label }),
+            let stored = signingStore.exportableCertificate(
+                for: identity.stableReference),
             !stored.p12.isEmpty
         else {
             signingStore.lastError = "The stored certificate bytes are unavailable for export."
@@ -441,6 +485,16 @@ struct CertificatesView: View {
                 } else {
                     StatusPill(text: "Untrusted payload", color: Theme.warning)
                 }
+                Menu {
+                    Button("Remove profile", systemImage: "trash", role: .destructive) {
+                        pendingProfileRemoval = profile.uuid
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityLabel("Profile actions")
             }
             HStack(spacing: 6) {
                 StatusPill(text: platformText(profile), color: Theme.accentSoft)

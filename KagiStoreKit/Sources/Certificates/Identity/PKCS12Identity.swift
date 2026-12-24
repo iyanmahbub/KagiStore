@@ -18,9 +18,13 @@ import Foundation
 /// because they are public; the private key itself only ever exists inside
 /// the platform's key handling and is never serialized to disk by the app.
 public final class PKCS12Identity: @unchecked Sendable {
+    /// Upper bound shared by the file importer and keychain restore path.
+    public static let maximumImportSize = 8 * 1_048_576
+
     public enum ImportError: LocalizedError, Equatable {
         case platformUnavailable
         case unreadable(String)
+        case tooLarge
         case badPassword
         case noIdentity
 
@@ -30,6 +34,8 @@ public final class PKCS12Identity: @unchecked Sendable {
                 return "Certificate import requires Apple Security.framework."
             case .unreadable(let reason):
                 return "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
+            case .tooLarge:
+                return "The PKCS#12 file exceeds the \(PKCS12Identity.maximumImportSize)-byte import limit."
             case .badPassword:
                 return "The PKCS#12 password is incorrect. Check the export password and try again."
             case .noIdentity:
@@ -173,6 +179,7 @@ public final class PKCS12Identity: @unchecked Sendable {
     /// the extracted key. A wrong password still reports `badPassword`
     /// through either path.
     public static func importFrom(_ data: Data, password: String) throws -> PKCS12Identity {
+        guard data.count <= maximumImportSize else { throw ImportError.tooLarge }
         #if canImport(Security)
             let options: [String: Any] = [
                 kSecImportExportPassphrase as String: password
@@ -327,8 +334,22 @@ public final class PKCS12Identity: @unchecked Sendable {
         }
     #endif
 
-    /// Convenience for importing from a file URL.
+    /// Convenience for importing from a bounded, regular file URL.
     public static func importFrom(contentsOf url: URL, password: String) throws -> PKCS12Identity {
-        try importFrom(Data(contentsOf: url), password: password)
+        guard url.isFileURL,
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true
+        else {
+            throw ImportError.unreadable("the selected file is not a safe regular file")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: maximumImportSize + 1),
+            data.count <= maximumImportSize
+        else {
+            throw ImportError.tooLarge
+        }
+        return try importFrom(data, password: password)
     }
 }

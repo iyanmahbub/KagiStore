@@ -13,6 +13,8 @@ private struct StoredSigningIdentity: Codable, Sendable {
     let p12Base64: String
     let password: String
     let profileBase64: String
+    /// Exact leaf-certificate fingerprint; optional for older Keychain indexes.
+    let certificateFingerprint: String?
 }
 
 private struct StoredSigningAccount: Codable, Sendable {
@@ -59,7 +61,7 @@ final class SigningStore: ObservableObject {
     /// Set when the relay demands a second-factor code for the last attempt.
     @Published private(set) var verificationCodeRequired = false
     @Published private(set) var nativeVerificationDelivery: AppleIDTwoFactorDelivery?
-    /// Revocation answers from the last OCSP check, keyed by identity label.
+    /// Revocation answers from the last OCSP check, keyed by certificate fingerprint.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
     /// True while a revocation check is in flight.
     @Published private(set) var checkingRevocation = false
@@ -94,6 +96,7 @@ final class SigningStore: ObservableObject {
         let snapshot = await Task.detached(priority: .utility) {
             var warnings: [String] = []
             var restoredProfiles: [ProvisioningProfile] = []
+            var conflictedProfileUUIDs = Set<String>()
             do {
                 let files = try FileManager.default.contentsOfDirectory(
                     at: profilesDirectory, includingPropertiesForKeys: nil)
@@ -105,12 +108,27 @@ final class SigningStore: ObservableObject {
                         guard values.isRegularFile == true,
                             values.isSymbolicLink != true,
                             let size = values.fileSize,
-                            size <= 4 * 1_048_576
+                            size <= ProvisioningProfile.maximumImportSize
                         else {
                             warnings.append("A saved provisioning profile was unsafe or exceeded size limits.")
                             continue
                         }
-                        restoredProfiles.append(try ProvisioningProfile.parse(contentsOf: file))
+                        let profile = try ProvisioningProfile.parse(contentsOf: file)
+                        let profileKey = profile.uuid.lowercased()
+                        guard !conflictedProfileUUIDs.contains(profileKey) else { continue }
+                        if let duplicateIndex = restoredProfiles.firstIndex(where: {
+                            $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+                        }) {
+                            if restoredProfiles[duplicateIndex].rawData != profile.rawData {
+                                restoredProfiles.remove(at: duplicateIndex)
+                                conflictedProfileUUIDs.insert(profileKey)
+                                warnings.append("Conflicting provisioning profiles share one UUID; all copies were skipped during restore.")
+                            } else {
+                                warnings.append("A duplicate provisioning profile UUID was skipped during restore.")
+                            }
+                            continue
+                        }
+                        restoredProfiles.append(profile)
                     } catch {
                         warnings.append("A saved provisioning profile could not be loaded.")
                     }
@@ -140,9 +158,21 @@ final class SigningStore: ObservableObject {
                         continue
                     }
                     do {
-                        restoredIdentities.append(
-                            try PKCS12Identity.importFrom(
-                                p12, password: entry.password))
+                        let identity = try PKCS12Identity.importFrom(
+                            p12, password: entry.password)
+                        guard entry.certificateFingerprint == nil
+                            || entry.certificateFingerprint?.lowercased() == identity.stableReference
+                        else {
+                            warnings.append("A saved signing identity fingerprint did not match its certificate and was skipped.")
+                            continue
+                        }
+                        guard !restoredIdentities.contains(where: {
+                            $0.stableReference == identity.stableReference
+                        }) else {
+                            warnings.append("A duplicate signing certificate was skipped during restore.")
+                            continue
+                        }
+                        restoredIdentities.append(identity)
                     } catch {
                         warnings.append("A saved signing identity could not be restored.")
                     }
@@ -226,31 +256,68 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Resolve legacy entries without a stored fingerprint by reopening the
+    /// bounded PKCS#12 and binding the result to its actual leaf certificate.
+    private func certificateFingerprint(for entry: StoredSigningIdentity) -> String? {
+        guard let p12 = Data(base64Encoded: entry.p12Base64),
+            p12.count <= PKCS12Identity.maximumImportSize,
+            let identity = try? PKCS12Identity.importFrom(p12, password: entry.password)
+        else { return nil }
+        let actualFingerprint = identity.stableReference
+        guard entry.certificateFingerprint == nil
+            || entry.certificateFingerprint?.lowercased() == actualFingerprint
+        else { return nil }
+        return actualFingerprint
+    }
+
     /// Imports a `.p12` with its password and optionally a profile.
     @discardableResult
     func importP12(data: Data, password: String, profileData: Data? = nil) -> Bool {
         importNotice = nil
+        lastError = nil
         do {
+            guard profileData.map({ $0.count <= ProvisioningProfile.maximumImportSize }) ?? true else {
+                throw ProvisioningProfile.ProfileError.tooLarge
+            }
             let identity = try PKCS12Identity.importFrom(data, password: password)
+            if let profileData {
+                // Validate the structure before persisting it alongside the
+                // credential. Plain plist payloads remain diagnostic-only.
+                _ = try ProvisioningProfile.parse(profileData)
+            }
             var stored: [StoredSigningIdentity]
             do {
                 let encoded = try vault.readString(forKey: identityIndexKey)
+                let indexData = Data(encoded.utf8)
+                guard indexData.count <= 16 * 1_048_576 else { throw VaultError.unexpectedData }
                 stored = try JSONDecoder().decode(
-                    [StoredSigningIdentity].self,
-                    from: Data(encoded.utf8))
+                    [StoredSigningIdentity].self, from: indexData)
+                guard stored.count <= 64 else { throw VaultError.unexpectedData }
             } catch VaultError.notFound {
                 stored = []
             }
+            let matchingEntry = stored.first {
+                certificateFingerprint(for: $0) == identity.stableReference
+            }
+            stored.removeAll {
+                certificateFingerprint(for: $0) == identity.stableReference
+            }
             let p12Base64 = data.base64EncodedString()
-            stored.removeAll { $0.p12Base64 == p12Base64 }
             stored.append(
                 StoredSigningIdentity(
                     label: identity.label,
                     p12Base64: p12Base64,
                     password: password,
-                    profileBase64: (profileData ?? Data()).base64EncodedString()))
+                    profileBase64: (
+                        profileData?.base64EncodedString()
+                            ?? matchingEntry?.profileBase64
+                            ?? Data().base64EncodedString()),
+                    certificateFingerprint: identity.stableReference))
+            guard stored.count <= 64 else { throw VaultError.unexpectedData }
             let encodedIndex = try JSONEncoder().encode(stored)
-            guard let encodedString = String(data: encodedIndex, encoding: .utf8) else {
+            guard encodedIndex.count <= 16 * 1_048_576,
+                let encodedString = String(data: encodedIndex, encoding: .utf8)
+            else {
                 throw VaultError.unexpectedData
             }
             try vault.store(string: encodedString, forKey: identityIndexKey)
@@ -258,8 +325,10 @@ final class SigningStore: ObservableObject {
             identities.removeAll { $0.certificateDER == identity.certificateDER }
             identities.append(identity)
             identityRevision &+= 1
+            var profileImportError: String?
             if let profileData {
                 importProfile(data: profileData)
+                profileImportError = lastError
                 // A pairing that cannot work is worth saying out loud:
                 // the profile must belong to the certificate's team.
                 if let profile = try? ProvisioningProfile.parse(profileData) {
@@ -275,7 +344,9 @@ final class SigningStore: ObservableObject {
                     }
                 }
             }
-            lastError = nil
+            lastError = profileImportError.map {
+                "Certificate imported, but its provisioning profile was not imported: \($0)"
+            }
             log.info("signing", "Imported certificate \(identity.label)")
             return true
         } catch {
@@ -323,9 +394,17 @@ final class SigningStore: ObservableObject {
                     label: identity.label,
                     p12Base64: certificate.p12.base64EncodedString(),
                     password: certificate.password,
-                    profileBase64: (certificate.profile ?? Data()).base64EncodedString()),
+                    profileBase64: (certificate.profile ?? Data()).base64EncodedString(),
+                    certificateFingerprint: identity.stableReference),
                 profile: profile,
                 profileData: certificate.profile)
+        }
+        guard Set(prepared.map { $0.identity.stableReference }).count == prepared.count,
+            Set(prepared.compactMap { $0.profile?.uuid.lowercased() }).count
+                == prepared.compactMap({ $0.profile?.uuid }).count
+        else {
+            throw StoreError.preconditionFailed(
+                "The restored backup contains duplicate certificate or profile identities.")
         }
 
         let oldString: String?
@@ -336,20 +415,28 @@ final class SigningStore: ObservableObject {
         }
         let oldEntries: [StoredSigningIdentity]
         if let oldString {
-            guard let data = oldString.data(using: .utf8) else {
+            guard let data = oldString.data(using: .utf8),
+                data.count <= 16 * 1_048_576
+            else {
                 throw VaultError.unexpectedData
             }
             oldEntries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
+            guard oldEntries.count <= 64 else { throw VaultError.unexpectedData }
         } else {
             oldEntries = []
         }
         var nextEntries = oldEntries
         for item in prepared {
-            nextEntries.removeAll { $0.p12Base64 == item.stored.p12Base64 }
+            nextEntries.removeAll {
+                certificateFingerprint(for: $0) == item.identity.stableReference
+            }
             nextEntries.append(item.stored)
         }
+        guard nextEntries.count <= 64 else { throw VaultError.unexpectedData }
         let encoded = try JSONEncoder().encode(nextEntries)
-        guard let nextString = String(data: encoded, encoding: .utf8) else {
+        guard encoded.count <= 16 * 1_048_576,
+            let nextString = String(data: encoded, encoding: .utf8)
+        else {
             throw VaultError.unexpectedData
         }
 
@@ -379,7 +466,7 @@ final class SigningStore: ObservableObject {
                         forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                     guard values.isRegularFile == true,
                         values.isSymbolicLink != true,
-                        try Data(contentsOf: destination) == data
+                        try readBoundedProfileData(from: destination) == data
                     else {
                         throw StoreError.preconditionFailed(
                             "A different or unsafe profile already exists for UUID \(profile.uuid).")
@@ -455,15 +542,18 @@ final class SigningStore: ObservableObject {
     /// bytes, their passwords, and any profile that came with them.
     func exportableCertificates() -> [BackupBundle.SavedCertificate] {
         guard let blob = try? vault.readString(forKey: identityIndexKey),
-            let entries = try? JSONDecoder().decode(
-                [StoredSigningIdentity].self,
-                from: Data(blob.utf8))
+            let data = blob.data(using: .utf8), data.count <= 16 * 1_048_576,
+            let entries = try? JSONDecoder().decode([StoredSigningIdentity].self, from: data),
+            entries.count <= 64
         else {
             return []
         }
         return entries.compactMap { entry in
-            guard let p12 = Data(base64Encoded: entry.p12Base64) else { return nil }
+            guard let p12 = Data(base64Encoded: entry.p12Base64),
+                p12.count <= PKCS12Identity.maximumImportSize
+            else { return nil }
             let profile = Data(base64Encoded: entry.profileBase64)
+            guard (profile?.count ?? 0) <= ProvisioningProfile.maximumImportSize else { return nil }
             return BackupBundle.SavedCertificate(
                 label: entry.label,
                 p12: p12,
@@ -472,26 +562,77 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Resolves one exact certificate by DER fingerprint, never by its
+    /// potentially duplicated display name.
+    func exportableCertificate(for stableReference: String) -> BackupBundle.SavedCertificate? {
+        exportableCertificates().first { saved in
+            guard let identity = try? PKCS12Identity.importFrom(
+                saved.p12, password: saved.password)
+            else { return false }
+            return identity.stableReference == stableReference
+        }
+    }
+
+    /// Removes one certificate and all duplicate encodings of that same leaf
+    /// from the Keychain index. The index is committed before memory changes;
+    /// failures leave the current identity available for recovery.
+    func removeIdentity(stableReference: String) throws {
+        guard identities.contains(where: { $0.stableReference == stableReference }) else {
+            throw StoreError.preconditionFailed("The selected signing identity is no longer available.")
+        }
+        let blob: String
+        do {
+            blob = try vault.readString(forKey: identityIndexKey)
+        } catch VaultError.notFound {
+            throw StoreError.preconditionFailed("The saved identity index is missing; no certificate was removed.")
+        }
+        guard let data = blob.data(using: .utf8), data.count <= 16 * 1_048_576 else {
+            throw VaultError.unexpectedData
+        }
+        let entries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
+        guard entries.count <= 64 else { throw VaultError.unexpectedData }
+        let retained = entries.filter { certificateFingerprint(for: $0) != stableReference }
+        guard retained.count < entries.count else {
+            throw StoreError.preconditionFailed("The selected certificate could not be matched to its Keychain entry.")
+        }
+        if retained.isEmpty {
+            try vault.delete(forKey: identityIndexKey)
+        } else {
+            let encoded = try JSONEncoder().encode(retained)
+            guard encoded.count <= 16 * 1_048_576,
+                let text = String(data: encoded, encoding: .utf8)
+            else { throw VaultError.unexpectedData }
+            try vault.store(string: text, forKey: identityIndexKey)
+        }
+        identities.removeAll { $0.stableReference == stableReference }
+        revocation.removeValue(forKey: stableReference)
+        identityRevision &+= 1
+        lastError = nil
+    }
+
     /// Convenience for a Files import of a `.p12`.
     func importP12(contentsOf url: URL, password: String) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else {
-            lastError = "Could not read the selected file."
-            return
+        do {
+            let data = try readBoundedCredentialData(
+                from: url, maximumSize: PKCS12Identity.maximumImportSize)
+            importP12(data: data, password: password)
+        } catch {
+            lastError = "Could not read the selected PKCS#12 file: \(error.localizedDescription)"
         }
-        importP12(data: data, password: password)
     }
 
     /// Imports a provisioning profile from Files.
     func importProfile(contentsOf url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else {
-            lastError = "Could not read the selected profile."
-            return
+        do {
+            let profile = try ProvisioningProfile.parse(contentsOf: url)
+            importProfile(data: profile.rawData)
+        } catch {
+            lastError = "Could not read the selected profile: \(error.localizedDescription)"
         }
-        importProfile(data: data)
     }
 
     func importProfile(data: Data) {
@@ -502,22 +643,125 @@ final class SigningStore: ObservableObject {
         }
         do {
             let profile = try ProvisioningProfile.parse(data)
-            profiles.removeAll { $0.uuid == profile.uuid }
-            profiles.append(profile)
-            profiles.sort { $0.expirationDate < $1.expirationDate }
+            let existingProfile = profiles.first {
+                $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+            }
+            if let existing = existingProfile, existing.rawData != data
+            {
+                throw StoreError.preconditionFailed(
+                    "A different profile already uses UUID \(profile.uuid). The existing profile was kept unchanged.")
+            }
             try FileManager.default.createDirectory(
                 at: profilesDirectory,
                 withIntermediateDirectories: true)
-            try data.write(
-                to:
-                    profilesDirectory
-                    .appendingPathComponent("\(profile.uuid).mobileprovision"),
-                options: .atomic)
+            let directoryValues = try profilesDirectory.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard directoryValues.isDirectory == true,
+                directoryValues.isSymbolicLink != true
+            else {
+                throw StoreError.preconditionFailed("The provisioning profile directory is not safe to write.")
+            }
+            let destination = profilesDirectory
+                .appendingPathComponent("\(existingProfile?.uuid ?? profile.uuid).mobileprovision")
+            if FileManager.default.fileExists(atPath: destination.path) {
+                let values = try destination.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                    throw StoreError.preconditionFailed("An unsafe file occupies this profile UUID.")
+                }
+                guard try readBoundedProfileData(from: destination) == data else {
+                    throw StoreError.preconditionFailed(
+                        "A different profile already uses UUID \(profile.uuid). The existing file was kept unchanged.")
+                }
+            } else {
+                try data.write(to: destination, options: .atomic)
+            }
+            if existingProfile == nil {
+                profiles.append(profile)
+                profiles.sort { $0.expirationDate < $1.expirationDate }
+            }
             lastError = nil
             log.info("signing", "Imported profile \(profile.name)")
         } catch {
             lastError = "Could not import that profile: \(error.localizedDescription)"
         }
+    }
+
+    /// Removes a profile only when its on-disk file is a regular, bounded file
+    /// whose bytes still match the inspected profile. Matching backup copies
+    /// are removed from the identity index as part of the same operation.
+    func removeProfile(uuid: String) throws {
+        guard let profile = profiles.first(where: {
+            $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame
+        }) else {
+            throw StoreError.preconditionFailed("The selected provisioning profile is no longer available.")
+        }
+        let url = profilesDirectory.appendingPathComponent("\(profile.uuid).mobileprovision")
+        if FileManager.default.fileExists(atPath: url.path) {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw StoreError.preconditionFailed("The saved profile file is not a safe regular file; it was not removed.")
+            }
+            guard try readBoundedProfileData(from: url) == profile.rawData else {
+                throw StoreError.preconditionFailed("The saved profile bytes changed since import; inspect the file before removing it.")
+            }
+        }
+
+        let oldIndex: String?
+        do {
+            oldIndex = try vault.readString(forKey: identityIndexKey)
+        } catch VaultError.notFound {
+            oldIndex = nil
+        }
+        var changedIndex: String?
+        if let oldIndex {
+            guard let indexData = oldIndex.data(using: .utf8), indexData.count <= 16 * 1_048_576 else {
+                throw VaultError.unexpectedData
+            }
+            var entries = try JSONDecoder().decode([StoredSigningIdentity].self, from: indexData)
+            guard entries.count <= 64 else { throw VaultError.unexpectedData }
+            var didClearProfile = false
+            entries = entries.map { entry in
+                guard let encodedProfile = Data(base64Encoded: entry.profileBase64),
+                    encodedProfile.count <= ProvisioningProfile.maximumImportSize,
+                    let storedProfile = try? ProvisioningProfile.parse(encodedProfile),
+                    storedProfile.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+                else { return entry }
+                didClearProfile = true
+                return StoredSigningIdentity(
+                    label: entry.label,
+                    p12Base64: entry.p12Base64,
+                    password: entry.password,
+                    profileBase64: Data().base64EncodedString(),
+                    certificateFingerprint: entry.certificateFingerprint)
+            }
+            if didClearProfile {
+                let encoded = try JSONEncoder().encode(entries)
+                guard encoded.count <= 16 * 1_048_576,
+                    let text = String(data: encoded, encoding: .utf8)
+                else { throw VaultError.unexpectedData }
+                changedIndex = text
+                try vault.store(string: text, forKey: identityIndexKey)
+            }
+        }
+
+        do {
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+        } catch {
+            if changedIndex != nil, let oldIndex {
+                do {
+                    try vault.store(string: oldIndex, forKey: identityIndexKey)
+                } catch {
+                    throw StoreError.preconditionFailed(
+                        "Profile removal failed and its backup-index rollback failed. Review stored identities before retrying.")
+                }
+            }
+            throw error
+        }
+        profiles.removeAll { $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame }
+        lastError = nil
     }
 
     // MARK: - Account
@@ -691,12 +935,12 @@ final class SigningStore: ObservableObject {
     ) async throws -> InstallPipeline.SigningMaterial {
         let identity = try pickIdentity(identityReference)
         let status: RevocationStatus
-        if let cached = revocation[identity.label], cached.isFreshVerifiedGood(for: identity.certificateDER) {
+        if let cached = revocation[identity.stableReference], cached.isFreshVerifiedGood(for: identity.certificateDER) {
             status = cached
         } else {
             status = await CertificateRevocationChecker.check(
                 certificateDER: identity.certificateDER)
-            revocation[identity.label] = status
+            revocation[identity.stableReference] = status
         }
         guard status.isFreshVerifiedGood(for: identity.certificateDER) else {
             throw InstallFailure.identityUnavailable(
@@ -786,7 +1030,7 @@ final class SigningStore: ObservableObject {
 
     /// Revocation evidence for one stored identity.
     func isRevoked(_ identity: PKCS12Identity) -> Bool {
-        revocation[identity.label]?.state == .revoked
+        revocation[identity.stableReference]?.state == .revoked
     }
 
     /// Records a fresh revocation answer — the checker's write path,
@@ -795,7 +1039,7 @@ final class SigningStore: ObservableObject {
         _ status: RevocationStatus,
         for identity: PKCS12Identity
     ) {
-        revocation[identity.label] = status
+        revocation[identity.stableReference] = status
     }
 
     /// The single question update advertising and queue admission
@@ -819,7 +1063,7 @@ final class SigningStore: ObservableObject {
         for identity in identities {
             let status = await CertificateRevocationChecker.check(
                 certificateDER: identity.certificateDER)
-            revocation[identity.label] = status
+            revocation[identity.stableReference] = status
             if status.state == .revoked {
                 log.notice(
                     "signing",
@@ -868,4 +1112,46 @@ final class SigningStore: ObservableObject {
                     for: identity, isRevoked: isRevoked(identity)))
         }
     }
+}
+
+private func readBoundedProfileData(from url: URL) throws -> Data {
+    guard url.isFileURL,
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+        values.isRegularFile == true,
+        values.isSymbolicLink != true
+    else {
+        throw ProvisioningProfile.ProfileError.notAProfile("the saved file is not a safe regular file")
+    }
+    if let size = values.fileSize, size > ProvisioningProfile.maximumImportSize {
+        throw ProvisioningProfile.ProfileError.tooLarge
+    }
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    guard let data = try handle.read(upToCount: ProvisioningProfile.maximumImportSize + 1),
+        data.count <= ProvisioningProfile.maximumImportSize
+    else {
+        throw ProvisioningProfile.ProfileError.tooLarge
+    }
+    return data
+}
+
+private func readBoundedCredentialData(from url: URL, maximumSize: Int) throws -> Data {
+    guard url.isFileURL,
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
+        values.isRegularFile == true,
+        values.isSymbolicLink != true
+    else {
+        throw PKCS12Identity.ImportError.unreadable("the selected file is not a safe regular file")
+    }
+    if let size = values.fileSize, size > maximumSize {
+        throw PKCS12Identity.ImportError.tooLarge
+    }
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    guard let data = try handle.read(upToCount: maximumSize + 1),
+        data.count <= maximumSize
+    else {
+        throw PKCS12Identity.ImportError.tooLarge
+    }
+    return data
 }

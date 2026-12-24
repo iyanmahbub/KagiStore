@@ -18,10 +18,12 @@ public enum CMSExtractor {
         case notSignedData
         case noEncapsulatedContent
         case malformed(String)
+        case tooLarge
     }
 
     /// Returns the plist bytes carried by a CMS SignedData document.
     public static func extractContent(_ data: Data) throws -> Data {
+        guard data.count <= ProvisioningProfile.maximumImportSize else { throw CMSError.tooLarge }
         var outer = DERReader(data: data)
         guard let contentInfo = try outer.next(), contentInfo.isSequence else {
             throw CMSError.notContentInfo
@@ -71,6 +73,9 @@ public enum CMSExtractor {
 
 /// A parsed provisioning profile.
 public struct ProvisioningProfile: Sendable {
+    /// Maximum serialized CMS envelope size accepted from user-controlled files.
+    public static let maximumImportSize = 4 * 1_048_576
+
     /// Profile name as Apple issued it, for example "iOS Team Provisioning
     /// Profile: AppName".
     public let name: String
@@ -109,6 +114,7 @@ public struct ProvisioningProfile: Sendable {
         case notAProfile(String)
         case missingField(String)
         case invalidSignature
+        case tooLarge
 
         public var errorDescription: String? {
             switch self {
@@ -118,6 +124,8 @@ public struct ProvisioningProfile: Sendable {
                 return "The provisioning profile is missing required field \(field). Re-download the profile from the developer account."
             case .invalidSignature:
                 return "The provisioning profile CMS signature or trusted Apple certificate chain is invalid. It cannot authorize signing; obtain a verified profile from Apple."
+            case .tooLarge:
+                return "The provisioning profile exceeds the \(ProvisioningProfile.maximumImportSize)-byte import limit."
             }
         }
     }
@@ -224,6 +232,7 @@ public struct ProvisioningProfile: Sendable {
 
     /// Parses a `.mobileprovision` file.
     public static func parse(_ data: Data) throws -> ProvisioningProfile {
+        guard data.count <= maximumImportSize else { throw ProfileError.tooLarge }
         var plistData: Data
         let signatureVerified: Bool
         do {
@@ -255,6 +264,11 @@ public struct ProvisioningProfile: Sendable {
 
         guard let uuid = root["UUID"] as? String else {
             throw ProfileError.missingField("UUID")
+        }
+        // UUID is later used in the on-disk profile filename. Validate its
+        // syntax here so untrusted plist contents can never become a path.
+        guard UUID(uuidString: uuid) != nil else {
+            throw ProfileError.notAProfile("invalid UUID")
         }
         guard let expiration = root["ExpirationDate"] as? Date else {
             throw ProfileError.missingField("ExpirationDate")
@@ -311,8 +325,23 @@ public struct ProvisioningProfile: Sendable {
         )
     }
 
-    /// Parses a profile from disk.
+    /// Parses a bounded regular profile file without reading an unbounded
+    /// attacker-controlled file into memory first.
     public static func parse(contentsOf url: URL) throws -> ProvisioningProfile {
-        try parse(Data(contentsOf: url))
+        guard url.isFileURL,
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true
+        else {
+            throw ProfileError.notAProfile("the selected file is not a safe regular file")
+        }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: maximumImportSize + 1),
+            data.count <= maximumImportSize
+        else {
+            throw ProfileError.tooLarge
+        }
+        return try parse(data)
     }
 }

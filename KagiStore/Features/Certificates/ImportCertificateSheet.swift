@@ -308,19 +308,24 @@ struct ImportCertificateSheet: View {
             return
         }
         do {
-            let maximum = AppEnvironment.maximumIncomingCredentialFileSize
+            let p12Maximum = min(
+                AppEnvironment.maximumIncomingCredentialFileSize,
+                Int64(PKCS12Identity.maximumImportSize))
+            let profileMaximum = min(
+                AppEnvironment.maximumIncomingCredentialFileSize,
+                Int64(ProvisioningProfile.maximumImportSize))
             let importPassword = password
             let selectedDeviceUDID = deviceUDID
             let selectedProvisionURL = provisionURL
             let values = try await Task.detached(priority: .userInitiated) { () -> (Bool, Bool?, Bool?) in
-                let p12 = try readCredentialFile(from: p12URL, maximumSize: maximum)
+                let p12 = try readCredentialFile(from: p12URL, maximumSize: p12Maximum)
                 guard let identity = try? PKCS12Identity.importFrom(p12, password: importPassword) else {
                     return (false, nil, nil)
                 }
                 guard let selectedProvisionURL else { return (true, nil, nil) }
                 let profileData = try readCredentialFile(
                     from: selectedProvisionURL,
-                    maximumSize: maximum)
+                    maximumSize: profileMaximum)
                 guard let profile = try? ProvisioningProfile.parse(profileData) else {
                     return (true, false, false)
                 }
@@ -361,15 +366,20 @@ struct ImportCertificateSheet: View {
 func readCredentialFile(from url: URL, maximumSize: Int64) throws -> Data {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-    guard values.isRegularFile == true else {
+    let values = try url.resourceValues(
+        forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+    guard values.isRegularFile == true, values.isSymbolicLink != true else {
         throw SecurityScopedFileCopier.CopyError.notRegularFile
+    }
+    guard maximumSize >= 0, maximumSize < Int64(Int.max) else {
+        throw SecurityScopedFileCopier.CopyError.exceedsMaximumSize
     }
     if let size = values.fileSize, Int64(size) > maximumSize {
         throw SecurityScopedFileCopier.CopyError.exceedsMaximumSize
     }
-    let data = try Data(contentsOf: url)
-    guard !data.isEmpty else {
+    let handle = try FileHandle(forReadingFrom: url)
+    defer { try? handle.close() }
+    guard let data = try handle.read(upToCount: Int(maximumSize) + 1), !data.isEmpty else {
         throw SecurityScopedFileCopier.CopyError.missingOrUnreadable
     }
     guard Int64(data.count) <= maximumSize else {

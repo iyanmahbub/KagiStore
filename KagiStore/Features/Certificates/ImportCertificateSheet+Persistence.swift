@@ -69,12 +69,17 @@ extension ImportCertificateSheet {
         p12URL: URL,
         provisionURL: URL?
     ) async throws -> (p12Data: Data, provisionData: Data?) {
-        let maximumFileSize = AppEnvironment.maximumIncomingCredentialFileSize
+        let p12Maximum = min(
+            AppEnvironment.maximumIncomingCredentialFileSize,
+            Int64(PKCS12Identity.maximumImportSize))
+        let profileMaximum = min(
+            AppEnvironment.maximumIncomingCredentialFileSize,
+            Int64(ProvisioningProfile.maximumImportSize))
         return try await Task.detached(priority: .userInitiated) {
             (
-                p12Data: try readCredentialFile(from: p12URL, maximumSize: maximumFileSize),
+                p12Data: try readCredentialFile(from: p12URL, maximumSize: p12Maximum),
                 provisionData: try provisionURL.map {
-                    try readCredentialFile(from: $0, maximumSize: maximumFileSize)
+                    try readCredentialFile(from: $0, maximumSize: profileMaximum)
                 }
             )
         }.value

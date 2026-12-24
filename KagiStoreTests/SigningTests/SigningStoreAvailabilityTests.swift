@@ -82,6 +82,19 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
+        let store = makeStore()
+        importFixture(into: store)
+        let identity = try XCTUnwrap(store.identities.first)
+        XCTAssertNotNil(store.exportableCertificate(for: identity.stableReference))
+
+        try store.removeIdentity(stableReference: identity.stableReference)
+
+        XCTAssertTrue(store.identities.isEmpty)
+        XCTAssertTrue(store.exportableCertificates().isEmpty)
+        XCTAssertFalse(store.isRevoked(identity))
+    }
+
     func testStableIdentityReferenceIsTheCertificateFingerprint() {
         let store = makeStore()
         importFixture(into: store)
