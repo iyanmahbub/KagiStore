@@ -439,18 +439,18 @@ public struct AppCompatibilityPassportService: Sendable {
             signingReady ? nil : "Review diagnostics and proceed through the existing Signing Studio validation.")
 
         for appExtension in report.extensionInventory {
-            let component = "Extension · \(appExtension.bundleIdentifier)"
+            let component = "Nested app · \(appExtension.bundleIdentifier)"
             if let minimum = appExtension.minimumOSVersion {
                 if let installed = device.osVersion, let comparison = compareVersions(installed, minimum) {
                     let compatible = comparison >= 0
                     add("extension.minimum-os.\(appExtension.bundleIdentifier)", compatible ? .verifiedCompatible : .blocked,
                         .availableDevice, component,
-                        compatible ? "Device OS meets this extension's minimum." : "Device OS is below this extension's minimum.",
+                        compatible ? "Device OS meets this bundle's minimum." : "Device OS is below this bundle's minimum.",
                         "Required iOS \(minimum); available iOS \(installed).",
                         compatible ? nil : "Use a compatible package or device OS.")
                 } else {
                     add("extension.minimum-os.\(appExtension.bundleIdentifier)", .unknown,
-                        .staticPackage, component, "Extension minimum OS is known, but device OS is unavailable.",
+                        .staticPackage, component, "Nested app minimum OS is known, but device OS is unavailable.",
                         "Required iOS \(minimum).")
                 }
             }
@@ -462,13 +462,13 @@ public struct AppCompatibilityPassportService: Sendable {
                         .intersection(Set(available.map { $0.lowercased() })).isEmpty
                     add("extension.architecture.\(appExtension.bundleIdentifier)", supported ? .verifiedCompatible : .blocked,
                         .availableDevice, component,
-                        supported ? "At least one extension architecture is supported." : "No extension architecture matches the available device architectures.",
-                        "Extension: \(extensionArchitectures.sorted().joined(separator: ", ")); device: \(available.sorted().joined(separator: ", ")).",
-                        supported ? nil : "Use an extension binary for this device architecture.")
+                        supported ? "At least one nested app architecture is supported." : "No nested app architecture matches the available device architectures.",
+                        "Nested app: \(extensionArchitectures.sorted().joined(separator: ", ")); device: \(available.sorted().joined(separator: ", ")).",
+                        supported ? nil : "Use a nested app binary for this device architecture.")
                 } else {
                     add("extension.architecture.\(appExtension.bundleIdentifier)", .unknown,
                         .staticPackage, component, "Device architectures are unavailable.",
-                        "Extension architectures: \(extensionArchitectures.sorted().joined(separator: ", ")).")
+                        "Nested app architectures: \(extensionArchitectures.sorted().joined(separator: ", ")).")
                 }
             }
         }

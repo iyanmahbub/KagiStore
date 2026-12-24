@@ -77,7 +77,7 @@ struct SigningStudioPackageReviewView: View {
         return [BundleTarget(label: "Main app", bundleIdentifier: mainBundleIdentifier)]
             + context.report.extensionInventory.map {
                 BundleTarget(
-                    label: "Extension · \($0.name)",
+                    label: "Nested app · \($0.name)",
                     bundleIdentifier: $0.bundleIdentifier)
             }
     }

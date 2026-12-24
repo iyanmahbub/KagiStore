@@ -114,7 +114,7 @@ public struct NativeSigner: CodeSigner {
             // Validate all retained nested code identities before profile embedding.
             try BundleSigningSupport.validateCodeBundleMetadata(
                 in: appDirectory, signedIdentifier: signedIdentifier)
-            let expectedExtensionIdentifiers = try BundleSigningSupport.extensionIdentifiers(
+            let expectedNestedBundleIdentifiers = try BundleSigningSupport.nestedAppBundleIdentifiers(
                 in: appDirectory)
             let embeddedProfiles = try BundleSigningSupport.embedProfiles(
                 in: appDirectory, mainProfile: request.profile,
@@ -147,7 +147,7 @@ public struct NativeSigner: CodeSigner {
                     outputURL: stagedOutput,
                     expectedIdentifier: signedIdentifier,
                     expectedImageCount: signedCount,
-                    expectedExtensionIdentifiers: expectedExtensionIdentifiers,
+                    expectedNestedBundleIdentifiers: expectedNestedBundleIdentifiers,
                     expectedEmbeddedProfiles: embeddedProfiles,
                     expectedIdentityCertificateDER: request.identity.certificateDER,
                     expectedTeamIdentifier: request.identity.teamIdentifier,

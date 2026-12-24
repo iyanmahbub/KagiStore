@@ -90,7 +90,7 @@ final class SigningTests: XCTestCase {
                     outputURL: output,
                     expectedIdentifier: "com.example.app",
                     expectedImageCount: 0,
-                    expectedExtensionIdentifiers: ["com.example.app.widget"],
+                    expectedNestedBundleIdentifiers: ["com.example.app.widget"],
                     expectedEmbeddedProfiles: selectedProfiles))
         }
     }
@@ -168,6 +168,25 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(found, expected.sorted())
     }
 
+    func testNestedAppBundleRequiresDeclaredExecutable() throws {
+        let app = FileManager.default.temporaryDirectory
+            .appendingPathComponent("missing-nested-executable-\(UUID().uuidString).app", isDirectory: true)
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: app) }
+        try Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>CFBundleIdentifier</key><string>com.example.missing</string>
+              <key>CFBundleExecutable</key><string>MissingBinary</string>
+            </dict></plist>
+            """.utf8).write(to: app.appendingPathComponent("Info.plist"))
+
+        XCTAssertThrowsError(try BundleSigningSupport.validateCodeBundleMetadata(
+            in: app, signedIdentifier: "com.example.missing")) { error in
+            XCTAssertTrue(error.localizedDescription.contains("executable"))
+        }
+    }
+
     func testNestedCodeMetadataRejectsDuplicatesAndMalformedBundleIDs() throws {
         let app = FileManager.default.temporaryDirectory
             .appendingPathComponent("nested-code-metadata-\(UUID().uuidString).app", isDirectory: true)
@@ -185,6 +204,8 @@ final class SigningTests: XCTestCase {
                 ],
                 format: .xml, options: 0)
             try data.write(to: url)
+            try Data([0xCF, 0xFA, 0xED, 0xFE]).write(
+                to: url.deletingLastPathComponent().appendingPathComponent(executable))
         }
 
         try writeInfo("Info.plist", identifier: "com.example.app", executable: "Demo")
@@ -209,7 +230,7 @@ final class SigningTests: XCTestCase {
             "malformed nested bundle IDs must be refused")
     }
 
-    func testExtensionDiscoveryRejectsMalformedAndDuplicateIdentifiers() throws {
+    func testNestedBundleDiscoveryRejectsMalformedAndDuplicateIdentifiers() throws {
         let appDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("extension-scan-\(UUID().uuidString).app", isDirectory: true)
         let plugins = appDirectory.appendingPathComponent("PlugIns", isDirectory: true)
@@ -230,19 +251,19 @@ final class SigningTests: XCTestCase {
 
         try writeExtension("Widget", identifier: "com.example.app.widget")
         XCTAssertEqual(
-            try BundleSigningSupport.extensionIdentifiers(in: appDirectory),
+            try BundleSigningSupport.nestedAppBundleIdentifiers(in: appDirectory),
             ["com.example.app.widget"])
 
         try writeExtension("Share", identifier: "com.example.app.widget")
         XCTAssertThrowsError(
-            try BundleSigningSupport.extensionIdentifiers(in: appDirectory),
+            try BundleSigningSupport.nestedAppBundleIdentifiers(in: appDirectory),
             "duplicate nested identifiers must not be silently collapsed")
 
         try FileManager.default.removeItem(at: plugins.appendingPathComponent("Share.appex"))
         try FileManager.default.removeItem(at: plugins.appendingPathComponent("Widget.appex"))
         try writeExtension("Malformed", identifier: nil)
         XCTAssertThrowsError(
-            try BundleSigningSupport.extensionIdentifiers(in: appDirectory),
+            try BundleSigningSupport.nestedAppBundleIdentifiers(in: appDirectory),
             "missing bundle IDs must fail signing preflight")
     }
 
@@ -296,6 +317,64 @@ final class SigningTests: XCTestCase {
     }
 
     #if canImport(Security)
+        func testProductionEnginesFailClosedForInvalidInputsAndCoreDoesNotRetry() async throws {
+            let fixtureURL = try XCTUnwrap(
+                Bundle.module.url(
+                    forResource: "modern-pbes2",
+                    withExtension: "p12",
+                    subdirectory: "Certificates/Fixtures"))
+            let identity = try PKCS12Identity.importFrom(
+                Data(contentsOf: fixtureURL), password: "test-pass")
+            defer { try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER) }
+            let profileData = try PropertyListSerialization.data(
+                fromPropertyList: [
+                    "Name": "Untrusted test profile",
+                    "UUID": "00000000-0000-0000-0000-000000000099",
+                    "ExpirationDate": Date().addingTimeInterval(86_400),
+                    "Entitlements": [
+                        "application-identifier": "TEAM123.com.example.app",
+                        "team-identifier": "TEAM123",
+                    ],
+                ],
+                format: .xml,
+                options: 0)
+            let profile = try ProvisioningProfile.parse(profileData)
+            XCTAssertFalse(profile.signatureVerified)
+            let request = SigningRequest(
+                inputURL: FileManager.default.temporaryDirectory
+                    .appendingPathComponent("missing-signing-input.ipa"),
+                outputURL: FileManager.default.temporaryDirectory
+                    .appendingPathComponent("must-not-publish.ipa"),
+                identity: identity,
+                profile: profile)
+            defer { try? FileManager.default.removeItem(at: request.outputURL) }
+
+            do {
+                _ = try await StandardSigner().sign(request)
+                XCTFail("Standard must reject invalid signing inputs")
+            } catch {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: request.outputURL.path))
+            }
+            do {
+                _ = try await NativeSigner().sign(request)
+                XCTFail("Native must reject invalid signing inputs")
+            } catch {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: request.outputURL.path))
+            }
+            do {
+                _ = try await SignerSelector().run(
+                    for: request,
+                    configuration: SigningConfiguration(selection: .core, allowFallback: true))
+                XCTFail("Core must fail closed rather than retrying Standard")
+            } catch let failure as SigningRunFailure {
+                XCTAssertEqual(failure.attemptedBackends, [.core])
+                XCTAssertEqual(failure.executedBackend, .native)
+                XCTAssertEqual(failure.failures.count, 1)
+                XCTAssertTrue(failure.failures[0].contains("Core failed:"))
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: request.outputURL.path))
+        }
+
         func testDetachedCodeSignatureCMSVerifiesAgainstSelectedIdentity() throws {
             let fixtureURL = try XCTUnwrap(
                 Bundle.module.url(
@@ -386,6 +465,37 @@ final class SigningTests: XCTestCase {
                     .contains(where: { $0.hasPrefix(".kagistore-signed-") }),
                 "failed staged output should be cleaned up")
         }
+    }
+
+    func testStagingCleanupFailurePreservesAndIdentifiesRecoveryArtifact() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("signing-cleanup-recovery-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destination = directory.appendingPathComponent("result.ipa")
+        let priorBytes = Data("known-good-destination".utf8)
+        try priorBytes.write(to: destination)
+        var stagedURL: URL?
+
+        do {
+            try await SigningOutput.stageAndCommit(
+                to: destination,
+                produceAndVerify: { staged in
+                    stagedURL = staged
+                    try Data("recoverable-candidate".utf8).write(to: staged)
+                    throw StoreError.signingFailed("verification stopped")
+                },
+                removeStaged: { _ in
+                    throw StoreError.signingFailed("simulated cleanup failure")
+                })
+            XCTFail("cleanup failure must be surfaced")
+        } catch let error as SigningOutput.TransactionError {
+            XCTAssertEqual(error.recoveryArtifactURL, stagedURL)
+            XCTAssertTrue(error.localizedDescription.contains("Recoverable staged artifact remains"))
+        }
+        let recoveryURL = try XCTUnwrap(stagedURL)
+        XCTAssertEqual(try Data(contentsOf: destination), priorBytes)
+        XCTAssertEqual(try Data(contentsOf: recoveryURL), Data("recoverable-candidate".utf8))
     }
 
     func testCancellationBeforeReplacementPreservesDestinationAndCleansStage() async throws {

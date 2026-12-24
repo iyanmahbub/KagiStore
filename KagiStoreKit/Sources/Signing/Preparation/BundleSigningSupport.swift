@@ -20,8 +20,8 @@ enum BundleSigningSupport {
     /// What one Mach-O image needs in its signature.
     struct ImageContext {
         let identifier: String
-        /// Entitlements plist, attached only to app and extension
-        /// executables.
+        /// Entitlements plist, attached only to independently provisioned
+        /// app and extension executables.
         let entitlements: Data?
         /// DER-encoded entitlements for the DER-entitlements slot.
         let derEntitlements: Data?
@@ -31,8 +31,8 @@ enum BundleSigningSupport {
         let resourcesHash: Data?
         /// Adds the get-task-allow executable-segment flag.
         let taskUnrestricted: Bool
-        /// Sets the executable-segment main-binary flag (app and
-        /// extension executables carry it).
+        /// Sets the executable-segment main-binary flag for app-bundle
+        /// executables, including Watch apps and App Clips.
         let isMainBinary: Bool
     }
 
@@ -44,6 +44,7 @@ enum BundleSigningSupport {
         let depth: Int
         let executableName: String?
         let identifier: String
+        let requiresExecutable: Bool
         /// `.app` and `.appex` bundles sign with entitlements and the
         /// main-binary flag; frameworks do not.
         let isAppBundle: Bool
@@ -90,6 +91,10 @@ enum BundleSigningSupport {
                 } else {
                     loose.append(image)
                 }
+            }
+            if bundle.requiresExecutable, executable == nil {
+                throw StoreError.signingFailed(
+                    "Required bundle executable is not a readable Mach-O: \(bundle.directory.lastPathComponent)")
             }
             pending.removeAll { isOwned($0, by: bundle, ownerOf: ownerOf) }
 
@@ -173,58 +178,103 @@ enum BundleSigningSupport {
     /// the signing sequence.
     static func collectMachOImages(in root: URL) throws -> [URL] {
         let manager = FileManager.default
-        guard
-            let enumerator = manager.enumerator(
-                at: root,
-                includingPropertiesForKeys: [.isDirectoryKey])
+        guard let enumerator = manager.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
         else {
-            return []
+            throw StoreError.signingFailed("Could not enumerate staged package files.")
         }
+        let rootPath = root.resolvingSymlinksInPath().standardizedFileURL.path
         var results: [URL] = []
+        var seenPaths = Set<String>()
         for case let url as URL in enumerator {
-            let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
-            if values?.isDirectory == true { continue }
-            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
-            defer { try? handle.close() }
-            let head = (try? handle.read(upToCount: 4)) ?? Data()
-            if MachOImage.looksLikeMachO(head) {
-                results.append(url)
-            }
-        }
-        return results
-    }
-
-    /// Reads extension identifiers after requested package edits, so output
-    /// verification catches accidental loss without rejecting an explicit
-    /// user-requested extension removal.
-    static func extensionIdentifiers(in appDirectory: URL) throws -> [String] {
-        let plugins = appDirectory.appendingPathComponent("PlugIns", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: plugins.path) else { return [] }
-        let children: [URL]
-        do { children = try FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: [.isDirectoryKey]) }
-        catch { throw StoreError.signingFailed("Could not inspect app extensions: \(error.localizedDescription)") }
-        var identifiers = Set<String>()
-        for extensionURL in children where extensionURL.pathExtension == "appex" {
-            let infoURL = extensionURL.appendingPathComponent("Info.plist")
+            let values: URLResourceValues
             do {
-                let data = try Data(contentsOf: infoURL)
-                guard let info = try PropertyListSerialization.propertyList(
-                    from: data, options: [], format: nil) as? [String: Any],
-                    let identifier = info["CFBundleIdentifier"] as? String,
-                    !identifier.isEmpty, identifiers.insert(identifier).inserted
-                else {
-                    throw StoreError.signingFailed("App extension metadata is invalid: \(infoURL.path)")
-                }
+                values = try url.resourceValues(
+                    forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
             } catch {
                 throw StoreError.signingFailed(
-                    "Could not inspect app extension at \(infoURL.path): \(error.localizedDescription)")
+                    "Could not inspect staged package member \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            if values.isDirectory == true { continue }
+            let imageURL: URL
+            if values.isSymbolicLink == true {
+                imageURL = url.resolvingSymlinksInPath().standardizedFileURL
+                let resolvedPath = imageURL.path
+                guard resolvedPath.hasPrefix(rootPath + "/") else {
+                    throw StoreError.signingFailed(
+                        "Package symbolic link escapes the signing workspace: \(url.lastPathComponent)")
+                }
+                let targetValues = try imageURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard targetValues.isRegularFile == true, targetValues.isSymbolicLink != true else {
+                    throw StoreError.signingFailed(
+                        "Package symbolic link does not resolve to a regular file: \(url.lastPathComponent)")
+                }
+            } else {
+                guard values.isRegularFile == true else {
+                    throw StoreError.signingFailed(
+                        "Unsupported special file in staged package: \(url.lastPathComponent)")
+                }
+                imageURL = url
+            }
+            let path = imageURL.standardizedFileURL.path
+            guard seenPaths.insert(path).inserted else { continue }
+            let handle: FileHandle
+            do { handle = try FileHandle(forReadingFrom: imageURL) }
+            catch {
+                throw StoreError.signingFailed(
+                    "Could not read staged package member \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            let head: Data
+            do {
+                head = try handle.read(upToCount: 4) ?? Data()
+                try handle.close()
+            } catch {
+                try? handle.close()
+                throw StoreError.signingFailed(
+                    "Could not inspect staged package member \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            if MachOFatImage.isFatContainer(head),
+                Array(head.prefix(4)) != [0xCA, 0xFE, 0xBA, 0xBE]
+            {
+                throw StoreError.signingFailed(
+                    "Unsupported universal Mach-O byte order or width in \(url.lastPathComponent); only FAT_MAGIC containers can be signed.")
+            }
+            if MachOImage.looksLikeMachO(head) {
+                results.append(imageURL)
+            }
+        }
+        return results.sorted { $0.path < $1.path }
+    }
+
+    /// Reads every nested app/appex identifier after package edits, so
+    /// staged verification covers PlugIns, Watch apps, and App Clips without
+    /// rejecting an explicitly removed component.
+    static func nestedAppBundleIdentifiers(in appDirectory: URL) throws -> [String] {
+        var identifiers = Set<String>()
+        for nestedBundle in try nestedAppBundles(in: appDirectory) {
+            let infoURL = nestedBundle.appendingPathComponent("Info.plist")
+            let data: Data
+            do { data = try Data(contentsOf: infoURL) }
+            catch {
+                throw StoreError.signingFailed(
+                    "Could not inspect nested app bundle at \(infoURL.path): \(error.localizedDescription)")
+            }
+            guard let info = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any],
+                let identifier = info["CFBundleIdentifier"] as? String,
+                BundleIdentifierPolicy.isValid(identifier), identifiers.insert(identifier).inserted
+            else {
+                throw StoreError.signingFailed(
+                    "Nested app bundle metadata is invalid or duplicated: \(infoURL.path)")
             }
         }
         return identifiers.sorted()
     }
 
-    /// Embeds the selected provisioning profile into each independently
-    /// provisioned app extension as well as the main app.
+    /// Embeds the selected provisioning profile into the main app and every
+    /// independently provisioned nested app/appex bundle.
     static func embedProfiles(
         in appDirectory: URL,
         mainProfile: ProvisioningProfile,
@@ -344,16 +394,46 @@ enum BundleSigningSupport {
             }
             let name = directory.lastPathComponent
             let executable = plist["CFBundleExecutable"] as? String
+            let requiresExecutable = [".app", ".appex", ".framework", ".xctest", ".xpc"]
+                .contains(where: { name.hasSuffix($0) })
             guard let bundleID = (plist["CFBundleIdentifier"] as? String) ?? identifier,
                 BundleIdentifierPolicy.isValid(bundleID)
             else {
                 throw StoreError.signingFailed(
                     "Code bundle has missing or invalid CFBundleIdentifier metadata: \(directory.path)")
             }
+            if requiresExecutable {
+                guard let executable, !executable.isEmpty,
+                    !executable.contains("/"), !executable.contains("\\"),
+                    executable != ".", executable != ".."
+                else {
+                    throw StoreError.signingFailed(
+                        "Code bundle has missing or unsafe CFBundleExecutable metadata: \(directory.lastPathComponent)")
+                }
+                let executableURL = directory.appendingPathComponent(executable)
+                let resolvedExecutable = executableURL.resolvingSymlinksInPath().standardizedFileURL
+                let bundlePath = directory.resolvingSymlinksInPath().standardizedFileURL.path
+                let executableValues: URLResourceValues
+                do {
+                    executableValues = try resolvedExecutable.resourceValues(
+                        forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                } catch {
+                    throw StoreError.signingFailed(
+                        "Code bundle executable is missing or unreadable: \(directory.lastPathComponent)")
+                }
+                guard executableValues.isRegularFile == true,
+                    executableValues.isSymbolicLink != true,
+                    resolvedExecutable.path.hasPrefix(bundlePath + "/")
+                else {
+                    throw StoreError.signingFailed(
+                        "Code bundle executable is missing or escapes its bundle: \(directory.lastPathComponent)")
+                }
+            }
             return CodeBundle(
                 directory: directory, depth: depth,
                 executableName: executable,
                 identifier: bundleID,
+                requiresExecutable: requiresExecutable,
                 isAppBundle: name.hasSuffix(".app")
                     || name.hasSuffix(".appex"))
         }
@@ -366,16 +446,27 @@ enum BundleSigningSupport {
 
         guard
             let enumerator = manager.enumerator(
-                at: appDirectory, includingPropertiesForKeys: [.isDirectoryKey],
+                at: appDirectory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
                 options: [])
         else { throw StoreError.signingFailed("Could not enumerate nested code bundles.") }
         let rootPath = appDirectory.standardizedFileURL.path
         for case let url as URL in enumerator {
-            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]),
-                values.isDirectory == true
+            let values: URLResourceValues
+            do {
+                values = try url.resourceValues(
+                    forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            } catch {
+                throw StoreError.signingFailed(
+                    "Could not inspect nested signing bundle at \(url.lastPathComponent): \(error.localizedDescription)")
+            }
+            guard values.isDirectory == true,
+                CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent)
             else { continue }
-            guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent)
-            else { continue }
+            guard values.isSymbolicLink != true else {
+                throw StoreError.signingFailed(
+                    "A code bundle directory cannot be a symbolic link: \(url.lastPathComponent)")
+            }
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(rootPath + "/") else { continue }
             let depth = path.dropFirst(rootPath.count + 1)
@@ -565,7 +656,11 @@ enum BundleSigningSupport {
             request: SigningRequest
         ) throws {
             let originalData = try Data(contentsOf: url)
-            if MachOFatImage.looksLikeFat(originalData) {
+            if MachOFatImage.isFatContainer(originalData) {
+                guard MachOFatImage.looksLikeFat(originalData) else {
+                    throw StoreError.signingFailed(
+                        "Malformed or unsupported universal Mach-O container: \(url.lastPathComponent)")
+                }
                 // Fat images: sign each slice on its own — slice
                 // offsets are slice-relative — then rebuild the container
                 // with the recorded alignments.

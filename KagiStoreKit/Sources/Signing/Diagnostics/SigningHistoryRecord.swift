@@ -48,9 +48,12 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public let packageName: String
     public let displayName: String?
     public let outcome: Outcome
+    /// Policy-selected backend and concrete engine, stored separately for composites.
     public let backendID: String?
     public let backendName: String?
-    /// Non-fatal backend fallback/warning summary, sanitized for persistence.
+    public let executedBackendID: String?
+    public let executedBackendName: String?
+    /// Non-fatal backend warning summary, sanitized for persistence.
     public let backendNote: String?
     /// SHA-256 of the public leaf certificate DER, never its private key.
     public let certificateFingerprint: String?
@@ -76,6 +79,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         id: UUID = UUID(), signedAt: Date = Date(), packageName: String,
         displayName: String? = nil, outcome: Outcome,
         backendID: String? = nil, backendName: String? = nil,
+        executedBackendID: String? = nil, executedBackendName: String? = nil,
         backendNote: String? = nil,
         certificateFingerprint: String? = nil, certificateName: String? = nil,
         profileUUID: String? = nil, bundleIdentifier: String? = nil,
@@ -96,6 +100,8 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.outcome = outcome
         self.backendID = Self.safeText(backendID, limit: 40)
         self.backendName = Self.safeText(backendName, limit: 80)
+        self.executedBackendID = Self.safeText(executedBackendID, limit: 40)
+        self.executedBackendName = Self.safeText(executedBackendName, limit: 80)
         self.backendNote = Self.safeDiagnostic(backendNote)
         self.certificateFingerprint = Self.safeFingerprint(certificateFingerprint)
         self.certificateName = Self.safeText(certificateName, limit: 160)
@@ -123,6 +129,8 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             && Self.isSafe(displayName, limit: 160)
             && Self.isSafe(backendID, limit: 40)
             && Self.isSafe(backendName, limit: 80)
+            && Self.isSafe(executedBackendID, limit: 40)
+            && Self.isSafe(executedBackendName, limit: 80)
             && Self.isSafe(backendNote, limit: 500, diagnostic: true)
             && Self.isSafe(certificateName, limit: 160)
             && Self.isSafe(profileUUID, limit: 80)

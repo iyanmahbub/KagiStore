@@ -1242,6 +1242,8 @@ final class DownloadStore: ObservableObject {
             outcome: outcome,
             backendID: result?.backendID ?? failedBackend?.rawValue,
             backendName: result?.backendName ?? failedBackend?.displayName,
+            executedBackendID: result?.executedBackendID ?? signingFailure?.executedBackend?.rawValue,
+            executedBackendName: result?.executedBackendName ?? signingFailure?.executedBackend?.displayName,
             backendNote: backendNote,
             certificateFingerprint: result?.certificateFingerprint,
             certificateName: result?.certificateName,

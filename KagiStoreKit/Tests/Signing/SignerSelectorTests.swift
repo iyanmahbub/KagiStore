@@ -61,7 +61,7 @@ final class SignerSelectorTests: XCTestCase {
                 required: required, configuration: configuration))
     }
 
-    func testExplicitSelectionFallsBackWhenAllowed() throws {
+    func testUnsupportedExplicitSelectionResolvesCapabilityFallbackBeforeRun() throws {
         let configuration = SigningConfiguration(
             selection: .standard,
             allowFallback: true)
@@ -91,12 +91,12 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testCandidatesFollowSelectionAndFallbackRules() throws {
-        // The automatic walk tries every compatible backend in order.
+        // Automatic selection resolves one compatible backend before execution.
         XCTAssertEqual(
             try SignerSelector.candidates(
                 required: baseline,
                 configuration: .default),
-            [.core, .standard, .native])
+            [.core])
 
         // An explicit choice without fallback tries exactly that backend.
         let closed = SigningConfiguration(selection: .native, allowFallback: false)
@@ -111,39 +111,51 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertThrowsError(
             try SignerSelector.candidates(required: injected, configuration: strict))
 
-        // …and walks the compatible backends when fallback is allowed.
+        // Capability fallback chooses one backend before execution; it is
+        // not a runtime retry plan after authorization or signing begins.
         let loose = SigningConfiguration(selection: .standard, allowFallback: true)
         XCTAssertEqual(
             try SignerSelector.candidates(required: injected, configuration: loose),
-            [.core, .native])
+            [.core])
 
-        // With fallback, a capable explicit choice still leads.
+        // A capable explicit choice remains the sole execution candidate,
+        // even when capability fallback is enabled.
         let leading = SigningConfiguration(selection: .native, allowFallback: true)
         XCTAssertEqual(
             try SignerSelector.candidates(required: baseline, configuration: leading),
-            [.native, .core, .standard])
+            [.native])
     }
 
-    func testRuntimeFallbackIsOptInAndRejectsSecurityOrVerificationFailures() {
-        XCTAssertTrue(
-            SignerSelector.permitsFallback(
-                after: EligibleSignerFallbackError(message: "Native engine unavailable before staging")))
-        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.profileUnavailable("team mismatch")))
-        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.signingFailed("signature verification failed")))
-        XCTAssertFalse(SignerSelector.permitsFallback(after: StoreError.cancelled))
-        XCTAssertFalse(SignerSelector.permitsFallback(after: CancellationError()))
+    func testSigningReportRecordsSelectedAndExecutedEngineSeparately() {
+        let report = SigningReport(
+            backendID: "core",
+            backendDisplayName: "Core",
+            executedBackendID: "native",
+            executedBackendDisplayName: "Native",
+            signedImages: 3,
+            durationSeconds: 1.25)
+        XCTAssertTrue(report.summary.contains("Core selected; Native executed"))
+        XCTAssertEqual(report.backendID, "core")
+        XCTAssertEqual(report.executedBackendID, "native")
+    }
+
+    func testCoreHasNoSafeStandardRuntimeFallbackForNativeOnlyCapabilities() {
+        XCTAssertTrue(CoreSigner().supports([.tweakInjection]))
+        XCTAssertTrue(NativeSigner().supports([.tweakInjection]))
+        XCTAssertFalse(StandardSigner().supports([.tweakInjection]))
+        XCTAssertTrue(CoreSigner().supports([.deepVerification]))
+        XCTAssertFalse(StandardSigner().supports([.deepVerification]))
     }
 
     func testRunFailureRetainsAttemptedBackendsAndActionableDiagnostics() {
         let failure = SigningRunFailure(
-            attemptedBackends: [.standard, .native],
-            failures: [
-                "Standard failed: unsupported injection",
-                "Native failed: profile did not authorize the entitlement",
-            ])
-        XCTAssertTrue(failure.localizedDescription.contains("Standard → Native"))
+            attemptedBackends: [.core],
+            executedBackend: .native,
+            failures: ["Core failed: profile did not authorize the entitlement"])
+        XCTAssertTrue(failure.localizedDescription.contains("Core"))
+        XCTAssertTrue(failure.localizedDescription.contains("Native executed"))
         XCTAssertTrue(failure.localizedDescription.contains("profile did not authorize"))
-        XCTAssertEqual(failure.attemptedBackends, [.standard, .native])
+        XCTAssertEqual(failure.attemptedBackends, [.core])
         XCTAssertNotNil(failure.recoverySuggestion)
     }
 

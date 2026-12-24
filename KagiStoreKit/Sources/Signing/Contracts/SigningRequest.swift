@@ -36,10 +36,10 @@ public struct SigningRequest: Sendable {
     public let injectionOptions: InjectionOptions
     /// App-group subset to keep when the profile grants several.
     public let appGroups: Set<String>?
-    /// Additional profiles that may authorize `.appex` extensions.
-    /// Each extension must find its own covering profile in
-    /// `profile` plus this list — the main app's profile never
-    /// authorizes an extension by association.
+    /// Additional profiles that may authorize nested `.appex` and companion
+    /// `.app` targets such as Watch apps and App Clips. Every nested target
+    /// requires its own selected profile from this list; the main app's
+    /// profile never authorizes a nested app by association.
     public let extensionProfiles: [ProvisioningProfile]
     /// User-reviewed profile UUID by target bundle ID. Every assignment is
     /// revalidated against the current identity/profile set by strict signing.

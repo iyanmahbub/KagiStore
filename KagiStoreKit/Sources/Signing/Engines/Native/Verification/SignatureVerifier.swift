@@ -85,31 +85,56 @@ enum SignatureVerifier {
         for entry in archive.allEntries where !entry.isDirectory {
             let data = try archive.extract(entry)
             let prefix = Data(data.prefix(4))
+            if MachOFatImage.isFatContainer(prefix) {
+                let slices: [MachOFatImage.Slice]
+                do { slices = try MachOFatImage.parse(data) }
+                catch {
+                    throw VerificationError.unsupportedSignature(
+                        path: entry.name,
+                        reason: "universal container is malformed or uses an unsupported format")
+                }
+                for slice in slices {
+                    try verifyThinImage(
+                        slice.data,
+                        path: entry.name,
+                        archive: archive,
+                        expectedCertificateDER: expectedCertificateDER)
+                }
+                continue
+            }
             guard MachOImage.looksLikeMachO(prefix) else { continue }
-            guard let image = try? MachOImage(data: data) else {
-                // Fat containers are signed slice-by-slice before
-                // packaging; any other Mach-O-shaped entry that cannot be
-                // read is a failed envelope, never a file to skip.
-                if MachOFatImage.looksLikeFat(prefix) { continue }
-                throw VerificationError.unreadableImage(path: entry.name)
-            }
-            guard let offset = image.signatureDataOffset,
-                let size = image.signatureDataSize, size > 0
-            else {
-                // Unsigned images cannot appear in a finished package.
-                throw VerificationError.missingSignature(path: entry.name)
-            }
-            guard offset + size <= data.count else {
-                throw VerificationError.malformedSuperblob(path: entry.name)
-            }
-            let expectedIdentifier = try expectedCodeDirectoryIdentifier(
-                for: entry.name, archive: archive)
-            _ = try verifySignature(
-                in: data, offset: offset, size: size,
-                path: entry.name, archive: archive,
-                expectedIdentifier: expectedIdentifier,
+            try verifyThinImage(
+                data,
+                path: entry.name,
+                archive: archive,
                 expectedCertificateDER: expectedCertificateDER)
         }
+    }
+
+    private static func verifyThinImage(
+        _ data: Data,
+        path: String,
+        archive: any SignatureArchiveAccess,
+        expectedCertificateDER: Data
+    ) throws {
+        guard let image = try? MachOImage(data: data) else {
+            throw VerificationError.unreadableImage(path: path)
+        }
+        guard let offset = image.signatureDataOffset,
+            let size = image.signatureDataSize, size > 0
+        else {
+            throw VerificationError.missingSignature(path: path)
+        }
+        guard offset >= 0, offset <= data.count, size <= data.count - offset else {
+            throw VerificationError.malformedSuperblob(path: path)
+        }
+        let expectedIdentifier = try expectedCodeDirectoryIdentifier(
+            for: path, archive: archive)
+        _ = try verifySignature(
+            in: data, offset: offset, size: size,
+            path: path, archive: archive,
+            expectedIdentifier: expectedIdentifier,
+            expectedCertificateDER: expectedCertificateDER)
     }
 
     static func inspect(
@@ -993,6 +1018,12 @@ enum SignatureVerifier {
             throw VerificationError.specialSlotMismatch(
                 path: path, slot: CodeSignatureBuilder.specialSlotRequirements)
         }
+        if try requiresProvisionedEntitlements(path: path, archive: archive),
+            entitlementsRange == nil
+        {
+            throw VerificationError.entitlementMismatch(
+                path: path, key: "missing app executable entitlement slot")
+        }
         if let range = entitlementsRange {
             try expectSpecial(
                 CodeSignatureBuilder.specialSlotEntitlements,
@@ -1137,6 +1168,35 @@ enum SignatureVerifier {
             provisioningProfileAuthenticated: nil,
             appleGlobalTrustEstablished: false,
             diagnostic: "CodeDirectory page hashes, special slots, bundle identity and detached CMS signature verified using the embedded signer certificate. Certificate-chain trust, profile authorization and Apple-wide trust are separate and not asserted here.")
+    }
+
+    private static func requiresProvisionedEntitlements(
+        path: String,
+        archive: any SignatureArchiveAccess
+    ) throws -> Bool {
+        let components = path.split(separator: "/").map(String.init)
+        guard let executable = components.last,
+            let bundleIndex = components.indices.reversed().first(where: {
+                components[$0].hasSuffix(".app") || components[$0].hasSuffix(".appex")
+            }), components.count == bundleIndex + 2
+        else { return false }
+        let infoPath = components[...bundleIndex].joined(separator: "/") + "/Info.plist"
+        let matches = archive.signatureEntries.filter {
+            $0.name == infoPath && !$0.isDirectory && !$0.isSymbolicLink
+        }
+        guard matches.count == 1 else {
+            throw VerificationError.unsupportedSignature(
+                path: path,
+                reason: "The provisioned bundle executable has missing or duplicate Info.plist metadata.")
+        }
+        let data = try archive.signatureRead(named: infoPath, maximumBytes: 8 * 1_024 * 1_024)
+        guard let info = try PropertyListSerialization.propertyList(
+            from: data, options: [], format: nil) as? [String: Any],
+            let declaredExecutable = info["CFBundleExecutable"] as? String
+        else {
+            throw VerificationError.missingBundleFile(path: infoPath)
+        }
+        return declaredExecutable == executable
     }
 
     private static func verifyEntitlementBundleIdentity(

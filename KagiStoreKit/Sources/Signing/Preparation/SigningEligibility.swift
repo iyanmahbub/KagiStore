@@ -8,7 +8,7 @@ import Foundation
 
 /// Preflight policy shared by signing engines. Profiles are authorization
 /// artifacts: their CMS trust, bundle scope, and team must agree with the
-/// imported signing identity before any bundle is modified.
+/// imported signing identity for every independently provisioned nested app bundle before code is signed.
 enum SigningEligibility {
     static func validate(
         identity: PKCS12Identity,
@@ -38,7 +38,7 @@ enum SigningEligibility {
         for appExtension in appInfo.extensions {
             guard BundleIdentifierPolicy.isValid(appExtension.bundleIdentifier) else {
                 throw StoreError.profileUnavailable(
-                    "app extension has an invalid bundle identifier: \(appExtension.bundleIdentifier)")
+                    "nested app bundle has an invalid bundle identifier: \(appExtension.bundleIdentifier)")
             }
             let matches = ProfileMatcher.preferredMatches(
                 for: appExtension.bundleIdentifier,

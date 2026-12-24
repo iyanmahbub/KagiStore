@@ -17,7 +17,7 @@ enum StructuralVerifier {
     static func verify(
         outputURL: URL, expectedIdentifier: String,
         expectedImageCount: Int,
-        expectedExtensionIdentifiers: [String] = [],
+        expectedNestedBundleIdentifiers: [String] = [],
         expectedEmbeddedProfiles: [String: Data] = [:],
         expectedIdentityCertificateDER: Data? = nil,
         expectedTeamIdentifier: String? = nil,
@@ -39,10 +39,10 @@ enum StructuralVerifier {
             throw StoreError.signingFailed(
                 "Post-sign verification: embedded profile missing")
         }
-        let actualExtensionIdentifiers = info.extensions.map(\.bundleIdentifier).sorted()
-        guard actualExtensionIdentifiers == expectedExtensionIdentifiers.sorted() else {
+        let actualNestedBundleIdentifiers = info.extensions.map(\.bundleIdentifier).sorted()
+        guard actualNestedBundleIdentifiers == expectedNestedBundleIdentifiers.sorted() else {
             throw StoreError.signingFailed(
-                "Post-sign verification: app extension set changed during signing")
+                "Post-sign verification: nested app bundle set changed during signing")
         }
         if let expectedIdentityCertificateDER, let expectedTeamIdentifier {
             for (bundleIdentifier, profileData) in expectedEmbeddedProfiles {
@@ -107,24 +107,45 @@ enum StructuralVerifier {
         for entry in archive.allEntries where !entry.isDirectory {
             let data = try archive.extract(entry)
             let prefix = Data(data.prefix(4))
-            guard MachOImage.looksLikeMachO(prefix) else { continue }
-            guard let image = try? MachOImage(data: data) else {
-                // Fat containers are signed slice-by-slice before
-                // packaging; any other Mach-O-shaped entry that cannot be
-                // read is a failed envelope, never a file to skip.
-                if MachOFatImage.looksLikeFat(prefix) { continue }
-                throw StoreError.signingFailed(
-                    "Post-sign verification: unreadable image \(entry.name)")
+            if MachOFatImage.isFatContainer(prefix) {
+                let slices: [MachOFatImage.Slice]
+                do { slices = try MachOFatImage.parse(data) }
+                catch {
+                    throw StoreError.signingFailed(
+                        "Post-sign verification: malformed or unsupported universal image \(entry.name)")
+                }
+                guard !slices.isEmpty else {
+                    throw StoreError.signingFailed(
+                        "Post-sign verification: universal image has no slices \(entry.name)")
+                }
+                for slice in slices {
+                    guard let image = try? MachOImage(data: slice.data),
+                        image.hasSignatureSlot,
+                        (image.signatureDataSize ?? 0) > 0,
+                        let offset = image.signatureDataOffset,
+                        let size = image.signatureDataSize,
+                        offset >= 0, offset <= slice.data.count,
+                        size <= slice.data.count - offset
+                    else {
+                        throw StoreError.signingFailed(
+                            "Post-sign verification: unsigned or malformed universal slice in \(entry.name)")
+                    }
+                }
+                signedImages += 1
+                continue
             }
-            guard image.hasSignatureSlot, (image.signatureDataSize ?? 0) > 0 else {
+            guard MachOImage.looksLikeMachO(prefix) else { continue }
+            guard let image = try? MachOImage(data: data),
+                image.hasSignatureSlot, (image.signatureDataSize ?? 0) > 0
+            else {
                 throw StoreError.signingFailed(
-                    "Post-sign verification: unsigned image \(entry.name)")
+                    "Post-sign verification: unreadable or unsigned image \(entry.name)")
             }
             signedImages += 1
         }
-        guard signedImages >= expectedImageCount else {
+        guard signedImages == expectedImageCount else {
             throw StoreError.signingFailed(
-                "Post-sign verification: \(signedImages) signed images, expected \(expectedImageCount)")
+                "Post-sign verification: found \(signedImages) signed Mach-O container(s), expected exactly \(expectedImageCount)")
         }
     }
 }

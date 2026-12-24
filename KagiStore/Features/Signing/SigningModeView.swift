@@ -41,19 +41,19 @@ struct SigningModeView: View {
                 Text("Signing backend")
             } footer: {
                 Text(
-                    "Automatic selects a compatible backend. An explicit mode is tried first; when fallback is enabled, another compatible signer may be attempted after an unsupported request or signing failure. Disable fallback for fail-closed explicit selection."
+                    "Automatic selects one compatible backend. An explicit mode is preferred; when capability fallback is enabled, an unsupported request may select another compatible backend before signing starts. Runtime signing, authorization, and verification failures are never retried with another engine."
                 )
             }
 
             Section {
                 Toggle(
-                    "Allow compatible signer fallback",
+                    "Allow capability fallback before signing",
                     isOn: Binding(
                         get: { settingsStore.configuration.allowSigningFallback },
                         set: { settingsStore.setSigningFallbackAllowed($0) }))
                 Text(
-                    "When enabled, another compatible signer may be tried after a selected backend fails. "
-                        + "Every successful path still runs required staged verification.")
+                    "This only resolves unsupported capability requests before signing begins. "
+                        + "Authorization, execution, and verification failures are terminal.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } header: {
@@ -82,7 +82,7 @@ struct SigningModeView: View {
                                     .foregroundStyle(.primary)
                                 Text(
                                     preset.isApplicable
-                                        ? "\(preset.selection.displayName) · fallback \(preset.allowFallback ? "on" : "off")"
+                                        ? "\(preset.selection.displayName) · capability fallback \(preset.allowFallback ? "on" : "off")"
                                         : "Unavailable or verification policy is invalid")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -109,7 +109,7 @@ struct SigningModeView: View {
                     }
                 }
                 if settingsStore.configuration.signingPresets.isEmpty {
-                    Text("Presets store backend selection and fallback policy. Signature and profile verification remain mandatory.")
+                    Text("Presets store backend selection and pre-signing capability fallback policy. Runtime failures remain terminal; signature and profile verification are mandatory.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -303,7 +303,7 @@ struct SigningModeView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Presets save only the current signer mode and fallback policy.")
+            Text("Presets save the signer mode and pre-signing capability fallback policy.")
         }
         .alert(
             "Signing preset",
@@ -406,7 +406,15 @@ struct SigningModeView: View {
         let signing = "Signing \(record.outcome.rawValue)"
         let delivery = record.deliveryStatus.map { " · \($0.displayName)" } ?? ""
         let channel = record.deliveryChannel.map { " via \($0.uppercased())" } ?? ""
-        let backend = record.backendName.map { " · \($0)" } ?? ""
+        let backend: String
+        if let selected = record.backendName,
+            let executed = record.executedBackendName,
+            selected != executed
+        {
+            backend = " · \(selected) (\(executed) executed)"
+        } else {
+            backend = record.backendName.map { " · \($0)" } ?? ""
+        }
         let bundle = record.bundleIdentifier.map { " · \($0)" } ?? ""
         let version = record.version.map { " (\($0))" } ?? ""
         let date = record.signedAt.formatted(date: .abbreviated, time: .shortened)

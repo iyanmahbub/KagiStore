@@ -6,14 +6,14 @@
 //
 import Foundation
 
-/// Resolves a signing configuration to a concrete signer.
+/// Resolves a signing configuration to one concrete signer before execution.
 ///
 /// Resolution order for `.automatic`: Core, then Standard, then Native —
 /// the first signer that declares every required capability wins. An
-/// explicit selection is honoured when it supports the request; with
-/// `allowFallback` the automatic walk takes over, without it the run
-/// fails closed. There is no permissive path: a signer never runs a
-/// request whose capabilities it has not declared.
+/// unsupported explicit choice may use the same order when capability
+/// fallback is enabled. Runtime fallback is disabled: once signing starts,
+/// every failure is terminal so authorization and verification errors cannot
+/// be masked by a second backend.
 public struct SignerSelector: Sendable {
     /// Preference order used by the automatic walk.
     public static let preferenceOrder: [SigningBackendSelection] = [.core, .standard, .native]
@@ -55,11 +55,8 @@ public struct SignerSelector: Sendable {
             configuration: configuration)
     }
 
-    /// Backends to attempt for `required`, in order: an explicit
-    /// selection first, then the automatic preference walk — the walk
-    /// joins only when the configuration allows falling back (or made
-    /// no explicit choice), so a fail-closed run never drifts to a
-    /// different backend than the one it picked.
+    /// Selects exactly one backend before execution. This list is intentionally
+    /// never a retry plan: fallback is only a pre-execution capability choice.
     static func candidates(
         required: SigningCapabilities,
         configuration: SigningConfiguration
@@ -67,36 +64,26 @@ public struct SignerSelector: Sendable {
         throws -> [SigningBackendSelection]
     {
         let requested = configuration.selection
-        var ordered: [SigningBackendSelection] = []
-        if requested != .automatic {
-            if SigningCompatibility.supports(requested, required: required) {
-                ordered.append(requested)
-            } else {
-                guard configuration.allowFallback else {
-                    throw StoreError.noCompatibleSigner(
-                        "\(requested.displayName) does not satisfy \(Self.describe(required))")
-                }
-            }
+        if requested != .automatic,
+            SigningCompatibility.supports(requested, required: required)
+        {
+            return [requested]
         }
-        if requested == .automatic || configuration.allowFallback {
-            for candidate in Self.preferenceOrder
-            where !ordered.contains(candidate)
-                && SigningCompatibility.supports(candidate, required: required)
-            {
-                ordered.append(candidate)
-            }
+        if requested != .automatic, !configuration.allowFallback {
+            throw StoreError.noCompatibleSigner(
+                "\(requested.displayName) does not satisfy \(Self.describe(required))")
         }
-        guard !ordered.isEmpty else {
+        guard let selected = Self.preferenceOrder.first(where: {
+            SigningCompatibility.supports($0, required: required)
+        }) else {
             throw StoreError.noCompatibleSigner(Self.describe(required))
         }
-        return ordered
+        return [selected]
     }
 
-    /// Runs `request` through the chosen backend and, when the
-    /// configuration allows fallback, on to the next compatible
-    /// candidate if a run fails. Returns the result together with a
-    /// report naming the backend that finished and any fallback
-    /// warnings collected on the way.
+    /// Runs `request` through the one backend resolved before execution.
+    /// A runtime failure is reported with its attempted and concrete engine;
+    /// it is never retried through another signer.
     public func run(
         for request: SigningRequest,
         configuration: SigningConfiguration
@@ -106,64 +93,50 @@ public struct SignerSelector: Sendable {
         let ordered = try Self.candidates(
             required: SigningCompatibility.required(for: request),
             configuration: configuration)
-        let started = Date()
-        var warnings: [String] = []
-        var attemptedBackends: [SigningBackendSelection] = []
-        var failures: [String] = []
-        for (index, backend) in ordered.enumerated() {
-            attemptedBackends.append(backend)
-            do {
-                let result = try await backend.makeSigner().sign(request)
-                let report = SigningReport(
-                    backendID: backend.rawValue,
-                    backendDisplayName: backend.displayName,
-                    signedImages: result.signedImageCount,
-                    durationSeconds: Date().timeIntervalSince(started),
-                    warnings: warnings + result.warnings)
-                let enriched = result.withMetadata(
-                    displayName: nil, version: nil,
-                    backendID: backend.rawValue,
-                    backendName: backend.displayName,
-                    certificateFingerprint: nil, certificateName: nil,
-                    presetID: nil, presetName: nil,
-                    warnings: report.warnings)
-                return (enriched, report)
-            } catch {
-                // Cancellation is a caller decision, never a backend failure
-                // eligible for fallback to another signing engine.
-                if Task.isCancelled || error is CancellationError
-                    || (error as? StoreError) == .cancelled
-                {
-                    throw CancellationError()
-                }
-                guard Self.permitsFallback(after: error),
-                    let eligible = error as? EligibleSignerFallbackError
-                else {
-                    // Authorization, signing, verification, and unclassified
-                    // failures are terminal; never probe another backend. If
-                    // a prior startup fallback was attempted, retain both the
-                    // original rationale and this terminal failure.
-                    guard !failures.isEmpty else { throw error }
-                    failures.append("\(backend.displayName) failed terminally: \(error.localizedDescription)")
-                    throw SigningRunFailure(
-                        attemptedBackends: attemptedBackends,
-                        failures: failures)
-                }
-                let diagnostic = "\(backend.displayName) could not start signing: \(eligible.localizedDescription)"
-                failures.append(diagnostic)
-                guard configuration.allowFallback, index < ordered.count - 1 else {
-                    throw eligible
-                }
-                warnings.append(diagnostic)
-            }
+        guard let backend = ordered.first else {
+            throw StoreError.noCompatibleSigner(
+                Self.describe(SigningCompatibility.required(for: request)))
         }
-        throw StoreError.noCompatibleSigner(
-            Self.describe(
-                SigningCompatibility.required(for: request)))
-    }
-
-    static func permitsFallback(after error: Error) -> Bool {
-        error is EligibleSignerFallbackError
+        let started = Date()
+        do {
+            let result = try await backend.makeSigner().sign(request)
+            let executedBackendID = result.executedBackendID ?? backend.rawValue
+            let executedBackendName = result.executedBackendName ?? backend.displayName
+            let report = SigningReport(
+                backendID: backend.rawValue,
+                backendDisplayName: backend.displayName,
+                executedBackendID: executedBackendID,
+                executedBackendDisplayName: executedBackendName,
+                signedImages: result.signedImageCount,
+                durationSeconds: Date().timeIntervalSince(started),
+                warnings: result.warnings)
+            let enriched = result.withMetadata(
+                displayName: nil, version: nil,
+                backendID: backend.rawValue,
+                backendName: backend.displayName,
+                certificateFingerprint: nil, certificateName: nil,
+                presetID: nil, presetName: nil,
+                warnings: report.warnings,
+                executedBackendID: executedBackendID,
+                executedBackendName: executedBackendName)
+            return (enriched, report)
+        } catch {
+            if Task.isCancelled || error is CancellationError
+                || (error as? StoreError) == .cancelled
+            {
+                throw CancellationError()
+            }
+            let executedBackend: SigningBackendSelection?
+            #if canImport(Security)
+                executedBackend = backend == .core ? .native : backend
+            #else
+                executedBackend = nil
+            #endif
+            throw SigningRunFailure(
+                attemptedBackends: [backend],
+                executedBackend: executedBackend,
+                failures: ["\(backend.displayName) failed: \(error.localizedDescription)"])
+        }
     }
 
     private static func describe(_ capabilities: SigningCapabilities) -> String {

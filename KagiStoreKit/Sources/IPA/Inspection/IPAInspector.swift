@@ -20,7 +20,7 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         }
     }
 
-    /// An app extension found under `PlugIns/`.
+    /// A separately provisioned app or app extension nested in the main bundle.
     public struct Extension: Codable, Hashable, Sendable {
         public let bundleIdentifier: String
         public let name: String
@@ -48,7 +48,7 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
     public let minimumOSVersion: String?
     /// URL schemes the app registers, used by the tools UI.
     public let urlSchemes: [String]
-    /// Bundle identifiers of embedded app extensions.
+    /// Bundle identifiers of independently provisioned nested apps and extensions.
     public let extensions: [Extension]
     /// Whether the package already carries `embedded.mobileprovision`.
     public let hasEmbeddedProfile: Bool
@@ -110,8 +110,8 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
 ///
 /// Both formats are ZIP archives whose payload is `Payload/<Name>.app/`.
 /// Inspection extracts only the small metadata plists — the app's own
-/// `Info.plist`, each extension's `Info.plist`, and the presence of an
-/// embedded provisioning profile — so the library can show what a package
+/// `Info.plist`, each nested app/extension's `Info.plist`, and the presence
+/// of an embedded provisioning profile — so the library can show what a package
 /// contains before anything is signed or installed.
 public struct IPAInspector: Sendable {
     public enum InspectError: LocalizedError, Equatable {
@@ -129,7 +129,7 @@ public struct IPAInspector: Sendable {
             case .unreadableInfoPlist(let path):
                 return "The app metadata is missing or unreadable: \(path)."
             case .malformedExtensionInfoPlist(let path):
-                return "An app extension has missing, malformed, or duplicate bundle metadata: \(path)."
+                return "A nested app bundle has missing, malformed, or duplicate bundle metadata: \(path)."
             }
         }
     }
@@ -174,18 +174,25 @@ public struct IPAInspector: Sendable {
         let schemes = ((info["CFBundleURLTypes"] as? [[String: Any]]) ?? [])
             .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
         let declared = Self.declaredMetadata(from: info)
-        let pluginPrefix = appDirectory + "PlugIns/"
         var seenExtensions = Set<String>()
         var extensions: [AppBundleInfo.Extension] = []
-        for entry in archive.entries
-        where entry.name.hasPrefix(pluginPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist")
+        for entry in archive.entries where entry.name.hasPrefix(appDirectory)
+            && entry.name.hasSuffix("/Info.plist")
         {
-            guard let data = try? archive.readEntry(named: entry.name, maximumBytes: 8 * 1_024 * 1_024),
-                let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+            let components = entry.name.split(separator: "/").map(String.init)
+            guard components.count >= 3,
+                let bundleName = components.dropLast().last,
+                bundleName.hasSuffix(".app") || bundleName.hasSuffix(".appex")
+            else { continue }
+            let bundlePath = components.dropLast().joined(separator: "/") + "/"
+            guard bundlePath != appDirectory else { continue }
+            guard let data = try? archive.readEntry(
+                    named: entry.name, maximumBytes: 8 * 1_024 * 1_024),
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: data, options: [], format: nil),
                 let item = plist as? [String: Any],
                 let identifier = item["CFBundleIdentifier"] as? String,
-                !identifier.isEmpty,
+                BundleIdentifierPolicy.isValid(identifier),
                 seenExtensions.insert(identifier).inserted
             else { throw InspectError.malformedExtensionInfoPlist(entry.name) }
             let executable = item["CFBundleExecutable"] as? String
@@ -194,21 +201,19 @@ public struct IPAInspector: Sendable {
                     executable != ".", executable != "..",
                     !executable.contains("/"), !executable.contains("\\")
                 else { return nil }
-                let executablePath = String(entry.name.dropLast("Info.plist".count)) + executable
                 guard let binary = try? archive.readEntry(
-                    named: executablePath, maximumBytes: 64 * 1_024 * 1_024)
+                    named: bundlePath + executable, maximumBytes: 64 * 1_024 * 1_024)
                 else { return nil }
                 return Self.executableFacts(from: binary)?.architectures
             }()
-            extensions.append(
-                AppBundleInfo.Extension(
-                    bundleIdentifier: identifier,
-                    name: (item["CFBundleDisplayName"] as? String)
-                        ?? (item["CFBundleName"] as? String)
-                            ?? identifier,
-                    versionString: item["CFBundleShortVersionString"] as? String,
-                    minimumOSVersion: item["MinimumOSVersion"] as? String,
-                    architectures: extensionArchitectures))
+            extensions.append(AppBundleInfo.Extension(
+                bundleIdentifier: identifier,
+                name: (item["CFBundleDisplayName"] as? String)
+                    ?? (item["CFBundleName"] as? String)
+                    ?? identifier,
+                versionString: item["CFBundleShortVersionString"] as? String,
+                minimumOSVersion: item["MinimumOSVersion"] as? String,
+                architectures: extensionArchitectures))
         }
         let hasProfile = archive.entries.contains { $0.name == appDirectory + "embedded.mobileprovision" }
         var architectures: [String]?
@@ -589,46 +594,44 @@ public struct IPAInspector: Sendable {
         in archive: ZipArchiveReader,
         appDirectory: String
     ) throws -> [AppBundleInfo.Extension] {
-        let pluginsPrefix = appDirectory + "PlugIns/"
         var seen = Set<String>()
         var results: [AppBundleInfo.Extension] = []
-
-        for entry in archive.allEntries
-        where entry.name.hasPrefix(pluginsPrefix)
-            && entry.name.hasSuffix(".appex/Info.plist")
+        for entry in archive.allEntries where entry.name.hasPrefix(appDirectory)
+            && entry.name.hasSuffix("/Info.plist")
         {
+            let components = entry.name.split(separator: "/").map(String.init)
+            guard components.count >= 3,
+                let bundleName = components.dropLast().last,
+                bundleName.hasSuffix(".app") || bundleName.hasSuffix(".appex")
+            else { continue }
+            let bundlePath = components.dropLast().joined(separator: "/") + "/"
+            guard bundlePath != appDirectory else { continue }
             guard let data = try? archive.extract(entry),
                 let plist = try? PropertyListSerialization.propertyList(
-                    from: data,
-                    options: [],
-                    format: nil),
+                    from: data, options: [], format: nil),
                 let info = plist as? [String: Any],
                 let identifier = info["CFBundleIdentifier"] as? String,
-                !identifier.isEmpty,
-                !seen.contains(identifier)
+                BundleIdentifierPolicy.isValid(identifier),
+                seen.insert(identifier).inserted
             else { throw InspectError.malformedExtensionInfoPlist(entry.name) }
-            seen.insert(identifier)
             let executable = info["CFBundleExecutable"] as? String
-            let extensionArchitectures: [String]? = {
+            let architectures: [String]? = {
                 guard let executable, !executable.isEmpty,
                     executable != ".", executable != "..",
                     !executable.contains("/"), !executable.contains("\\")
                 else { return nil }
-                let executablePath = String(entry.name.dropLast("Info.plist".count)) + executable
-                guard let binary = try? archive.extract(name: executablePath)
+                guard let binary = try? archive.extract(name: bundlePath + executable)
                 else { return nil }
                 return Self.executableFacts(from: binary)?.architectures
             }()
-            results.append(
-                AppBundleInfo.Extension(
-                    bundleIdentifier: identifier,
-                    name: (info["CFBundleDisplayName"] as? String)
-                        ?? (info["CFBundleName"] as? String)
-                            ?? identifier,
-                    versionString: info["CFBundleShortVersionString"] as? String,
-                    minimumOSVersion: info["MinimumOSVersion"] as? String,
-                    architectures: extensionArchitectures
-                ))
+            results.append(AppBundleInfo.Extension(
+                bundleIdentifier: identifier,
+                name: (info["CFBundleDisplayName"] as? String)
+                    ?? (info["CFBundleName"] as? String)
+                    ?? identifier,
+                versionString: info["CFBundleShortVersionString"] as? String,
+                minimumOSVersion: info["MinimumOSVersion"] as? String,
+                architectures: architectures))
         }
         return results.sorted { $0.bundleIdentifier < $1.bundleIdentifier }
     }

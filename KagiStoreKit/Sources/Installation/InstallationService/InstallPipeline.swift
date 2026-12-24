@@ -261,10 +261,9 @@ public actor InstallPipeline {
                     signingProgressHandler?(progress)
                 })
             // Signer choice is capability-driven: an injected signer
-            // wins with no fallback, otherwise the selector runs the
-            // request — walking compatible backends when the
-            // configuration allows it — and fails closed when nothing
-            // qualifies.
+            // wins; otherwise one compatible backend is selected before
+            // execution. Capability fallback never retries a failed signing
+            // or authorization stage with another engine.
             if let signer {
                 outcome = try await signer.sign(signRequest)
             } else {
@@ -286,6 +285,8 @@ public actor InstallPipeline {
             version: appInfo.versionString,
             backendID: outcome.backendID ?? signer?.id.rawValue,
             backendName: outcome.backendName ?? signer?.displayName,
+            executedBackendID: outcome.executedBackendID ?? signer?.id.rawValue,
+            executedBackendName: outcome.executedBackendName ?? signer?.displayName,
             certificateFingerprint: certificateFingerprint,
             certificateName: signing.identity.label,
             presetID: request.signingPresetID ?? policySnapshot.presetID,

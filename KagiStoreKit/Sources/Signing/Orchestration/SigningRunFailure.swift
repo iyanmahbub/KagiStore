@@ -10,10 +10,17 @@ import Foundation
 /// Error details are for diagnostics; persistence consumers must sanitize them.
 public struct SigningRunFailure: Error, LocalizedError, Equatable, Sendable {
     public let attemptedBackends: [SigningBackendSelection]
+    /// Concrete engine that ran inside the final selected backend, when known.
+    public let executedBackend: SigningBackendSelection?
     public let failures: [String]
 
-    public init(attemptedBackends: [SigningBackendSelection], failures: [String]) {
+    public init(
+        attemptedBackends: [SigningBackendSelection],
+        executedBackend: SigningBackendSelection? = nil,
+        failures: [String]
+    ) {
         self.attemptedBackends = attemptedBackends
+        self.executedBackend = executedBackend
         self.failures = failures
     }
 
@@ -22,8 +29,9 @@ public struct SigningRunFailure: Error, LocalizedError, Equatable, Sendable {
             return "No compatible signing backend completed the request."
         }
         let names = attemptedBackends.map(\.displayName).joined(separator: " → ")
+        let execution = executedBackend.map { " (\($0.displayName) executed)" } ?? ""
         let detail = failures.last ?? "The signing backend failed without a diagnostic."
-        return "Signing failed after trying \(names): \(detail)"
+        return "Signing failed using \(names)\(execution): \(detail)"
     }
 
     public var recoverySuggestion: String? {

@@ -156,7 +156,7 @@ struct SigningPreparationSummaryView: View {
         _ appExtension: AppBundleInfo.Extension,
         report: IPAInspectionReport
     ) -> some View {
-        Section("Extension · \(appExtension.name)") {
+        Section("Nested app · \(appExtension.name)") {
             LabeledContent("Bundle identifier", value: appExtension.bundleIdentifier)
             LabeledContent("Version", value: appExtension.versionString ?? "Unknown")
             LabeledContent("Minimum iOS", value: appExtension.minimumOSVersion ?? "Unknown")
@@ -165,10 +165,10 @@ struct SigningPreparationSummaryView: View {
                 $0.codeDirectoryIdentifier == appExtension.bundleIdentifier
             }
             if extensionImages.isEmpty {
-                signatureSummary(nil, title: "Nested extension signature")
+                signatureSummary(nil, title: "Nested app signature")
             } else {
                 ForEach(extensionImages) { image in
-                    signatureSummary(image, title: signatureTitle(image, prefix: "Nested extension signature"))
+                    signatureSummary(image, title: signatureTitle(image, prefix: "Nested app signature"))
                     if !image.missingProfileGrantKeys.isEmpty {
                         findingList("Missing entitlement grants", keys: image.missingProfileGrantKeys)
                     }

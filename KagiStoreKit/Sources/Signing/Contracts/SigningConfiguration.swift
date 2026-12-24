@@ -10,8 +10,8 @@ import Foundation
 public struct SigningConfiguration: Sendable, Codable, Equatable {
     /// Which signer to use; `.automatic` walks the compatibility table.
     public var selection: SigningBackendSelection
-    /// When an explicitly selected signer fails, whether the run may
-    /// fall back to the automatic choice instead of aborting.
+    /// Whether an unsupported explicit capability request may resolve to
+    /// one compatible backend before execution. Runtime failures never retry.
     public var allowFallback: Bool
     /// Run post-sign verification before reporting success.
     public var verifyAfterSigning: Bool

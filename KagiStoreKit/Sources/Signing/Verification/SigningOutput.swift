@@ -10,12 +10,17 @@ import Foundation
 /// staged bytes. A failed signing run never truncates an existing output.
 enum SigningOutput {
     enum TransactionError: LocalizedError {
-        case stagingCleanupFailed(operation: String, cleanup: String)
+        case stagingCleanupFailed(operation: String, cleanup: String, artifactURL: URL)
+
+        var recoveryArtifactURL: URL? {
+            guard case .stagingCleanupFailed(_, _, let artifactURL) = self else { return nil }
+            return artifactURL
+        }
 
         var errorDescription: String? {
             switch self {
-            case .stagingCleanupFailed(let operation, let cleanup):
-                return "Signing failed (\(operation)) and its staged artifact could not be removed (\(cleanup))."
+            case .stagingCleanupFailed(let operation, let cleanup, let artifactURL):
+                return "Signing failed (\(operation)); staged cleanup failed (\(cleanup)). Recoverable staged artifact remains at \(artifactURL.path)."
             }
         }
     }
@@ -57,7 +62,8 @@ enum SigningOutput {
                 } catch {
                     throw TransactionError.stagingCleanupFailed(
                         operation: operationError.localizedDescription,
-                        cleanup: error.localizedDescription)
+                        cleanup: error.localizedDescription,
+                        artifactURL: staged)
                 }
             }
             throw operationError

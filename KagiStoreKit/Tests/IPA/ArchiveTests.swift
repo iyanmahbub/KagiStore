@@ -200,6 +200,43 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNil(legacyReport.backgroundModes)
     }
 
+    func testInspectionInventoriesWatchAppsAndAppClipsAsProvisionedTargets() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(
+            path: "Payload/Demo.app/Info.plist", data: Data(infoPlist().utf8))
+        for (path, identifier, executable) in [
+            ("Watch/Demo Watch.app", "com.example.demo.watch", "WatchApp"),
+            ("AppClips/Demo Clip.app", "com.example.demo.clip", "ClipApp"),
+            ("PlugIns/Widget.appex", "com.example.demo.widget", "Widget"),
+        ] {
+            let info: [String: Any] = [
+                "CFBundleIdentifier": identifier,
+                "CFBundleExecutable": executable,
+            ]
+            let data = try PropertyListSerialization.data(
+                fromPropertyList: info, format: .xml, options: 0)
+            try writer.addFile(
+                path: "Payload/Demo.app/\(path)/Info.plist", data: data)
+        }
+
+        let package = try writer.serialized()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nested-target-inventory-\(UUID().uuidString).ipa")
+        try package.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let inspector = IPAInspector()
+        let info = try inspector.inspect(package)
+        let fileBackedInfo = try inspector.inspect(contentsOf: url)
+        let expected = Set([
+            "com.example.demo.watch",
+            "com.example.demo.clip",
+            "com.example.demo.widget",
+        ])
+        XCTAssertEqual(Set(info.extensions.map(\.bundleIdentifier)), expected)
+        XCTAssertEqual(Set(fileBackedInfo.extensions.map(\.bundleIdentifier)), expected)
+    }
+
     func testCompatibilityFindingsAlwaysCarryComponentEvidenceAndRemediation() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(

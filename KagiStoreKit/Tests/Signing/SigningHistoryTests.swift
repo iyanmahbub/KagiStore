@@ -19,8 +19,10 @@ final class SigningHistoryTests: XCTestCase {
             packageName: "/private/input/App.ipa",
             displayName: "Example App",
             outcome: .succeeded,
-            backendID: "native",
-            backendName: "Native",
+            backendID: "core",
+            backendName: "Core",
+            executedBackendID: "native",
+            executedBackendName: "Native",
             certificateFingerprint: String(repeating: "a", count: 64),
             certificateName: "Developer Certificate",
             profileUUID: "PROFILE-UUID",
@@ -38,6 +40,8 @@ final class SigningHistoryTests: XCTestCase {
         XCTAssertEqual(restored[0].id, record.id)
         XCTAssertEqual(restored[0].packageName, "App.ipa")
         XCTAssertEqual(restored[0].certificateFingerprint, record.certificateFingerprint)
+        XCTAssertEqual(restored[0].backendName, "Core")
+        XCTAssertEqual(restored[0].executedBackendName, "Native")
         XCTAssertEqual(restored[0].profileUUID, "PROFILE-UUID")
         XCTAssertEqual(restored[0].deliveryChannel, "export")
         XCTAssertEqual(restored[0].deliveryStatus, .exported)

@@ -18,13 +18,17 @@ public struct SigningResult: Equatable, Sendable {
     /// Duration of the run.
     public let duration: TimeInterval
     /// Non-fatal observations the signer attached (expiring inputs,
-    /// wildcard profiles, dropped entitlements, backend fallback).
+    /// wildcard profiles, dropped entitlements, capability-based selection).
     public let warnings: [String]
     /// Additional public metadata used by results/history; never credentials.
     public let displayName: String?
     public let version: String?
+    /// Backend selected by policy (e.g. Core).
     public let backendID: String?
     public let backendName: String?
+    /// Concrete implementation that executed (e.g. Native inside Core).
+    public let executedBackendID: String?
+    public let executedBackendName: String?
     public let certificateFingerprint: String?
     public let certificateName: String?
     public let presetID: UUID?
@@ -39,6 +43,7 @@ public struct SigningResult: Equatable, Sendable {
         warnings: [String] = [],
         displayName: String? = nil, version: String? = nil,
         backendID: String? = nil, backendName: String? = nil,
+        executedBackendID: String? = nil, executedBackendName: String? = nil,
         certificateFingerprint: String? = nil, certificateName: String? = nil,
         presetID: UUID? = nil, presetName: String? = nil,
         deliveryResult: InstallDeliveryResult? = nil
@@ -53,6 +58,8 @@ public struct SigningResult: Equatable, Sendable {
         self.version = version
         self.backendID = backendID
         self.backendName = backendName
+        self.executedBackendID = executedBackendID
+        self.executedBackendName = executedBackendName
         self.certificateFingerprint = certificateFingerprint
         self.certificateName = certificateName
         self.presetID = presetID
@@ -64,7 +71,9 @@ public struct SigningResult: Equatable, Sendable {
         displayName: String?, version: String?, backendID: String?,
         backendName: String?, certificateFingerprint: String?,
         certificateName: String?, presetID: UUID?, presetName: String?,
-        warnings: [String]? = nil
+        warnings: [String]? = nil,
+        executedBackendID: String? = nil,
+        executedBackendName: String? = nil
     ) -> SigningResult {
         SigningResult(
             outputURL: outputURL,
@@ -77,11 +86,34 @@ public struct SigningResult: Equatable, Sendable {
             version: version ?? self.version,
             backendID: backendID ?? self.backendID,
             backendName: backendName ?? self.backendName,
+            executedBackendID: executedBackendID ?? self.executedBackendID,
+            executedBackendName: executedBackendName ?? self.executedBackendName,
             certificateFingerprint: certificateFingerprint ?? self.certificateFingerprint,
             certificateName: certificateName ?? self.certificateName,
             presetID: presetID ?? self.presetID,
             presetName: presetName ?? self.presetName,
             deliveryResult: self.deliveryResult)
+    }
+
+    func withExecutionBackend(id: String, name: String) -> SigningResult {
+        SigningResult(
+            outputURL: outputURL,
+            bundleIdentifier: bundleIdentifier,
+            signedImageCount: signedImageCount,
+            profileUUID: profileUUID,
+            duration: duration,
+            warnings: warnings,
+            displayName: displayName,
+            version: version,
+            backendID: backendID,
+            backendName: backendName,
+            executedBackendID: id,
+            executedBackendName: name,
+            certificateFingerprint: certificateFingerprint,
+            certificateName: certificateName,
+            presetID: presetID,
+            presetName: presetName,
+            deliveryResult: deliveryResult)
     }
 
     func withDeliveryResult(_ result: InstallDeliveryResult?) -> SigningResult {
@@ -96,6 +128,8 @@ public struct SigningResult: Equatable, Sendable {
             version: version,
             backendID: backendID,
             backendName: backendName,
+            executedBackendID: executedBackendID,
+            executedBackendName: executedBackendName,
             certificateFingerprint: certificateFingerprint,
             certificateName: certificateName,
             presetID: presetID,

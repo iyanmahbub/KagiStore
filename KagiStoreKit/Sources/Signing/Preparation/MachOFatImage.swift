@@ -170,41 +170,24 @@ public enum MachOFatImage {
         return count >= 1 && count <= 32 && 8 + count * 20 <= data.count
     }
 
-    /// Reads the 32-bit-entry fat header (`FAT_MAGIC`) into slices.
-    /// The 64-bit header (`FAT_MAGIC_64`) is only used by container
-    /// patching, not by signing — matching the engine's own scope.
+    /// Reads a validated 32-bit big-endian `FAT_MAGIC` container into
+    /// slices. The stricter read-only table parser also rejects overlapping
+    /// slices, duplicate architectures, invalid alignment and malformed fat64
+    /// or byte-swapped containers before any slice is rewritten.
     public static func parse(_ data: Data) throws -> [Slice] {
-        let bytes = [UInt8](data)
-        guard bytes.count >= 8,
-            bytes[0] == 0xCA, bytes[1] == 0xFE,
-            bytes[2] == 0xBA, bytes[3] == 0xBE
-        else {
-            throw FatError.notFat
+        guard data.count >= 4, isFatContainer(data) else { throw FatError.notFat }
+        let container = try inspectionContainer(data, maximumSliceCount: 32)
+        guard container.format == .fat32BigEndian else {
+            throw FatError.notSignable("only FAT_MAGIC 32-bit big-endian containers can be signed")
         }
-        let count = Int(readBE32(bytes, 4))
-        guard count >= 1, count <= 32 else { throw FatError.tooManySlices }
-        guard 8 + count * 20 <= bytes.count else { throw FatError.badLayout }
-
-        var slices: [Slice] = []
-        for index in 0..<count {
-            let base = 8 + index * 20
-            let cputype = readBE32(bytes, base)
-            let cpusubtype = readBE32(bytes, base + 4)
-            let offset = Int(readBE32(bytes, base + 8))
-            let size = Int(readBE32(bytes, base + 12))
-            let align = readBE32(bytes, base + 16)
-            guard align < 31, offset >= 0, size > 0,
-                offset <= bytes.count, size <= bytes.count - offset
-            else {
-                throw FatError.badLayout
-            }
-            slices.append(
-                Slice(
-                    cputype: cputype, cpusubtype: cpusubtype,
-                    align: align, offset: offset,
-                    data: Data(bytes[offset..<(offset + size)])))
+        return container.slices.map { descriptor in
+            Slice(
+                cputype: descriptor.cputype,
+                cpusubtype: descriptor.cpusubtype,
+                align: descriptor.align,
+                offset: descriptor.range.lowerBound,
+                data: Data(data[descriptor.range]))
         }
-        return slices
     }
 
     /// Rebuilds the container from patched slices: `FAT_MAGIC`, a fresh

@@ -6,8 +6,9 @@
 //
 import Foundation
 
-/// A named, storable signing configuration: which backend, whether
-/// fallback is allowed, and whether verification runs afterwards.
+/// A named, storable signing configuration: which backend, whether an
+/// unsupported capability may select another backend before execution, and
+/// whether verification runs afterwards.
 public struct SigningPreset: Codable, Hashable, Sendable, Identifiable {
     public let id: UUID
     public var name: String

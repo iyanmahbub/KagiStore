@@ -217,6 +217,94 @@ final class MachOContainerTests: XCTestCase {
         }
     }
 
+    func testMachOCollectionResolvesFrameworkBinarySymlinksWithoutDuplicatingTargets() throws {
+        let workspace = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macho-symlink-\(UUID().uuidString)", isDirectory: true)
+        let framework = workspace.appendingPathComponent(
+            "Payload/Demo.app/Frameworks/Kit.framework", isDirectory: true)
+        let target = framework.appendingPathComponent("Versions/A/Kit")
+        try FileManager.default.createDirectory(
+            at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        try makeImage().write(to: target)
+        try FileManager.default.createSymbolicLink(
+            atPath: framework.appendingPathComponent("Kit").path,
+            withDestinationPath: "Versions/A/Kit")
+
+        let images = try BundleSigningSupport.collectMachOImages(in: workspace)
+        XCTAssertEqual(images.map(\.standardizedFileURL.path), [target.standardizedFileURL.path])
+    }
+
+    func testMachOCollectionRejectsUnsupportedUniversalByteOrderBeforeSigning() throws {
+        let workspace = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macho-fat64-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        try Data([0xCA, 0xFE, 0xBA, 0xBF]).write(
+            to: workspace.appendingPathComponent("UnsupportedBinary"))
+
+        XCTAssertThrowsError(try BundleSigningSupport.collectMachOImages(in: workspace)) {
+            XCTAssertTrue($0.localizedDescription.contains("Unsupported universal Mach-O"))
+        }
+    }
+
+    func testStructuralVerifierRejectsUnsignedUniversalSlices() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unsigned-fat-signature-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fat = try MachOFatImage.reassemble([
+            .init(cputype: 0x0100_000C, cpusubtype: 0, align: 12, data: makeImage()),
+        ])
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Demo.app/Info.plist", data: Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>CFBundleIdentifier</key><string>com.example.demo</string>
+              <key>CFBundleExecutable</key><string>Demo</string>
+            </dict></plist>
+            """.utf8))
+        try writer.addFile(
+            path: "Payload/Demo.app/embedded.mobileprovision", data: Data("fixture".utf8))
+        try writer.addFile(path: "Payload/Demo.app/Demo", data: fat)
+        let output = directory.appendingPathComponent("unsigned.ipa")
+        try writer.write(to: output)
+
+        XCTAssertThrowsError(try StructuralVerifier.verify(
+            outputURL: output,
+            expectedIdentifier: "com.example.demo",
+            expectedImageCount: 1)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("universal slice"))
+        }
+    }
+
+    func testDeepVerifierRejectsUnsignedUniversalSlices() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unsigned-fat-deep-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fat = try MachOFatImage.reassemble([
+            .init(cputype: 0x0100_000C, cpusubtype: 0, align: 12, data: makeImage()),
+        ])
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Payload/Demo.app/Info.plist", data: Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0"><dict>
+              <key>CFBundleIdentifier</key><string>com.example.demo</string>
+              <key>CFBundleExecutable</key><string>Demo</string>
+            </dict></plist>
+            """.utf8))
+        try writer.addFile(path: "Payload/Demo.app/Demo", data: fat)
+        let output = directory.appendingPathComponent("unsigned.ipa")
+        try writer.write(to: output)
+
+        XCTAssertThrowsError(try SignatureVerifier.verify(
+            outputURL: output, expectedCertificateDER: Data([1]))) { error in
+            XCTAssertEqual(error as? SignatureVerifier.VerificationError,
+                .missingSignature(path: "Payload/Demo.app/Demo"))
+        }
+    }
+
     func testInspectionParsesFat32AndFat64ByteOrders() throws {
         func encoded(_ value: UInt64, width: Int, littleEndian: Bool) -> Data {
             var result = Data()
@@ -261,6 +349,10 @@ final class MachOContainerTests: XCTestCase {
             XCTAssertEqual(parsed.slices[0].index, 0)
             XCTAssertEqual(parsed.slices[0].cputype, 0x0100_000C)
             XCTAssertEqual(parsed.slices[0].range, (is64 ? 40 : 28)..<(is64 ? 44 : 32))
+            if expectedFormat != .fat32BigEndian {
+                XCTAssertThrowsError(try MachOFatImage.parse(bytes),
+                    "signing must explicitly reject formats it cannot preserve")
+            }
         }
     }
 
@@ -282,6 +374,9 @@ final class MachOContainerTests: XCTestCase {
         }
         data.append(Data([0xCF, 0xFA, 0xED, 0xFE]))
         XCTAssertThrowsError(try MachOFatImage.inspectionContainer(data)) { error in
+            XCTAssertEqual(error as? MachOFatImage.FatError, .badLayout)
+        }
+        XCTAssertThrowsError(try MachOFatImage.parse(data)) { error in
             XCTAssertEqual(error as? MachOFatImage.FatError, .badLayout)
         }
     }
