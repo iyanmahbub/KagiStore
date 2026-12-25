@@ -217,7 +217,7 @@ enum SigningPreparationDiagnostics {
         now: Date = Date()
     ) -> [SigningProfileCandidateAssessment] {
         let profileCounts = Dictionary(grouping: profiles, by: \.uuid).mapValues(\.count)
-        profiles.enumerated().map { candidateIndex, profile in
+        return profiles.enumerated().map { candidateIndex, profile in
             var blockers: [SigningDiagnosticFinding] = []
             var warnings: [SigningDiagnosticFinding] = []
             func block(_ message: String, recovery: String) {

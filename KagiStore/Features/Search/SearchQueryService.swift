@@ -327,8 +327,8 @@ actor SearchQueryService {
         _ minimumOS: String?, filter: SearchCompatibilityFilter, currentOSVersion: String
     ) -> Bool {
         switch filter {
-        case .all: true
-        case .unknown: minimumOS == nil
+        case .all: return true
+        case .unknown: return minimumOS == nil
         case .compatible:
             guard let minimumOS, !currentOSVersion.isEmpty else { return false }
             return VersionNumber(minimumOS) <= VersionNumber(currentOSVersion)

@@ -84,27 +84,27 @@ struct SearchView: View {
 
     private func activityStatus(_ item: DownloadStore.Item) -> String {
         switch item.state {
-        case .queued: "Queued"
-        case .running: "In progress"
-        case .paused: "Paused"
-        case .verifying: "Verifying package"
+        case .queued: return "Queued"
+        case .running: return "In progress"
+        case .paused: return "Paused"
+        case .verifying: return "Verifying package"
         case .finished:
             guard item.isInstall else {
                 return item.libraryBundleIdentifier == nil ? "Downloaded" : "Stored in Library"
             }
             switch item.deliveryChannel {
-            case .some(.export): "Signed IPA exported · not installed"
-            case .some(.ota): "OTA handoff accepted · installation unconfirmed"
-            case .some(.tunnel): "Device installation unconfirmed"
-            case .none: "Delivery stage finished · verify result"
+            case .some(.export): return "Signed IPA exported · not installed"
+            case .some(.ota): return "OTA handoff accepted · installation unconfirmed"
+            case .some(.tunnel): return "Device installation unconfirmed"
+            case .none: return "Delivery stage finished · verify result"
             }
         case .failed:
             switch item.restoredHistoryState {
-            case "completed": "Completed previously · verify result"
-            case "interrupted": "Interrupted · not replayed"
-            default: "Failed"
+            case "completed": return "Completed previously · verify result"
+            case "interrupted": return "Interrupted · not replayed"
+            default: return "Failed"
             }
-        case .cancelled: "Cancelled"
+        case .cancelled: return "Cancelled"
         }
     }
 
