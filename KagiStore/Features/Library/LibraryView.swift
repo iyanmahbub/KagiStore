@@ -1781,104 +1781,7 @@ private struct LibraryDetailView: View {
     var body: some View {
         Group {
             if let entry {
-                List {
-                    overviewSection(for: entry)
-                    if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
-                    organizationSection(for: entry)
-                    signingSection(for: entry)
-                    lastErrorSection(for: entry)
-                    if let packageURL = entry?.packageURL {
-                        packageIntegritySection(packageURL)
-                    }
-                    packageLineageSection(for: entry)
-                    if let inspection {
-                        inspectionSection(inspection)
-                    }
-                    compatibilityPassportSection(for: entry)
-                    provisioningCoverageSection
-                    refreshReadinessSection
-                    packageActionsSection(for: entry)
-                    availableUpdatesSection(for: entry)
-                    removeLibrarySection()
-                }
-                .task(id: entry?.packageURL) {
-                    inspection = nil
-                    compatibilityPassportReport = nil
-                    packageIntegrity = nil
-                    await loadInspection()
-                }
-                .confirmationDialog(
-                    "Replace the retained package for \(entry.name)?",
-                    isPresented: $confirmPackageReplacement,
-                    titleVisibility: .visible
-                ) {
-                    Button("Choose replacement IPA/TIPA", role: .destructive) {
-                        showingReplacementImporter = true
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("The selected package must match \(entry.bundleIdentifier). The old archive is preserved unless validation and index persistence both succeed.")
-                }
-                .fileImporter(
-                    isPresented: $showingReplacementImporter,
-                    allowedContentTypes: [.data], allowsMultipleSelection: false
-                ) { result in
-                    guard case .success(let urls) = result, let url = urls.first else { return }
-                    Task {
-                        replacementMessage = await environment.replaceLibraryPackage(
-                            bundleIdentifier: bundleIdentifier, from: url)
-                            ?? "Replacement completed after validation and index commit. The previous package archive and provenance remain available in Library lineage."
-                    }
-                }
-                .alert("Package replacement", isPresented: Binding(
-                    get: { replacementMessage != nil },
-                    set: { if !$0 { replacementMessage = nil } })) {
-                        Button("OK", role: .cancel) { replacementMessage = nil }
-                    } message: {
-                        Text(replacementMessage ?? "")
-                    }
-                .sheet(isPresented: $showIPAInspector) {
-                    NavigationStack {
-                        IPAInspectionView(packageURL: entry?.packageURL)
-                    }
-                }
-                .sheet(isPresented: $showPackageEditor) {
-                    if let packageURL = entry?.packageURL {
-                        PackageEditWorkflowView(
-                            sourceURL: packageURL,
-                            libraryBundleIdentifier: entry.bundleIdentifier)
-                            .environmentObject(downloadStore)
-                            .environmentObject(libraryStore)
-                            .environmentObject(packageOptionsStore)
-                    }
-                }
-                .sheet(isPresented: $showPackageOptions) {
-                    PackageOptionsSheet()
-                }
-                .alert("Update candidate changed", isPresented: Binding(
-                    get: { updateActionMessage != nil },
-                    set: { if !$0 { updateActionMessage = nil } })) {
-                        Button("OK", role: .cancel) { updateActionMessage = nil }
-                    } message: {
-                        Text(updateActionMessage ?? "")
-                    }
-                .onChange(of: scenePhase) { _, phase in
-                    guard phase == .active,
-                        settingsStore.configuration.expiryRecheckOnActive
-                    else { return }
-                    recomputeReadiness()
-                }
-                .confirmationDialog(
-                    "Remove \(entry.name)?",
-                    isPresented: $confirmDelete, titleVisibility: .visible
-                ) {
-                    Button("Remove Library record", role: .destructive) {
-                        libraryStore.remove(bundleIdentifier: bundleIdentifier)
-                    }
-                    Button("Cancel", role: .cancel) {}
-                } message: {
-                    Text("The Library index record will be removed transactionally. The retained archive and all package-lineage files are preserved for recovery; use Library → Storage, lifecycle & operation history to review unreferenced archives before any confirmed deletion.")
-                }
+                libraryDetailContent(for: entry)
             } else {
                 EmptyStateView(
                     icon: "questionmark.circle",
@@ -1886,6 +1789,110 @@ private struct LibraryDetailView: View {
                     message: "This entry is no longer in the library.")
             }
         }
+    }
+
+    private func libraryDetailContent(for entry: LibraryEntry) -> AnyView {
+        let list = AnyView(List {
+            overviewSection(for: entry)
+            if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
+            organizationSection(for: entry)
+            signingSection(for: entry)
+            lastErrorSection(for: entry)
+            if let packageURL = entry.packageURL {
+                packageIntegritySection(packageURL)
+            }
+            packageLineageSection(for: entry)
+            if let inspection {
+                inspectionSection(inspection)
+            }
+            compatibilityPassportSection(for: entry)
+            provisioningCoverageSection
+            refreshReadinessSection
+            packageActionsSection(for: entry)
+            availableUpdatesSection(for: entry)
+            removeLibrarySection()
+        })
+        let loading = AnyView(list.task(id: entry.packageURL) {
+            inspection = nil
+            compatibilityPassportReport = nil
+            packageIntegrity = nil
+            await loadInspection()
+        })
+        let replaceDialog = AnyView(loading.confirmationDialog(
+            "Replace the retained package for \(entry.name)?",
+            isPresented: $confirmPackageReplacement,
+            titleVisibility: .visible
+        ) {
+            Button("Choose replacement IPA/TIPA", role: .destructive) {
+                showingReplacementImporter = true
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The selected package must match \(entry.bundleIdentifier). The old archive is preserved unless validation and index persistence both succeed.")
+        })
+        let replacementImporter = AnyView(replaceDialog.fileImporter(
+            isPresented: $showingReplacementImporter,
+            allowedContentTypes: [.data], allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            Task {
+                replacementMessage = await environment.replaceLibraryPackage(
+                    bundleIdentifier: bundleIdentifier, from: url)
+                    ?? "Replacement completed after validation and index commit. The previous package archive and provenance remain available in Library lineage."
+            }
+        })
+        let replacementAlert = AnyView(replacementImporter.alert(
+            "Package replacement", isPresented: Binding(
+                get: { replacementMessage != nil },
+                set: { if !$0 { replacementMessage = nil } })) {
+                    Button("OK", role: .cancel) { replacementMessage = nil }
+                } message: {
+                    Text(replacementMessage ?? "")
+                })
+        let inspectorSheet = AnyView(replacementAlert.sheet(isPresented: $showIPAInspector) {
+            NavigationStack {
+                IPAInspectionView(packageURL: entry.packageURL)
+            }
+        })
+        let editorSheet = AnyView(inspectorSheet.sheet(isPresented: $showPackageEditor) {
+            if let packageURL = entry.packageURL {
+                PackageEditWorkflowView(
+                    sourceURL: packageURL,
+                    libraryBundleIdentifier: entry.bundleIdentifier)
+                    .environmentObject(downloadStore)
+                    .environmentObject(libraryStore)
+                    .environmentObject(packageOptionsStore)
+            }
+        })
+        let optionsSheet = AnyView(editorSheet.sheet(isPresented: $showPackageOptions) {
+            PackageOptionsSheet()
+        })
+        let updateAlert = AnyView(optionsSheet.alert(
+            "Update candidate changed", isPresented: Binding(
+                get: { updateActionMessage != nil },
+                set: { if !$0 { updateActionMessage = nil } })) {
+                    Button("OK", role: .cancel) { updateActionMessage = nil }
+                } message: {
+                    Text(updateActionMessage ?? "")
+                })
+        let expiryObserver = AnyView(updateAlert.onChange(of: scenePhase) { _, phase in
+            guard phase == .active,
+                settingsStore.configuration.expiryRecheckOnActive
+            else { return }
+            recomputeReadiness()
+        })
+        let removeDialog = AnyView(expiryObserver.confirmationDialog(
+            "Remove \(entry.name)?",
+            isPresented: $confirmDelete, titleVisibility: .visible
+        ) {
+            Button("Remove Library record", role: .destructive) {
+                libraryStore.remove(bundleIdentifier: bundleIdentifier)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The Library index record will be removed transactionally. The retained archive and all package-lineage files are preserved for recovery; use Library → Storage, lifecycle & operation history to review unreferenced archives before any confirmed deletion.")
+        })
+        return removeDialog
     }
 
     @ViewBuilder
