@@ -112,11 +112,17 @@ public final class StoreLog: @unchecked Sendable {
     }
 
     /// Renders the log as plain text for sharing in a problem report.
+    ///
+    /// Entries are already redacted by `StoreLog.redact` when recorded; the
+    /// export boundary applies the broader `LogRedactor` as well, because a
+    /// shared report can otherwise carry an Apple ID, a source URL, a device
+    /// identifier, a team identifier, or a certificate serial.
     public func exportText() -> String {
         let formatter = ISO8601DateFormatter()
+        let redactor = LogRedactor()
         return snapshot().map { entry in
             "[\(formatter.string(from: entry.date))] [\(entry.level.label)] "
-                + "(\(entry.category)) \(entry.message)"
+                + "(\(entry.category)) \(redactor.redact(entry.message))"
         }.joined(separator: "\n")
     }
 

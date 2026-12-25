@@ -79,6 +79,24 @@ public enum InstallFailureExplainer {
 
     /// The guidance for `message`, or `nil` when nothing matches.
     public static func guidance(for message: String) -> String? {
+        // Free-profile account limits are checked first: installd's app-limit
+        // wording and Apple's certificate-slot wording are specific enough to
+        // name the offending apps or the exhausted slot, which the generic
+        // entitlement and App ID rules below cannot do.
+        if FreeProfileAppLimit.isAppLimitError(message) {
+            let blocking = FreeProfileAppLimit.blockingBundleIdentifiers(in: message) ?? []
+            guard blocking.isEmpty else {
+                return "This device already has the maximum number of apps signed with a free "
+                    + "developer profile. Remove one of these apps, then try again: "
+                    + blocking.joined(separator: ", ") + "."
+            }
+            return "This device already has the maximum number of apps signed with a free "
+                + "developer profile. Remove one of them, then try again."
+        }
+        if FreeProfileAppLimit.isCertificateSlotError(message) {
+            return "The developer account has no free development-certificate slot. "
+                + "Revoke an unused certificate in the developer portal, or use another account."
+        }
         let lowered = message.lowercased()
         for entry in table where entry.keywords.contains(where: lowered.contains) {
             return entry.guidance

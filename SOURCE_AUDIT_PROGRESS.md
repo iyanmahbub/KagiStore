@@ -372,3 +372,59 @@ Inspected the exact AltLoad `device.rs` flow and the RyukSign `AppInstaller.swif
 Implemented the next supported Developer Portal step in the existing ASC API client and Profile-linked API-key screen: concrete App ID lookup/registration, safe opaque resource IDs, and App Groups capability inspection/enablement. App ID creation is idempotent and re-reads after HTTP 409 to handle concurrent creation. New account mutations require the saved Keychain API key to match the currently displayed Issuer ID/Key ID and are blocked while an unverified replacement `.p8` is in memory. Tests exercise API payloads, response/resource identity, idempotency, 409 recovery, capability relationships, and malformed identifiers.
 
 Apple's public API documents capability enablement but not creation or assignment of individual App Group identifiers. KagiStore explicitly tells the user to finish that portal operation manually; it does not treat capability enablement as profile issuance or entitlement authorization. Exact API endpoints and limitations are recorded in the provenance index. No third-party source was copied. Swift/Xcode remain unavailable; only repository/Python validation can be executed in this environment.
+
+### Free-profile account diagnostics and problem-report scrubbing — Apparition source review (2026-12-25)
+
+This is an additive, path-scoped continuation. All 30 repositories named in the mission were shallow-cloned into an isolated `/tmp` research workspace and their trees, licenses, and relevant source paths were inspected; no second KagiStore checkout was created. This entry records one concrete adoption from the MIT-licensed Apparition snapshot and the evidence boundary around it.
+
+#### Repositories inspected at their cloned HEAD
+
+| Repository | Cloned HEAD | Root license | Disposition |
+|---|---|---|---|
+| BariStore | `2fd0900` | MIT | Host-side Python pairing/install; behavioral reference only. |
+| SideInstaller | `5591cd0` | Custom source-available, non-commercial | Review only; restrictive terms. |
+| AltLoad | `9d50137` | AltLoad License v6.0, non-commercial | Review only. |
+| iLoaderX | `49b621a` | SideInstaller-family custom | Review only; SideInstaller lineage. |
+| RyukSign | `e08e5c1` | GPL-3.0 | Review only; Feather-family. |
+| Ksign | `c14dedc` | GPL-3.0 | Review only. |
+| feather | `dcd33d8` | GPL-3.0 | Review only; family root. |
+| KorSign | `f20892f` | GPL-3.0 | Review only; RyukSign fork. |
+| Odysseus | `6ec6d60` | GPL-3.0 | Review only; Feather-family. |
+| SignOs | `a424b35` | GPL-3.0 | Review only; Feather-family. |
+| Quill | `52ec610` | GPL-3.0 | Review only; Feather fork. |
+| NexStore | `d4c7fc1` | GPL-3.0 | Review only. |
+| DefianceSign | `f56aae3` | GPL-3.0 | Review only; Feather-family. |
+| SayoSign | `69fb936` | GPL-3.0 | Review only; existing derived-C provenance. |
+| AltStore | `56854e6` | AGPL-3.0 | Review only; license incompatible with direct copying. |
+| SideStore | `452e5f9` | AGPL-3.0 | Review only. |
+| LiveContainer | `8db9124` | AGPL-3.0 | Review only. |
+| DLiPA | `8bc61ee` | None | README/images only; no source available. |
+| wax-signer | `f5b745a` | Apache-2.0 | Existing ProfileFitness adoption; further paths reviewed, no further reuse. |
+| SideKick | `50661c6` | None | Unlicensed; review only. |
+| MultiStore | `209df73` | AGPL-3.0 | Review only. |
+| Apparition | `85cd669` | MIT | **Adopted behavior** (see below). |
+| ForgeSign-iOS | `a2d3913` | None | Unlicensed; vendored zsign; review only. |
+| SwiftIPA | `7b2ccbd` | MIT | Reviewed; KagiStore already covers its inspection/signing/cache surfaces. |
+| Feather-Installer | `31a2a8d` | MIT | Web installer only; no app source. |
+| Purple-Installer | `572ab3a` | MIT | Web installer only; no app source. |
+| SofuTest | `919b4be` | GPL-3.0 | Existing SayoSign-derived C provenance; no further reuse. |
+| IyanZign | `cc9f39a` | GPL-3.0 | Reviewed; device transport needs further peer-auth audit. |
+| VexSign | `5190283` | GPL-3.0 | Existing architecture-thinner provenance. |
+| KlyxSign | `76d419c` | AGPL-3.0 | Review only; license incompatible with direct copying. |
+
+`betadrop.app/ipa-inspector/` was not fetched as source (it exposes a service, not a repository); it remains a behavioral reference only, and no claim is made about its implementation.
+
+#### Adopted from Apparition (MIT)
+
+Inspected `Probe/AppLimit.swift`, `Probe/DeveloperSlots.swift`, and `Probe/LogScrub.swift` at `85cd669d8b8563bcb2ada927f6950f4737df1460`. KagiStore had no recognition of installd's free-profile app-limit error or Apple's certificate-slot error, and its `LogRedactor` was both weaker than the problem-report scrubbing it needed and unreachable from the export path.
+
+- Added `KagiStoreKit/Sources/Installation/Diagnostics/FreeProfileAppLimit.swift`: case-insensitive recognition of the free-profile app-limit marker and the `7460`/`maximum number of certificates` slot wording; strict parsing of installd's `{( … )}` application-identifier list with team-prefix stripping; no account mutation.
+- Extended `InstallFailureExplainer.guidance(for:)` so a free-profile app-limit failure names the blocking bundle identifiers (or gives a no-list fallback) and a certificate-slot failure gets its own recovery step. The Downloads failure row already renders this guidance.
+- Extended `LogRedactor` with email, URL, device/UUID, long-hex, and team-identifier patterns and applied it at the `StoreLog.exportText()` problem-report boundary. Live entries keep the narrower `StoreLog.redact`, so routine diagnostics are not over-redacted.
+- Added `KagiStoreKit/Dependencies/LICENSE-Apparition`, a `NOTICE` attribution paragraph, and the `APP-LIMIT-001` provenance record.
+
+This is an independent re-expression of the observed behavior, not a copy of Apparition source. KagiStore does not adopt Apparition's certificate revocation, App ID deletion, national-CA refusal, companion proxy, or DebugTrace logging.
+
+#### Verification status
+
+`python3 scripts/check_repo.py` passes, `bash scripts/preflight.sh` passes (106 script tests), and `git diff --check` is clean. New XCTest source is added under `KagiStoreKit/Tests/Installation/FreeProfileAppLimitTests.swift`, `KagiStoreKit/Tests/SystemServices/LogRedactorTests.swift`, and `KagiStoreTests/InstallationTests/InstallExplainerTests.swift`; none of it was executed because no Swift/Xcode toolchain exists in this Linux environment. No device, signing, or Apple-service behavior is claimed. The remaining gap is Apple-platform compile/test validation and real-device confirmation that the recognized wording matches current installd/Apple responses.

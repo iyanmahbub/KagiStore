@@ -81,4 +81,33 @@ final class InstallExplainerTests: XCTestCase {
             InstallFailureExplainer.guidance(for: "cancelled"),
             "The install was cancelled.")
     }
+
+    func testAppLimitErrorNamesBlockingApps() {
+        let message = """
+            Application verification failed: This device has reached the maximum number of installed apps using a free developer profile: {(
+            "V4H6J97B85.com.illixion.apparition.V4H6J97B85",
+            "9T5F88VJFL.com.illixion.ppsspp.debug"
+            )}
+            """
+        let guidance = InstallFailureExplainer.guidance(for: message)
+        XCTAssertNotNil(guidance)
+        XCTAssertTrue(guidance?.contains("maximum number of apps") == true)
+        XCTAssertTrue(
+            guidance?.contains("com.illixion.apparition.V4H6J97B85") == true)
+        XCTAssertTrue(guidance?.contains("com.illixion.ppsspp.debug") == true)
+    }
+
+    func testAppLimitErrorWithoutListStillGuides() {
+        let guidance = InstallFailureExplainer.guidance(
+            for: "reached the maximum number of installed apps using a free developer profile")
+        XCTAssertNotNil(guidance)
+        XCTAssertTrue(guidance?.contains("Remove one of them") == true)
+    }
+
+    func testCertificateSlotErrorHasItsOwnGuidance() {
+        let guidance = InstallFailureExplainer.guidance(
+            for: "Error 7460: maximum number of certificates")
+        XCTAssertNotNil(guidance)
+        XCTAssertTrue(guidance?.contains("certificate slot") == true)
+    }
 }
