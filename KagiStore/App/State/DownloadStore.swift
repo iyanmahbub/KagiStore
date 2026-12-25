@@ -605,12 +605,12 @@ final class DownloadStore: ObservableObject {
                     request = InstallRequest(
                         source: .local(stagedInput),
                         channel: .export,
+                        entitlementOverrides: entitlementOverrides,
                         workspaceDirectory: workspace,
                         edits: edits,
                         injections: stagedInjections,
                         injectionOptions: injectionOptions,
                         appGroups: appGroups,
-                        entitlementOverrides: entitlementOverrides,
                         signingPresetID: signingPresetID,
                         signingPresetName: signingPresetName,
                         displayNameOverride: title,
@@ -694,7 +694,7 @@ final class DownloadStore: ObservableObject {
         let sourceComponents = source.standardizedFileURL.pathComponents
         var totalBytes: Int64 = 0
         var entries = 0
-        for case let entry as URL in enumerator {
+        while let entry = enumerator.nextObject() as? URL {
             try Task.checkCancellation()
             entries += 1
             guard entries <= 10_000 else {

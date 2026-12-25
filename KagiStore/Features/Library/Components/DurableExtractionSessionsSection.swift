@@ -14,52 +14,54 @@ struct DurableExtractionSessionsSection: View {
     @State private var failureMessage: String?
 
     var body: some View {
-        if !environment.durableExtractionSessions.isEmpty
-            || !environment.archivePreparationProgress.isEmpty
-        {
-            if !environment.archivePreparationProgress.isEmpty {
-                Section("Preparing archives") {
-                    ForEach(environment.archivePreparationProgress) { progress in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(progress.sourceName)
-                                .font(.subheadline.weight(.medium))
-                                .lineLimit(1)
-                            if let fraction = progress.fractionCompleted {
-                                ProgressView(value: fraction)
-                                let copied = ByteCountFormatter.string(
-                                    fromByteCount: progress.copiedBytes, countStyle: .file)
-                                let total = ByteCountFormatter.string(
-                                    fromByteCount: progress.totalBytes, countStyle: .file)
-                                Text("Copying source archive · \(copied) of \(total)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ProgressView()
-                                Text("Preparing a private source copy…")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+        Group {
+            if !environment.durableExtractionSessions.isEmpty
+                || !environment.archivePreparationProgress.isEmpty
+            {
+                if !environment.archivePreparationProgress.isEmpty {
+                    Section("Preparing archives") {
+                        ForEach(environment.archivePreparationProgress) { progress in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(progress.sourceName)
+                                    .font(.subheadline.weight(.medium))
+                                    .lineLimit(1)
+                                if let fraction = progress.fractionCompleted {
+                                    ProgressView(value: fraction)
+                                    let copied = ByteCountFormatter.string(
+                                        fromByteCount: progress.copiedBytes, countStyle: .file)
+                                    let total = ByteCountFormatter.string(
+                                        fromByteCount: progress.totalBytes, countStyle: .file)
+                                    Text("Copying source archive · \(copied) of \(total)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    ProgressView()
+                                    Text("Preparing a private source copy…")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .accessibilityIdentifier("archive-preparation-\(progress.id.uuidString)")
                         }
-                        .accessibilityIdentifier("archive-preparation-\(progress.id.uuidString)")
+                    }
+                }
+                if !environment.durableExtractionSessions.isEmpty {
+                    Section("Saved archive extractions") {
+                        ForEach(environment.durableExtractionSessions) { session in
+                            sessionRow(session)
+                        }
                     }
                 }
             }
-            if !environment.durableExtractionSessions.isEmpty {
-                Section("Saved archive extractions") {
-                    ForEach(environment.durableExtractionSessions) { session in
-                        sessionRow(session)
-                    }
-                }
-            }
-            .task { environment.refreshDurableExtractionSessions() }
-            .alert("Extraction", isPresented: Binding(
-                get: { failureMessage != nil },
-                set: { if !$0 { failureMessage = nil } })) {
-                    Button("OK", role: .cancel) { failureMessage = nil }
-                } message: {
-                    Text(failureMessage ?? "")
-                }
         }
+        .task { environment.refreshDurableExtractionSessions() }
+        .alert("Extraction", isPresented: Binding(
+            get: { failureMessage != nil },
+            set: { if !$0 { failureMessage = nil } })) {
+                Button("OK", role: .cancel) { failureMessage = nil }
+            } message: {
+                Text(failureMessage ?? "")
+            }
     }
 
     @ViewBuilder

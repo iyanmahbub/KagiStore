@@ -1278,9 +1278,9 @@ struct PackageEditWorkflowView: View {
                 if let libraryBundleIdentifier {
                     let recorded = await libraryStore.recordEditedPackage(
                         bundleIdentifier: libraryBundleIdentifier, at: outputURL)
-                    notice += recorded
+                    notice = (notice ?? "") + (recorded
                         ? " Verified parent/output digest lineage was added to the Library."
-                        : " The export remains available, but Library lineage could not be recorded: \(libraryStore.importError ?? "no matching retained package")."
+                        : " The export remains available, but Library lineage could not be recorded: \(libraryStore.importError ?? "no matching retained package").")
                 }
             } catch {
                 notice =
@@ -1677,8 +1677,10 @@ private struct WorkspacePropertyListEditor: View {
                 } else {
                     List {
                         Section {
-                            NavigationLink("Open raw plist text", systemImage: "chevron.left.forwardslash.chevron.right") {
+                            NavigationLink {
                                 WorkspaceTextEditor(url: url, root: root)
+                            } label: {
+                                Label("Open raw plist text", systemImage: "chevron.left.forwardslash.chevron.right")
                             }
                             Text("This typed view edits existing values only. Use the raw editor to add or remove keys and collection entries.")
                                 .font(.footnote)

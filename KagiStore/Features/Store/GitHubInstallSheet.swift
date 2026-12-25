@@ -172,15 +172,15 @@ struct GitHubInstallSheet: View {
         let request = InstallRequest(
             source: .remote(link.url),
             channel: .export,
+            entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            expectedChecksum: link.checksum,
-            expectedSize: link.size,
             deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
             edits: custom.installEdits,
             injections: custom.injections,
             injectionOptions: custom.injectionOptions,
             appGroups: custom.installAppGroups,
-            entitlementOverrides: custom.installEntitlementOverrides)
+            expectedChecksum: link.checksum,
+            expectedSize: link.size)
         Task {
             await downloadStore.startInstall(request, title: repository?.name ?? "Package")
             dismiss()

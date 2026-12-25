@@ -847,15 +847,15 @@ struct AppDetailsView: View {
             channel: deliveryChannel,
             entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            expectedChecksum: link.checksum,
-            expectedSize: link.size,
-            expectedBundleIdentifier: app.bundleIdentifier,
-            expectedVersion: chosenVersion.versionString,
             deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
             edits: custom.installEdits,
             injections: custom.injections,
             injectionOptions: custom.injectionOptions,
-            appGroups: custom.installAppGroups)
+            appGroups: custom.installAppGroups,
+            expectedChecksum: link.checksum,
+            expectedSize: link.size,
+            expectedBundleIdentifier: app.bundleIdentifier,
+            expectedVersion: chosenVersion.versionString)
         Task {
             await downloadStore.startInstall(
                 request,
