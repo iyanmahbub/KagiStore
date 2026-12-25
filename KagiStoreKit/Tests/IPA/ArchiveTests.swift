@@ -200,6 +200,94 @@ final class ArchiveTests: XCTestCase {
         XCTAssertNil(legacyReport.backgroundModes)
     }
 
+    func testInspectorReportsExecutableHardeningAndTransportSecurity() throws {
+        let info: [String: Any] = [
+            "CFBundleIdentifier": "com.example.hardened",
+            "CFBundleShortVersionString": "1.0",
+            "CFBundleVersion": "1",
+            "CFBundleExecutable": "Demo",
+            "NSAppTransportSecurity": [
+                "NSAllowsArbitraryLoads": true,
+                "NSAllowsLocalNetworking": true,
+                "NSExceptionDomains": [
+                    "insecure.example.com": [
+                        "NSExceptionAllowsInsecureHTTPLoads": true,
+                    ],
+                    "secure.example.com": [
+                        "NSExceptionAllowsInsecureHTTPLoads": false,
+                    ],
+                ],
+            ],
+        ]
+        let infoData = try PropertyListSerialization.data(
+            fromPropertyList: info, format: .xml, options: 0)
+        var writer = ZipArchiveWriter()
+        try writer.addFile(
+            path: "Payload/Hardened.app/Info.plist", data: infoData)
+        try writer.addFile(
+            path: "Payload/Hardened.app/Demo", data: Self.hardenedMachO())
+        let packageData = try writer.serialized()
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hardening-ats-\(UUID().uuidString).ipa")
+        try packageData.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let inspector = IPAInspector()
+        let fileBackedInfo = try inspector.inspect(contentsOf: url)
+        let inMemoryInfo = try inspector.inspect(packageData)
+        XCTAssertEqual(
+            fileBackedInfo.appTransportSecurity, inMemoryInfo.appTransportSecurity)
+        XCTAssertEqual(fileBackedInfo.is64BitExecutable, inMemoryInfo.is64BitExecutable)
+        XCTAssertEqual(
+            fileBackedInfo.isPositionIndependentExecutable,
+            inMemoryInfo.isPositionIndependentExecutable)
+        XCTAssertEqual(
+            fileBackedInfo.hasStackCanarySymbol, inMemoryInfo.hasStackCanarySymbol)
+
+        let transportSecurity = try XCTUnwrap(fileBackedInfo.appTransportSecurity)
+        XCTAssertEqual(transportSecurity.allowsArbitraryLoads, true)
+        XCTAssertEqual(transportSecurity.allowsLocalNetworking, true)
+        XCTAssertEqual(
+            transportSecurity.exceptionDomains,
+            ["insecure.example.com", "secure.example.com"])
+        XCTAssertEqual(
+            transportSecurity.insecureExceptionDomains, ["insecure.example.com"])
+        XCTAssertFalse(transportSecurity.isMalformed)
+
+        XCTAssertEqual(fileBackedInfo.is64BitExecutable, true)
+        XCTAssertEqual(fileBackedInfo.isPositionIndependentExecutable, true)
+        XCTAssertEqual(fileBackedInfo.executableAllowsStackExecution, true)
+        XCTAssertEqual(fileBackedInfo.executableHeaderFlags, 0x0022_0000)
+        XCTAssertEqual(fileBackedInfo.executableMachOFileType, 2)
+        XCTAssertEqual(fileBackedInfo.hasStackCanarySymbol, true)
+        XCTAssertEqual(fileBackedInfo.hasObjectiveCRuntimeReleaseSymbol, true)
+
+        let report = try IPAInspectionService().inspect(url)
+        XCTAssertEqual(report.appTransportSecurity, transportSecurity)
+        XCTAssertEqual(report.mainExecutableSecurity?.is64Bit, true)
+        XCTAssertEqual(
+            report.mainExecutableSecurity?.isPositionIndependentExecutable, true)
+        XCTAssertEqual(report.mainExecutableSecurity?.allowsStackExecution, true)
+        XCTAssertEqual(report.mainExecutableSecurity?.headerFlags, 0x0022_0000)
+        XCTAssertEqual(report.mainExecutableSecurity?.machOFileType, 2)
+        XCTAssertEqual(report.mainExecutableSecurity?.hasStackCanarySymbol, true)
+        XCTAssertEqual(
+            report.mainExecutableSecurity?.hasObjectiveCRuntimeReleaseSymbol, true)
+        XCTAssertTrue(report.exportJSON.contains("insecure.example.com"))
+        XCTAssertTrue(report.compatibilityFindings.contains {
+            $0.id == "main-executable-stack-execution"
+        })
+        XCTAssertTrue(report.compatibilityFindings.contains {
+            $0.id == "app-transport-security-arbitrary-loads"
+        })
+        XCTAssertTrue(report.compatibilityFindings.contains {
+            $0.id == "app-transport-security-insecure-exceptions"
+        })
+        XCTAssertFalse(report.compatibilityFindings.contains {
+            $0.id == "main-executable-not-pie"
+        })
+    }
+
     func testInspectionInventoriesWatchAppsAndAppClipsAsProvisionedTargets() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(
@@ -452,6 +540,45 @@ final class ArchiveTests: XCTestCase {
         data.appendUInt32(16)
         data.appendUInt32(48)
         data.appendUInt32(0) // zero-sized, intentionally missing signature blob
+        return data
+    }
+
+    /// A 64-bit `MH_EXECUTE` image with `MH_PIE` and
+    /// `MH_ALLOW_STACK_EXECUTION` set, plus an `LC_SYMTAB` whose string table
+    /// references the stack-canary and Objective-C release runtime symbols.
+    private static func hardenedMachO() -> Data {
+        let stackCanaryName = [UInt8]("___stack_chk_fail".utf8)
+        let objcReleaseName = [UInt8]("_objc_release".utf8)
+        let stringTable =
+            [0] + stackCanaryName + [0] + objcReleaseName + [0]
+        let headerSize = 32
+        let commandSize = 24
+        let symbolCount = 2
+        let symbolOffset = headerSize + commandSize
+        let stringOffset = symbolOffset + symbolCount * 16
+
+        var data = Data([0xCF, 0xFA, 0xED, 0xFE])
+        data.appendUInt32(0x0100_000C) // arm64
+        data.appendUInt32(0)
+        data.appendUInt32(2) // MH_EXECUTE
+        data.appendUInt32(1) // ncmds: LC_SYMTAB only
+        data.appendUInt32(UInt32(commandSize))
+        data.appendUInt32(0x0022_0000) // MH_PIE | MH_ALLOW_STACK_EXECUTION
+        data.appendUInt32(0) // reserved
+
+        data.appendUInt32(0x2) // LC_SYMTAB
+        data.appendUInt32(UInt32(commandSize))
+        data.appendUInt32(UInt32(symbolOffset))
+        data.appendUInt32(UInt32(symbolCount))
+        data.appendUInt32(UInt32(stringOffset))
+        data.appendUInt32(UInt32(stringTable.count))
+
+        // Two 64-bit nlist entries; the reader uses only `n_strx`.
+        data.appendUInt32(1)
+        data.append(Data(repeating: 0, count: 12))
+        data.appendUInt32(UInt32(1 + stackCanaryName.count + 1))
+        data.append(Data(repeating: 0, count: 12))
+        data.append(Data(stringTable))
         return data
     }
 

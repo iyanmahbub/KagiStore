@@ -56,6 +56,11 @@ public struct MachOImage {
     public static let lcEncryptionInfo64: UInt32 = 0x2C
     public static let lcSegment64: UInt32 = 0x19
 
+    /// `MH_ALLOW_STACK_EXECUTION`: the image permits a writable, executable stack.
+    public static let flagAllowStackExecution: UInt32 = 0x0002_0000
+    /// `MH_PIE`: the executable is marked position-independent.
+    public static let flagPIE: UInt32 = 0x0020_0000
+
     /// Raw bytes of the image; mutated in place by the signer.
     public private(set) var bytes: [UInt8]
     /// Offset of the `LC_CODE_SIGNATURE` command, when present.
@@ -69,6 +74,16 @@ public struct MachOImage {
     public let cpuSubtype: UInt32
     /// Mach-O file type from the validated header (for example MH_EXECUTE or MH_DYLIB).
     public let fileType: UInt32
+    /// Header flags from the validated thin Mach-O header.
+    public let headerFlags: UInt32
+
+    /// True when `MH_PIE` is set in the Mach-O header.
+    public var isPIE: Bool { headerFlags & Self.flagPIE != 0 }
+
+    /// True when `MH_ALLOW_STACK_EXECUTION` is set in the Mach-O header.
+    public var allowsStackExecution: Bool {
+        headerFlags & Self.flagAllowStackExecution != 0
+    }
 
     /// Canonical architecture label used by package-injection preflight.
     public var architectureName: String {
@@ -107,6 +122,7 @@ public struct MachOImage {
         self.cpuType = Self.u32(bytes, at: 4)
         self.cpuSubtype = Self.u32(bytes, at: 8)
         self.fileType = Self.u32(bytes, at: 12)
+        self.headerFlags = Self.u32(bytes, at: 24)
         if magic == Self.fatMagic || magic == Self.fatMagicSwapped {
             throw MachOError.universalUnsupported
         }

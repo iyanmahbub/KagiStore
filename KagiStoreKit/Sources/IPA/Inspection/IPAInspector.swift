@@ -20,6 +20,33 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         }
     }
 
+    /// Bounded summary of the main app's `NSAppTransportSecurity` declaration.
+    ///
+    /// Presence of this value means the Info.plist carried the key, even when
+    /// the value was malformed (`isMalformed`); absence means the platform
+    /// defaults apply and no override was declared.
+    public struct AppTransportSecuritySummary: Codable, Hashable, Sendable {
+        public let allowsArbitraryLoads: Bool?
+        public let allowsLocalNetworking: Bool?
+        public let exceptionDomains: [String]
+        public let insecureExceptionDomains: [String]
+        public let isMalformed: Bool
+
+        public init(
+            allowsArbitraryLoads: Bool? = nil,
+            allowsLocalNetworking: Bool? = nil,
+            exceptionDomains: [String] = [],
+            insecureExceptionDomains: [String] = [],
+            isMalformed: Bool = false
+        ) {
+            self.allowsArbitraryLoads = allowsArbitraryLoads
+            self.allowsLocalNetworking = allowsLocalNetworking
+            self.exceptionDomains = exceptionDomains
+            self.insecureExceptionDomains = insecureExceptionDomains
+            self.isMalformed = isMalformed
+        }
+    }
+
     /// A separately provisioned app or app extension nested in the main bundle.
     public struct Extension: Codable, Hashable, Sendable {
         public let bundleIdentifier: String
@@ -58,6 +85,25 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
     public let architectures: [String]?
     /// Whether the executable's text is still FairPlay-encrypted.
     public let isEncrypted: Bool?
+    /// Whether the preferred Mach-O slice is a 64-bit image.
+    public let is64BitExecutable: Bool?
+    /// Whether an `MH_EXECUTE` image carries `MH_PIE`; `nil` for other file
+    /// types or when the header could not be read.
+    public let isPositionIndependentExecutable: Bool?
+    /// Whether the header permits an executable stack (`MH_ALLOW_STACK_EXECUTION`).
+    public let executableAllowsStackExecution: Bool?
+    /// Raw Mach-O header flags of the preferred slice.
+    public let executableHeaderFlags: UInt32?
+    /// Mach-O file type of the preferred slice (for example `2` for `MH_EXECUTE`).
+    public let executableMachOFileType: UInt32?
+    /// Whether the symbol table references a stack-canary runtime symbol.
+    /// `nil` means no usable symbol table was found, not proof either way.
+    public let hasStackCanarySymbol: Bool?
+    /// Whether the symbol table references `_objc_release`. This is a symbol
+    /// signal only; it does not by itself prove ARC ownership semantics.
+    public let hasObjectiveCRuntimeReleaseSymbol: Bool?
+    /// `NSAppTransportSecurity` summary, when the main Info.plist declares it.
+    public let appTransportSecurity: AppTransportSecuritySummary?
     /// Dynamic libraries the executable links outside the system paths —
     /// the tell-tale of an injected tweak.
     public let linkedLibraries: [String]?
@@ -82,7 +128,15 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         supportedDeviceFamilies: [String]? = nil,
         fileSharingEnabled: Bool? = nil,
         builtWithSDK: String? = nil,
-        builtWithXcode: String? = nil
+        builtWithXcode: String? = nil,
+        is64BitExecutable: Bool? = nil,
+        isPositionIndependentExecutable: Bool? = nil,
+        executableAllowsStackExecution: Bool? = nil,
+        executableHeaderFlags: UInt32? = nil,
+        executableMachOFileType: UInt32? = nil,
+        hasStackCanarySymbol: Bool? = nil,
+        hasObjectiveCRuntimeReleaseSymbol: Bool? = nil,
+        appTransportSecurity: AppTransportSecuritySummary? = nil
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
@@ -103,6 +157,14 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         self.fileSharingEnabled = fileSharingEnabled
         self.builtWithSDK = builtWithSDK
         self.builtWithXcode = builtWithXcode
+        self.is64BitExecutable = is64BitExecutable
+        self.isPositionIndependentExecutable = isPositionIndependentExecutable
+        self.executableAllowsStackExecution = executableAllowsStackExecution
+        self.executableHeaderFlags = executableHeaderFlags
+        self.executableMachOFileType = executableMachOFileType
+        self.hasStackCanarySymbol = hasStackCanarySymbol
+        self.hasObjectiveCRuntimeReleaseSymbol = hasObjectiveCRuntimeReleaseSymbol
+        self.appTransportSecurity = appTransportSecurity
     }
 }
 
@@ -226,6 +288,13 @@ public struct IPAInspector: Sendable {
         var architectures: [String]?
         var encrypted: Bool?
         var linkedLibraries: [String]?
+        var is64BitExecutable: Bool?
+        var isPositionIndependentExecutable: Bool?
+        var executableAllowsStackExecution: Bool?
+        var executableHeaderFlags: UInt32?
+        var executableMachOFileType: UInt32?
+        var hasStackCanarySymbol: Bool?
+        var hasObjectiveCRuntimeReleaseSymbol: Bool?
         if let executable,
             let binary = try? archive.readEntry(
                 named: appDirectory + executable,
@@ -235,6 +304,14 @@ public struct IPAInspector: Sendable {
             architectures = facts.architectures
             encrypted = facts.encrypted
             linkedLibraries = facts.linkedLibraries
+            is64BitExecutable = facts.is64Bit
+            isPositionIndependentExecutable =
+                facts.fileType == 2 ? facts.isPIE : nil
+            executableAllowsStackExecution = facts.allowsStackExecution
+            executableHeaderFlags = facts.headerFlags
+            executableMachOFileType = facts.fileType
+            hasStackCanarySymbol = facts.hasStackCanarySymbol
+            hasObjectiveCRuntimeReleaseSymbol = facts.hasObjectiveCRuntimeReleaseSymbol
         }
         return AppBundleInfo(
             bundleIdentifier: bundleIdentifier,
@@ -259,7 +336,15 @@ public struct IPAInspector: Sendable {
             supportedDeviceFamilies: declared.deviceFamilies,
             fileSharingEnabled: declared.fileSharingEnabled,
             builtWithSDK: declared.sdk,
-            builtWithXcode: declared.xcode)
+            builtWithXcode: declared.xcode,
+            is64BitExecutable: is64BitExecutable,
+            isPositionIndependentExecutable: isPositionIndependentExecutable,
+            executableAllowsStackExecution: executableAllowsStackExecution,
+            executableHeaderFlags: executableHeaderFlags,
+            executableMachOFileType: executableMachOFileType,
+            hasStackCanarySymbol: hasStackCanarySymbol,
+            hasObjectiveCRuntimeReleaseSymbol: hasObjectiveCRuntimeReleaseSymbol,
+            appTransportSecurity: declared.transportSecurity)
     }
 
     /// Inspects an already-open archive.
@@ -313,6 +398,13 @@ public struct IPAInspector: Sendable {
         var architectures: [String]?
         var isEncrypted: Bool?
         var linkedLibraries: [String]?
+        var is64BitExecutable: Bool?
+        var isPositionIndependentExecutable: Bool?
+        var executableAllowsStackExecution: Bool?
+        var executableHeaderFlags: UInt32?
+        var executableMachOFileType: UInt32?
+        var hasStackCanarySymbol: Bool?
+        var hasObjectiveCRuntimeReleaseSymbol: Bool?
         if let executable,
             let binary = try? archive.extract(name: appDirectory + executable),
             let facts = Self.executableFacts(from: binary)
@@ -320,6 +412,14 @@ public struct IPAInspector: Sendable {
             architectures = facts.architectures
             isEncrypted = facts.encrypted
             linkedLibraries = facts.linkedLibraries
+            is64BitExecutable = facts.is64Bit
+            isPositionIndependentExecutable =
+                facts.fileType == 2 ? facts.isPIE : nil
+            executableAllowsStackExecution = facts.allowsStackExecution
+            executableHeaderFlags = facts.headerFlags
+            executableMachOFileType = facts.fileType
+            hasStackCanarySymbol = facts.hasStackCanarySymbol
+            hasObjectiveCRuntimeReleaseSymbol = facts.hasObjectiveCRuntimeReleaseSymbol
         }
 
         return AppBundleInfo(
@@ -345,7 +445,15 @@ public struct IPAInspector: Sendable {
             supportedDeviceFamilies: declared.deviceFamilies,
             fileSharingEnabled: declared.fileSharingEnabled,
             builtWithSDK: declared.sdk,
-            builtWithXcode: declared.xcode
+            builtWithXcode: declared.xcode,
+            is64BitExecutable: is64BitExecutable,
+            isPositionIndependentExecutable: isPositionIndependentExecutable,
+            executableAllowsStackExecution: executableAllowsStackExecution,
+            executableHeaderFlags: executableHeaderFlags,
+            executableMachOFileType: executableMachOFileType,
+            hasStackCanarySymbol: hasStackCanarySymbol,
+            hasObjectiveCRuntimeReleaseSymbol: hasObjectiveCRuntimeReleaseSymbol,
+            appTransportSecurity: declared.transportSecurity
         )
     }
 
@@ -356,6 +464,7 @@ public struct IPAInspector: Sendable {
         let fileSharingEnabled: Bool
         let sdk: String?
         let xcode: String?
+        let transportSecurity: AppBundleInfo.AppTransportSecuritySummary?
     }
 
     /// Extracts a small, bounded summary of Info.plist declarations. These
@@ -399,7 +508,64 @@ public struct IPAInspector: Sendable {
             deviceFamilies: deviceFamilies,
             fileSharingEnabled: fileSharingEnabled,
             sdk: sdk.isEmpty ? nil : sdk,
-            xcode: boundedString("DTXcode"))
+            xcode: boundedString("DTXcode"),
+            transportSecurity: appTransportSecurity(from: info))
+    }
+
+    /// Reads only the small, well-known ATS keys that affect whether cleartext
+    /// HTTP is permitted. Unknown keys are ignored; malformed shapes are
+    /// reported as malformed rather than silently treated as secure defaults.
+    private static func appTransportSecurity(
+        from info: [String: Any]
+    ) -> AppBundleInfo.AppTransportSecuritySummary? {
+        guard let rawValue = info["NSAppTransportSecurity"] else { return nil }
+        guard let ats = rawValue as? [String: Any] else {
+            return AppBundleInfo.AppTransportSecuritySummary(isMalformed: true)
+        }
+
+        func boolValue(_ key: String, in dictionary: [String: Any]) -> Bool? {
+            guard let number = dictionary[key] as? NSNumber,
+                CFGetTypeID(number) == CFBooleanGetTypeID()
+            else { return nil }
+            return number.boolValue
+        }
+
+        var malformed = false
+        var exceptionDomains: [String] = []
+        var insecureExceptionDomains: [String] = []
+        if let rawDomains = ats["NSExceptionDomains"] {
+            if let domains = rawDomains as? [String: Any] {
+                for domain in domains.keys.sorted().prefix(64) {
+                    let isUsableDomain = !domain.isEmpty
+                        && domain.utf8.count <= 255
+                        && !domain.contains("/")
+                        && domain.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+                    guard isUsableDomain else {
+                        malformed = true
+                        continue
+                    }
+                    exceptionDomains.append(domain)
+                    guard let settings = domains[domain] as? [String: Any] else {
+                        malformed = true
+                        continue
+                    }
+                    if boolValue(
+                        "NSExceptionAllowsInsecureHTTPLoads", in: settings) == true
+                    {
+                        insecureExceptionDomains.append(domain)
+                    }
+                }
+            } else {
+                malformed = true
+            }
+        }
+
+        return AppBundleInfo.AppTransportSecuritySummary(
+            allowsArbitraryLoads: boolValue("NSAllowsArbitraryLoads", in: ats),
+            allowsLocalNetworking: boolValue("NSAllowsLocalNetworking", in: ats),
+            exceptionDomains: Array(Set(exceptionDomains)).sorted(),
+            insecureExceptionDomains: Array(Set(insecureExceptionDomains)).sorted(),
+            isMalformed: malformed)
     }
 
     // MARK: - Executable facts
@@ -408,6 +574,13 @@ public struct IPAInspector: Sendable {
         let architectures: [String]
         let encrypted: Bool
         let linkedLibraries: [String]
+        let is64Bit: Bool
+        let isPIE: Bool
+        let allowsStackExecution: Bool
+        let headerFlags: UInt32
+        let fileType: UInt32
+        let hasStackCanarySymbol: Bool?
+        let hasObjectiveCRuntimeReleaseSymbol: Bool?
     }
 
     /// Reads architecture, encryption, and linked-library signals from a
@@ -449,6 +622,13 @@ public struct IPAInspector: Sendable {
 
         var encrypted = false
         var dylibs: [String] = []
+        var is64Bit = false
+        var isPIE = false
+        var allowsStackExecution = false
+        var headerFlags: UInt32 = 0
+        var fileType: UInt32 = 0
+        var hasStackCanarySymbol: Bool?
+        var hasObjectiveCRuntimeReleaseSymbol: Bool?
         if let header = thinHeader(bytes: bytes, at: slice.offset, limit: slice.offset + slice.size) {
             if archs.isEmpty {
                 archs.append(architectureName(header.cpuType, subtype: header.cpuSubtype))
@@ -457,40 +637,74 @@ public struct IPAInspector: Sendable {
             dylibs = header.dylibPaths.filter { path in
                 !path.hasPrefix("/usr/lib/") && !path.hasPrefix("/System/")
             }
+            is64Bit = header.is64Bit
+            isPIE = header.isPIE
+            allowsStackExecution = header.allowsStackExecution
+            headerFlags = header.headerFlags
+            fileType = header.fileType
+            hasStackCanarySymbol = header.hasStackCanarySymbol
+            hasObjectiveCRuntimeReleaseSymbol = header.hasObjectiveCRuntimeReleaseSymbol
         }
 
         guard !archs.isEmpty else { return nil }
         return ExecutableFacts(
             architectures: archs,
             encrypted: encrypted,
-            linkedLibraries: Array(Set(dylibs)).sorted())
+            linkedLibraries: Array(Set(dylibs)).sorted(),
+            is64Bit: is64Bit,
+            isPIE: isPIE,
+            allowsStackExecution: allowsStackExecution,
+            headerFlags: headerFlags,
+            fileType: fileType,
+            hasStackCanarySymbol: hasStackCanarySymbol,
+            hasObjectiveCRuntimeReleaseSymbol: hasObjectiveCRuntimeReleaseSymbol)
     }
 
     private struct ThinHeader {
         let cpuType: UInt32
         let cpuSubtype: UInt32
+        let fileType: UInt32
+        let headerFlags: UInt32
+        let is64Bit: Bool
         let encrypted: Bool
         let dylibPaths: [String]
+        let hasStackCanarySymbol: Bool?
+        let hasObjectiveCRuntimeReleaseSymbol: Bool?
+
+        var isPIE: Bool { headerFlags & 0x0020_0000 != 0 }
+        var allowsStackExecution: Bool { headerFlags & 0x0002_0000 != 0 }
     }
 
     private static func thinHeader(
         bytes: [UInt8], at offset: Int,
         limit: Int
     ) -> ThinHeader? {
-        guard offset + 32 <= bytes.count else { return nil }
+        guard offset >= 0, offset + 28 <= bytes.count, offset + 28 <= limit else {
+            return nil
+        }
         let magic = readU32(bytes, at: offset, littleEndian: true)
         guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
+        let is64Bit = magic == 0xFEEDFACF
+        let headerSize = is64Bit ? 32 : 28
+        guard offset + headerSize <= bytes.count,
+            offset + headerSize <= limit
+        else { return nil }
         let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
         let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        let fileType = readU32(bytes, at: offset + 12, littleEndian: true)
         let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: true))
         let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: true))
-        guard commandBytes >= 0, offset + 32 + commandBytes <= bytes.count,
-            commandCount < 4096
+        let headerFlags = readU32(bytes, at: offset + 24, littleEndian: true)
+        guard commandBytes >= 0,
+            offset + headerSize + commandBytes <= bytes.count,
+            offset + headerSize + commandBytes <= limit,
+            commandCount >= 0, commandCount < 4096
         else { return nil }
 
         var encrypted = false
         var dylibs: [String] = []
-        var cursor = offset + 32
+        var symbolTable: (symoff: Int, nsyms: Int, stroff: Int, strsize: Int)?
+        var cursor = offset + headerSize
         let commandsEnd = cursor + commandBytes
         for _ in 0..<commandCount {
             guard cursor + 8 <= commandsEnd else { break }
@@ -499,6 +713,14 @@ public struct IPAInspector: Sendable {
             guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
 
             switch command {
+            case 0x2:  // LC_SYMTAB
+                if symbolTable == nil, commandSize >= 24 {
+                    symbolTable = (
+                        symoff: Int(readU32(bytes, at: cursor + 8, littleEndian: true)),
+                        nsyms: Int(readU32(bytes, at: cursor + 12, littleEndian: true)),
+                        stroff: Int(readU32(bytes, at: cursor + 16, littleEndian: true)),
+                        strsize: Int(readU32(bytes, at: cursor + 20, littleEndian: true)))
+                }
             case 0x21, 0x2C:  // LC_ENCRYPTION_INFO / _64
                 if commandSize >= 20 {
                     let cryptID = readU32(bytes, at: cursor + 16, littleEndian: true)
@@ -521,9 +743,89 @@ public struct IPAInspector: Sendable {
             }
             cursor += commandSize
         }
+        let symbolSignals = symbolSignals(
+            bytes: bytes,
+            sliceOffset: offset,
+            limit: limit,
+            is64Bit: is64Bit,
+            table: symbolTable)
         return ThinHeader(
-            cpuType: cpuType, cpuSubtype: cpuSubtype,
-            encrypted: encrypted, dylibPaths: dylibs)
+            cpuType: cpuType,
+            cpuSubtype: cpuSubtype,
+            fileType: fileType,
+            headerFlags: headerFlags,
+            is64Bit: is64Bit,
+            encrypted: encrypted,
+            dylibPaths: dylibs,
+            hasStackCanarySymbol: symbolSignals.stackCanary,
+            hasObjectiveCRuntimeReleaseSymbol: symbolSignals.objcRelease)
+    }
+
+    /// Best-effort scan of the preferred slice's symbol table for two
+    /// hardening-related runtime references. A missing or out-of-bounds table
+    /// yields `nil` (unknown) rather than a false security claim; a fully
+    /// scanned table with no matching name yields `false`.
+    private static func symbolSignals(
+        bytes: [UInt8],
+        sliceOffset: Int,
+        limit: Int,
+        is64Bit: Bool,
+        table: (symoff: Int, nsyms: Int, stroff: Int, strsize: Int)?
+    ) -> (stackCanary: Bool?, objcRelease: Bool?) {
+        guard let table, sliceOffset >= 0, limit >= sliceOffset else {
+            return (nil, nil)
+        }
+        let entrySize = is64Bit ? 16 : 12
+        let sliceSize = limit - sliceOffset
+        guard table.nsyms >= 0, table.nsyms <= 250_000,
+            table.symoff >= 0, table.stroff >= 0, table.strsize >= 0,
+            table.symoff <= sliceSize,
+            table.stroff <= sliceSize,
+            table.strsize <= sliceSize - table.stroff,
+            table.nsyms <= (sliceSize - table.symoff) / entrySize
+        else { return (nil, nil) }
+
+        var foundStackCanary = false
+        var foundObjectiveCRuntimeRelease = false
+        var usable = true
+        for index in 0..<table.nsyms {
+            let entryOffset = sliceOffset + table.symoff + index * entrySize
+            let nameIndex = Int(readU32(bytes, at: entryOffset, littleEndian: true))
+            if nameIndex == 0 { continue }
+            guard nameIndex < table.strsize else {
+                usable = false
+                break
+            }
+            let start = sliceOffset + table.stroff + nameIndex
+            let stringTableEnd = sliceOffset + table.stroff + table.strsize
+            let scanEnd = min(stringTableEnd, start + 512)
+            var end = start
+            while end < scanEnd, bytes[end] != 0 { end += 1 }
+            guard end < scanEnd
+                || (end < stringTableEnd && bytes[end] == 0)
+            else {
+                usable = false
+                break
+            }
+            let rawName = String(decoding: bytes[start..<end], as: UTF8.self)
+            let normalizedName = String(
+                rawName.drop(while: { $0 == "_" })).lowercased()
+            if normalizedName == "stack_chk_fail"
+                || normalizedName == "stack_chk_guard"
+            {
+                foundStackCanary = true
+            } else if normalizedName == "objc_release" {
+                foundObjectiveCRuntimeRelease = true
+            }
+            if foundStackCanary && foundObjectiveCRuntimeRelease { break }
+        }
+
+        if foundStackCanary || foundObjectiveCRuntimeRelease {
+            return (
+                foundStackCanary ? true : (usable ? false : nil),
+                foundObjectiveCRuntimeRelease ? true : (usable ? false : nil))
+        }
+        return usable ? (false, false) : (nil, nil)
     }
 
     private static func readU32(

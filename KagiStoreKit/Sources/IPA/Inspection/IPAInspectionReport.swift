@@ -34,6 +34,37 @@ public struct IPAInspectionReport: Codable, Sendable, Equatable {
         public let recommendation: String
     }
 
+    /// Export-safe hardening signals for the main executable's preferred
+    /// Mach-O slice. Symbol-derived values stay `nil` when no usable symbol
+    /// table was found; missing evidence is never reported as a pass.
+    public struct MainExecutableSecuritySummary: Codable, Sendable, Equatable {
+        public let is64Bit: Bool?
+        public let isPositionIndependentExecutable: Bool?
+        public let allowsStackExecution: Bool?
+        public let headerFlags: UInt32?
+        public let machOFileType: UInt32?
+        public let hasStackCanarySymbol: Bool?
+        public let hasObjectiveCRuntimeReleaseSymbol: Bool?
+
+        public init(
+            is64Bit: Bool? = nil,
+            isPositionIndependentExecutable: Bool? = nil,
+            allowsStackExecution: Bool? = nil,
+            headerFlags: UInt32? = nil,
+            machOFileType: UInt32? = nil,
+            hasStackCanarySymbol: Bool? = nil,
+            hasObjectiveCRuntimeReleaseSymbol: Bool? = nil
+        ) {
+            self.is64Bit = is64Bit
+            self.isPositionIndependentExecutable = isPositionIndependentExecutable
+            self.allowsStackExecution = allowsStackExecution
+            self.headerFlags = headerFlags
+            self.machOFileType = machOFileType
+            self.hasStackCanarySymbol = hasStackCanarySymbol
+            self.hasObjectiveCRuntimeReleaseSymbol = hasObjectiveCRuntimeReleaseSymbol
+        }
+    }
+
     public struct ArchiveIntegrityCheck: Codable, Sendable, Equatable {
         public let verifiedEntryCount: Int
         public let completedAt: Date
@@ -100,6 +131,8 @@ public struct IPAInspectionReport: Codable, Sendable, Equatable {
     public var fileSharingEnabled: Bool? = nil
     public var builtWithSDK: String? = nil
     public var builtWithXcode: String? = nil
+    public var mainExecutableSecurity: MainExecutableSecuritySummary? = nil
+    public var appTransportSecurity: AppBundleInfo.AppTransportSecuritySummary? = nil
 
     /// A stable, readable JSON document suitable for Files, Messages, or a
     /// support ticket. It contains package metadata only—not signing secrets.
@@ -706,6 +739,69 @@ public struct IPAInspectionService: Sendable {
                 component: info.appDirectory + (info.executableName ?? ""),
                 evidence: "IPAInspector reports architectures: \(architectures); per-slice signature rows are listed above when fat metadata is available.")
         }
+        let mainExecutableComponent = info.appDirectory + (info.executableName ?? "")
+        let mainExecutableFileTypeEvidence =
+            info.executableMachOFileType.map { String($0) } ?? "unknown"
+        let mainExecutableHeaderFlagsEvidence =
+            info.executableHeaderFlags.map { String(format: "0x%08x", $0) } ?? "unknown"
+        if info.is64BitExecutable == false {
+            addCompatibility("main-executable-32-bit", .warning,
+                "The main executable's preferred Mach-O slice is not a 64-bit image.",
+                "Rebuild the app for a modern 64-bit iOS target; 32-bit slices are not supported by current iOS versions.",
+                component: mainExecutableComponent,
+                evidence: "Mach-O file type=\(mainExecutableFileTypeEvidence); header flags=\(mainExecutableHeaderFlagsEvidence).")
+        }
+        if info.isPositionIndependentExecutable == false {
+            addCompatibility("main-executable-not-pie", .warning,
+                "The main executable is not marked position-independent (MH_PIE).",
+                "Rebuild the executable with position-independent code so ASLR can relocate it; this is an advisory hardening signal, not a signature verdict.",
+                component: mainExecutableComponent,
+                evidence: "Mach-O file type=\(mainExecutableFileTypeEvidence); header flags=\(mainExecutableHeaderFlagsEvidence).")
+        }
+        if info.executableAllowsStackExecution == true {
+            addCompatibility("main-executable-stack-execution", .warning,
+                "The main executable permits an executable stack (MH_ALLOW_STACK_EXECUTION).",
+                "Rebuild without the executable-stack flag unless a documented legacy requirement applies; this is an advisory hardening signal, not a signature verdict.",
+                component: mainExecutableComponent,
+                evidence: "header flags=\(mainExecutableHeaderFlagsEvidence).")
+        }
+        if info.hasStackCanarySymbol == false {
+            addCompatibility("main-executable-stack-canary-symbol-missing", .informational,
+                "No stack-canary runtime symbol was found in the main executable's symbol table.",
+                "Treat this as a triage signal only: symbols can be stripped or optimized, so confirm hardening from the build configuration.",
+                component: mainExecutableComponent,
+                evidence: "A usable symbol table was scanned and neither stack_chk_fail nor stack_chk_guard was referenced.")
+        }
+        if let transportSecurity = info.appTransportSecurity {
+            if transportSecurity.isMalformed {
+                addCompatibility("app-transport-security-malformed", .warning,
+                    "The NSAppTransportSecurity declaration is present but malformed or incomplete.",
+                    "Repair the Info.plist ATS dictionary shape; KagiStore does not infer secure settings from an unreadable declaration.",
+                    component: info.appDirectory,
+                    evidence: "NSAppTransportSecurity could not be fully decoded into the bounded summary.")
+            }
+            if transportSecurity.allowsArbitraryLoads == true {
+                addCompatibility("app-transport-security-arbitrary-loads", .warning,
+                    "App Transport Security allows arbitrary cleartext loads globally.",
+                    "Prefer ATS defaults and narrow per-domain exceptions; review any legacy HTTP dependency before distributing the package.",
+                    component: info.appDirectory,
+                    evidence: "NSAllowsArbitraryLoads=true.")
+            }
+            if !transportSecurity.insecureExceptionDomains.isEmpty {
+                addCompatibility("app-transport-security-insecure-exceptions", .warning,
+                    "App Transport Security permits insecure HTTP for one or more exception domains.",
+                    "Review the listed domains and remove insecure exceptions where the service supports HTTPS.",
+                    component: info.appDirectory,
+                    evidence: "Insecure exception domains: \(transportSecurity.insecureExceptionDomains.joined(separator: ", ")).")
+            }
+            if transportSecurity.allowsLocalNetworking == true {
+                addCompatibility("app-transport-security-local-networking", .informational,
+                    "App Transport Security explicitly allows local-network cleartext loads.",
+                    "Confirm local-networking access is intentional and limited to trusted local services.",
+                    component: info.appDirectory,
+                    evidence: "NSAllowsLocalNetworking=true.")
+            }
+        }
         var report = IPAInspectionReport(
             generatedAt: Date(),
             fileName: url.lastPathComponent,
@@ -744,6 +840,25 @@ public struct IPAInspectionService: Sendable {
         report.fileSharingEnabled = info.fileSharingEnabled
         report.builtWithSDK = info.builtWithSDK
         report.builtWithXcode = info.builtWithXcode
+        let hasMainExecutableSecurityFacts =
+            info.is64BitExecutable != nil
+            || info.isPositionIndependentExecutable != nil
+            || info.executableAllowsStackExecution != nil
+            || info.executableHeaderFlags != nil
+            || info.executableMachOFileType != nil
+            || info.hasStackCanarySymbol != nil
+            || info.hasObjectiveCRuntimeReleaseSymbol != nil
+        if hasMainExecutableSecurityFacts {
+            report.mainExecutableSecurity = IPAInspectionReport.MainExecutableSecuritySummary(
+                is64Bit: info.is64BitExecutable,
+                isPositionIndependentExecutable: info.isPositionIndependentExecutable,
+                allowsStackExecution: info.executableAllowsStackExecution,
+                headerFlags: info.executableHeaderFlags,
+                machOFileType: info.executableMachOFileType,
+                hasStackCanarySymbol: info.hasStackCanarySymbol,
+                hasObjectiveCRuntimeReleaseSymbol: info.hasObjectiveCRuntimeReleaseSymbol)
+        }
+        report.appTransportSecurity = info.appTransportSecurity
         return report
     }
 

@@ -30,7 +30,7 @@ final class MachOParserSafetyTests: XCTestCase {
     /// A minimal 64-bit image: header plus one `LC_SEGMENT_64` for
     /// `__TEXT`, sized exactly so every prefix below the full length is
     /// a truncation.
-    private func makeThinImage() -> Data {
+    private func makeThinImage(flags: UInt32 = 0) -> Data {
         var d = Data()
         d.append(le32(0xFEED_FACF))  // MH_MAGIC_64
         d.append(le32(0x0100_000C))  // CPU_TYPE_ARM64
@@ -38,7 +38,7 @@ final class MachOParserSafetyTests: XCTestCase {
         d.append(le32(2))  // MH_EXECUTE
         d.append(le32(1))  // ncmds
         d.append(le32(72))  // sizeofcmds
-        d.append(le32(0))  // flags
+        d.append(le32(flags))  // flags
         d.append(le32(0))  // reserved
         d.append(le32(0x19))  // LC_SEGMENT_64
         d.append(le32(72))  // cmdsize
@@ -77,8 +77,19 @@ final class MachOParserSafetyTests: XCTestCase {
         XCTAssertFalse(image.hasSignatureSlot)
         XCTAssertNil(image.signatureDataOffset)
         XCTAssertFalse(image.isEncrypted)
+        XCTAssertEqual(image.headerFlags, 0)
+        XCTAssertFalse(image.isPIE)
+        XCTAssertFalse(image.allowsStackExecution)
         XCTAssertEqual(image.loadCommandsEnd, 104)
         XCTAssertEqual(image.textSegmentRange, 0..<104)
+    }
+
+    func testHeaderHardeningFlagsAreExposed() throws {
+        // MH_PIE (0x0020_0000) plus MH_ALLOW_STACK_EXECUTION (0x0002_0000).
+        let image = try MachOImage(data: makeThinImage(flags: 0x0022_0000))
+        XCTAssertEqual(image.headerFlags, 0x0022_0000)
+        XCTAssertTrue(image.isPIE)
+        XCTAssertTrue(image.allowsStackExecution)
     }
 
     func testTinyInputsAreTruncated() {

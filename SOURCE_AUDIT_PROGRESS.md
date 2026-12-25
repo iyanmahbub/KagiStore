@@ -428,3 +428,16 @@ This is an independent re-expression of the observed behavior, not a copy of App
 #### Verification status
 
 `python3 scripts/check_repo.py` passes, `bash scripts/preflight.sh` passes (106 script tests), and `git diff --check` is clean. New XCTest source is added under `KagiStoreKit/Tests/Installation/FreeProfileAppLimitTests.swift`, `KagiStoreKit/Tests/SystemServices/LogRedactorTests.swift`, and `KagiStoreTests/InstallationTests/InstallExplainerTests.swift`; none of it was executed because no Swift/Xcode toolchain exists in this Linux environment. No device, signing, or Apple-service behavior is claimed. The remaining gap is Apple-platform compile/test validation and real-device confirmation that the recognized wording matches current installd/Apple responses.
+
+#### Mach-O hardening and ATS triage signals — BetaDrop behavioral reference (2026-12-25)
+
+`https://betadrop.app/ipa-inspector/` was fetched as a public page. It describes an entirely client-side browser IPA viewer and a security-analysis pass covering App Transport Security, hardcoded-secret triage, Mach-O protections (PIE, ARC, stack canary, 64-bit, FairPlay encryption), and privacy-permission declarations. Its implementation source was not exposed or inspected; this remains a behavioral reference only, and no BetaDrop code or assets were copied.
+
+KagiStore already covered architecture, FairPlay encryption, privacy usage descriptions, provisioning summary, frameworks, and per-image signature state. The concrete gaps were Mach-O header hardening/symbol signals and ATS configuration. This unit adds:
+
+- `MachOImage.headerFlags`, `isPIE`, and `allowsStackExecution` in the existing thin Mach-O parser.
+- Inspector fields for 64-bit slice, PIE applicability for `MH_EXECUTE`, executable-stack permission, header flags/file type, stack-canary symbol evidence, and `_objc_release` symbol evidence. Symbol results are `nil` when no usable `LC_SYMTAB` table exists, rather than being reported as a hardening failure.
+- A bounded main-app ATS summary covering arbitrary loads, local networking, exception domains, insecure HTTP exceptions, and malformed declaration shape.
+- Export-safe `mainExecutableSecurity` and `appTransportSecurity` report fields plus compatibility findings for actionable relaxations.
+
+BetaDrop's browser upload flow, JSZip implementation, file explorer, install-link generation, and hardcoded-secret scanner were deliberately not adopted. KagiStore's native file-backed ZIP and Mach-O parsers remain authoritative. New XCTest source covers header flags and file-backed/in-memory inspector parity, ATS parsing, symbol signals, exported report fields, and findings; it was not executed because no Swift/Xcode toolchain exists in this Linux environment. Repository checks pass (`scripts/preflight.sh`, `scripts/check_repo.py`, `git diff --check`).
