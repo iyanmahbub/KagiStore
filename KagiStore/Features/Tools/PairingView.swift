@@ -73,7 +73,7 @@ struct PairingView: View {
     }
 
     private var savedRecordsSection: some View {
-                Section("Saved pairing records") {
+        Section {
                     if store.records.isEmpty {
                         ContentUnavailableView(
                             "No pairing records",
@@ -105,9 +105,12 @@ struct PairingView: View {
                         exportPayload(store.records.first)
                     }
                     .disabled(store.records.isEmpty)
-                } footer: {
-                    Text("Pairing records contain device secrets. Share them only with devices you trust.")
-                }    }
+        } header: {
+            Text("Saved pairing records")
+        } footer: {
+            Text("Pairing records contain device secrets. Share them only with devices you trust.")
+        }
+    }
 
     var body: some View {
         ZStack {

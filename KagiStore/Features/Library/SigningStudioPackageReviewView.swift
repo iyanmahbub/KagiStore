@@ -670,8 +670,9 @@ struct SigningStudioPackageReviewView: View {
         assessment: SigningProfileCandidateAssessment?
     ) -> [EntitlementReviewRow] {
         var requests = packageOptionsStore.installEntitlementOverrides
-        if !packageOptionsStore.installAppGroups.isEmpty {
-            requests["com.apple.security.application-groups"] = packageOptionsStore.installAppGroups.sorted()
+        let appGroups = packageOptionsStore.installAppGroups ?? []
+        if !appGroups.isEmpty {
+            requests["com.apple.security.application-groups"] = appGroups.sorted()
         }
         return requests.keys.sorted().compactMap { key in
             guard let requestedValue = requests[key] else { return nil }

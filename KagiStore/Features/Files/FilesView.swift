@@ -1004,83 +1004,10 @@ struct PackageEditWorkflowView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Source package") {
-                    LabeledContent("File", value: sourceURL.lastPathComponent)
-                    if isPreparing {
-                        ProgressView("Validating and extracting safely…")
-                        HStack {
-                            Button(extractionControl?.isPaused == true ? "Resume" : "Pause", systemImage: extractionControl?.isPaused == true ? "play.fill" : "pause.fill") {
-                                guard let extractionControl else { return }
-                                if extractionControl.isPaused { extractionControl.resume() }
-                                else { extractionControl.pause() }
-                            }
-                            Button("Cancel extraction", systemImage: "xmark.circle", role: .destructive) {
-                                extractionControl?.cancel()
-                            }
-                        }
-                    } else if packageDirectory == nil {
-                        Button(
-                            "Prepare package for editing",
-                            systemImage: "pencil.and.list.clipboard"
-                        ) {
-                            preparePackage()
-                        }
-                    } else {
-                        Text(
-                            "An isolated workspace copy is ready. "
-                                + "The imported archive remains unchanged.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if packageDirectory != nil {
-                    Section("Package contents") {
-                        Button("Browse and edit files", systemImage: "folder.badge.gearshape") {
-                            showingFileBrowser = true
-                        }
-                        Text("Add, replace, rename, or remove regular resource files. Executables, Info.plists, profiles, entitlements, and signature data remain protected and must use their existing review workflows.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if !plistPaths.isEmpty {
-                    Section("App and nested bundle metadata") {
-                        ForEach(plistPaths, id: \.self) { path in
-                            Button {
-                                editingPath = path
-                            } label: {
-                                Label(path, systemImage: "doc.text")
-                                    .lineLimit(2)
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    Text(
-                        "Editing Info.plist changes package bytes and invalidates any existing code "
-                            + "signature. This workflow does not grant entitlements or change the "
-                            + "embedded profile. Resign the exported IPA; the existing signer "
-                            + "rechecks profile authorization.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        repackPackage()
-                    } label: {
-                        if isRepacking {
-                            ProgressView("Validating and repacking…")
-                        } else {
-                            Label("Repack edited IPA", systemImage: "archivebox")
-                        }
-                    }
-                    .disabled(
-                        packageDirectory == nil || isPreparing || isRepacking || plistPaths.isEmpty)
-                } header: {
-                    Text("Validate and export")
-                }
-
+                sourcePackageSection
+                packageContentsSection
+                metadataSection
+                validationSection
                 exportedOutputSection
                 if let notice {
                     Section("Status") {
@@ -1143,6 +1070,95 @@ struct PackageEditWorkflowView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var sourcePackageSection: some View {
+                Section("Source package") {
+                    LabeledContent("File", value: sourceURL.lastPathComponent)
+                    if isPreparing {
+                        ProgressView("Validating and extracting safely…")
+                        HStack {
+                            Button(extractionControl?.isPaused == true ? "Resume" : "Pause", systemImage: extractionControl?.isPaused == true ? "play.fill" : "pause.fill") {
+                                guard let extractionControl else { return }
+                                if extractionControl.isPaused { extractionControl.resume() }
+                                else { extractionControl.pause() }
+                            }
+                            Button("Cancel extraction", systemImage: "xmark.circle", role: .destructive) {
+                                extractionControl?.cancel()
+                            }
+                        }
+                    } else if packageDirectory == nil {
+                        Button(
+                            "Prepare package for editing",
+                            systemImage: "pencil.and.list.clipboard"
+                        ) {
+                            preparePackage()
+                        }
+                    } else {
+                        Text(
+                            "An isolated workspace copy is ready. "
+                                + "The imported archive remains unchanged.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+    }
+
+    @ViewBuilder
+    private var packageContentsSection: some View {
+                if packageDirectory != nil {
+                    Section("Package contents") {
+                        Button("Browse and edit files", systemImage: "folder.badge.gearshape") {
+                            showingFileBrowser = true
+                        }
+                        Text("Add, replace, rename, or remove regular resource files. Executables, Info.plists, profiles, entitlements, and signature data remain protected and must use their existing review workflows.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+    }
+
+    @ViewBuilder
+    private var metadataSection: some View {
+                if !plistPaths.isEmpty {
+                    Section("App and nested bundle metadata") {
+                        ForEach(plistPaths, id: \.self) { path in
+                            Button {
+                                editingPath = path
+                            } label: {
+                                Label(path, systemImage: "doc.text")
+                                    .lineLimit(2)
+                            }
+                        }
+                    }
+                }
+    }
+
+    @ViewBuilder
+    private var validationSection: some View {
+                Section {
+                    Text(
+                        "Editing Info.plist changes package bytes and invalidates any existing code "
+                            + "signature. This workflow does not grant entitlements or change the "
+                            + "embedded profile. Resign the exported IPA; the existing signer "
+                            + "rechecks profile authorization.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        repackPackage()
+                    } label: {
+                        if isRepacking {
+                            ProgressView("Validating and repacking…")
+                        } else {
+                            Label("Repack edited IPA", systemImage: "archivebox")
+                        }
+                    }
+                    .disabled(
+                        packageDirectory == nil || isPreparing || isRepacking || plistPaths.isEmpty)
+                } header: {
+                    Text("Validate and export")
+                }
     }
 
     @ViewBuilder

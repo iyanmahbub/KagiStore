@@ -500,7 +500,7 @@ struct SigningStudioPackageContext {
     let report: IPAInspectionReport
     let integrity: IPAPackageIntegrityValidator.Result
     let sourceOrigin: LibraryEntry.Origin
-    let sourceProvenance: LibraryEntry.SourceProvenance? = nil
+    var sourceProvenance: LibraryEntry.SourceProvenance? = nil
 
     var packageDigest: String { report.packageSHA256 }
 }
@@ -523,13 +523,13 @@ enum SigningStudioRequestBuilder {
             source: .local(context.packageURL),
             channel: channel,
             identityReference: identityReference,
+            entitlementOverrides: entitlementOverrides,
             workspaceDirectory: workspaceDirectory,
             deviceUDID: deviceUDID,
             edits: edits,
             injections: injections,
             injectionOptions: injectionOptions,
             appGroups: appGroups,
-            entitlementOverrides: entitlementOverrides,
             displayNameOverride: context.report.displayName,
             profileAssignments: profileAssignments,
             expectedSourceSHA256: context.packageDigest)

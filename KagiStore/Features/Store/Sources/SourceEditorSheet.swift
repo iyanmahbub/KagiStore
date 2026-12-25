@@ -30,13 +30,15 @@ struct SourceEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Repository") {
+                Section {
                     TextField("Feed URL or GitHub repository", text: $urlText)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     TextField("Display name (optional)", text: $nameText)
                         .textInputAutocapitalization(.words)
+                } header: {
+                    Text("Repository")
                 } footer: {
                     Text("GitHub repository links are normalized to their releases feed. A custom name is kept when the feed refreshes.")
                 }

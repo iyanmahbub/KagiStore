@@ -1791,71 +1791,9 @@ private struct LibraryDetailView: View {
                         }
                         LabeledContent("Status", value: entry.status.rawValue)
                     }
-                    if let latestSigningHistory {
-                        Section("Latest signing & delivery") {
-                            LabeledContent(
-                                "Signing",
-                                value: latestSigningHistory.outcome.rawValue.capitalized)
-                            LabeledContent(
-                                "Delivery",
-                                value: latestSigningHistory.deliveryStatus?.displayName ?? "No receipt")
-                            LabeledContent("Recorded", value: latestSigningHistory.signedAt.formatted(date: .abbreviated, time: .shortened))
-                            if let provenance = latestSigningHistory.sourceProvenance {
-                                LabeledContent(
-                                    "Source publication",
-                                    value: "\(provenance.feedID.host ?? "feed") · \(provenance.appRecordID) · \(provenance.version)")
-                            }
-                            Text(deliveryExplanation(latestSigningHistory.deliveryStatus))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            if let failure = latestSigningHistory.failureReason {
-                                Text(failure)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.warning)
-                            }
-                            if let recovery = latestSigningHistory.recoverySuggestion {
-                                Text(recovery)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    Section("Organization") {
-                        Button {
-                            libraryStore.toggleFavorite(bundleIdentifier: bundleIdentifier)
-                        } label: {
-                            Label(
-                                entry.isFavorite ? "Remove from favorites" : "Add to favorites",
-                                systemImage: entry.isFavorite ? "star.slash" : "star")
-                        }
-                        Button {
-                            libraryStore.togglePinned(bundleIdentifier: bundleIdentifier)
-                        } label: {
-                            Label(
-                                entry.isPinned ? "Unpin app" : "Pin app",
-                                systemImage: entry.isPinned ? "pin.slash" : "pin")
-                        }
-                    }
-                    Section("Signing") {
-                        LabeledContent("Identity") {
-                            Text(entry.signedWith ?? "not signed yet")
-                        }
-                        LabeledContent("Profile expiry") {
-                            ExpiryPill(expiry: entry.profileExpiry)
-                        }
-                        if entry.signedWith != nil {
-                            let profiles = signingStore.matchingProfiles(covering: bundleIdentifier)
-                            if profiles.isEmpty {
-                                Text("Import a profile covering this app to refresh it.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                LabeledContent(
-                                    "Renewable profiles",
-                                    value: "\(profiles.count)")
-                            }
-                        }
-                    }
+                    if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
+                    organizationSection(for: entry)
+                    signingSection(for: entry)
                     if let error = entry.lastError {
                         Section("Last error") {
                             Text(error)
@@ -1866,30 +1804,7 @@ private struct LibraryDetailView: View {
                     if let packageURL = entry?.packageURL {
                         packageIntegritySection(packageURL)
                     }
-                    if !entry.packageLineage.isEmpty {
-                        Section("Package provenance & history") {
-                            ForEach(Array(entry.packageLineage.reversed().prefix(25))) { event in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(event.operation.rawValue.capitalized)
-                                        .font(.subheadline.weight(.medium))
-                                    Text(event.recordedAt.formatted(date: .abbreviated, time: .shortened))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    Text("Package SHA-256 · \(event.packageSHA256)")
-                                        .font(.caption2.monospaced()).textSelection(.enabled)
-                                    if let parent = event.parentSHA256 {
-                                        Text("Parent SHA-256 · \(parent)")
-                                            .font(.caption2.monospaced()).textSelection(.enabled)
-                                    }
-                                    if let source = event.sourceProvenance {
-                                        Text("Feed \(source.feedID.absoluteString) · app \(source.appRecordID) · version \(source.version) · link \(source.linkID)")
-                                            .font(.caption2).textSelection(.enabled)
-                                    }
-                                }.padding(.vertical, 3)
-                            }
-                            Text("History is limited to the latest 100 recorded events. Provenance identifies publication metadata; it is not proof of publisher identity or package authenticity.")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                    packageLineageSection(for: entry)
                     if let inspection {
                         inspectionSection(inspection)
                     }
@@ -1994,6 +1909,115 @@ private struct LibraryDetailView: View {
                     message: "This entry is no longer in the library.")
             }
         }
+    }
+
+    @ViewBuilder
+    private func latestSigningSection(_ history: SigningHistoryRecord) -> some View {
+        if let latestSigningHistory {
+            Section("Latest signing & delivery") {
+                LabeledContent(
+                    "Signing",
+                    value: latestSigningHistory.outcome.rawValue.capitalized)
+                LabeledContent(
+                    "Delivery",
+                    value: latestSigningHistory.deliveryStatus?.displayName ?? "No receipt")
+                LabeledContent("Recorded", value: latestSigningHistory.signedAt.formatted(date: .abbreviated, time: .shortened))
+                if let provenance = latestSigningHistory.sourceProvenance {
+                    LabeledContent(
+                        "Source publication",
+                        value: "\(provenance.feedID.host ?? "feed") · \(provenance.appRecordID) · \(provenance.version)")
+                }
+                Text(deliveryExplanation(latestSigningHistory.deliveryStatus))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if let failure = latestSigningHistory.failureReason {
+                    Text(failure)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+                if let recovery = latestSigningHistory.recoverySuggestion {
+                    Text(recovery)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+    }
+
+    @ViewBuilder
+    private func organizationSection(for entry: LibraryEntry) -> some View {
+        Section("Organization") {
+            Button {
+                libraryStore.toggleFavorite(bundleIdentifier: bundleIdentifier)
+            } label: {
+                Label(
+                    entry.isFavorite ? "Remove from favorites" : "Add to favorites",
+                    systemImage: entry.isFavorite ? "star.slash" : "star")
+            }
+            Button {
+                libraryStore.togglePinned(bundleIdentifier: bundleIdentifier)
+            } label: {
+                Label(
+                    entry.isPinned ? "Unpin app" : "Pin app",
+                    systemImage: entry.isPinned ? "pin.slash" : "pin")
+            }
+        }
+
+    }
+
+    @ViewBuilder
+    private func signingSection(for entry: LibraryEntry) -> some View {
+        Section("Signing") {
+            LabeledContent("Identity") {
+                Text(entry.signedWith ?? "not signed yet")
+            }
+            LabeledContent("Profile expiry") {
+                ExpiryPill(expiry: entry.profileExpiry)
+            }
+            if entry.signedWith != nil {
+                let profiles = signingStore.matchingProfiles(covering: bundleIdentifier)
+                if profiles.isEmpty {
+                    Text("Import a profile covering this app to refresh it.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    LabeledContent(
+                        "Renewable profiles",
+                        value: "\(profiles.count)")
+                }
+            }
+        }
+
+    }
+
+    @ViewBuilder
+    private func packageLineageSection(for entry: LibraryEntry) -> some View {
+        if !entry.packageLineage.isEmpty {
+            Section("Package provenance & history") {
+                ForEach(Array(entry.packageLineage.reversed().prefix(25))) { event in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(event.operation.rawValue.capitalized)
+                            .font(.subheadline.weight(.medium))
+                        Text(event.recordedAt.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Package SHA-256 · \(event.packageSHA256)")
+                            .font(.caption2.monospaced()).textSelection(.enabled)
+                        if let parent = event.parentSHA256 {
+                            Text("Parent SHA-256 · \(parent)")
+                                .font(.caption2.monospaced()).textSelection(.enabled)
+                        }
+                        if let source = event.sourceProvenance {
+                            Text("Feed \(source.feedID.absoluteString) · app \(source.appRecordID) · version \(source.version) · link \(source.linkID)")
+                                .font(.caption2).textSelection(.enabled)
+                        }
+                    }.padding(.vertical, 3)
+                }
+                Text("History is limited to the latest 100 recorded events. Provenance identifies publication metadata; it is not proof of publisher identity or package authenticity.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+
     }
 
     @ViewBuilder
