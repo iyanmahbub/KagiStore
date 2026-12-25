@@ -40,6 +40,6 @@ public struct SigningCapabilities: OptionSet, Sendable, Codable {
     /// The baseline every signer must provide to sign at all.
     public static let baseline: SigningCapabilities = [
         .bundleStaging, .entitlementsRewrite, .profileEmbedding,
-        .multiImageSigning, .structuralVerification,
+        .multiImageSigning, .structuralVerification, .deepVerification,
     ]
 }

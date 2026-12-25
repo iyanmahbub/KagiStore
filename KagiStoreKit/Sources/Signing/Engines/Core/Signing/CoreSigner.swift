@@ -22,7 +22,7 @@ public struct CoreSigner: CodeSigner {
 
     private let allowStandardFallback: Bool
 
-    public init(allowStandardFallback: Bool = true) {
+    public init(allowStandardFallback: Bool = false) {
         self.allowStandardFallback = allowStandardFallback
     }
 

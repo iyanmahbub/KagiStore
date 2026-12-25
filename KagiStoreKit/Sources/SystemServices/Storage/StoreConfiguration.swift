@@ -71,7 +71,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public var expiryRecheckOnActive: Bool
     /// Which signing backend installs use by default.
     public var signingMode: SigningBackendSelection
-    /// Whether an explicit backend may fall back to another capable signer after failure.
+    /// Opt-in capability fallback before execution; failures never retry.
     public var allowSigningFallback: Bool
     /// Active preset attribution; nil means the mode was set independently.
     public var activeSigningPresetID: UUID?
@@ -103,8 +103,8 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         librarySort: LibrarySort = .added,
         enforcesDownloadLimit: Bool = true,
         expiryRecheckOnActive: Bool = true,
-        signingMode: SigningBackendSelection = .automatic,
-        allowSigningFallback: Bool = true,
+        signingMode: SigningBackendSelection = .core,
+        allowSigningFallback: Bool = false,
         activeSigningPresetID: UUID? = nil,
         signingPresets: [SigningPreset] = [],
         signingIdentityReferencesByBundleIdentifier: [String: String] = [:],
@@ -279,9 +279,7 @@ extension StoreConfiguration {
             ?? defaults.expiryRecheckOnActive
         let storedSigningMode = try? container.decode(
             String.self, forKey: .signingMode)
-        signingMode =
-            storedSigningMode
-            .flatMap(SigningBackendSelection.init(rawValue:))
+        signingMode = SigningBackendSelection.fromStoredValue(storedSigningMode)
             ?? defaults.signingMode
         allowSigningFallback =
             try container.decodeIfPresent(

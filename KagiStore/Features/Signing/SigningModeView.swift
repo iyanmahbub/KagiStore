@@ -41,7 +41,7 @@ struct SigningModeView: View {
                 Text("Signing backend")
             } footer: {
                 Text(
-                    "Automatic selects one compatible backend. An explicit mode is preferred; when capability fallback is enabled, an unsupported request may select another compatible backend before signing starts. Runtime signing, authorization, and verification failures are never retried with another engine."
+                    "Core runs Native first and may use Standard only when capability fallback is explicitly enabled before signing. Standard and Native can also be selected directly. Runtime signing, authorization, and verification failures are never retried with another engine."
                 )
             }
 
@@ -311,8 +311,7 @@ struct SigningModeView: View {
             Section {
                 Label(
                     settingsStore.configuration.signingMode.displayName,
-                    systemImage: settingsStore.configuration.signingMode == .automatic
-                        ? "wand.and.stars" : "signature")
+                    systemImage: "signature")
                 Text("The selected mode is shared with install signing. Presets are stored in app configuration; signing credentials are never included.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

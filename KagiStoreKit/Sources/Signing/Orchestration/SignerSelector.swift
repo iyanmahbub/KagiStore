@@ -8,10 +8,9 @@ import Foundation
 
 /// Resolves a signing configuration to one concrete signer before execution.
 ///
-/// Resolution order for `.automatic`: Core, then Standard, then Native —
-/// the first signer that declares every required capability wins. An
-/// unsupported explicit choice may use the same order when capability
-/// fallback is enabled. Runtime fallback is disabled: once signing starts,
+/// Core is the default. An unsupported explicit choice may use the
+/// Core, Standard, Native preference order only when capability fallback
+/// is explicitly enabled. Runtime fallback is disabled: once signing starts,
 /// every failure is terminal so authorization and verification errors cannot
 /// be masked by a second backend.
 public struct SignerSelector: Sendable {
@@ -27,19 +26,21 @@ public struct SignerSelector: Sendable {
     ) throws -> any CodeSigner {
         let requested = configuration.selection
 
-        if requested != .automatic {
-            if SigningCompatibility.supports(requested, required: required) {
-                return requested.makeSigner()
-            }
-            guard configuration.allowFallback else {
-                throw StoreError.noCompatibleSigner(
-                    "\(requested.displayName) does not satisfy \(Self.describe(required))")
-            }
+        if SigningCompatibility.supports(
+            requested, required: required, allowFallback: configuration.allowFallback)
+        {
+            return requested.makeSigner(allowFallback: configuration.allowFallback)
+        }
+        guard configuration.allowFallback else {
+            throw StoreError.noCompatibleSigner(
+                "\(requested.displayName) does not satisfy \(Self.describe(required))")
         }
 
         for candidate in Self.preferenceOrder
-        where SigningCompatibility.supports(candidate, required: required) {
-            return candidate.makeSigner()
+        where SigningCompatibility.supports(
+            candidate, required: required, allowFallback: configuration.allowFallback)
+        {
+            return candidate.makeSigner(allowFallback: configuration.allowFallback)
         }
         throw StoreError.noCompatibleSigner(Self.describe(required))
     }
@@ -64,17 +65,18 @@ public struct SignerSelector: Sendable {
         throws -> [SigningBackendSelection]
     {
         let requested = configuration.selection
-        if requested != .automatic,
-            SigningCompatibility.supports(requested, required: required)
+        if SigningCompatibility.supports(
+            requested, required: required, allowFallback: configuration.allowFallback)
         {
             return [requested]
         }
-        if requested != .automatic, !configuration.allowFallback {
+        if !configuration.allowFallback {
             throw StoreError.noCompatibleSigner(
                 "\(requested.displayName) does not satisfy \(Self.describe(required))")
         }
         guard let selected = Self.preferenceOrder.first(where: {
-            SigningCompatibility.supports($0, required: required)
+            SigningCompatibility.supports(
+                $0, required: required, allowFallback: configuration.allowFallback)
         }) else {
             throw StoreError.noCompatibleSigner(Self.describe(required))
         }

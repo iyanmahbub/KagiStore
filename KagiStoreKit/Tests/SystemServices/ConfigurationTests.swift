@@ -56,7 +56,7 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertFalse(configuration.automaticallySignPackages)
         XCTAssertTrue(configuration.expiryRecheckOnActive)
         XCTAssertFalse(configuration.useNovaDNSDynamic)
-        XCTAssertTrue(configuration.allowSigningFallback)
+        XCTAssertFalse(configuration.allowSigningFallback)
         XCTAssertTrue(configuration.signingPresets.isEmpty)
         XCTAssertTrue(configuration.signingIdentityReferencesByBundleIdentifier.isEmpty)
     }
@@ -65,7 +65,7 @@ final class ConfigurationTests: XCTestCase {
         let data = Data(#"{"appearance":"dark","signingMode":"removedBackend","allowSigningFallback":false}"#.utf8)
         let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
         XCTAssertEqual(configuration.appearance, .dark)
-        XCTAssertEqual(configuration.signingMode, .automatic)
+        XCTAssertEqual(configuration.signingMode, .core)
         XCTAssertFalse(configuration.allowSigningFallback)
     }
 
@@ -95,7 +95,7 @@ final class ConfigurationTests: XCTestCase {
 
         XCTAssertEqual(configuration.appearance, .dark)
         XCTAssertEqual(configuration.signingMode, .standard)
-        XCTAssertTrue(configuration.allowSigningFallback)
+        XCTAssertFalse(configuration.allowSigningFallback)
         XCTAssertNil(configuration.activeSigningPresetID)
         XCTAssertTrue(configuration.signingPresets.isEmpty)
         XCTAssertFalse(configuration.automaticallySignPackages)
