@@ -60,6 +60,8 @@ public struct MachOImage {
     public private(set) var bytes: [UInt8]
     /// Offset of the `LC_CODE_SIGNATURE` command, when present.
     public private(set) var codeSignatureCommandOffset: Int?
+    /// File offset of the existing signature blob, when present.
+    public private(set) var signatureDataOffset: Int?
     /// `datasize` of the existing signature, when present.
     public private(set) var signatureDataSize: Int?
     /// CPU type and subtype from the validated thin Mach-O header.

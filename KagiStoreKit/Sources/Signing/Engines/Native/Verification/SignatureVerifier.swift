@@ -631,8 +631,8 @@ enum SignatureVerifier {
                 codeDirectoryVersion: versionString, hashAlgorithm: algorithm,
                 codeDirectoryIdentifier: identifier,
                 codeDirectoryTeamIdentifier: team,
-                selectionPriority: priority,
                 pageHashesVerified: false,
+                selectionPriority: priority,
                 diagnostic: "Alternate CodeDirectory code-slot count does not cover its declared code limit.")
         }
         for (index, hash) in computed.enumerated() {
@@ -643,8 +643,8 @@ enum SignatureVerifier {
                     codeDirectoryVersion: versionString, hashAlgorithm: algorithm,
                     codeDirectoryIdentifier: identifier,
                     codeDirectoryTeamIdentifier: team,
-                    selectionPriority: priority,
                     pageHashesVerified: false,
+                    selectionPriority: priority,
                     diagnostic: "Alternate CodeDirectory page hash mismatch at page \(index).")
             }
         }
@@ -1144,9 +1144,16 @@ enum SignatureVerifier {
         let teamIdentifier = teamOffset > 0 && teamOffset < cdLength
             ? Self.cString(in: cd, start: teamOffset, end: cdEnd) : nil
         let certificate = try? X509Certificate(der: cmsFacts.signerCertificateDER)
-        let pageSize = 1 << pageSizeLog2
         return CodeSignatureImageReport(
             id: path,
+            codeDirectoryCMSBindingStates: Dictionary(
+                cmsFacts.hashAgilityDirectoryBindings.map { (String($0.key), $0.value) },
+                uniquingKeysWith: { first, _ in first }),
+            cmsToCodeDirectoryBindingVerified: cmsFacts.primaryCodeDirectoryBindingVerified,
+            cmsHashAgilityV1Verified: cmsFacts.hashAgilityV1Verified,
+            cmsHashAgilityV2Verified: cmsFacts.hashAgilityV2Verified,
+            actualSignerCertificateIdentified: true,
+            revocationStatusEstablished: nil,
             structureDetected: true,
             codeDirectoryVersion: String(format: "0x%08x", cdVersion),
             codeDirectoryIdentifier: identifier,
@@ -1163,18 +1170,10 @@ enum SignatureVerifier {
             pageHashesVerified: true,
             specialSlotsVerified: true,
             cmsSignatureVerified: cmsFacts.signatureVerified,
-            codeDirectoryCMSBindingStates: Dictionary(
-                cmsFacts.hashAgilityDirectoryBindings.map { (String($0.key), $0.value) },
-                uniquingKeysWith: { first, _ in first }),
-            cmsToCodeDirectoryBindingVerified: cmsFacts.primaryCodeDirectoryBindingVerified,
-            cmsHashAgilityV1Verified: cmsFacts.hashAgilityV1Verified,
-            cmsHashAgilityV2Verified: cmsFacts.hashAgilityV2Verified,
             embeddedEntitlementKeys: embeddedEntitlementKeys,
             missingProfileGrantKeys: missingProfileGrantKeys,
             mismatchedProfileGrantKeys: mismatchedProfileGrantKeys,
             unsupportedProfileGrantKeys: unsupportedProfileGrantKeys,
-            actualSignerCertificateIdentified: true,
-            revocationStatusEstablished: nil,
             signerIdentityMatched: expectedCertificateDER.map { $0 == cmsFacts.signerCertificateDER },
             certificateChainTrusted: nil,
             provisioningProfileAuthenticated: nil,

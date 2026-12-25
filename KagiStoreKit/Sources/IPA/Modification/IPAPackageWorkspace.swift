@@ -870,7 +870,7 @@ public enum IPAPackageWorkspace {
                 values.allSatisfy({ number in
                     CFGetTypeID(number) != CFBooleanGetTypeID()
                         && deviceFamilies.contains(number.intValue)
-                        && number.intValue == number.doubleValue
+                        && Double(number.intValue) == number.doubleValue
                 })
             else { throw WorkspaceError.invalidDeviceDeclaration(path) }
         }

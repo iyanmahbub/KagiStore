@@ -40,7 +40,7 @@ public enum BundleIdentifierPolicy {
     }
 
     private static func isAlphaNumeric(_ byte: UInt8) -> Bool {
-        ($byte >= 48 && $byte <= 57) || ($byte >= 65 && $byte <= 90)
-            || ($byte >= 97 && $byte <= 122)
+        (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90)
+            || (byte >= 97 && byte <= 122)
     }
 }

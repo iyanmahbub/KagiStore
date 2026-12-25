@@ -234,13 +234,17 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             } != false
             && bundleIdentifier.map { Self.safeBundleIdentifier($0) == $0 } != false
             && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
-        let verificationStateIsConsistent = [
+        let verificationStates: [VerificationStatus?] = [
             codeDirectoryVerification, cmsVerification, resourceSealVerification,
             entitlementAuthorizationVerification,
-        ].compactMap { $0 }.allSatisfy {
-            ($0 == .verified && outcome == .succeeded)
-                || ($0 == .failed && outcome != .succeeded)
-                || $0 == .notCompleted
+        ]
+        let verificationStateIsConsistent = verificationStates.allSatisfy { status in
+            guard let status else { return true }
+            switch status {
+            case .verified: return outcome == .succeeded
+            case .failed: return outcome != .succeeded
+            case .notCompleted: return true
+            }
         }
         let deliveryStateIsConsistent = deliveryChannel.map {
             ["export", "ota", "tunnel"].contains($0)
