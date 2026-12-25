@@ -885,9 +885,9 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
             prefix: prefix, to: directory,
             completedEntryNames: completedNames,
             limits: ArchiveExtractionLimits(
-                maximumEntryCount: .standard.maximumEntryCount,
-                maximumEntryBytes: .standard.maximumEntryBytes,
-                maximumTotalBytes: .standard.maximumTotalBytes,
+                maximumEntryCount: ArchiveExtractionLimits.standard.maximumEntryCount,
+                maximumEntryBytes: ArchiveExtractionLimits.standard.maximumEntryBytes,
+                maximumTotalBytes: ArchiveExtractionLimits.standard.maximumTotalBytes,
                 minimumFreeBytes: 0),
             onEntryCompleted: { _ in })
         guard completedNames == Set(memberNames(entries, prefix: prefix)) else {

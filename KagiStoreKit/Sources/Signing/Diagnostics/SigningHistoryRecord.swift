@@ -206,7 +206,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var isValid: Bool {
-        packageName == Self.safeFilename(packageName)
+        let identityFieldsAreSafe = packageName == Self.safeFilename(packageName)
             && signedAt.timeIntervalSince1970.isFinite
             && Self.isSafePublicLabel(displayName, limit: 160)
             && Self.isSafe(backendID, limit: 40)
@@ -216,7 +216,14 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             && Self.isSafe(backendNote, limit: 500, diagnostic: true)
             && Self.isSafePublicLabel(certificateName, limit: 160)
             && Self.isSafe(profileUUID, limit: 80)
-            && profileAssignments.map { $0.count <= 64 && $0.allSatisfy(\.isValid) } != false
+            && Self.isSafe(version, limit: 80)
+            && Self.isSafe(failureStage, limit: 60)
+            && Self.isSafe(failureReason, limit: 500, diagnostic: true)
+            && Self.isSafe(recoverySuggestion, limit: 500, diagnostic: true)
+            && Self.isSafePublicLabel(presetName, limit: 80)
+        let optionalEvidenceIsSafe = profileAssignments.map {
+            $0.count <= 64 && $0.allSatisfy(\.isValid)
+        } != false
             && appBundleInventory.map {
                 $0.count <= 64 && $0.allSatisfy { Self.safeBundleIdentifier($0) == $0 }
             } != false
@@ -225,25 +232,26 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             && requestedEntitlementKeys.map {
                 $0.count <= 128 && $0.allSatisfy { Self.safeEntitlementKey($0) == $0 }
             } != false
-            && [codeDirectoryVerification, cmsVerification, resourceSealVerification,
-                entitlementAuthorizationVerification].compactMap({ $0 }).allSatisfy {
-                    ($0 == .verified && outcome == .succeeded)
-                    || ($0 == .failed && outcome != .succeeded)
-                    || $0 == .notCompleted
-                }
             && bundleIdentifier.map { Self.safeBundleIdentifier($0) == $0 } != false
-            && Self.isSafe(version, limit: 80)
-            && Self.isSafe(failureStage, limit: 60)
-            && Self.isSafe(failureReason, limit: 500, diagnostic: true)
-            && Self.isSafe(recoverySuggestion, limit: 500, diagnostic: true)
-            && deliveryChannel.map { ["export", "ota", "tunnel"].contains($0) } != false
+            && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
+        let verificationStateIsConsistent = [
+            codeDirectoryVerification, cmsVerification, resourceSealVerification,
+            entitlementAuthorizationVerification,
+        ].compactMap { $0 }.allSatisfy {
+            ($0 == .verified && outcome == .succeeded)
+                || ($0 == .failed && outcome != .succeeded)
+                || $0 == .notCompleted
+        }
+        let deliveryStateIsConsistent = deliveryChannel.map {
+            ["export", "ota", "tunnel"].contains($0)
+        } != false
             && deliveryArtifactSHA256.map { Self.safeFingerprint($0) == $0 } != false
             && Self.deliveryMetadataIsConsistent(
                 channel: deliveryChannel,
                 status: deliveryStatus,
                 digest: deliveryArtifactSHA256)
-            && Self.isSafePublicLabel(presetName, limit: 80)
-            && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
+        return identityFieldsAreSafe && optionalEvidenceIsSafe
+            && verificationStateIsConsistent && deliveryStateIsConsistent
     }
 
     private static func deliveryMetadataIsConsistent(

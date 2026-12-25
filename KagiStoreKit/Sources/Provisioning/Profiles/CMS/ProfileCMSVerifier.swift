@@ -132,16 +132,16 @@ public enum ProfileCMSVerifier {
             throw VerificationError.noSignerInfo
         }
         var authenticatedAttributes: Data?
-        let signatureAlgorithm: DERElement
+        let signatureAlgorithmElement: DERElement
         if next.tag == 0xA0 {
             authenticatedAttributes = next.content(in: data)
             guard let algorithm = try si.next(), algorithm.isSequence else {
                 throw VerificationError.noSignerInfo
             }
-            signatureAlgorithm = algorithm
+            signatureAlgorithmElement = algorithm
         } else {
             guard next.isSequence else { throw VerificationError.noSignerInfo }
-            signatureAlgorithm = next
+            signatureAlgorithmElement = next
         }
         guard let encryptedDigest = try si.next(), encryptedDigest.isOctetString else {
             throw VerificationError.noSignerInfo
@@ -155,7 +155,7 @@ public enum ProfileCMSVerifier {
         guard declaredDigestOIDs.contains(digestOID) else {
             throw VerificationError.unsupportedDigest(digestOID)
         }
-        let signatureOID = try algorithmIdentifierOID(signatureAlgorithm, in: data)
+        let signatureOID = try algorithmIdentifierOID(signatureAlgorithmElement, in: data)
         guard let signatureDigestOID = signatureDigestOID(for: signatureOID),
             signatureDigestOID == digestOID
         else {

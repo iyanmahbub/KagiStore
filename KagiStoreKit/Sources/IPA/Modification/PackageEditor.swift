@@ -307,7 +307,7 @@ public struct PackageEditor: Sendable {
             }
         }
 
-        let iconTargets = try options.iconPNG.map {
+        let iconTargets = try options.iconPNG.map { _ in
             try Self.iconTargets(in: appRoot, plist: plist)
         } ?? []
         let updated = try PropertyListSerialization.data(

@@ -588,13 +588,6 @@ private extension Data {
         append(UInt8(truncatingIfNeeded: value >> 8))
     }
 
-    mutating func appendUInt32(_ value: UInt32) {
-        append(UInt8(truncatingIfNeeded: value))
-        append(UInt8(truncatingIfNeeded: value >> 8))
-        append(UInt8(truncatingIfNeeded: value >> 16))
-        append(UInt8(truncatingIfNeeded: value >> 24))
-    }
-
     mutating func appendUInt64(_ value: UInt64) {
         for shift in stride(from: 0, through: 56, by: 8) {
             append(UInt8(truncatingIfNeeded: value >> shift))

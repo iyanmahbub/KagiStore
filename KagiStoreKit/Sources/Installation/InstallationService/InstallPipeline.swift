@@ -299,12 +299,12 @@ public actor InstallPipeline {
             version: appInfo.versionString,
             backendID: outcome.backendID ?? signer?.id.rawValue,
             backendName: outcome.backendName ?? signer?.displayName,
-            executedBackendID: outcome.executedBackendID ?? signer?.id.rawValue,
-            executedBackendName: outcome.executedBackendName ?? signer?.displayName,
             certificateFingerprint: certificateFingerprint,
             certificateName: signing.identity.label,
             presetID: request.signingPresetID ?? policySnapshot.presetID,
-            presetName: request.signingPresetName ?? policySnapshot.presetName)
+            presetName: request.signingPresetName ?? policySnapshot.presetName,
+            executedBackendID: outcome.executedBackendID ?? signer?.id.rawValue,
+            executedBackendName: outcome.executedBackendName ?? signer?.displayName)
         await signingCompletionHandler?(outcome)
         try Task.checkCancellation()
         report(.signing, progress: 1, detail: "\(outcome.signedImageCount) images")

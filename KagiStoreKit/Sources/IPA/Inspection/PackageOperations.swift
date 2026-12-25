@@ -767,6 +767,7 @@ public enum PackageAnalysisService {
     public enum AnalysisError: Error, Equatable {
         case invalidPackage
         case tooManyArchiveEntries
+        case analysisBudgetExceeded
         case packageChangedSinceInspection
     }
 
