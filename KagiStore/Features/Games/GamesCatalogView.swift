@@ -67,6 +67,9 @@ struct GamesCatalogView: View {
             guard identifier != nil else { return }
             schedulePendingNavigation()
         }
+        .onChange(of: environment.pendingAppDetailTab) { _, _ in
+            schedulePendingNavigation()
+        }
         .onChange(of: sourceStore.catalogRevision) { _, _ in
             schedulePendingNavigation()
         }
@@ -75,14 +78,13 @@ struct GamesCatalogView: View {
     private func schedulePendingNavigation() {
         Task { @MainActor in
             await Task.yield()
-            guard let identifier = environment.pendingAppDetail else { return }
-            guard let entry = sourceStore.catalog.entry(bundleIdentifier: identifier),
-                entry.app.category == .games
+            guard let identifier = environment.pendingAppDetail,
+                let entry = sourceStore.catalog.entry(bundleIdentifier: identifier),
+                entry.app.category == .games,
+                let request = environment.consumeAppDetail(for: .games, category: entry.app.category)
             else { return }
-            selectedAppSourceFeedURL = environment.pendingAppSourceURL
+            selectedAppSourceFeedURL = request.sourceURL
             selectedApp = entry.app
-            environment.pendingAppDetail = nil
-            environment.pendingAppSourceURL = nil
         }
     }
 

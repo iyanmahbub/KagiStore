@@ -28,33 +28,47 @@ struct SearchFiltersView: View {
     @Binding var compatibilityFilter: SearchCompatibilityFilter
     let sources: [AppSource]
     let categories: [AppCategory]
+    var showsCatalogFilters = true
 
     var body: some View {
         DisclosureGroup("Filters and sorting") {
             Picker("Sort", selection: $sortOrder) {
                 ForEach(SearchSortOrder.allCases) { order in
-                    Text(order.label).tag(order)
+                    Text(LocalizedStringKey(order.label)).tag(order)
                 }
             }
-            Toggle("In Library only", isOn: $installedOnly)
-            Picker("Category", selection: $categoryFilter) {
-                Text("All categories").tag(nil as AppCategory?)
-                ForEach(categories, id: \.self) { category in
-                    Text(category.displayName).tag(Optional(category))
+            if showsCatalogFilters {
+                Toggle("In Library only", isOn: $installedOnly)
+                Picker("Category", selection: $categoryFilter) {
+                    Text("All categories").tag(nil as AppCategory?)
+                    ForEach(categories, id: \.self) { category in
+                        Text(LocalizedStringKey(category.displayName)).tag(Optional(category))
+                    }
+                    if let categoryFilter, !categories.contains(categoryFilter) {
+                        Text(LocalizedStringKey(categoryFilter.displayName)).tag(Optional(categoryFilter))
+                    }
                 }
-            }
-            Picker("Source", selection: $sourceFilter) {
-                Text("All sources").tag(nil as URL?)
-                ForEach(sources) { source in
-                    Text(source.name).tag(Optional(source.id))
+                Picker("Source", selection: $sourceFilter) {
+                    Text("All sources").tag(nil as URL?)
+                    ForEach(sources) { source in
+                        Text(source.name).tag(Optional(source.id))
+                    }
+                    if let sourceFilter, !sources.contains(where: { $0.id == sourceFilter }) {
+                        Text(sourceFilter.host ?? NSLocalizedString("Unavailable source", comment: ""))
+                            .tag(Optional(sourceFilter))
+                    }
                 }
-            }
-            Picker("iOS compatibility", selection: $compatibilityFilter) {
-                ForEach(SearchCompatibilityFilter.allCases, id: \.self) { filter in
-                    Text(filter.label).tag(filter)
+                Picker("iOS compatibility", selection: $compatibilityFilter) {
+                    ForEach(SearchCompatibilityFilter.allCases, id: \.self) { filter in
+                        Text(LocalizedStringKey(filter.label)).tag(filter)
+                    }
                 }
+                Text("Catalog filters apply only to app and game results; other scopes are not filtered.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
             }
         }
         .font(.subheadline)
+        .accessibilityIdentifier("search.filters")
     }
 }

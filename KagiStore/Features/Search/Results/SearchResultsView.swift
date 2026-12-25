@@ -20,32 +20,63 @@ struct SearchResultsView: View {
         case .app(let id), .game(let id): bundleIdentifier = id
         default: return nil
         }
+        if let sourceID = result.sourceID {
+            return sourceStore.catalog.sources.first { $0.id == sourceID }?
+                .app(withBundleIdentifier: bundleIdentifier)
+        }
         return sourceStore.catalog.entry(bundleIdentifier: bundleIdentifier)?.app
     }
 
     var body: some View {
         if results.isEmpty {
-            ContentUnavailableView("No Results", systemImage: "questionmark.circle")
+            ContentUnavailableView("No Results", systemImage: "magnifyingglass")
+                .accessibilityIdentifier("search.empty")
         } else {
             ForEach(results) { result in
+                let app = storeApp(for: result)
                 Button {
                     onSelect(result)
                 } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label(result.title, systemImage: icon(for: result.destination))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                        Text(result.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 25)
+                    HStack(spacing: Theme.Spacing.medium) {
+                        if let app {
+                            AppIconView(url: app.iconURL, size: 42)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: icon(for: result.destination))
+                                .font(.title3)
+                                .foregroundStyle(Theme.accent)
+                                .frame(width: 42, height: 42)
+                                .background(Theme.tintSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
+                            Text(result.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.primary)
+                                .lineLimit(2)
+                            Text(result.localizedSubtitle)
+                                .font(.caption)
+                                .foregroundStyle(Theme.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.tertiary)
+                            .accessibilityHidden(true)
                     }
+                    .padding(Theme.Spacing.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .storeAppActions(for: storeApp(for: result), sourceURL: result.sourceID) {
+                .storeAppActions(for: app, sourceURL: result.sourceID) {
                     onSelect(result)
                 }
-                .accessibilityLabel("\(result.title), \(result.subtitle)")
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("\(result.title), \(result.localizedSubtitle)")
+                .accessibilityIdentifier("search.result.\(result.id)")
             }
         }
     }

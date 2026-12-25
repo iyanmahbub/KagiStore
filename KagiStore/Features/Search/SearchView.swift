@@ -27,7 +27,8 @@ struct SearchView: View {
     @State private var resultLimit = 50
     @State private var searchResults: [SearchResult] = []
     @State private var matchingSuggestions: [String] = []
-    @State private var isSearching = false
+    @State private var completedSearchTaskID: String?
+    @State private var completedSuggestionsTaskID: String?
     @State private var showSourceDiscovery = false
 
     private var activityRecords: [SearchActivityRecord] {
@@ -73,7 +74,8 @@ struct SearchView: View {
     }
 
     private var activitySignature: String {
-        activityRecords.map { "\($0.id):\($0.title):\($0.status):\($0.searchableText)" }
+        guard scope == .all || scope == .activity else { return "" }
+        return activityRecords.map { "\($0.id):\($0.title):\($0.status):\($0.searchableText)" }
             .joined(separator: ";")
     }
 
@@ -133,10 +135,18 @@ struct SearchView: View {
             categoryFilter?.rawValue ?? "all-categories",
             compatibilityFilter.rawValue, currentOSVersion,
             String(sourceStore.catalogRevision), String(sourceStore.recordsRevision),
-            String(libraryStore.revision), String(signingStore.identityRevision),
-            activitySignature, recents.terms.joined(separator: "|"),
+            String(libraryStore.revision),
+            String(scope == .all || scope == .certificates ? signingStore.identityRevision : 0),
+            activitySignature,
         ].joined(separator: "\u{1F}")
     }
+
+    private var suggestionsTaskID: String {
+        [searchText, String(sourceStore.catalogRevision), recents.terms.joined(separator: "\u{1F}")]
+            .joined(separator: "\u{1E}")
+    }
+
+    private var isSearching: Bool { completedSearchTaskID != searchTaskID }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -155,13 +165,18 @@ struct SearchView: View {
                 .environmentObject(sourceStore)
         }
         .task(id: searchTaskID) {
-            isSearching = true
-            if !searchText.trimmed.isEmpty {
-                do {
-                    try await Task.sleep(nanoseconds: 220_000_000)
-                } catch {
-                    return
-                }
+            let taskID = searchTaskID
+            if searchText.trimmed.isEmpty {
+                guard !Task.isCancelled, taskID == searchTaskID else { return }
+                searchResults = []
+                resultLimit = 50
+                completedSearchTaskID = taskID
+                return
+            }
+            do {
+                try await Task.sleep(nanoseconds: 220_000_000)
+            } catch {
+                return
             }
             let certificateNames = signingStore.identities.map { $0.commonName ?? $0.label }
             let snapshot = sourceStore.catalog
@@ -182,17 +197,22 @@ struct SearchView: View {
                 categoryFilter: categoryFilter,
                 compatibilityFilter: compatibilityFilter,
                 currentOSVersion: currentOSVersion,
-                activityRecords: activityRecords,
+                activityRecords: scope == .all || scope == .activity ? activityRecords : [],
                 activityRevision: activitySignature)
+            guard !Task.isCancelled, taskID == searchTaskID else { return }
+            searchResults = results
+            resultLimit = 50
+            completedSearchTaskID = taskID
+        }
+        .task(id: suggestionsTaskID) {
+            let taskID = suggestionsTaskID
             let suggestions = await SearchQueryService.shared.suggestions(
                 recents.terms,
                 matching: searchText,
-                catalog: snapshot)
-            guard !Task.isCancelled else { return }
-            searchResults = results
+                catalog: sourceStore.catalog)
+            guard !Task.isCancelled, taskID == suggestionsTaskID else { return }
             matchingSuggestions = suggestions
-            resultLimit = 50
-            isSearching = false
+            completedSuggestionsTaskID = taskID
         }
     }
 
@@ -206,13 +226,14 @@ struct SearchView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.warning)
             }
-            SearchBarView(text: $searchText, placeholder: "Search apps, games, sources, certificates")
+            SearchBarView(text: $searchText, placeholder: "Search apps, games, sources, certificates", accessibilityID: "search")
             Picker("Scope", selection: scopeSelection) {
                 ForEach(SearchScope.allCases) { scope in
-                    Text(scope.label).tag(scope)
+                    Text(LocalizedStringKey(scope.label)).tag(scope)
                 }
             }
             .pickerStyle(.menu)
+            .accessibilityIdentifier("search.scope")
             if scope == .sources {
                 Section {
                     Button {
@@ -238,23 +259,28 @@ struct SearchView: View {
                 categoryFilter: $categoryFilter,
                 compatibilityFilter: $compatibilityFilter,
                 sources: sourceStore.catalog.sources,
-                categories: sourceStore.catalog.availableCategories)
+                categories: sourceStore.catalog.availableCategories,
+                showsCatalogFilters: scope.supportsCatalogFilters)
 
             if searchText.trimmed.isEmpty {
                 recentsSection
             } else {
-                SearchSuggestionsView(suggestions: matchingSuggestions) { term in
-                    searchText = term
-                    recents.record(term)
+                if completedSuggestionsTaskID == suggestionsTaskID, !matchingSuggestions.isEmpty {
+                    SearchSuggestionsView(suggestions: matchingSuggestions) { term in
+                        searchText = term
+                        recents.record(term)
+                    }
                 }
                 if isSearching {
-                    HStack(spacing: 10) {
+                    HStack(spacing: Theme.Spacing.small) {
                         ProgressView()
                         Text("Searching apps, sources, Library, and activity…")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("search.progress")
                 } else {
                     SearchResultsView(results: Array(searchResults.prefix(resultLimit))) { result in
                         recents.record(searchText)
@@ -265,6 +291,7 @@ struct SearchView: View {
                     Button("Show more results") { resultLimit += 50 }
                         .frame(maxWidth: .infinity)
                         .font(.subheadline.weight(.medium))
+                        .accessibilityIdentifier("search.more")
                 }
             }
         }
@@ -279,12 +306,10 @@ struct SearchView: View {
     private func open(_ result: SearchResult) {
         switch result.destination {
         case .app(let bundleIdentifier):
-            environment.pendingAppDetail = bundleIdentifier
-            environment.pendingAppSourceURL = result.sourceID
+            environment.requestAppDetail(bundleIdentifier: bundleIdentifier, sourceURL: result.sourceID, tab: .apps)
             environment.pendingRoute = .apps
         case .game(let bundleIdentifier):
-            environment.pendingAppDetail = bundleIdentifier
-            environment.pendingAppSourceURL = result.sourceID
+            environment.requestAppDetail(bundleIdentifier: bundleIdentifier, sourceURL: result.sourceID, tab: .games)
             environment.pendingRoute = .games
         case .library(let bundleIdentifier):
             environment.pendingLibraryDetail = bundleIdentifier

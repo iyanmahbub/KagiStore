@@ -24,6 +24,10 @@ enum SearchScope: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .activity: "Activity"
         }
     }
+
+    var supportsCatalogFilters: Bool {
+        self == .all || self == .apps || self == .games
+    }
 }
 
 enum SearchCompatibilityFilter: String, CaseIterable, Hashable, Sendable {
@@ -56,10 +60,13 @@ struct SearchResult: Identifiable, Hashable, Sendable {
     let sourceID: URL?
     let sortDate: Date?
     let relevance: Int
+    private let subtitleKey: String?
+    private let subtitleArguments: [String]
 
     init(
         title: String, subtitle: String, destination: SearchResultDestination,
-        sourceID: URL? = nil, sortDate: Date? = nil, relevance: Int = 0
+        sourceID: URL? = nil, sortDate: Date? = nil, relevance: Int = 0,
+        subtitleKey: String? = nil, subtitleArguments: [String] = []
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -67,6 +74,32 @@ struct SearchResult: Identifiable, Hashable, Sendable {
         self.sourceID = sourceID
         self.sortDate = sortDate
         self.relevance = relevance
+        self.subtitleKey = subtitleKey
+        self.subtitleArguments = subtitleArguments
+    }
+
+    /// Raw subtitles remain stable for indexing and tests. Localization is
+    /// resolved when rendered, so a cached actor result is locale-independent.
+    var localizedSubtitle: String {
+        guard let subtitleKey else { return subtitle }
+        let format = NSLocalizedString(subtitleKey, comment: "")
+        guard !subtitleArguments.isEmpty else { return format }
+        return String(format: format, arguments: subtitleArguments.map { $0 as CVarArg })
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.title == rhs.title && lhs.subtitle == rhs.subtitle
+            && lhs.destination == rhs.destination && lhs.sourceID == rhs.sourceID
+            && lhs.sortDate == rhs.sortDate && lhs.relevance == rhs.relevance
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(title)
+        hasher.combine(subtitle)
+        hasher.combine(destination)
+        hasher.combine(sourceID)
+        hasher.combine(sortDate)
+        hasher.combine(relevance)
     }
 
     var id: String {
@@ -160,6 +193,7 @@ actor SearchQueryService {
 
         if scope == .apps || scope == .games || scope == .all {
             let query = AppsScopeQuery(term)
+            let matchingCategories = Set(AppCategory.allCases.filter { $0.matchesSearchTerm(term) })
             for entry in catalog.entries {
                 guard scope != .games || entry.app.category == .games,
                     categoryFilter == nil || entry.app.category == categoryFilter,
@@ -168,11 +202,12 @@ actor SearchQueryService {
                         entry.newestVersion?.minOSVersion,
                         filter: compatibilityFilter,
                         currentOSVersion: currentOSVersion),
-                    query.matches(
+                    (query.matches(
                         appName: entry.app.name,
                         bundleIdentifier: entry.app.bundleIdentifier,
                         developerName: entry.app.developerName,
                         subtitle: entry.app.subtitle)
+                        || matchingCategories.contains(entry.app.category))
                 else { continue }
 
                 let installed = installedByBundle[entry.app.bundleIdentifier]
@@ -186,32 +221,42 @@ actor SearchQueryService {
                 let status = installed == nil
                     ? "App · \(entry.app.bundleIdentifier)\(sourceLabel)"
                     : "In Library · \(entry.app.bundleIdentifier)\(sourceLabel)"
+                let subtitleKey = installed == nil ? "App · %@" : "In Library · %@"
                 let destination: SearchResultDestination = scope == .games
+                    || (scope == .all && entry.app.category == .games)
                     ? .game(bundleIdentifier: entry.app.bundleIdentifier)
                     : .app(bundleIdentifier: entry.app.bundleIdentifier)
+                let relevance = relevanceScore(
+                    title: entry.app.name,
+                    searchable: [entry.app.bundleIdentifier, entry.app.developerName, entry.app.subtitle]
+                        .compactMap { $0 }.joined(separator: " "),
+                    term: term)
                 matches.append(SearchResult(
                     title: entry.app.name,
                     subtitle: status,
                     destination: destination,
                     sourceID: selectedSource,
                     sortDate: entry.newestVersion?.date,
-                    relevance: relevanceScore(
-                        title: entry.app.name,
-                        searchable: [entry.app.bundleIdentifier, entry.app.developerName, entry.app.subtitle]
-                            .compactMap { $0 }.joined(separator: " "),
-                        term: term)))
+                    relevance: relevance == 0 && matchingCategories.contains(entry.app.category) ? 10 : relevance,
+                    subtitleKey: subtitleKey,
+                    subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
             }
         }
 
         if scope == .library || scope == .all {
             let query = LibraryScopeQuery(term)
-            let catalogBundles = Set(catalog.entries.map(\.app.bundleIdentifier))
+            let matchedCatalogBundles = Set(matches.compactMap { result -> String? in
+                switch result.destination {
+                case .app(let identifier), .game(let identifier): return identifier
+                default: return nil
+                }
+            })
             for entry in library where query.matches(entryName: entry.name)
                 || entry.bundleIdentifier.localizedCaseInsensitiveContains(term)
             {
-                // A Store app with the same bundle ID opens its Store detail,
-                // which can present the current Get/Update action.
-                if scope == .all && catalogBundles.contains(entry.bundleIdentifier) { continue }
+                // Prefer the Store detail when the same app already matched;
+                // a distinct Library name must still be searchable when it did not.
+                if scope == .all && matchedCatalogBundles.contains(entry.bundleIdentifier) { continue }
                 matches.append(SearchResult(
                     title: entry.name,
                     subtitle: "Library · \(entry.bundleIdentifier) · \(entry.versionString)",
@@ -219,7 +264,9 @@ actor SearchQueryService {
                     sourceID: originURL(entry.origin),
                     sortDate: entry.importedAt,
                     relevance: relevanceScore(
-                        title: entry.name, searchable: entry.bundleIdentifier, term: term)))
+                        title: entry.name, searchable: entry.bundleIdentifier, term: term),
+                    subtitleKey: "Library · %@ · %@",
+                    subtitleArguments: [entry.bundleIdentifier, entry.versionString]))
             }
         }
 
@@ -238,7 +285,8 @@ actor SearchQueryService {
                         title: source.displayName,
                         searchable: [source.feedURL.host, source.feedURL.path]
                             .compactMap { $0 }.joined(separator: " "),
-                        term: term)))
+                        term: term),
+                    subtitleKey: source.lastError == nil ? "Source" : "Source · refresh issue"))
             }
         }
 
@@ -249,7 +297,8 @@ actor SearchQueryService {
                     title: name,
                     subtitle: "Signing identity",
                     destination: .certificate(name),
-                    relevance: relevanceScore(title: name, searchable: name, term: term)))
+                    relevance: relevanceScore(title: name, searchable: name, term: term),
+                    subtitleKey: "Signing identity"))
             }
         }
 
@@ -267,7 +316,8 @@ actor SearchQueryService {
                     relevance: relevanceScore(
                         title: activity.title,
                         searchable: "\(activity.searchableText) \(activity.status)",
-                        term: term)))
+                        term: term),
+                    subtitleKey: activity.status))
             }
         }
 
@@ -308,19 +358,25 @@ actor SearchQueryService {
         let prefix = rawPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prefix.isEmpty, limit > 0 else { return [] }
         var values: [String] = []
-        for term in recentTerms where term.range(
-            of: prefix, options: [.caseInsensitive, .anchored]) != nil
-        {
-            if term.caseInsensitiveCompare(prefix) != .orderedSame { values.append(term) }
+        var seen = Set<String>()
+        func append(_ candidate: String) {
+            guard candidate.caseInsensitiveCompare(prefix) != .orderedSame,
+                candidate.range(of: prefix, options: [.caseInsensitive, .anchored]) != nil,
+                seen.insert(candidate.lowercased()).inserted
+            else { return }
+            values.append(candidate)
+        }
+        for term in recentTerms {
+            append(term)
+            if values.count >= limit { return values }
         }
         for entry in catalog.entries {
-            for candidate in [entry.app.name, entry.app.developerName].compactMap({ $0 })
-            where candidate.range(of: prefix, options: [.caseInsensitive, .anchored]) != nil {
-                values.append(candidate)
+            for candidate in [entry.app.name, entry.app.developerName].compactMap({ $0 }) {
+                append(candidate)
+                if values.count >= limit { return values }
             }
         }
-        var seen = Set<String>()
-        return values.filter { seen.insert($0.lowercased()).inserted }.prefix(limit).map { $0 }
+        return values
     }
 
     private func compatibilityMatches(

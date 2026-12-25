@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import Foundation
+import KagiStoreKit
 
 /// Search scope over app identity and feed-published descriptive metadata.
 struct AppsScopeQuery {
@@ -21,9 +22,11 @@ struct AppsScopeQuery {
 
     func matches(
         appName: String, bundleIdentifier: String,
-        developerName: String? = nil, subtitle: String? = nil
+        developerName: String? = nil, subtitle: String? = nil,
+        category: AppCategory? = nil
     ) -> Bool {
         contains(appName) || contains(bundleIdentifier)
             || contains(developerName) || contains(subtitle)
+            || (category?.matchesSearchTerm(term) ?? false)
     }
 }

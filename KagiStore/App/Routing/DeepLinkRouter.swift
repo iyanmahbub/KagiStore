@@ -178,6 +178,20 @@ enum DeepLinkRouter {
 // the Profile Hub orbit (certificates, tools, settings) that retired
 // as root tabs.
 
+/// Apps and Games both retain their hosts. Only the requested tab may consume
+/// an app detail; legacy untargeted requests still use the catalog category.
+enum AppDetailNavigation {
+    static func accepts(_ tab: RootTab, target: RootTab?, category: AppCategory) -> Bool {
+        guard tab == .apps || tab == .games else { return false }
+        if let target { return tab == target }
+        switch tab {
+        case .apps: return category != .games
+        case .games: return category == .games
+        default: return false
+        }
+    }
+}
+
 extension AppRoute {
     /// The root tab the shell selects for this route.
     var rootTab: RootTab {

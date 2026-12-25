@@ -165,8 +165,8 @@ public struct SourceCatalog: Sendable {
         return entries[position]
     }
 
-    /// Case-insensitive search over names, subtitles, developers, and
-    /// bundle identifiers.
+    /// Case-insensitive search over names, subtitles, developers, categories,
+    /// and bundle identifiers.
     public func search(_ query: String) -> [Entry] {
         search(query, category: nil)
     }
@@ -178,11 +178,13 @@ public struct SourceCatalog: Sendable {
         let candidates = category.map { entries(category: $0) } ?? entries
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return candidates }
+        let matchingCategories = Set(AppCategory.allCases.filter { $0.matchesSearchTerm(needle) })
         return candidates.filter { entry in
             entry.app.name.localizedCaseInsensitiveContains(needle)
                 || entry.app.subtitle?.localizedCaseInsensitiveContains(needle) == true
                 || entry.app.developerName?.localizedCaseInsensitiveContains(needle) == true
                 || entry.app.bundleIdentifier.localizedCaseInsensitiveContains(needle)
+                || matchingCategories.contains(entry.app.category)
         }
     }
 

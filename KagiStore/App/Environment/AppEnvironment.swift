@@ -64,11 +64,13 @@ final class AppEnvironment: ObservableObject {
 
     /// Navigation path pushed by deep links, consumed by the root view.
     @Published var pendingRoute: AppRoute?
-    /// A deep-linked app detail: the shell selects the Apps tab, which
-    /// opens the detail sheet once it appears and clears this.
+    /// An app detail requested by a deep link or Search. The targeted tab
+    /// opens it once its catalog is available and clears the request.
     @Published var pendingAppDetail: String?
     /// Feed identity selected with a Search hit; the app detail preselects it.
     @Published var pendingAppSourceURL: URL?
+    /// Disambiguates Apps and Games when both UIKit-hosted tabs are retained.
+    @Published var pendingAppDetailTab: RootTab?
     /// Opens the Library's existing queue/history sheet after a Search activity hit.
     @Published var pendingDownloadsOpen = false
     /// Stable download or signing-history UUID selected from Search.
@@ -283,6 +285,25 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
+    /// Registers a detail request before publishing its identifier so retained
+    /// tabs can determine ownership without racing for the same bundle ID.
+    func requestAppDetail(bundleIdentifier: String, sourceURL: URL? = nil, tab: RootTab) {
+        pendingAppDetailTab = tab
+        pendingAppSourceURL = sourceURL
+        pendingAppDetail = bundleIdentifier
+    }
+
+    /// Called only after the target tab has located the requested catalog entry.
+    func consumeAppDetail(for tab: RootTab, category: AppCategory) -> (bundleIdentifier: String, sourceURL: URL?)? {
+        guard let identifier = pendingAppDetail,
+            AppDetailNavigation.accepts(tab, target: pendingAppDetailTab, category: category) else { return nil }
+        let sourceURL = pendingAppSourceURL
+        pendingAppDetail = nil
+        pendingAppSourceURL = nil
+        pendingAppDetailTab = nil
+        return (identifier, sourceURL)
+    }
+
     /// Dispatches `kagistore://` links: pure routes navigate, the rest are
     /// applied to their store and then land on a sensible screen.
     func handleDeepLink(_ url: URL) {
@@ -307,8 +328,8 @@ final class AppEnvironment: ObservableObject {
         log.info("deeplink", "Received \(url.host ?? "link")")
         switch action {
         case .openApp(let identifier):
+            requestAppDetail(bundleIdentifier: identifier, tab: .apps)
             pendingRoute = .appDetail(bundleIdentifier: identifier)
-            pendingAppDetail = identifier
         case .route(let route):
             pendingRoute = route
         case .installRemote, .addSource, .refresh, .certificate:

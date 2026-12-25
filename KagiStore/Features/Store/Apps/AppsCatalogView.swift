@@ -79,6 +79,12 @@ struct AppsCatalogView: View {
         .onChange(of: environment.pendingAppSourceURL) { _, _ in
             schedulePendingNavigation()
         }
+        .onChange(of: environment.pendingAppDetailTab) { _, _ in
+            schedulePendingNavigation()
+        }
+        .onChange(of: sourceStore.catalogRevision) { _, _ in
+            schedulePendingNavigation()
+        }
         .task(id: resultsTaskID) {
             let taskID = resultsTaskID
             let snapshot = sourceStore.catalog
@@ -167,21 +173,14 @@ struct AppsCatalogView: View {
                 environment.pendingSourcesOpen = false
                 showSourceSheet = true
             }
-            if let identifier = environment.pendingAppDetail {
-                environment.pendingAppDetail = nil
-                let sourceURL = environment.pendingAppSourceURL
-                environment.pendingAppSourceURL = nil
-                presentDetail(identifier, sourceFeedURL: sourceURL)
+            if let identifier = environment.pendingAppDetail,
+                let entry = sourceStore.catalog.entry(bundleIdentifier: identifier),
+                let request = environment.consumeAppDetail(for: .apps, category: entry.app.category)
+            {
+                selectedAppSourceFeedURL = request.sourceURL
+                selectedApp = entry.app
             }
         }
-    }
-
-    private func presentDetail(_ bundleIdentifier: String, sourceFeedURL: URL? = nil) {
-        guard let entry = sourceStore.catalog.entries.first(where: {
-            $0.app.bundleIdentifier == bundleIdentifier
-        }) else { return }
-        selectedAppSourceFeedURL = sourceFeedURL
-        selectedApp = entry.app
     }
 
     private var categoryBar: some View {

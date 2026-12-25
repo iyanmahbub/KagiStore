@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Foundation
 import XCTest
 
 /// The Apps tab hosts the store browse — the surface search filters
@@ -19,5 +20,26 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertTrue(
             app.staticTexts["store.root.apps"].waitForExistence(timeout: 10),
             "Apps browse should be visible on the Apps tab")
+    }
+
+    @MainActor
+    func testGlobalSearchShowsEmptyResultsAndCanClearTheQuery() {
+        let app = XCUIApplication()
+        app.launch()
+        let search = app.tabBars.buttons["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+        XCTAssertTrue(app.staticTexts["store.root.search"].waitForExistence(timeout: 10))
+        let field = app.textFields["search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("kagistore-unmatched-search-938274")
+        XCTAssertTrue(app.staticTexts["No Results"].waitForExistence(timeout: 10))
+        let clear = app.buttons["search.clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 10))
+        clear.tap()
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: clear)
+        XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
+        XCTAssertTrue(field.exists)
     }
 }
