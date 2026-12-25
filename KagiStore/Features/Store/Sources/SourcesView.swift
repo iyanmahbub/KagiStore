@@ -145,6 +145,7 @@ struct SourcesView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Done") { dismiss() }
+                        .accessibilityIdentifier("sources.close")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     EditButton()
