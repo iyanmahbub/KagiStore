@@ -67,7 +67,7 @@ public final class PKCS12Identity: @unchecked Sendable {
     /// Unlike `label`, this remains unambiguous when two certificates have
     /// the same display name.
     public var stableReference: String {
-        SHA256.hash(data: certificateDER)
+        SHA256.hash(certificateDER)
             .map { String(format: "%02x", $0) }
             .joined()
     }

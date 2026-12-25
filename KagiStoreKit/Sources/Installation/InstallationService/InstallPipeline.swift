@@ -390,13 +390,13 @@ public actor InstallPipeline {
         defer { try? handle.close() }
         var hasher = SHA256()
         while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
-            hasher.update(data: chunk)
+            hasher.process(chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public static func artifactSHA256(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data).map { String(format: "%02x", $0) }.joined()
     }
 
     private func report(_ stage: InstallStage, progress: Double, detail: String?) {

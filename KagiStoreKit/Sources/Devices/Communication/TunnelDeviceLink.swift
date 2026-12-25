@@ -49,6 +49,10 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     public func disconnect() async {
+        setDisconnected()
+    }
+
+    private func setDisconnected() {
         lock.lock()
         storedState = .disconnected
         storedDiagnostics = .unavailable

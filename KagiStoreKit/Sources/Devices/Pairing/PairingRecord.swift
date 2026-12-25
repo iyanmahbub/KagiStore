@@ -291,7 +291,7 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     }
 
     private static func stableTag(for identity: String) -> String {
-        SHA256.hash(data: Data(identity.utf8)).prefix(12)
+        SHA256.hash(Data(identity.utf8)).prefix(12)
             .map { String(format: "%02x", $0) }
             .joined()
     }

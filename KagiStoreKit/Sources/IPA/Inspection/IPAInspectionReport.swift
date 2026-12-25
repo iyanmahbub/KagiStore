@@ -217,7 +217,7 @@ public struct IPAInspectionService: Sendable {
         {
             parsedMainProfile = profile
             let certDigests = profile.developerCertificates.map { cert in
-                SHA256.hash(data: cert).map { String(format: "%02x", $0) }.joined()
+                SHA256.hash(cert).map { String(format: "%02x", $0) }.joined()
             }.sorted()
             let profileEntitlements = profile.entitlements
             for (key, value) in embeddedEntitlements {

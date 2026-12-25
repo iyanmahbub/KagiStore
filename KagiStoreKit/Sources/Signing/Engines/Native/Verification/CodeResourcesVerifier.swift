@@ -326,7 +326,7 @@ enum CodeResourcesVerifier {
         }
         let digest = Digests(
             sha1: Data(Insecure.SHA1.hash(data: bytes)),
-            sha256: Data(SHA256.hash(data: bytes)))
+            sha256: Data(SHA256.hash(bytes)))
         totalBytesRead += Int64(bytes.count)
         digestCache[entry.name] = digest
         return digest

@@ -539,7 +539,7 @@ public struct AppCompatibilityPassportService: Sendable {
     }
 
     private static func sha256(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func defaultDirectoryURL() -> URL {

@@ -691,7 +691,7 @@ public enum PackageComparisonService {
                     cancellationCheck: { if Task.isCancelled { throw CancellationError() } })
             else { return nil }
             total += entry.uncompressedSize
-            let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            let hash = SHA256.hash(bytes).map { String(format: "%02x", $0) }.joined()
             result[path] = hash
         }
         return result

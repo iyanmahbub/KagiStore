@@ -549,7 +549,7 @@ enum BundleSigningSupport {
             to:
                 signatureDirectory
                 .appendingPathComponent("CodeResources"), options: .atomic)
-        return Data(SHA256.hash(data: seal))
+        return Data(SHA256.hash(seal))
     }
 
     // MARK: - Contexts

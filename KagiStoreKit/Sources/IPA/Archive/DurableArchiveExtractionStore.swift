@@ -226,7 +226,7 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
                     throw ExtractionError.sourceTooLarge
                 }
                 try output.write(contentsOf: bytes)
-                hasher.update(data: bytes)
+                hasher.process(bytes)
                 copied = next
                 onCopyProgress?(copied, identityBefore.sourceByteCount)
             }
@@ -733,7 +733,7 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return hex(SHA256.hash(data: try encoder.encode(plan)))
+        return hex(SHA256.hash(try encoder.encode(plan)))
     }
 
     private static func isSafePrefix(_ prefix: String) -> Bool {
@@ -746,7 +746,7 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
     }
 
     private static func pathFingerprint(_ url: URL) -> String {
-        hex(SHA256.hash(data: Data(url.standardizedFileURL.path.utf8)))
+        hex(SHA256.hash(Data(url.standardizedFileURL.path.utf8)))
     }
 
     private static func fileResourceIdentifier(_ url: URL) -> String? {
@@ -765,7 +765,7 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
             size >= 0
         else { throw ExtractionError.unsupportedSource }
         return SourceIdentity(
-            sourceLocatorSHA256: hex(SHA256.hash(data: Data(url.standardizedFileURL.path.utf8))),
+            sourceLocatorSHA256: hex(SHA256.hash(Data(url.standardizedFileURL.path.utf8))),
             sourceName: url.lastPathComponent,
             sourceByteCount: size,
             sourceModifiedAt: values.contentModificationDate,
@@ -787,7 +787,7 @@ public final class DurableArchiveExtractionStore: @unchecked Sendable {
         defer { try? handle.close() }
         var hasher = SHA256()
         while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-            hasher.update(data: chunk)
+            hasher.process(chunk)
         }
         return hex(hasher.finalize())
     }

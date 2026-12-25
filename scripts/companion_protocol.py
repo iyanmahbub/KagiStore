@@ -264,7 +264,9 @@ class TLSStreamTransport:
             raise HostIdentityError("host certificate or DNS identity rejected") from error
         except ssl.SSLError as error:
             reason = str(getattr(error, "reason", "")).upper()
-            if any(token in reason for token in ("BAD_RECORD_MAC", "DECRYPTION_FAILED", "BAD_DECRYPT")):
+            if any(token in reason for token in (
+                "BAD_RECORD_MAC", "DECRYPTION_FAILED", "BAD_DECRYPT", "RECORD_LAYER_FAILURE"
+            )):
                 raise MessageIntegrityError("TLS record authentication failed") from error
             raise PeerAuthenticationError("TLS 1.3 mutual authentication failed") from error
         except (OSError, asyncio.TimeoutError) as error:

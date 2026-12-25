@@ -282,7 +282,7 @@ public enum CertificateProfileLifecycle {
     }
 
     public static func fingerprint(_ certificateDER: Data) -> String {
-        SHA256.hash(data: certificateDER).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(certificateDER).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Expiration impact for a saved per-bundle identity preference. Equality
