@@ -18,5 +18,32 @@ final class StoreTests: XCTestCase {
             "Today tab should be present")
         tab.tap()
         XCTAssertTrue(tab.isSelected)
+        XCTAssertTrue(app.staticTexts["store.root.today"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testTodayCollectionsShortcutOpensTheExistingManager() {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 15))
+        let collections = app.buttons["store.shelf.collections"]
+        XCTAssertTrue(collections.waitForExistence(timeout: 10))
+        collections.tap()
+        XCTAssertTrue(app.navigationBars["Collections"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["store.root.today"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    func testGamesAndAppsKeepTheirOwnRootHeaders() {
+        let app = XCUIApplication()
+        app.launch()
+        let games = app.tabBars.buttons["Games"]
+        XCTAssertTrue(games.waitForExistence(timeout: 15))
+        games.tap()
+        XCTAssertTrue(app.staticTexts["store.root.games"].waitForExistence(timeout: 10))
+        let apps = app.tabBars.buttons["Apps"]
+        apps.tap()
+        XCTAssertTrue(app.staticTexts["store.root.apps"].waitForExistence(timeout: 10))
     }
 }

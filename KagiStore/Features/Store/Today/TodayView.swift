@@ -21,21 +21,20 @@ struct TodayView: View {
     @State private var searchText = ""
     @State private var selectedCategory: AppCategory?
     @State private var selectedApp: StoreApp?
-    @State private var selectedShelf: ShelfDestination?
+    @State private var selectedShelf: StoreShelfDestination?
+    @State private var selectedPublisher: SourceCatalog.Editorial.Publisher?
     @State private var results: [SourceCatalog.Entry] = []
+    @State private var completedResultsTaskID: String?
 
     private var resultsTaskID: String {
         "\(sourceStore.catalogRevision)|\(selectedCategory?.rawValue ?? "all")|\(searchText)"
     }
 
-    private enum ShelfDestination: String, Identifiable {
-        case categories
-        case charts
-        case collections
-        case featured
-
-        var id: String { rawValue }
+    private var isBrowsing: Bool {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedCategory == nil
     }
+
+    private var isResultsPending: Bool { completedResultsTaskID != resultsTaskID }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -60,16 +59,21 @@ struct TodayView: View {
             AppDetailsView(app: app)
         }
         .sheet(item: $selectedShelf) { destination in
-            shelfDestination(destination)
+            StoreShelfView(destination: destination) { selectedShelf = nil }
+        }
+        .sheet(item: $selectedPublisher) { publisher in
+            StorePublisherView(publisher: publisher) { selectedPublisher = nil }
         }
         .task(id: resultsTaskID) {
+            let taskID = resultsTaskID
             let snapshot = sourceStore.catalog
             let matching = await SourceCatalogSearchService.shared.search(
                 catalog: snapshot,
                 query: searchText,
                 category: selectedCategory)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, taskID == resultsTaskID else { return }
             results = matching
+            completedResultsTaskID = taskID
         }
     }
 
@@ -77,9 +81,9 @@ struct TodayView: View {
         List {
             SourceRefreshBanner()
             SearchBarView(text: $searchText, placeholder: "Search apps and developers")
-            browseSection
 
             if sourceStore.catalog.entries.isEmpty {
+                browseSection
                 EmptyStateView(
                     icon: "square.stack.3d.up.slash",
                     title: sourceStore.isRefreshing ? "Loading sources…" : "No sources yet",
@@ -87,28 +91,45 @@ struct TodayView: View {
                         "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
                     .padding(.top, 28)
             } else {
-                categoryBar
-                if searchText.isEmpty, selectedCategory == nil,
-                    !sourceStore.catalog.featuredEntries().isEmpty
-                {
-                    featuredSection
+                if isBrowsing, let hero = sourceStore.catalog.editorial.hero {
+                    StoreEditorialHero(hero: hero) { selectedApp = $0 }
                 }
-                if !newsItems.isEmpty, searchText.isEmpty,
+                browseSection
+                categoryBar
+                if isBrowsing {
+                    if !featuredEntries.isEmpty { featuredSection }
+                    if !noteworthyEntries.isEmpty { noteworthySection }
+                    if !recentEntries.isEmpty { recentSection }
+                    if !sourceStore.catalog.editorial.publishers.isEmpty { publisherSection }
+                }
+                if !newsItems.isEmpty, searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                     environment.buildConfiguration.flag("SourceNews", default: true)
                 {
                     newsSection
                 }
-                ForEach(results, id: \.app.bundleIdentifier) { entry in
-                    Button {
-                        selectedApp = entry.app
-                    } label: {
-                        StoreAppRow(entry: entry)
+                if isBrowsing, !sourceStore.catalog.availableCategories.isEmpty { categorySection }
+                if isResultsPending {
+                    ProgressView(LocalizedStringKey(isBrowsing ? "Loading apps…" : "Searching…"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Spacing.section)
+                } else if results.isEmpty, !isBrowsing {
+                    EmptyStateView(
+                        icon: "magnifyingglass", title: "No matching apps",
+                        message: "Try a different name, developer, or category.")
+                } else if !results.isEmpty {
+                    SectionHeader(title: isBrowsing ? "All Apps" : (selectedCategory?.displayName ?? "Search Results"))
+                    ForEach(results, id: \.app.bundleIdentifier) { entry in
+                        Button {
+                            selectedApp = entry.app
+                        } label: {
+                            StoreAppRow(entry: entry)
+                        }
+                        .buttonStyle(.plain)
+                        .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
+                            selectedApp = entry.app
+                        }
+                        .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
                     }
-                    .buttonStyle(.plain)
-                    .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                        selectedApp = entry.app
-                    }
-                    .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
                 }
             }
         }
@@ -142,7 +163,7 @@ struct TodayView: View {
     }
 
     private func shelfLabel(_ title: String, icon: String) -> some View {
-        Label(title, systemImage: icon)
+        Label { Text(LocalizedStringKey(title)) } icon: { Image(systemName: icon) }
             .font(.subheadline.weight(.medium))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -162,7 +183,7 @@ struct TodayView: View {
     private func shelfLink(
         _ title: String,
         icon: String,
-        destination: ShelfDestination
+        destination: StoreShelfDestination
     ) -> some View {
         Button {
             selectedShelf = destination
@@ -170,44 +191,28 @@ struct TodayView: View {
             shelfLabel(title, icon: icon)
         }
         .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func shelfDestination(_ destination: ShelfDestination) -> some View {
-        NavigationStack {
-            shelfPage(destination)
-                .navigationTitle(destinationTitle(destination))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { selectedShelf = nil }
-                    }
-                }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func destinationTitle(_ destination: ShelfDestination) -> String {
-        switch destination {
-        case .categories: "Categories"
-        case .charts: "Recently Updated"
-        case .collections: "Collections"
-        case .featured: "Featured"
-        }
-    }
-
-    @ViewBuilder
-    private func shelfPage(_ destination: ShelfDestination) -> some View {
-        switch destination {
-        case .categories: CategoriesView()
-        case .charts: ChartsView()
-        case .collections: CollectionsView()
-        case .featured: FeaturedView()
-        }
+        .accessibilityIdentifier("store.shelf.\(destination.rawValue)")
     }
 
     private var newsItems: [SourceNewsItem] {
         sourceStore.catalog.news()
+    }
+
+    private var heroIdentifier: String? { sourceStore.catalog.editorial.hero?.entry.app.bundleIdentifier }
+
+    private var noteworthyEntries: [SourceCatalog.Entry] {
+        sourceStore.catalog.editorial.newAndNoteworthy.filter { $0.app.bundleIdentifier != heroIdentifier }
+    }
+
+    private var featuredEntries: [SourceCatalog.Entry] {
+        let noteworthy = Set(noteworthyEntries.map(\.app.bundleIdentifier))
+        return sourceStore.catalog.editorial.featured.filter {
+            $0.app.bundleIdentifier != heroIdentifier && !noteworthy.contains($0.app.bundleIdentifier)
+        }
+    }
+
+    private var recentEntries: [SourceCatalog.Entry] {
+        Array(sourceStore.catalog.editorial.recent.filter { $0.app.bundleIdentifier != heroIdentifier }.prefix(3))
     }
 
     private func canOpen(_ item: SourceNewsItem) -> Bool {
@@ -249,25 +254,57 @@ struct TodayView: View {
     }
 
     private var featuredSection: some View {
-        let entries = sourceStore.catalog.featuredEntries()
-        return VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Featured by Sources")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(entries, id: \.app.bundleIdentifier) { entry in
-                        Button {
-                            selectedApp = entry.app
-                        } label: {
-                            FeaturedAppCard(entry: entry)
-                        }
-                        .buttonStyle(.plain)
-                        .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                            selectedApp = entry.app
-                        }
-                        .accessibilityLabel("Featured app: \(entry.app.name)")
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            SectionHeader(title: "Featured by Sources", actionTitle: "See All") { selectedShelf = .featured }
+            StoreEditorialRail(entries: featuredEntries) { selectedApp = $0 }
+        }
+    }
+
+    private var noteworthySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            SectionHeader(title: "New & Noteworthy")
+            Text("Featured releases from the past 30 days")
+                .font(.caption)
+                .foregroundStyle(Theme.secondary)
+            ForEach(noteworthyEntries.prefix(3), id: \.app.bundleIdentifier) { entry in
+                Button { selectedApp = entry.app } label: {
+                    StoreEditorialUpdateRow(entry: entry)
+                }
+                .buttonStyle(.plain)
+                .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { selectedApp = entry.app }
+            }
+        }
+    }
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
+            ForEach(recentEntries, id: \.app.bundleIdentifier) { entry in
+                Button { selectedApp = entry.app } label: {
+                    StoreAppRow(entry: entry)
+                }
+                .buttonStyle(.plain)
+                .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { selectedApp = entry.app }
+            }
+        }
+    }
+
+    private var publisherSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            SectionHeader(title: "From the Developers")
+            StorePublisherRail(publishers: sourceStore.catalog.editorial.publishers) { selectedPublisher = $0 }
+        }
+    }
+
+    private var categorySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+            SectionHeader(title: "Explore Categories", actionTitle: "See All") { selectedShelf = .categories }
+            AdaptiveGridLayout {
+                ForEach(sourceStore.catalog.availableCategories.prefix(4), id: \.self) { category in
+                    StoreCategoryTile(category: category, count: sourceStore.catalog.entries(category: category).count) {
+                        selectedCategory = category
                     }
                 }
-                .padding(.vertical, 2)
             }
         }
     }
@@ -277,7 +314,7 @@ struct TodayView: View {
             SectionHeader(title: "From your sources")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(newsItems.prefix(8)) { item in
+                    ForEach(newsItems.prefix(8), id: \.self) { item in
                         if canOpen(item) {
                             Button {
                                 openNews(item)
@@ -293,34 +330,6 @@ struct TodayView: View {
                 }
             }
         }
-    }
-}
-
-private struct FeaturedAppCard: View {
-    let entry: SourceCatalog.Entry
-
-    var body: some View {
-        HStack(spacing: 12) {
-            AppIconView(url: entry.app.iconURL, size: 64)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.app.name)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(entry.app.subtitle ?? entry.app.developerName ?? entry.app.category.displayName)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(Theme.Spacing.compactCard)
-        .frame(width: 260, alignment: .leading)
-        .background(
-            Theme.cardBackground,
-            in: RoundedRectangle(
-                cornerRadius: Theme.Radius.featured,
-                style: .continuous))
-        .accessibilityElement(children: .combine)
     }
 }
 

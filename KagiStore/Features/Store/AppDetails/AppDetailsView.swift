@@ -518,7 +518,7 @@ struct AppDetailsView: View {
     private var appNewsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "News")
-            ForEach(appNews.prefix(5)) { item in
+            ForEach(appNews.prefix(5), id: \.self) { item in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.title)
                         .font(.subheadline.weight(.semibold))

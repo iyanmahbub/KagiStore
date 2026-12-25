@@ -82,9 +82,21 @@ public struct SourceCatalog: Sendable {
     private let entriesByCategory: [AppCategory: [Entry]]
     /// Categories represented by at least one catalog entry, in display order.
     public let availableCategories: [AppCategory]
+    /// Storefront shelves built once with the catalog, rather than during view rendering.
+    public let editorial: Editorial
+    private let editorialByCategory: [AppCategory: Editorial]
+    private let orderedNews: [SourceNewsItem]
 
     public init(sources: [AppSource]) {
+        self.init(sources: sources, referenceDate: Date())
+    }
+
+    public init(sources: [AppSource], referenceDate: Date) {
         self.sources = sources
+        var seenNews = Set<SourceNewsItem>()
+        self.orderedNews = sources.flatMap(\.news)
+            .filter { seenNews.insert($0).inserted }
+            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
 
         var merged: [String: (app: StoreApp, sources: [URL])] = [:]
         var order: [String] = []
@@ -139,6 +151,10 @@ public struct SourceCatalog: Sendable {
         self.availableCategories = AppCategory.allCases.filter {
             categoryEntries[$0]?.isEmpty == false
         }
+        self.editorial = Editorial(entries: sortedEntries, referenceDate: referenceDate)
+        self.editorialByCategory = categoryEntries.mapValues {
+            Editorial(entries: $0, referenceDate: referenceDate)
+        }
     }
 
     public var appCount: Int { entries.count }
@@ -177,7 +193,12 @@ public struct SourceCatalog: Sendable {
 
     /// Apps explicitly marked as featured by their publishing feeds.
     public func featuredEntries() -> [Entry] {
-        entries.filter { $0.app.featured == true }
+        editorial.featured
+    }
+
+    /// Prebuilt storefront shelves for a category, including Games.
+    public func editorial(category: AppCategory) -> Editorial {
+        editorialByCategory[category] ?? .empty
     }
 
     /// Related apps ranked by shared category, publisher, and source coverage.
@@ -216,25 +237,14 @@ public struct SourceCatalog: Sendable {
     /// Entries without a release date are omitted instead of inventing a ranking.
     public func recentlyUpdatedEntries(limit: Int = 50) -> [Entry] {
         guard limit > 0 else { return [] }
-        return
-            entries
-            .filter { $0.newestVersion?.date != nil }
-            .sorted { lhs, rhs in
-                let leftDate = lhs.newestVersion?.date ?? .distantPast
-                let rightDate = rhs.newestVersion?.date ?? .distantPast
-                if leftDate != rightDate { return leftDate > rightDate }
-                return lhs.app.name.localizedCaseInsensitiveCompare(rhs.app.name)
-                    == .orderedAscending
-            }
-            .prefix(limit)
-            .map { $0 }
+        return Array(editorial.recent.prefix(limit))
     }
 
-    /// Every news item from every source, newest first.
+    /// Every distinct news item from every source, newest first. Identical
+    /// stories mirrored by feeds are shown once; distinct stories can share an
+    /// ID, so callers that render them should key by the complete value.
     public func news() -> [SourceNewsItem] {
-        sources
-            .flatMap(\.news)
-            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        orderedNews
     }
 
     /// Every distinct download publication for one exact source version.
@@ -354,7 +364,8 @@ public struct SourceCatalog: Sendable {
             category: primary.category == .other ? secondary.category : primary.category,
             versions: versions,
             websiteURL: primary.websiteURL ?? secondary.websiteURL,
-            featured: primary.featured ?? secondary.featured
+            featured: primary.featured == true || secondary.featured == true
+                ? true : (primary.featured ?? secondary.featured)
         )
     }
 }

@@ -15,11 +15,11 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.title3.weight(.semibold))
             Spacer()
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
+                Button(action: action) { Text(LocalizedStringKey(actionTitle)) }
                     .font(.subheadline)
             }
         }
@@ -37,9 +37,9 @@ struct EmptyStateView: View {
             Image(systemName: icon)
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(Theme.accent)
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.headline)
-            Text(message)
+            Text(LocalizedStringKey(message))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

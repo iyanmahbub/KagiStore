@@ -42,12 +42,13 @@ struct StoreRootBar<Trailing: View>: View {
             }
             .frame(width: 92)
 
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.title2.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("store.root.\(title.lowercased())")
 
             HStack(spacing: 4) {
                 trailing

@@ -178,6 +178,7 @@ enum Theme {
         static let cardWide: CGFloat = 22
         static let rail: CGFloat = 20
         static let hero: CGFloat = 30
+        static let editorial: CGFloat = 24
         static let mark: CGFloat = 14
         static let medium: CGFloat = 12
         static let pill: CGFloat = 999
