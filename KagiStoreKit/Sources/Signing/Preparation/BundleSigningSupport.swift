@@ -322,7 +322,8 @@ enum BundleSigningSupport {
             let selected = try SigningEligibility.assignedProfile(
                 for: identifier,
                 among: extensionProfiles,
-                selectedUUID: profileAssignments[identifier])
+                selectedUUID: profileAssignments[identifier],
+                excludingUUID: mainProfile.uuid)
             try SigningEligibility.validateTeam(
                 identity: identity, profile: selected, deviceUDID: deviceUDID)
             try selected.rawData.write(
@@ -579,7 +580,8 @@ enum BundleSigningSupport {
             selectedProfile = try SigningEligibility.assignedProfile(
                 for: bundleIdentifier,
                 among: extensionProfiles,
-                selectedUUID: profileAssignments[bundleIdentifier])
+                selectedUUID: profileAssignments[bundleIdentifier],
+                excludingUUID: mainProfile.uuid)
         }
         let entitlements = try EntitlementsPolicy.resolve(
             profile: selectedProfile,
@@ -704,6 +706,7 @@ enum BundleSigningSupport {
             request: SigningRequest
         ) throws {
             let originalData = try Data(contentsOf: url)
+            guard MachOImage.looksLikeMachO(originalData) else { return }
             if MachOFatImage.isFatContainer(originalData) {
                 guard MachOFatImage.looksLikeFat(originalData) else {
                     throw StoreError.signingFailed(
@@ -728,7 +731,9 @@ enum BundleSigningSupport {
                             cputype: slice.cputype, cpusubtype: slice.cpusubtype,
                             align: slice.align, data: signed))
                 }
-                guard !patches.isEmpty else { return }
+                guard !patches.isEmpty else {
+                    throw StoreError.signingFailed("universal image has no slices: \(url.lastPathComponent)")
+                }
                 try MachOFatImage.reassemble(patches).write(to: url, options: .atomic)
                 return
             }
@@ -738,16 +743,15 @@ enum BundleSigningSupport {
                     named: url.lastPathComponent,
                     context: context, request: request)
             else {
-                // Not a parseable image — resource blobs and scripts can
-                // look binary without being Mach-O.
-                return
+                throw StoreError.signingFailed(
+                    "Malformed or unsupported Mach-O image: \(url.lastPathComponent)")
             }
             try signed.write(to: url, options: .atomic)
         }
 
         /// Signs one thin image and returns its bytes. Returns nil when the
-        /// file is not a signable Mach-O; throws when it is one that must
-        /// not be signed (FairPlay-encrypted, unconverged signature).
+        /// file is not a Mach-O; throws when a recognized image is malformed,
+        /// unsupported, encrypted, or cannot produce a converged signature.
         private static func signThin(
             _ originalData: Data, named name: String,
             context: ImageContext,
@@ -765,11 +769,19 @@ enum BundleSigningSupport {
                     .invalidCodeSignatureRange, .unsupportedCodeSignatureSize:
                     throw StoreError.signingFailed(
                         "unsupported existing code-signature slot in \(name): \(error.localizedDescription)")
-                default:
+                case .notMachO:
+                    if MachOImage.looksLikeMachO(originalData) {
+                        throw StoreError.signingFailed(
+                            "unsupported thin Mach-O width or byte order in \(name): \(error.localizedDescription)")
+                    }
                     return nil
+                default:
+                    throw StoreError.signingFailed(
+                        "Malformed or unsupported Mach-O image \(name): \(error.localizedDescription)")
                 }
             } catch {
-                return nil
+                throw StoreError.signingFailed(
+                    "Could not parse Mach-O image \(name): \(error.localizedDescription)")
             }
             guard !image.isEncrypted else {
                 throw StoreError.signingFailed(

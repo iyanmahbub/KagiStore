@@ -81,13 +81,29 @@ struct SigningStudioPackageReviewView: View {
         var id: String { key }
     }
 
+    private var plannedTargetIdentifiers: [String] {
+        (packageOptionsStore.installEdits ?? PackageEditOptions()).signingTargetIdentifiers(
+            mainBundleIdentifier: context.report.bundleIdentifier,
+            nestedBundleIdentifiers: context.report.extensionInventory.map(\.bundleIdentifier),
+            nestedBundlePaths: Dictionary(context.report.extensionInventory.compactMap { item in
+                item.relativePath.map { (item.bundleIdentifier, $0) }
+            }, uniquingKeysWith: { first, _ in first }))
+    }
+
     private var targets: [BundleTarget] {
-        return [BundleTarget(label: "Main app", bundleIdentifier: mainBundleIdentifier)]
-            + context.report.extensionInventory.map {
-                BundleTarget(
-                    label: "Nested app · \($0.name)",
-                    bundleIdentifier: $0.bundleIdentifier)
+        let edits = packageOptionsStore.installEdits ?? PackageEditOptions()
+        var seen = Set<String>()
+        return plannedTargetIdentifiers.compactMap { identifier in
+            guard seen.insert(identifier).inserted else { return nil }
+            if identifier == mainBundleIdentifier {
+                return BundleTarget(label: "Main app", bundleIdentifier: identifier)
             }
+            let name = context.report.extensionInventory.first {
+                edits.resolvedNestedBundleIdentifier(
+                    current: $0.bundleIdentifier, mainBundleIdentifier: context.report.bundleIdentifier) == identifier
+            }?.name ?? identifier
+            return BundleTarget(label: "Nested app · \(name)", bundleIdentifier: identifier)
+        }
     }
 
     private var canQueue: Bool {
@@ -95,7 +111,9 @@ struct SigningStudioPackageReviewView: View {
             let identity = selectedIdentity, identity.isValid(),
             selectedIdentityAssessment?.isUsable == true,
             SigningPreparationDiagnostics.hasExplicitAssignments(
-                for: targets.map(\.bundleIdentifier), assignments: profileAssignments)
+                for: targets.map(\.bundleIdentifier), assignments: profileAssignments),
+            Set(profileAssignments.keys) == Set(targets.map(\.bundleIdentifier)),
+            Set(plannedTargetIdentifiers).count == plannedTargetIdentifiers.count
         else { return false }
         return targets.allSatisfy { target in
             guard let selectedUUID = profileAssignments[target.bundleIdentifier] else {
@@ -343,8 +361,16 @@ struct SigningStudioPackageReviewView: View {
                     .padding(.vertical, 3)
                 }
                 ForEach(targets, id: \.bundleIdentifier) { target in
+                    let sourceIdentifier = target.bundleIdentifier == mainBundleIdentifier
+                        ? context.report.bundleIdentifier
+                        : context.report.extensionInventory.first {
+                            (packageOptionsStore.installEdits ?? PackageEditOptions())
+                                .resolvedNestedBundleIdentifier(
+                                    current: $0.bundleIdentifier,
+                                    mainBundleIdentifier: context.report.bundleIdentifier) == target.bundleIdentifier
+                        }?.bundleIdentifier ?? target.bundleIdentifier
                     let observedKeys = Set(context.report.codeSignatureImages
-                        .filter { $0.codeDirectoryIdentifier == target.bundleIdentifier }
+                        .filter { $0.codeDirectoryIdentifier == sourceIdentifier }
                         .flatMap(\.embeddedEntitlementKeys))
                     if !observedKeys.isEmpty {
                         DisclosureGroup("Observed source entitlement keys · \(target.label) (\(observedKeys.count))") {
@@ -415,6 +441,9 @@ struct SigningStudioPackageReviewView: View {
         }
         .onChange(of: identityLabel) { _, _ in
             profileAssignments.removeAll()
+        }
+        .onChange(of: targets.map(\.bundleIdentifier)) { _, current in
+            profileAssignments = profileAssignments.filter { current.contains($0.key) }
         }
         .confirmationDialog(
             "Queue \(context.report.displayName) for signing?",
@@ -516,6 +545,23 @@ struct SigningStudioPackageReviewView: View {
                 destination: .certificates))
         }
 
+        let invalidTargets = plannedTargetIdentifiers.filter { !BundleIdentifierPolicy.isValid($0) }
+        if !invalidTargets.isEmpty {
+            findings.append(SigningReadinessFinding(
+                code: .bundleIdentifierMismatch, severity: .blocking,
+                context: context.report.bundleIdentifier,
+                message: "The edited app or nested bundle identifier is invalid.",
+                recovery: "Use a valid reverse-DNS identifier without empty labels or wildcards.",
+                destination: .packageOptions))
+        }
+        if Set(plannedTargetIdentifiers).count != plannedTargetIdentifiers.count {
+            findings.append(SigningReadinessFinding(
+                code: .bundleIdentifierMismatch, severity: .blocking,
+                context: context.report.bundleIdentifier,
+                message: "The edited main and nested bundle identifiers are not unique.",
+                recovery: "Choose a unique main bundle identifier or remove the conflicting nested target.",
+                destination: .packageOptions))
+        }
         for target in targets {
             guard let selectedUUID = profileAssignments[target.bundleIdentifier] else {
                 findings.append(SigningReadinessDiagnostics.missingAssignment(
@@ -682,7 +728,9 @@ struct SigningStudioPackageReviewView: View {
             let grantText = sensitive ? (profileValue == nil ? "Not granted" : "[redacted]")
                 : profileValue.map { entitlementValueDescription($0, key: key) } ?? "Not granted"
             let policyResult: String
-            guard profile.signatureVerified, let assessment, assessment.isSelectable else {
+            guard profile.signatureVerified, profile.isValid(),
+                profile.covers(bundleIdentifier: bundleIdentifier), assessment != nil
+            else {
                 policyResult = "Not evaluated — profile authorization is not established locally"
                 return EntitlementReviewRow(
                     key: key, requested: requestedText,
@@ -699,7 +747,7 @@ struct SigningStudioPackageReviewView: View {
                     let rendered = sensitive ? "[redacted]" : entitlementValueDescription(effective, key: key)
                     policyResult = "Locally permitted · effective value \(rendered); strict signing still rechecks"
                 } else {
-                    policyResult = "Not granted · request will be omitted"
+                    policyResult = "Denied · request did not produce an authorized value"
                 }
             } catch {
                 policyResult = "Denied · requested value exceeds or cannot be compared to the profile grant"

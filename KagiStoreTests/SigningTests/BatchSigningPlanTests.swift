@@ -28,7 +28,8 @@ final class BatchSigningPlanTests: XCTestCase {
         let extensionInfo = AppBundleInfo.Extension(
             bundleIdentifier: "com.example.app.widget",
             name: "Widget",
-            versionString: "1.0")
+            versionString: "1.0",
+            relativePath: "PlugIns/Widget.appex")
         let report = IPAInspectionReport(
             generatedAt: Date(),
             fileName: "Example.ipa",
@@ -67,6 +68,7 @@ final class BatchSigningPlanTests: XCTestCase {
         XCTAssertEqual(plan.displayName, "Example")
         XCTAssertEqual(plan.bundleIdentifier, "com.example.app")
         XCTAssertEqual(plan.extensionBundleIdentifiers, ["com.example.app.widget"])
+        XCTAssertEqual(plan.extensionBundlePaths, ["com.example.app.widget": "PlugIns/Widget.appex"])
         XCTAssertTrue(plan.identityReference.isEmpty)
         XCTAssertTrue(plan.profileAssignments.isEmpty)
         XCTAssertFalse(BatchSigningPlanValidation.errors(for: [plan]).isEmpty)
@@ -74,6 +76,24 @@ final class BatchSigningPlanTests: XCTestCase {
 
     func testValidReviewedPackageRequiresExplicitIdentityAndMainProfile() {
         XCTAssertTrue(BatchSigningPlanValidation.errors(for: [package()]).isEmpty)
+    }
+
+    func testBatchTargetsFollowEditsAndClearingAppGroupsRestoresProfileDefaults() {
+        let base = BatchSigningPackage(
+            sourceURL: URL(fileURLWithPath: "/tmp/example.ipa"),
+            sourceSHA256: String(repeating: "a", count: 64), displayName: "Example",
+            bundleIdentifier: "com.example.app",
+            extensionBundleIdentifiers: ["com.example.app.widget", "com.example.watch"],
+            identityReference: "identity", profileAssignments: [:], edits: nil,
+            appGroups: ["group.example"], extensionBundlePaths: [
+                "com.example.app.widget": "PlugIns/Widget.appex",
+                "com.example.watch": "Watch/Companion.app",
+            ])
+        let renamed = base.replacing(edits: PackageEditOptions(
+            bundleIdentifier: "org.renamed.app", removeWatch: true))
+        XCTAssertEqual(renamed.signingTargets, ["org.renamed.app", "org.renamed.app.widget"])
+        XCTAssertEqual(renamed.extensionBundlePaths, base.extensionBundlePaths)
+        XCTAssertNil(renamed.replacing(appGroups: []).appGroups)
     }
 
     func testCancellationDuringStagingRemovesPartialCopyAndPreservesOriginal() async throws {

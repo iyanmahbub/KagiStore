@@ -8,7 +8,7 @@ import Foundation
 
 /// Non-fatal observations a signing run attaches to its result so the
 /// report can surface them: inputs that expire soon, wildcard profiles,
-/// and requested entitlements the profile will not grant.
+/// and requested entitlements that would block strict authorization.
 public enum SigningWarnings {
     /// Validity left under which an input raises a warning.
     public static let expiryWindow: TimeInterval = 14 * 24 * 60 * 60
@@ -48,21 +48,20 @@ public enum SigningWarnings {
                 "The provisioning profile uses a wildcard App ID (\(pattern)).")
         }
 
-        // Requested extras the profile will not grant are dropped at
-        // resolve time; naming them keeps the drop visible instead of
-        // silent.
+        // A direct diagnostic caller may still report an ungranted request;
+        // production entitlement resolution rejects it before publishing.
         let granted = profile.entitlements
+        let derived: Set<String> = ["application-identifier", "com.apple.application-identifier",
+            "team-identifier", "com.apple.developer.team-identifier"]
         let ungranted = requested.keys.filter { key in
-            key != "application-identifier"
-                && key != "com.apple.application-identifier"
-                && granted[key] == nil
+            !derived.contains(key) && granted[key] == nil
         }.sorted()
         if !ungranted.isEmpty {
             let count = ungranted.count
             warnings.append(
                 "The profile does not grant \(count) requested entitlement"
                     + "\(count == 1 ? "" : "s"): "
-                    + ungranted.joined(separator: ", ") + ".")
+                    + ungranted.joined(separator: ", ") + "; signing will reject these requests.")
         }
         return warnings
     }

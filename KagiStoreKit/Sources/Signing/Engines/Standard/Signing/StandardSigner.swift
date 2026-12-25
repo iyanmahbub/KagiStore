@@ -56,7 +56,11 @@ public struct StandardSigner: CodeSigner {
                 appInfo: appInfo,
                 extensionProfiles: request.extensionProfiles,
                 deviceUDID: request.deviceUDID,
-                profileAssignments: request.profileAssignments)
+                profileAssignments: request.profileAssignments,
+                edits: request.edits,
+                requestedEntitlements: try request.entitlementOverrides.propertyListValues(),
+                increaseMemoryLimit: request.increaseMemoryLimit,
+                appGroups: request.appGroups)
 
             let workspace = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-standard-\(UUID().uuidString)", isDirectory: true)
@@ -110,6 +114,9 @@ public struct StandardSigner: CodeSigner {
                 in: appDirectory, signedIdentifier: signedIdentifier)
             let expectedNestedBundleIdentifiers = try BundleSigningSupport.nestedAppBundleIdentifiers(
                 in: appDirectory)
+            try SigningEligibility.validateEditedTargets(
+                appInfo: appInfo, edits: request.edits, signedIdentifier: signedIdentifier,
+                nestedIdentifiers: expectedNestedBundleIdentifiers)
             let embeddedProfiles = try BundleSigningSupport.embedProfiles(
                 in: appDirectory, mainProfile: request.profile,
                 extensionProfiles: request.extensionProfiles,

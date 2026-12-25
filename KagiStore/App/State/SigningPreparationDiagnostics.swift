@@ -108,7 +108,8 @@ enum SigningPreparationDiagnostics {
         assignments: [String: String]
     ) -> Bool {
         !bundleIdentifiers.isEmpty && bundleIdentifiers.allSatisfy { identifier in
-            guard let uuid = assignments[identifier] else { return false }
+            guard BundleIdentifierPolicy.isValid(identifier),
+                let uuid = assignments[identifier] else { return false }
             return !uuid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
@@ -227,6 +228,10 @@ enum SigningPreparationDiagnostics {
                 warnings.append(.init(severity: .warning, message: message, recovery: recovery))
             }
 
+            if !BundleIdentifierPolicy.isValid(bundleIdentifier) {
+                block("The edited bundle identifier ‘\(bundleIdentifier)’ is invalid.",
+                    recovery: "Use a valid reverse-DNS bundle identifier without empty labels or wildcards.")
+            }
             if (profileCounts[profile.uuid] ?? 0) > 1 {
                 block("More than one imported profile uses UUID ‘\(profile.uuid)’; profile assignment is ambiguous.",
                     recovery: "Remove duplicate or conflicting imports, then select one unambiguous profile.")
@@ -299,18 +304,19 @@ enum SigningPreparationDiagnostics {
                         "application-identifier", "com.apple.application-identifier",
                         "team-identifier", "com.apple.developer.team-identifier",
                     ]
-                    let omitted = requestedEntitlements.keys.filter {
+                    let ungranted = requestedEntitlements.keys.filter {
                         !derivedKeys.contains($0) && profile.entitlements[$0] == nil
                     }.sorted()
-                    if !omitted.isEmpty {
-                        warn("Profile ‘\(profile.name)’ does not grant requested entitlement(s) for bundle ‘\(bundleIdentifier)’: \(omitted.joined(separator: ", ")); these requests will be omitted.",
+                    if !ungranted.isEmpty {
+                        block("Profile ‘\(profile.name)’ does not grant requested entitlement(s) for bundle ‘\(bundleIdentifier)’: \(ungranted.joined(separator: ", ")); signing will fail closed.",
                             recovery: "Remove the unsupported requests or use a profile that grants those capabilities.")
                     }
                     if let selectedAppGroups, !selectedAppGroups.isEmpty {
-                        let grantedGroups = Set(profile.entitlements["com.apple.security.application-groups"] as? [String] ?? [])
-                        let omittedGroups = selectedAppGroups.subtracting(grantedGroups).sorted()
-                        if !omittedGroups.isEmpty {
-                            warn("Profile ‘\(profile.name)’ does not grant selected app group(s) for bundle ‘\(bundleIdentifier)’: \(omittedGroups.joined(separator: ", ")); they will not be signed.",
+                        let ungrantedGroups = selectedAppGroups.filter {
+                            !EntitlementsPolicy.grantsAppGroup($0, in: profile)
+                        }.sorted()
+                        if !ungrantedGroups.isEmpty {
+                            block("Profile ‘\(profile.name)’ does not grant selected app group(s) for bundle ‘\(bundleIdentifier)’: \(ungrantedGroups.joined(separator: ", ")); signing will fail closed.",
                                 recovery: "Remove those group selections or choose a profile that grants them.")
                         }
                     }
@@ -379,12 +385,21 @@ enum SigningPreparationDiagnostics {
             selectedAppGroups: selectedAppGroups,
             now: now)
         let eligibleIndices = Set(assessed.filter(\.isSelectable).map(\.candidateIndex))
-        return ProfileMatcher.preferredMatches(
-            for: bundleIdentifier,
-            among: profiles.enumerated().compactMap { index, profile in
-                eligibleIndices.contains(index) && !excludingProfileUUIDs.contains(profile.uuid)
-                    ? profile : nil
-            })
+        let eligible = profiles.enumerated().compactMap { index, profile in
+            eligibleIndices.contains(index) && !excludingProfileUUIDs.contains(profile.uuid)
+                ? profile : nil
+        }
+        // Explicit assignments may select any covering profile; exact matches
+        // are shown first without hiding a valid wildcard the user chose.
+        let exact = Set(ProfileMatcher.preferredMatches(for: bundleIdentifier, among: eligible)
+            .filter { $0.applicationIdentifier == "\($0.applicationIdentifierPrefix ?? "").\(bundleIdentifier)" }
+            .map(\.uuid))
+        return eligible.sorted { lhs, rhs in
+            let lhsExact = exact.contains(lhs.uuid)
+            let rhsExact = exact.contains(rhs.uuid)
+            if lhsExact != rhsExact { return lhsExact }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
     }
 }
 
