@@ -39,6 +39,10 @@ struct IPAInspectionView: View {
     @State private var isImporting = false
     @State private var isInspecting = false
     @State private var errorMessage: String?
+    @State private var thinningInProgress: Set<String> = []
+    @State private var thinningTasks: [String: Task<Void, Never>] = [:]
+    @State private var thinnedURLsByDigest: [String: [String: URL]] = [:]
+    @State private var thinningErrors: [String: String] = [:]
     private let initialPackageURLs: [URL]
     @State private var didInspectInitialURL = false
     private let maximumInspectedPackages = 16
@@ -231,6 +235,8 @@ struct IPAInspectionView: View {
             scopedURLs.removeAll()
             batchTask?.cancel()
             inspectionTask?.cancel()
+            thinningTasks.values.forEach { $0.cancel() }
+            thinningTasks.removeAll()
         }
         .alert("Inspection", isPresented: Binding(
             get: { errorMessage != nil },
@@ -261,16 +267,52 @@ struct IPAInspectionView: View {
             if !report.architectures.isEmpty {
                 LabeledContent("Architectures", value: report.architectures.joined(separator: ", "))
             }
+            if report.architectures.count > 1,
+                let sourceURL = packageURLsByDigest[report.packageSHA256]
+            {
+                DisclosureGroup("Create architecture-specific package") {
+                    Text("Thinning edits a staged copy, verifies every Mach-O image and ZIP member, and leaves the source unchanged. Any changed package has stale bundle seals removed and must be signed again before installation.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    ForEach(report.architectures, id: \.self) { architecture in
+                        let key = thinningKey(report.packageSHA256, architecture)
+                        if let outputURL = thinnedURLsByDigest[report.packageSHA256]?[architecture] {
+                            ShareLink(item: outputURL) {
+                                Label("Share \(architecture) IPA", systemImage: "square.and.arrow.up")
+                            }
+                            Text("Archive and architecture checks passed. This is not a signature-trust check or an install receipt; sign with an authorized identity before installing.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        } else {
+                            Button {
+                                thinPackage(sourceURL, report: report, retaining: architecture)
+                            } label: {
+                                Label(
+                                    thinningInProgress.contains(key)
+                                        ? "Thinning \(architecture)…"
+                                        : "Thin to \(architecture)",
+                                    systemImage: "arrow.down.right.and.arrow.up.left")
+                            }
+                            .disabled(thinningInProgress.contains(key))
+                            if let error = thinningErrors[key] {
+                                Text(error).font(.caption).foregroundStyle(.red)
+                            }
+                        }
+                    }
+                }
+            }
             if let sdk = report.builtWithSDK {
                 LabeledContent("Built with SDK", value: sdk)
             }
             if let xcode = report.builtWithXcode {
                 LabeledContent("Xcode build", value: xcode)
             }
-            if !report.supportedDeviceFamilies.isEmpty {
+            if let supportedDeviceFamilies = report.supportedDeviceFamilies,
+                !supportedDeviceFamilies.isEmpty
+            {
                 LabeledContent(
                     "Declared device families",
-                    value: report.supportedDeviceFamilies.joined(separator: ", "))
+                    value: supportedDeviceFamilies.joined(separator: ", "))
             }
             if let fileSharingEnabled = report.fileSharingEnabled {
                 LabeledContent("File sharing declared", value: fileSharingEnabled ? "Yes" : "No")
@@ -1094,6 +1136,45 @@ struct IPAInspectionView: View {
             }
             importingDigest = nil
         }
+    }
+
+    private func thinningKey(_ digest: String, _ architecture: String) -> String {
+        digest + ":" + architecture
+    }
+
+    private func thinPackage(
+        _ sourceURL: URL,
+        report: IPAInspectionReport,
+        retaining architecture: String
+    ) {
+        let key = thinningKey(report.packageSHA256, architecture)
+        guard !thinningInProgress.contains(key) else { return }
+        thinningInProgress.insert(key)
+        thinningErrors[key] = nil
+        let hasScope = sourceURL.startAccessingSecurityScopedResource()
+        let outputDirectory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("ThinnedPackages", isDirectory: true)
+        let outputURL = outputDirectory.appendingPathComponent(
+            "\(sourceURL.deletingPathExtension().lastPathComponent)-\(architecture)-\(UUID().uuidString).ipa")
+        let task = Task { @MainActor in
+            defer {
+                if hasScope { sourceURL.stopAccessingSecurityScopedResource() }
+                thinningInProgress.remove(key)
+                thinningTasks[key] = nil
+            }
+            do {
+                let result = try await IPAArchitectureThinner().thin(
+                    inputURL: sourceURL,
+                    retaining: architecture,
+                    to: outputURL)
+                var results = thinnedURLsByDigest[report.packageSHA256] ?? [:]
+                results[architecture] = result.outputURL
+                thinnedURLsByDigest[report.packageSHA256] = results
+            } catch {
+                thinningErrors[key] = error.localizedDescription
+            }
+        }
+        thinningTasks[key] = task
     }
 
     private func verifyArchive(_ report: IPAInspectionReport) {

@@ -635,8 +635,8 @@ struct LibraryView: View {
             } label: {
                 LibraryRow(
                     entry: entry,
-                    managementStore: environment.libraryManagementStore,
                     canComparePackage: safeLocalPackageURL(for: entry) != nil,
+                    managementStore: environment.libraryManagementStore,
                     onComparePackage: { openPackageComparison(for: entry) })
             }
             .buttonStyle(.plain)
@@ -1100,13 +1100,13 @@ struct LibraryView: View {
             let request = InstallRequest(
                 source: .local(resolved),
                 channel: .export,
+                entitlementOverrides: options.installEntitlementOverrides,
                 workspaceDirectory: workspace,
                 deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
                 edits: options.installEdits,
                 injections: options.injections,
                 injectionOptions: options.injectionOptions,
                 appGroups: options.installAppGroups,
-                entitlementOverrides: options.installEntitlementOverrides,
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: entry.versionString)
             await downloadStore.startInstall(
@@ -1393,13 +1393,13 @@ private struct LibraryDetailView: View {
         let request = InstallRequest(
             source: .local(resolved),
             channel: channel,
+            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             workspaceDirectory: workspace,
             deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
             edits: packageOptionsStore.installEdits,
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
-            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             expectedBundleIdentifier: entry.bundleIdentifier,
             expectedVersion: entry.versionString,
             displayNameOverride: entry.name)
@@ -1482,13 +1482,13 @@ private struct LibraryDetailView: View {
         let request = InstallRequest(
             source: .remote(link.url),
             channel: channel,
+            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
             deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
             edits: packageOptionsStore.installEdits,
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
-            entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             expectedChecksum: link.checksum,
             expectedSize: link.size,
             expectedBundleIdentifier: entry.bundleIdentifier,
@@ -1901,136 +1901,8 @@ private struct LibraryDetailView: View {
                     }
                     provisioningCoverageSection
                     refreshReadinessSection
-                    if entry.packageURL != nil {
-                        Section("Package actions") {
-                            if let packageURL = entry.packageURL {
-                                NavigationLink {
-                                    SigningPreparationSummaryView(
-                                        packageURL: packageURL,
-                                        expectedBundleIdentifier: entry.bundleIdentifier,
-                                        sourceOrigin: entry.origin,
-                                        sourceProvenance: entry.sourceProvenance)
-                                } label: {
-                                    Label("Signing preparation summary", systemImage: "checklist")
-                                }
-                            }
-                            Button {
-                                showIPAInspector = true
-                            } label: {
-                                Label("Inspect or compare package", systemImage: "doc.viewfinder")
-                            }
-                            Text("IPA Inspector can compare this retained package with other retained Library packages or a multi-file selection.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let packageURL = entry.packageURL,
-                                ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
-                                Button(role: .destructive) {
-                                    confirmPackageReplacement = true
-                                } label: {
-                                    Label("Replace retained package…", systemImage: "arrow.triangle.2.circlepath")
-                                }
-                                Text("Replacement requires explicit confirmation, matching bundle identity, full package validation, and a successful Library-index save. The previous retained archive is kept until that transaction succeeds.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Button {
-                                    showPackageEditor = true
-                                } label: {
-                                    Label("Edit package copy", systemImage: "pencil.and.list.clipboard")
-                                }
-                                Text("Edits are made in an isolated copy. The Library archive and its inspection results remain unchanged; each export is revalidated before signing handoff.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Button {
-                                showPackageOptions = true
-                            } label: {
-                                Label("Configure package edits", systemImage: "slider.horizontal.3")
-                            }
-                            Button {
-                                startLibraryPackageDelivery(entry, channel: .export)
-                            } label: {
-                                Label("Sign & Export IPA", systemImage: "square.and.arrow.down")
-                            }
-                            .disabled(!hasSigningInputs)
-                            Button {
-                                startLibraryPackageDelivery(entry, channel: .ota)
-                            } label: {
-                                Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
-                            }
-                            .disabled(!hasSigningInputs)
-                            Text("Neither export nor OTA handoff confirms device installation.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            if let signingPrerequisiteText {
-                                Text(signingPrerequisiteText)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.warning)
-                            }
-                        }
-                    }
-                    if entry.hasUpdate {
-                        Section("Available updates") {
-                            if availableUpdateCandidates.isEmpty {
-                                Text("Source release metadata changed. Refresh sources to recompute update availability.")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.warning)
-                            } else {
-                                ForEach(availableUpdateCandidates) { candidate in
-                                    VStack(alignment: .leading, spacing: 7) {
-                                        HStack {
-                                            Text("\(candidate.version.versionString) · \(candidate.channelLabel)")
-                                                .font(.subheadline.weight(.semibold))
-                                            Spacer()
-                                            if let released = candidate.version.date {
-                                                Text(released.formatted(date: .abbreviated, time: .omitted))
-                                                    .font(.caption2).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        LabeledContent(
-                                            "Source",
-                                            value: "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed") · \(candidate.recordLabel)")
-                                        if let link = candidate.link {
-                                            let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
-                                            LabeledContent(
-                                                "Package metadata",
-                                                value: "\(size) · \(link.checksum == nil ? "no source digest" : "source SHA-256 published")")
-                                        }
-                                        if let notes = candidate.version.localizedDescription {
-                                            Text(notes).font(.footnote).foregroundStyle(.secondary)
-                                        }
-                                        if candidate.link != nil {
-                                            Button {
-                                                startUpdate(candidate)
-                                            } label: {
-                                                Label("Download this update", systemImage: "arrow.down.circle")
-                                            }
-                                            if hasSigningInputs {
-                                                Button {
-                                                    startUpdateDelivery(candidate, channel: .export)
-                                                } label: {
-                                                    Label("Sign & Export Update", systemImage: "square.and.arrow.down")
-                                                }
-                                                Button {
-                                                    startUpdateDelivery(candidate, channel: .ota)
-                                                } label: {
-                                                    Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
-                                                }
-                                                Text("Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package.")
-                                                    .font(.caption2).foregroundStyle(.secondary)
-                                            } else if let signingPrerequisiteText {
-                                                Text(signingPrerequisiteText)
-                                                    .font(.footnote).foregroundStyle(Theme.warning)
-                                            }
-                                        } else {
-                                            Text("This release has no HTTPS device package link.")
-                                                .font(.footnote).foregroundStyle(Theme.warning)
-                                        }
-                                        Text("Transfer goes to Downloads. The inspected IPA must match this bundle and version before Library publication; no retained package is replaced automatically.")
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                    .padding(.vertical, 4)
-                                }
-                            }
-                        }
-                    }
+                    packageActionsSection(for: entry)
+                    availableUpdatesSection(for: entry)
                     Section {
                         Button("Remove from library", role: .destructive) {
                             confirmDelete = true
@@ -2123,4 +1995,143 @@ private struct LibraryDetailView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func packageActionsSection(for entry: LibraryEntry) -> some View {
+                    if entry.packageURL != nil {
+                        Section("Package actions") {
+                            if let packageURL = entry.packageURL {
+                                NavigationLink {
+                                    SigningPreparationSummaryView(
+                                        packageURL: packageURL,
+                                        expectedBundleIdentifier: entry.bundleIdentifier,
+                                        sourceOrigin: entry.origin,
+                                        sourceProvenance: entry.sourceProvenance)
+                                } label: {
+                                    Label("Signing preparation summary", systemImage: "checklist")
+                                }
+                            }
+                            Button {
+                                showIPAInspector = true
+                            } label: {
+                                Label("Inspect or compare package", systemImage: "doc.viewfinder")
+                            }
+                            Text("IPA Inspector can compare this retained package with other retained Library packages or a multi-file selection.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            if let packageURL = entry.packageURL,
+                                ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
+                                Button(role: .destructive) {
+                                    confirmPackageReplacement = true
+                                } label: {
+                                    Label("Replace retained package…", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                                Text("Replacement requires explicit confirmation, matching bundle identity, full package validation, and a successful Library-index save. The previous retained archive is kept until that transaction succeeds.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Button {
+                                    showPackageEditor = true
+                                } label: {
+                                    Label("Edit package copy", systemImage: "pencil.and.list.clipboard")
+                                }
+                                Text("Edits are made in an isolated copy. The Library archive and its inspection results remain unchanged; each export is revalidated before signing handoff.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button {
+                                showPackageOptions = true
+                            } label: {
+                                Label("Configure package edits", systemImage: "slider.horizontal.3")
+                            }
+                            Button {
+                                startLibraryPackageDelivery(entry, channel: .export)
+                            } label: {
+                                Label("Sign & Export IPA", systemImage: "square.and.arrow.down")
+                            }
+                            .disabled(!hasSigningInputs)
+                            Button {
+                                startLibraryPackageDelivery(entry, channel: .ota)
+                            } label: {
+                                Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
+                            }
+                            .disabled(!hasSigningInputs)
+                            Text("Neither export nor OTA handoff confirms device installation.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            if let signingPrerequisiteText {
+                                Text(signingPrerequisiteText)
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.warning)
+                            }
+                        }
+                    }
+    }
+
+    @ViewBuilder
+    private func availableUpdatesSection(for entry: LibraryEntry) -> some View {
+                    if entry.hasUpdate {
+                        Section("Available updates") {
+                            if availableUpdateCandidates.isEmpty {
+                                Text("Source release metadata changed. Refresh sources to recompute update availability.")
+                                    .font(.footnote)
+                                    .foregroundStyle(Theme.warning)
+                            } else {
+                                ForEach(availableUpdateCandidates) { candidate in
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        HStack {
+                                            Text("\(candidate.version.versionString) · \(candidate.channelLabel)")
+                                                .font(.subheadline.weight(.semibold))
+                                            Spacer()
+                                            if let released = candidate.version.date {
+                                                Text(released.formatted(date: .abbreviated, time: .omitted))
+                                                    .font(.caption2).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        LabeledContent(
+                                            "Source",
+                                            value: "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed") · \(candidate.recordLabel)")
+                                        if let link = candidate.link {
+                                            let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
+                                            LabeledContent(
+                                                "Package metadata",
+                                                value: "\(size) · \(link.checksum == nil ? "no source digest" : "source SHA-256 published")")
+                                        }
+                                        if let notes = candidate.version.localizedDescription {
+                                            Text(notes).font(.footnote).foregroundStyle(.secondary)
+                                        }
+                                        if candidate.link != nil {
+                                            Button {
+                                                startUpdate(candidate)
+                                            } label: {
+                                                Label("Download this update", systemImage: "arrow.down.circle")
+                                            }
+                                            if hasSigningInputs {
+                                                Button {
+                                                    startUpdateDelivery(candidate, channel: .export)
+                                                } label: {
+                                                    Label("Sign & Export Update", systemImage: "square.and.arrow.down")
+                                                }
+                                                Button {
+                                                    startUpdateDelivery(candidate, channel: .ota)
+                                                } label: {
+                                                    Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
+                                                }
+                                                Text("Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package.")
+                                                    .font(.caption2).foregroundStyle(.secondary)
+                                            } else if let signingPrerequisiteText {
+                                                Text(signingPrerequisiteText)
+                                                    .font(.footnote).foregroundStyle(Theme.warning)
+                                            }
+                                        } else {
+                                            Text("This release has no HTTPS device package link.")
+                                                .font(.footnote).foregroundStyle(Theme.warning)
+                                        }
+                                        Text("Transfer goes to Downloads. The inspected IPA must match this bundle and version before Library publication; no retained package is replaced automatically.")
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            }
+                        }
+                    }
+    }
+
 }

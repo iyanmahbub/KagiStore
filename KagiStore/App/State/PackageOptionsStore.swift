@@ -184,6 +184,20 @@ final class PackageOptionsStore: ObservableObject {
             case presets
         }
 
+        init(
+            options: PackageEditOptions?,
+            injectionOptions: InjectionOptions?,
+            appGroups: Set<String>?,
+            entitlementOverrides: Data?,
+            presets: [PackageOptionsPreset]?
+        ) {
+            self.options = options
+            self.injectionOptions = injectionOptions
+            self.appGroups = appGroups
+            self.entitlementOverrides = entitlementOverrides
+            self.presets = presets
+        }
+
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             options = try container.decodeIfPresent(PackageEditOptions.self, forKey: .options)
@@ -284,7 +298,7 @@ final class PackageOptionsStore: ObservableObject {
     func savePreset(named name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 48,
-            !trimmed.unicodeScalars.contains({ CharacterSet.controlCharacters.contains($0) })
+            !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else {
             throw StoreError.preconditionFailed("Preset names must be 1–48 visible characters.")
         }

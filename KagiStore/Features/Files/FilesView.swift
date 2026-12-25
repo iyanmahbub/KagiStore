@@ -1081,60 +1081,7 @@ struct PackageEditWorkflowView: View {
                     Text("Validate and export")
                 }
 
-                if let exportedURL, let exportedInfo {
-                    Section("Validated output") {
-                        LabeledContent("App", value: exportedInfo.displayName)
-                        LabeledContent("Bundle ID", value: exportedInfo.bundleIdentifier)
-                        LabeledContent("Extensions", value: "\(exportedInfo.extensions.count)")
-                        Text(exportedURL.lastPathComponent)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                        Text(
-                            "This output has not been signed by this edit. Any original signature "
-                                + "may be invalid. Signing status is reported only by the signing "
-                                + "workflow after verification.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(
-                            "Signing starts from this exported IPA and applies current Package "
-                                + "Options. Entitlement and app-group requests are rechecked "
-                                + "against the selected provisioning profile.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        LabeledContent("Package edits", value: packageOptionsStore.installEdits == nil ? "None" : "Configured for signing")
-                        LabeledContent("Injection payloads", value: "\(packageOptionsStore.injections.count)")
-                        ForEach(packageOptionsStore.injections, id: \.path) { injection in
-                            Label(injection.lastPathComponent, systemImage: "shippingbox")
-                                .font(.caption)
-                        }
-                        LabeledContent("App-group requests", value: "\(packageOptionsStore.installAppGroups?.count ?? 0)")
-                        LabeledContent("Entitlement override keys", value: "\(packageOptionsStore.installEntitlementOverrides.count)")
-                        ForEach(packageOptionsStore.installEntitlementOverrides.keys.sorted(), id: \.self) { key in
-                            Text(key)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("File editing does not grant entitlements or add injections. These queued signing requests are reviewed and authorized by the existing signing workflow; signing readiness is distinct from an unsigned repack and from installation.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Button("Inspect edited IPA", systemImage: "doc.viewfinder") {
-                            showingExportInspection = true
-                        }
-                        Button("Share / export IPA", systemImage: "square.and.arrow.up") {
-                            showingShare = true
-                        }
-                        Button {
-                            submitFinalPackageForSigning(exportedURL)
-                        } label: {
-                            if isSubmitting {
-                                ProgressView("Submitting final IPA…")
-                            } else {
-                                Label("Send this IPA to signing", systemImage: "signature")
-                            }
-                        }
-                        .disabled(isSubmitting)
-                    }
-                }
+                exportedOutputSection
                 if let notice {
                     Section("Status") {
                         Text(notice)
@@ -1196,6 +1143,64 @@ struct PackageEditWorkflowView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var exportedOutputSection: some View {
+                if let exportedURL, let exportedInfo {
+                    Section("Validated output") {
+                        LabeledContent("App", value: exportedInfo.displayName)
+                        LabeledContent("Bundle ID", value: exportedInfo.bundleIdentifier)
+                        LabeledContent("Extensions", value: "\(exportedInfo.extensions.count)")
+                        Text(exportedURL.lastPathComponent)
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                        Text(
+                            "This output has not been signed by this edit. Any original signature "
+                                + "may be invalid. Signing status is reported only by the signing "
+                                + "workflow after verification.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text(
+                            "Signing starts from this exported IPA and applies current Package "
+                                + "Options. Entitlement and app-group requests are rechecked "
+                                + "against the selected provisioning profile.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        LabeledContent("Package edits", value: packageOptionsStore.installEdits == nil ? "None" : "Configured for signing")
+                        LabeledContent("Injection payloads", value: "\(packageOptionsStore.injections.count)")
+                        ForEach(packageOptionsStore.injections, id: \.path) { injection in
+                            Label(injection.lastPathComponent, systemImage: "shippingbox")
+                                .font(.caption)
+                        }
+                        LabeledContent("App-group requests", value: "\(packageOptionsStore.installAppGroups?.count ?? 0)")
+                        LabeledContent("Entitlement override keys", value: "\(packageOptionsStore.installEntitlementOverrides.count)")
+                        ForEach(packageOptionsStore.installEntitlementOverrides.keys.sorted(), id: \.self) { key in
+                            Text(key)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("File editing does not grant entitlements or add injections. These queued signing requests are reviewed and authorized by the existing signing workflow; signing readiness is distinct from an unsigned repack and from installation.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button("Inspect edited IPA", systemImage: "doc.viewfinder") {
+                            showingExportInspection = true
+                        }
+                        Button("Share / export IPA", systemImage: "square.and.arrow.up") {
+                            showingShare = true
+                        }
+                        Button {
+                            submitFinalPackageForSigning(exportedURL)
+                        } label: {
+                            if isSubmitting {
+                                ProgressView("Submitting final IPA…")
+                            } else {
+                                Label("Send this IPA to signing", systemImage: "signature")
+                            }
+                        }
+                        .disabled(isSubmitting)
+                    }
+                }
     }
 
     private func preparePackage() {
