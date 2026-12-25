@@ -384,7 +384,7 @@ public struct IPAArchitectureThinner: Sendable {
             try Task.checkCancellation()
             let chunk = try handle.read(upToCount: 1_048_576) ?? Data()
             if chunk.isEmpty { break }
-            hasher.update(data: chunk)
+            hasher.process(chunk)
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
