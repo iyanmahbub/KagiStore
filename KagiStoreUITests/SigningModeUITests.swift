@@ -22,7 +22,7 @@ final class SigningModeUITests: XCTestCase {
         let settings = app.buttons["profile.row.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
-        let row = app.staticTexts["Signing Mode"]
+        let row = app.descendants(matching: .any)["quick.signing"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(

@@ -22,11 +22,12 @@ final class InstallationFlowUITests: XCTestCase {
         let settings = app.buttons["profile.row.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
-        let row = app.staticTexts["Import a package"]
+        let row = app.descendants(matching: .any)["quick.import"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(
             app.navigationBars["Import"]
                 .waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["quick.import.choose"].waitForExistence(timeout: 10))
     }
 }

@@ -270,15 +270,30 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         return installedVersion
     }
 
+    /// Whether KagiStore recorded a nonempty signing identity. This is not a
+    /// verdict about an embedded signature in a publisher's package.
+    public var hasRecordedSigningIdentity: Bool {
+        signedWith?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    /// A failed state or an explicit current failure message. Historical
+    /// failures in other stores are not inferred from this entry.
+    public var hasRecordedFailure: Bool {
+        status == .failed || lastError?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
     /// Health of the entry's provisioning profile, if it has one.
     public var expiryHealth: ExpiryCalculator.Health? {
         profileExpiry.map { ExpiryCalculator.health(for: $0) }
     }
 
     /// Whether a refresh should run for this entry right now.
-    public var needsRefresh: Bool {
+    public var needsRefresh: Bool { needsRefresh(at: Date()) }
+
+    /// Date-injected variant for deterministic filtering and expiry tests.
+    public func needsRefresh(at date: Date, calendar: Calendar = .current) -> Bool {
         guard let profileExpiry else { return false }
-        return ExpiryCalculator.shouldRefresh(expiry: profileExpiry)
+        return ExpiryCalculator.shouldRefresh(expiry: profileExpiry, now: date, calendar: calendar)
     }
 
     /// Whether a newer build exists in the tracked update metadata,

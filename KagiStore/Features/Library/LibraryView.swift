@@ -64,18 +64,25 @@ struct LibraryView: View {
     @State private var searchText = ""
     @State private var sortedEntries: [LibraryEntry] = []
     @State private var completedSortTaskID: String?
+    @State private var sortDay = Calendar.current.startOfDay(for: Date())
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     private var normalizedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var sortTaskID: String {
-        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)|\(normalizedSearchText)"
+        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)|\(normalizedSearchText)|\(sortDay.timeIntervalSince1970)"
     }
 
     private var isListPending: Bool { completedSortTaskID != sortTaskID }
+
+    private func refreshSortDay() {
+        let today = Calendar.current.startOfDay(for: Date())
+        if sortDay != today { sortDay = today }
+    }
 
     private var selectedBatchEntries: [LibraryEntry] {
         libraryStore.entries.filter { selectedBatchIDs.contains($0.bundleIdentifier) }
@@ -241,10 +248,15 @@ struct LibraryView: View {
             }
         }
         .onAppear {
+            refreshSortDay()
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
             openPendingDownloads()
             openPendingLibraryDetail()
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { refreshSortDay() }
+        }
+        .onChange(of: selectedFilter) { _, _ in refreshSortDay() }
         .onChange(of: environment.pendingDownloadsOpen) { _, open in
             guard open else { return }
             openPendingDownloads()
@@ -576,6 +588,12 @@ struct LibraryView: View {
                         if !libraryStore.updatesAvailable.isEmpty && selectedFilter == .all {
                             updatesBanner
                         }
+                        if let explanation = selectedFilter.explanation {
+                            Text(LocalizedStringKey(explanation))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("library.filter.explanation")
+                        }
                         if isListPending {
                             ProgressView(LocalizedStringKey(normalizedSearchText.isEmpty ? "Loading Library…" : "Searching Library…"))
                                 .frame(maxWidth: .infinity)
@@ -583,8 +601,8 @@ struct LibraryView: View {
                                 .accessibilityIdentifier("library.progress")
                         } else if sortedEntries.isEmpty && environment.activeImports.isEmpty {
                             ContentUnavailableView(
-                                LocalizedStringKey(normalizedSearchText.isEmpty && selectedFilter == .smart
-                                    ? "Nothing needs attention" : "No matching apps"),
+                                LocalizedStringKey(normalizedSearchText.isEmpty
+                                    ? (selectedFilter.emptyTitle ?? "No matching apps") : "No matching apps"),
                                 systemImage: normalizedSearchText.isEmpty
                                     ? (selectedFilter == .updates ? "arrow.down.circle" : "square.stack") : "magnifyingglass",
                                 description: Text(LocalizedStringKey(normalizedSearchText.isEmpty
@@ -1271,6 +1289,13 @@ struct LibraryRow: View {
                             StatusPill(text: lifecycleLabel(flag), color: lifecycleColor(flag))
                         }
                     }
+                }
+                if entry.hasRecordedFailure {
+                    Label("An operation failed", systemImage: "exclamationmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.danger)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("library.entry.\(entry.bundleIdentifier).error")
                 }
             }
 

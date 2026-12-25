@@ -61,7 +61,7 @@ struct DevicesView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 NavigationLink("Open installation activity and history") {
-                    DownloadsView()
+                    DownloadsView(showsDoneButton: false)
                 }
             } header: {
                 Text("Installation activity")

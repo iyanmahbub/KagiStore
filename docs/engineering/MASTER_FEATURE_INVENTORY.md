@@ -10,6 +10,12 @@
 
 **Pinned source links and source-to-destination map:** [`source-provenance-index.md`](source-provenance-index.md)
 
+### 2026-12-25 master-task continuation
+
+The active branch is `arena/12fe8292-kagistore`; its verified starting remote tip was `205a646f6b56bdde1d1f195d4f5bcf5cc8783437`. The default PR base is `dev`; the long-lived PR is [#29](https://github.com/iyanmahbub/KagiStore/pull/29). The historical 14-repository tracker below is preserved, not replaced. The expanded [26-repository source-to-feature matrix](source-provenance-index.md#2026-12-25--26-repository-source-to-feature-matrix) records current exact commits, licenses, actual source paths, existing KagiStore destinations, decisions, dependencies, security boundaries, validation and status. DLiPA is explicitly README/images-only; no source implementation is inferred. No upstream code, asset, dependency, test or credential was copied in this continuation. The current feature implementation remains partial; native Swift/Xcode/XCTest, simulator and device validation are unavailable here.
+
+The Library continuation adds Unsigned, Retained, Failed and Expiring/expired filters; smart attention now includes recorded failures and expired/soon profiles, while updates honor skip/mute and version evidence. Quick Actions now route import to the existing staged workflow, show signing/operation state, and link to truthful on-device delivery and activity. The five-tab shell, Profile Hub, centralized `DesignSystem`, Core/Standard/Native signing selection and serial queue are unchanged. English/Bengali strings and actor/UI regression tests were added; native execution remains unavailable.
+
 ## Purpose and evidence rules
 
 This inventory compares the mandatory 14 pinned source repositories with actual KagiStore source and records only feature families supported by the preserved audit notes and inspected source paths. Snapshot identity was independently checked against the GitHub commit and non-truncated recursive tree at each pin; recomputed Git blob IDs matched every file in the local 14-repository snapshots (4,473 files total). That verifies the inspected snapshot material, **not** every implementation, test, dependency, license, workflow result, or user workflow.
