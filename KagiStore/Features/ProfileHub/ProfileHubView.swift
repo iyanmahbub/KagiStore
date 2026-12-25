@@ -9,7 +9,7 @@ import KagiStoreKit
 
 /// Screens the Profile Hub orbit presents: the hub itself plus the
 /// destinations that retired their root tabs (Certificates, Tools,
-/// Devices, Settings) and the studio/accounts entries it hosts.
+/// Devices, Settings) plus Sources and the studio/accounts entries it hosts.
 enum ProfileTarget: String, Identifiable, CaseIterable {
     case hub
     case signing
@@ -18,6 +18,7 @@ enum ProfileTarget: String, Identifiable, CaseIterable {
     case tools
     case devices
     case installation
+    case sources
     case settings
 
     var id: String { rawValue }
@@ -67,6 +68,8 @@ func profileDestination(
         AnyView(DevicesView())
     case .installation:
         AnyView(InstallationView())
+    case .sources:
+        AnyView(SourcesView())
     case .settings:
         AnyView(SettingsView())
     }
@@ -94,7 +97,7 @@ private struct SigningModeSheet: View {
 
 /// Profile Hub: the identity overview and the entries for everything
 /// that used to live on its own root tab — Signing Studio, certificates,
-/// accounts, tools, and settings. Rows present their destination as a
+/// accounts, tools, sources, and settings. Rows present their destination as a
 /// sheet over the hub, matching how the Store presents its secondary
 /// screens.
 struct ProfileHubView: View {
@@ -135,6 +138,7 @@ struct ProfileHubView: View {
                     row(.devices, title: "Device Center", icon: "iphone.gen3")
                     row(.installation, title: "Installation & Downloads", icon: "arrow.down.circle")
                     row(.tools, title: "Tools", icon: "wrench.and.screwdriver")
+                    row(.sources, title: "Sources", icon: "list.bullet.rectangle")
                     row(.settings, title: "Settings", icon: "gearshape")
                 } header: {
                     Text("Device")
