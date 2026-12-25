@@ -176,9 +176,15 @@ public enum MachOFatImage {
     /// or byte-swapped containers before any slice is rewritten.
     public static func parse(_ data: Data) throws -> [Slice] {
         guard data.count >= 4, isFatContainer(data) else { throw FatError.notFat }
-        let container = try inspectionContainer(data, maximumSliceCount: 32)
-        guard container.format == .fat32BigEndian else {
+        if Array(data.prefix(4)) != [0xCA, 0xFE, 0xBA, 0xBE] {
+            guard (try? inspectionContainer(data, maximumSliceCount: 32)) != nil else {
+                throw FatError.notFat
+            }
             throw FatError.notSignable("only FAT_MAGIC 32-bit big-endian containers can be signed")
+        }
+        let container = try inspectionContainer(data, maximumSliceCount: 32)
+        guard container.slices.allSatisfy({ $0.align <= 24 }) else {
+            throw FatError.notSignable("universal slice alignment exceeds the signing safety limit")
         }
         return container.slices.map { descriptor in
             Slice(
@@ -186,7 +192,8 @@ public enum MachOFatImage {
                 cpusubtype: descriptor.cpusubtype,
                 align: descriptor.align,
                 offset: descriptor.range.lowerBound,
-                data: Data(data[descriptor.range]))
+                data: Data(data[(data.startIndex + descriptor.range.lowerBound)
+                    ..<(data.startIndex + descriptor.range.upperBound)]))
         }
     }
 
@@ -196,14 +203,21 @@ public enum MachOFatImage {
     public static func reassemble(_ patches: [SlicePatch]) throws -> Data {
         guard !patches.isEmpty else { throw FatError.badLayout }
         guard patches.count <= 32 else { throw FatError.tooManySlices }
-
+        var architectures = Set<UInt64>()
         var offsets: [Int] = []
         var cursor = 8 + patches.count * 20
         for patch in patches {
-            let alignment = 1 << min(Int(patch.align), 30)
-            cursor = (cursor + alignment - 1) & ~(alignment - 1)
+            guard !patch.data.isEmpty, patch.align <= 24,
+                architectures.insert(UInt64(patch.cputype) << 32 | UInt64(patch.cpusubtype)).inserted
+            else { throw FatError.badLayout }
+            let alignment = 1 << Int(patch.align)
+            let (alignedBase, overflow) = cursor.addingReportingOverflow(alignment - 1)
+            guard !overflow else { throw FatError.badLayout }
+            cursor = alignedBase & ~(alignment - 1)
+            let (end, endOverflow) = cursor.addingReportingOverflow(patch.data.count)
+            guard !endOverflow, end <= Int(UInt32.max) else { throw FatError.badLayout }
             offsets.append(cursor)
-            cursor += patch.data.count
+            cursor = end
         }
 
         var out = Data([0xCA, 0xFE, 0xBA, 0xBE])
@@ -227,40 +241,19 @@ public enum MachOFatImage {
         return out
     }
 
-    /// Applies the container-level dylib preparation (both fat header
-    /// flavours) and returns the patched bytes. 64-bit slices are
-    /// converted in place; 32-bit slices are left alone.
+    /// Applies container-level dylib preparation to all read-only supported
+    /// fat layouts, preserving their original headers and offsets. 64-bit
+    /// little-endian slices are converted in place; other slices are left alone.
     public static func makeDylib(_ data: Data) throws -> Data {
+        guard isFatContainer(data) else { throw FatError.notFat }
+        let container = try inspectionContainer(data, maximumSliceCount: 32)
         let bytes = [UInt8](data)
-        guard bytes.count >= 8 else { throw FatError.badLayout }
-        let magic = readBE32(bytes, 0)
-        guard magic == 0xCAFEBABE || magic == 0xCAFEBABF else {
-            throw FatError.notFat
-        }
-        let entrySize = magic == 0xCAFEBABE ? 20 : 32
-        let count = Int(readBE32(bytes, 4))
-        guard count >= 1, count <= 32, 8 + count * entrySize <= bytes.count else {
-            throw FatError.badLayout
-        }
-
         var out = bytes
-        for index in 0..<count {
-            let base = 8 + index * entrySize
-            let offset: Int
-            let size: Int
-            if entrySize == 20 {
-                offset = Int(readBE32(bytes, base + 8))
-                size = Int(readBE32(bytes, base + 12))
-            } else {
-                offset = Int(readBE64(bytes, base + 8))
-                size = Int(readBE64(bytes, base + 16))
-            }
-            guard offset >= 0, size >= 0, offset <= bytes.count,
-                size <= bytes.count - offset
-            else {
-                throw FatError.badLayout
-            }
-            // 32-bit slices cannot run anyway — leave them untouched.
+        for descriptor in container.slices {
+            let offset = descriptor.range.lowerBound
+            let size = descriptor.range.count
+            // Unsupported thin widths/orders are left untouched by this
+            // guest-dylib preparation; signing rejects them explicitly.
             guard size >= 4, readLE32(bytes, offset) == 0xFEEDFACF else { continue }
             var slice = Array(out[offset..<(offset + size)])
             if try patchSlice(&slice) {
@@ -362,10 +355,6 @@ public enum MachOFatImage {
     private static func readBE32(_ bytes: [UInt8], _ at: Int) -> UInt32 {
         (UInt32(bytes[at]) << 24) | (UInt32(bytes[at + 1]) << 16)
             | (UInt32(bytes[at + 2]) << 8) | UInt32(bytes[at + 3])
-    }
-
-    private static func readBE64(_ bytes: [UInt8], _ at: Int) -> Int {
-        (Int(readBE32(bytes, at)) << 32) | Int(readBE32(bytes, at + 4))
     }
 
     private static func readLE32(_ bytes: [UInt8], _ at: Int) -> UInt32 {

@@ -18,7 +18,8 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
     public var version: String?
     /// New `CFBundleVersion`.
     public var buildVersion: String?
-    /// New `CFBundleIdentifier` for the main app; extensions keep theirs.
+    /// New `CFBundleIdentifier` for the main app; nested bundles that borrow
+    /// its identifier prefix follow the rename at a dot boundary.
     public var bundleIdentifier: String?
     /// New `MinimumOSVersion`.
     public var minimumOS: String?
@@ -110,12 +111,72 @@ public struct PackageEditOptions: Sendable, Codable, Equatable {
     }
 
     /// The identifier the bundle will carry after the edits are applied.
+    /// A safe raw Info.plist override wins over the managed fields, exactly
+    /// as it does in `PackageEditor.apply`.
     public func resolvedBundleIdentifier(current: String) -> String {
         var identifier = bundleIdentifier ?? current
         if let suffix = bundleIdentifierSuffix, !suffix.isEmpty {
             identifier += suffix
         }
+        if let data = infoPlistOverrides {
+            guard !data.isEmpty, data.count <= 1_048_576,
+                let root = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil),
+                let dictionary = root as? [String: Any]
+            else { return "" }
+            if let value = dictionary["CFBundleIdentifier"] {
+                return value as? String ?? ""
+            }
+        }
         return identifier
+    }
+
+    /// The main target followed by retained nested app/appex targets, using
+    /// the same rename and removal rules as staged editing. Paths are relative
+    /// to the root `.app`; legacy callers without paths conservatively assume
+    /// a nested target is a PlugIn when `removePlugins` is set.
+    public func signingTargetIdentifiers(
+        mainBundleIdentifier: String,
+        nestedBundleIdentifiers: [String],
+        nestedBundlePaths: [String: String] = [:]
+    ) -> [String] {
+        let main = resolvedBundleIdentifier(current: mainBundleIdentifier)
+        let nested = nestedBundleIdentifiers.compactMap { identifier -> String? in
+            if removesNestedBundle(at: nestedBundlePaths[identifier]) { return nil }
+            return Self.renamedNestedIdentifier(
+                identifier, from: mainBundleIdentifier, to: main)
+        }.sorted()
+        return [main] + nested
+    }
+
+    public func resolvedNestedBundleIdentifier(
+        current: String, mainBundleIdentifier: String
+    ) -> String {
+        Self.renamedNestedIdentifier(
+            current, from: mainBundleIdentifier,
+            to: resolvedBundleIdentifier(current: mainBundleIdentifier))
+    }
+
+    /// Rewrites an exact match or a dot-delimited child; a sibling such as
+    /// `com.example.app2` must not be mistaken for `com.example.app`.
+    static func renamedNestedIdentifier(
+        _ identifier: String, from old: String, to new: String
+    ) -> String {
+        guard old != new, !old.isEmpty, !new.isEmpty else { return identifier }
+        if identifier == old { return new }
+        guard identifier.hasPrefix(old + ".") else { return identifier }
+        return new + String(identifier.dropFirst(old.count))
+    }
+
+    fileprivate func removesNestedBundle(at relativePath: String?) -> Bool {
+        guard let relativePath else { return removePlugins }
+        guard ArchivePathGuard.isSafe(relativePath) else { return false }
+        var removals = removeFiles.filter { ArchivePathGuard.isSafe($0) }
+        if removePlugins { removals += ["PlugIns", "Extensions"] }
+        if removeWatch { removals.append("Watch") }
+        return removals.contains { removal in
+            relativePath == removal || relativePath.hasPrefix(removal + "/")
+        }
     }
 }
 
@@ -319,10 +380,11 @@ public struct PackageEditor: Sendable {
         // prefix relationship after a rename, and their WatchKit targets
         // follow their own bundle.
         if finalIdentifier != currentIdentifier {
-            Self.rewriteNestedIdentifiers(
+            try Self.rewriteNestedIdentifiers(
                 in: appRoot,
                 from: currentIdentifier,
-                to: finalIdentifier)
+                to: finalIdentifier,
+                options: options)
         }
 
         // FairPlay decryption state never belongs in a resigned package.
@@ -549,42 +611,64 @@ public struct PackageEditor: Sendable {
     private static func rewriteNestedIdentifiers(
         in directory: URL,
         from oldIdentifier: String,
-        to newIdentifier: String
-    ) {
+        to newIdentifier: String,
+        options: PackageEditOptions
+    ) throws {
         let fileManager = FileManager.default
-        guard
-            let enumerator = fileManager.enumerator(
-                at: directory,
-                includingPropertiesForKeys: [.isDirectoryKey])
-        else { return }
+        guard let enumerator = fileManager.enumerator(
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        else { throw EditError.unsafeAppDirectory }
+        let rootPath = directory.standardizedFileURL.path
         for case let url as URL in enumerator {
             guard CodeResourcesBuilder.isCodeBundleDirectory(url.lastPathComponent) else { continue }
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(rootPath + "/") else { throw EditError.unsafeAppDirectory }
+            let relative = String(path.dropFirst(rootPath.count + 1))
+            if options.removesNestedBundle(at: relative) { continue }
+            let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values.isDirectory == true, values.isSymbolicLink != true else {
+                throw EditError.unsafeRemovalTarget(url.lastPathComponent)
+            }
             let plistURL = url.appendingPathComponent("Info.plist")
+            guard fileManager.fileExists(atPath: plistURL.path) else {
+                if url.pathExtension == "app" || url.pathExtension == "appex" {
+                    throw EditError.missingInfoPlist
+                }
+                continue
+            }
+            let plistValues = try plistURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard plistValues.isRegularFile == true, plistValues.isSymbolicLink != true else {
+                throw EditError.unsafeInfoPlist
+            }
             var plistFormat = PropertyListSerialization.PropertyListFormat.xml
-            guard let data = try? Data(contentsOf: plistURL),
-                var plist =
-                    (try? PropertyListSerialization.propertyList(
-                        from: data,
-                        options: [],
-                        format: &plistFormat)) as? [String: Any],
-                let current = plist["CFBundleIdentifier"] as? String,
-                current != newIdentifier,
-                current.hasPrefix(oldIdentifier)
-            else { continue }
-            let renamed = newIdentifier + String(current.dropFirst(oldIdentifier.count))
-            plist["CFBundleIdentifier"] = renamed
+            guard let data = try? Data(contentsOf: plistURL), data.count <= maximumInfoPlistBytes,
+                var plist = (try? PropertyListSerialization.propertyList(
+                    from: data, options: [], format: &plistFormat)) as? [String: Any],
+                let current = plist["CFBundleIdentifier"] as? String
+            else { throw EditError.malformedInfoPlist }
+            let renamed = PackageEditOptions.renamedNestedIdentifier(
+                current, from: oldIdentifier, to: newIdentifier)
+            var changed = renamed != current
+            if changed {
+                guard BundleIdentifierPolicy.isValid(renamed) else {
+                    throw EditError.invalidBundleIdentifier(renamed)
+                }
+                plist["CFBundleIdentifier"] = renamed
+            }
             for key in ["WKAppBundleIdentifier", "WKCompanionAppBundleIdentifier"] {
-                if plist[key] as? String == current {
-                    plist[key] = renamed
+                guard let reference = plist[key] as? String else { continue }
+                let rewritten = PackageEditOptions.renamedNestedIdentifier(
+                    reference, from: oldIdentifier, to: newIdentifier)
+                if rewritten != reference {
+                    plist[key] = rewritten
+                    changed = true
                 }
             }
-            guard
-                let rewritten = try? PropertyListSerialization.data(
-                    fromPropertyList: plist,
-                    format: plistFormat,
-                    options: 0)
-            else { continue }
-            try? rewritten.write(to: plistURL, options: .atomic)
+            guard changed else { continue }
+            let rewritten = try PropertyListSerialization.data(
+                fromPropertyList: plist, format: plistFormat, options: 0)
+            try rewritten.write(to: plistURL, options: .atomic)
         }
     }
 

@@ -27,16 +27,35 @@ public struct AppBundleInfo: Codable, Hashable, Sendable {
         public let versionString: String?
         public let minimumOSVersion: String?
         public let architectures: [String]?
+        /// Bundle directory relative to the root `.app`, without a trailing slash.
+        /// Older cached reports may omit it; new inspections record it exactly.
+        public let relativePath: String?
 
         public init(
             bundleIdentifier: String, name: String, versionString: String?,
-            minimumOSVersion: String? = nil, architectures: [String]? = nil
+            minimumOSVersion: String? = nil, architectures: [String]? = nil,
+            relativePath: String? = nil
         ) {
             self.bundleIdentifier = bundleIdentifier
             self.name = name
             self.versionString = versionString
             self.minimumOSVersion = minimumOSVersion
             self.architectures = architectures
+            self.relativePath = relativePath
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case bundleIdentifier, name, versionString, minimumOSVersion, architectures, relativePath
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            bundleIdentifier = try container.decode(String.self, forKey: .bundleIdentifier)
+            name = try container.decode(String.self, forKey: .name)
+            versionString = try container.decodeIfPresent(String.self, forKey: .versionString)
+            minimumOSVersion = try container.decodeIfPresent(String.self, forKey: .minimumOSVersion)
+            architectures = try container.decodeIfPresent([String].self, forKey: .architectures)
+            relativePath = try container.decodeIfPresent(String.self, forKey: .relativePath)
         }
     }
 
@@ -181,6 +200,7 @@ public struct IPAInspector: Sendable {
         let schemes = ((info["CFBundleURLTypes"] as? [[String: Any]]) ?? [])
             .flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
         let declared = Self.declaredMetadata(from: info)
+        try validateNestedBundleMetadata(entryNames: entryNames, appDirectory: appDirectory)
         var seenExtensions = Set<String>()
         var extensions: [AppBundleInfo.Extension] = []
         for entry in archive.entries where entry.name.hasPrefix(appDirectory)
@@ -220,7 +240,8 @@ public struct IPAInspector: Sendable {
                     ?? identifier,
                 versionString: item["CFBundleShortVersionString"] as? String,
                 minimumOSVersion: item["MinimumOSVersion"] as? String,
-                architectures: extensionArchitectures))
+                architectures: extensionArchitectures,
+                relativePath: String(bundlePath.dropFirst(appDirectory.count).dropLast())))
         }
         let hasProfile = archive.entries.contains { $0.name == appDirectory + "embedded.mobileprovision" }
         var architectures: [String]?
@@ -406,7 +427,7 @@ public struct IPAInspector: Sendable {
 
     private struct ExecutableFacts {
         let architectures: [String]
-        let encrypted: Bool
+        let encrypted: Bool?
         let linkedLibraries: [String]
     }
 
@@ -418,46 +439,42 @@ public struct IPAInspector: Sendable {
 
         var slices: [(offset: Int, size: Int)] = []
         var archs: [String] = []
-        let magicBE = readU32(bytes, at: 0, littleEndian: false)
-        if magicBE == 0xCAFEBABE || magicBE == 0xCAFEBABF {
-            guard bytes.count >= 8 else { return nil }
-            let count = Int(readU32(bytes, at: 4, littleEndian: false))
-            guard count > 0, count < 32 else { return nil }
-            for index in 0..<count {
-                let base = 8 + index * 20
-                guard base + 20 <= bytes.count else { break }
-                let cpuType = readU32(bytes, at: base, littleEndian: false)
-                let cpuSubtype = readU32(bytes, at: base + 4, littleEndian: false)
-                let offset = Int(readU32(bytes, at: base + 8, littleEndian: false))
-                let size = Int(readU32(bytes, at: base + 12, littleEndian: false))
-                archs.append(architectureName(cpuType, subtype: cpuSubtype))
-                if offset >= 0, size > 0, offset + size <= bytes.count {
-                    slices.append((offset, size))
-                }
+        if MachOFatImage.isFatContainer(data) {
+            guard let container = try? MachOFatImage.inspectionContainer(data) else { return nil }
+            for slice in container.slices {
+                archs.append(architectureName(slice.cputype, subtype: slice.cpusubtype))
+                slices.append((slice.range.lowerBound, slice.range.count))
             }
         } else {
             slices.append((0, bytes.count))
         }
 
-        // Facts come from the first arm64 slice when one exists, since
-        // that is the slice the device actually runs.
-        let preferred =
-            slices.first { slice in
+        // Linked-library facts still prefer the first arm64 slice, when
+        // available. Encryption is conservative across every slice: an active
+        // cryptid in any slice is sufficient, and an unreadable slice must not
+        // turn an otherwise clean result into a false negative.
+        let preferred = archs.firstIndex { $0.hasPrefix("arm64") }
+            ?? slices.firstIndex { slice in
                 architectureIndex(bytes, at: slice.offset)?.hasPrefix("arm64") == true
-            } ?? slices.first
-        guard let slice = preferred else { return nil }
-
-        var encrypted = false
-        var dylibs: [String] = []
-        if let header = thinHeader(bytes: bytes, at: slice.offset, limit: slice.offset + slice.size) {
-            if archs.isEmpty {
-                archs.append(architectureName(header.cpuType, subtype: header.cpuSubtype))
-            }
-            encrypted = header.encrypted
-            dylibs = header.dylibPaths.filter { path in
-                !path.hasPrefix("/usr/lib/") && !path.hasPrefix("/System/")
-            }
+            } ?? 0
+        guard !slices.isEmpty else { return nil }
+        let headers = slices.map { slice in
+            thinHeader(bytes: bytes, at: slice.offset, limit: slice.offset + slice.size)
         }
+        if archs.isEmpty, let architecture = architectureIndex(bytes, at: slices[0].offset) {
+            archs.append(architecture)
+        }
+        let encryption = headers.map { header -> Bool? in
+            guard let header else { return nil }
+            return header.encrypted
+        }
+        let encrypted: Bool?
+        if encryption.contains(true) { encrypted = true }
+        else if encryption.allSatisfy({ $0 == false }) { encrypted = false }
+        else { encrypted = nil }
+        let dylibs = headers[preferred]?.dylibPaths.filter { path in
+            !path.hasPrefix("/usr/lib/") && !path.hasPrefix("/System/")
+        } ?? []
 
         guard !archs.isEmpty else { return nil }
         return ExecutableFacts(
@@ -469,7 +486,7 @@ public struct IPAInspector: Sendable {
     private struct ThinHeader {
         let cpuType: UInt32
         let cpuSubtype: UInt32
-        let encrypted: Bool
+        let encrypted: Bool?
         let dylibPaths: [String]
     }
 
@@ -477,36 +494,51 @@ public struct IPAInspector: Sendable {
         bytes: [UInt8], at offset: Int,
         limit: Int
     ) -> ThinHeader? {
-        guard offset + 32 <= bytes.count else { return nil }
-        let magic = readU32(bytes, at: offset, littleEndian: true)
-        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
-        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
-        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
-        let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: true))
-        let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: true))
-        guard commandBytes >= 0, offset + 32 + commandBytes <= bytes.count,
+        guard offset >= 0, limit <= bytes.count, offset + 4 <= limit else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: false)
+        let littleEndian: Bool
+        let headerSize: Int
+        switch magic {
+        case 0xCFFAEDFE: littleEndian = true; headerSize = 32
+        case 0xCEFAEDFE: littleEndian = true; headerSize = 28
+        case 0xFEEDFACF: littleEndian = false; headerSize = 32
+        case 0xFEEDFACE: littleEndian = false; headerSize = 28
+        default: return nil
+        }
+        guard offset + headerSize <= limit else { return nil }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: littleEndian)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: littleEndian)
+        let commandCount = Int(readU32(bytes, at: offset + 16, littleEndian: littleEndian))
+        let commandBytes = Int(readU32(bytes, at: offset + 20, littleEndian: littleEndian))
+        var dylibs: [String] = []
+        func unknown() -> ThinHeader {
+            ThinHeader(cpuType: cpuType, cpuSubtype: cpuSubtype, encrypted: nil, dylibPaths: dylibs)
+        }
+        guard commandBytes <= limit - offset - headerSize,
             commandCount < 4096
-        else { return nil }
+        else { return unknown() }
 
         var encrypted = false
-        var dylibs: [String] = []
-        var cursor = offset + 32
+        var sawEncryption = false
+        var cursor = offset + headerSize
         let commandsEnd = cursor + commandBytes
         for _ in 0..<commandCount {
-            guard cursor + 8 <= commandsEnd else { break }
-            let command = readU32(bytes, at: cursor, littleEndian: true)
-            let commandSize = Int(readU32(bytes, at: cursor + 4, littleEndian: true))
-            guard commandSize >= 8, cursor + commandSize <= commandsEnd else { break }
+            guard commandsEnd - cursor >= 8 else { return unknown() }
+            let command = readU32(bytes, at: cursor, littleEndian: littleEndian)
+            let commandSize = Int(readU32(bytes, at: cursor + 4, littleEndian: littleEndian))
+            guard commandSize >= 8, commandSize <= commandsEnd - cursor else { return unknown() }
 
             switch command {
             case 0x21, 0x2C:  // LC_ENCRYPTION_INFO / _64
-                if commandSize >= 20 {
-                    let cryptID = readU32(bytes, at: cursor + 16, littleEndian: true)
-                    encrypted = cryptID != 0
+                guard !sawEncryption, commandSize == (command == 0x21 ? 20 : 24) else {
+                    return unknown()
                 }
+                sawEncryption = true
+                let cryptID = readU32(bytes, at: cursor + 16, littleEndian: littleEndian)
+                encrypted = cryptID != 0
             case 0xC, 0x8000_0018, 0x8000_001F, 0x8000_0023:
                 // LC_LOAD_DYLIB family: the name offset sits at +8.
-                let nameOffset = Int(readU32(bytes, at: cursor + 8, littleEndian: true))
+                let nameOffset = Int(readU32(bytes, at: cursor + 8, littleEndian: littleEndian))
                 if nameOffset >= 24, nameOffset < commandSize {
                     let start = cursor + nameOffset
                     let end = cursor + commandSize
@@ -521,6 +553,7 @@ public struct IPAInspector: Sendable {
             }
             cursor += commandSize
         }
+        guard cursor == commandsEnd else { return unknown() }
         return ThinHeader(
             cpuType: cpuType, cpuSubtype: cpuSubtype,
             encrypted: encrypted, dylibPaths: dylibs)
@@ -546,10 +579,10 @@ public struct IPAInspector: Sendable {
     ) -> String {
         switch cpuType {
         case 0x0100_000C:
-            // ARM64E is the pointer-authenticated variant.
-            return subtype == 2 ? "arm64e" : "arm64"
+            // ARM64E is the pointer-authenticated variant; mask CPU capability bits.
+            return subtype & 0x00FF_FFFF == 2 ? "arm64e" : "arm64"
         case 0x0200_000C: return "arm64_32"
-        case 0x0100_0007: return "x86_64"
+        case 0x0100_0007: return subtype & 0x00FF_FFFF == 8 ? "x86_64h" : "x86_64"
         case 0x0000_000C: return "armv7"
         case 0x0000_0007: return "i386"
         default: return String(format: "cpu-0x%08x", cpuType)
@@ -560,11 +593,16 @@ public struct IPAInspector: Sendable {
         _ bytes: [UInt8],
         at offset: Int
     ) -> String? {
-        guard offset + 12 <= bytes.count else { return nil }
-        let magic = readU32(bytes, at: offset, littleEndian: true)
-        guard magic == 0xFEEDFACF || magic == 0xFEEDFACE else { return nil }
-        let cpuType = readU32(bytes, at: offset + 4, littleEndian: true)
-        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: true)
+        guard offset >= 0, offset + 12 <= bytes.count else { return nil }
+        let magic = readU32(bytes, at: offset, littleEndian: false)
+        let littleEndian: Bool
+        switch magic {
+        case 0xCFFAEDFE, 0xCEFAEDFE: littleEndian = true
+        case 0xFEEDFACF, 0xFEEDFACE: littleEndian = false
+        default: return nil
+        }
+        let cpuType = readU32(bytes, at: offset + 4, littleEndian: littleEndian)
+        let cpuSubtype = readU32(bytes, at: offset + 8, littleEndian: littleEndian)
         return architectureName(cpuType, subtype: cpuSubtype)
     }
 
@@ -630,10 +668,32 @@ public struct IPAInspector: Sendable {
 
     // MARK: - Extensions
 
+    /// A nested app/appex without root Info.plist must not disappear from
+    /// target projection just because inspection finds no plist entry.
+    private func validateNestedBundleMetadata(entryNames: [String], appDirectory: String) throws {
+        let names = Set(entryNames)
+        var bundlePaths = Set<String>()
+        for name in entryNames where name.hasPrefix(appDirectory) {
+            let components = name.split(separator: "/").map(String.init)
+            for index in components.indices where index > 1
+                && (components[index].hasSuffix(".app") || components[index].hasSuffix(".appex"))
+                && (index < components.count - 1 || name.hasSuffix("/"))
+            {
+                let path = components[...index].joined(separator: "/") + "/"
+                if path != appDirectory { bundlePaths.insert(path) }
+            }
+        }
+        for path in bundlePaths.sorted() where !names.contains(path + "Info.plist") {
+            throw InspectError.malformedExtensionInfoPlist(path + "Info.plist")
+        }
+    }
+
     private func inspectExtensions(
         in archive: ZipArchiveReader,
         appDirectory: String
     ) throws -> [AppBundleInfo.Extension] {
+        try validateNestedBundleMetadata(
+            entryNames: archive.allEntries.map(\.name), appDirectory: appDirectory)
         var seen = Set<String>()
         var results: [AppBundleInfo.Extension] = []
         for entry in archive.allEntries where entry.name.hasPrefix(appDirectory)
@@ -671,7 +731,8 @@ public struct IPAInspector: Sendable {
                     ?? identifier,
                 versionString: info["CFBundleShortVersionString"] as? String,
                 minimumOSVersion: info["MinimumOSVersion"] as? String,
-                architectures: architectures))
+                architectures: architectures,
+                relativePath: String(bundlePath.dropFirst(appDirectory.count).dropLast())))
         }
         return results.sorted { $0.bundleIdentifier < $1.bundleIdentifier }
     }

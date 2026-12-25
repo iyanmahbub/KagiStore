@@ -1055,6 +1055,7 @@ final class SigningTests: XCTestCase {
             Self.makeProfileData(
                 applicationIdentifier: "OLDP123456.com.example.app",
                 applicationIdentifierPrefixes: ["OLDP123456"],
+                teamIdentifier: "TEAM123456",
                 extraEntitlements: """
                     <key>keychain-access-groups</key>
                     <array><string>OLDP123456.*</string></array>
@@ -1067,7 +1068,7 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(
             resolved["keychain-access-groups"] as? [String],
             ["OLDP123456.com.example.app"])
-        XCTAssertEqual(resolved["team-identifier"] as? String, "TEAM123")
+        XCTAssertEqual(resolved["team-identifier"] as? String, "TEAM123456")
     }
 
     func testFinalSignedEntitlementsMustBeAGrantedSubsetAndMatchIdentity() throws {
@@ -1122,12 +1123,15 @@ final class SigningTests: XCTestCase {
         let falseUnrequestedCapability = common.merging([
             "com.apple.developer.private-capability": false,
         ]) { _, new in new }
-        XCTAssertNoThrow(
+        XCTAssertThrowsError(
             try EntitlementsPolicy.validateFinalGrantSubset(
                 falseUnrequestedCapability, granted: grants,
                 applicationIdentifierPrefix: "OLDP123456",
                 teamIdentifier: "TEAM123",
-                bundleIdentifier: "com.example.app"))
+                bundleIdentifier: "com.example.app")) { error in
+            XCTAssertEqual(error as? EntitlementsPolicy.PolicyError,
+                .entitlementNotGranted(key: "com.apple.developer.private-capability"))
+        }
 
         let wrongApplicationID = common.merging([
             "application-identifier": "TEAM123.com.example.app",
@@ -1460,6 +1464,7 @@ final class SigningTests: XCTestCase {
         expiration: Date = Date().addingTimeInterval(30 * 86_400),
         extraEntitlements: String = "",
         applicationIdentifierPrefixes: [String]? = nil,
+        teamIdentifier: String = "TEAM123",
         getTaskAllow: Bool = true
     ) -> Data {
         let iso = ISO8601DateFormatter()
@@ -1477,13 +1482,13 @@ final class SigningTests: XCTestCase {
                 <key>Name</key><string>Test Profile</string>
                 <key>UUID</key><string>00000000-0000-0000-0000-000000000001</string>
                 <key>TeamName</key><string>Example Team</string>
-                <key>TeamIdentifier</key><array><string>TEAM123</string></array>
+                <key>TeamIdentifier</key><array><string>\(teamIdentifier)</string></array>
                 \(prefixXML)
                 <key>ExpirationDate</key><date>\(iso.string(from: expiration))</date>
                 <key>Entitlements</key>
                 <dict>
                     <key>application-identifier</key><string>\(applicationIdentifier)</string>
-                    <key>team-identifier</key><string>TEAM123</string>
+                    <key>team-identifier</key><string>\(teamIdentifier)</string>
                     <key>get-task-allow</key>\(getTaskAllowXML)
                     \(extraEntitlements)
                 </dict>

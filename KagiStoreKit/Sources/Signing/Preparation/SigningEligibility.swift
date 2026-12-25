@@ -17,10 +17,27 @@ enum SigningEligibility {
         appInfo: AppBundleInfo,
         extensionProfiles: [ProvisioningProfile],
         deviceUDID: String?,
-        profileAssignments: [String: String] = [:]
+        profileAssignments: [String: String] = [:],
+        edits: PackageEditOptions? = nil,
+        requestedEntitlements: [String: Any] = [:],
+        increaseMemoryLimit: Bool = false,
+        appGroups: Set<String>? = nil
     ) throws {
-        guard BundleIdentifierPolicy.isValid(appInfo.bundleIdentifier) else {
+        let targets = Self.targets(appInfo: appInfo, edits: edits)
+        guard let mainIdentifier = targets.first, BundleIdentifierPolicy.isValid(mainIdentifier) else {
             throw StoreError.profileUnavailable("the main app has an invalid bundle identifier")
+        }
+        guard Set(targets).count == targets.count else {
+            throw StoreError.profileUnavailable("the edited app and nested bundle identifiers are not unique")
+        }
+        if let selectedUUID = profileAssignments[mainIdentifier], selectedUUID != profile.uuid {
+            throw StoreError.profileUnavailable("the assigned main profile UUID does not match the selected profile")
+        }
+        let unexpectedAssignments = Set(profileAssignments.keys).subtracting(targets)
+        guard unexpectedAssignments.isEmpty else {
+            throw StoreError.profileUnavailable(
+                "profile assignments do not match the retained package targets: "
+                    + unexpectedAssignments.sorted().joined(separator: ", "))
         }
         guard profile.isValid() else { throw StoreError.profileExpired }
         guard revocationStatus?.isFreshVerifiedGood(for: identity.certificateDER) == true else {
@@ -28,34 +45,74 @@ enum SigningEligibility {
                 "a fresh, verified OCSP good response is required for this signing identity")
         }
         try validateTeam(identity: identity, profile: profile, deviceUDID: deviceUDID)
-        guard profile.covers(bundleIdentifier: appInfo.bundleIdentifier) else {
+        guard profile.covers(bundleIdentifier: mainIdentifier) else {
             throw StoreError.profileUnavailable(
                 ProfileMatcher.mismatchExplanation(
-                    for: appInfo.bundleIdentifier,
+                    for: mainIdentifier,
                     among: [profile]))
         }
+        try validateEntitlements(
+            profile: profile, bundleIdentifier: mainIdentifier,
+            requested: requestedEntitlements, increaseMemoryLimit: increaseMemoryLimit,
+            appGroups: appGroups)
 
-        for appExtension in appInfo.extensions {
-            guard BundleIdentifierPolicy.isValid(appExtension.bundleIdentifier) else {
+        for identifier in targets.dropFirst() {
+            guard BundleIdentifierPolicy.isValid(identifier) else {
                 throw StoreError.profileUnavailable(
-                    "nested app bundle has an invalid bundle identifier: \(appExtension.bundleIdentifier)")
+                    "nested app bundle has an invalid bundle identifier: \(identifier)")
             }
-            let matches = ProfileMatcher.preferredMatches(
-                for: appExtension.bundleIdentifier,
-                among: extensionProfiles)
+            let matches = extensionProfiles.filter { $0.isValid() && $0.covers(bundleIdentifier: identifier) }
             guard !matches.isEmpty else {
                 throw StoreError.profileUnavailable(
-                    ProfileMatcher.mismatchExplanation(
-                        for: appExtension.bundleIdentifier,
-                        among: extensionProfiles))
+                    ProfileMatcher.mismatchExplanation(for: identifier, among: extensionProfiles))
             }
             let extensionProfile = try Self.assignedProfile(
-                for: appExtension.bundleIdentifier,
+                for: identifier,
                 among: extensionProfiles,
-                selectedUUID: profileAssignments[appExtension.bundleIdentifier])
+                selectedUUID: profileAssignments[identifier],
+                excludingUUID: profile.uuid)
             try validateTeam(
                 identity: identity, profile: extensionProfile,
                 deviceUDID: deviceUDID)
+            try validateEntitlements(
+                profile: extensionProfile, bundleIdentifier: identifier,
+                requested: requestedEntitlements, increaseMemoryLimit: increaseMemoryLimit,
+                appGroups: appGroups)
+        }
+    }
+
+    private static func validateEntitlements(
+        profile: ProvisioningProfile, bundleIdentifier: String,
+        requested: [String: Any], increaseMemoryLimit: Bool, appGroups: Set<String>?
+    ) throws {
+        do {
+            _ = try EntitlementsPolicy.resolve(
+                profile: profile, bundleIdentifier: bundleIdentifier,
+                requested: requested, increaseMemoryLimit: increaseMemoryLimit,
+                appGroups: appGroups)
+        } catch {
+            throw StoreError.signingFailed(
+                "Entitlement authorization for \(bundleIdentifier) failed: \(error.localizedDescription)")
+        }
+    }
+
+    static func targets(appInfo: AppBundleInfo, edits: PackageEditOptions?) -> [String] {
+        (edits ?? PackageEditOptions()).signingTargetIdentifiers(
+            mainBundleIdentifier: appInfo.bundleIdentifier,
+            nestedBundleIdentifiers: appInfo.extensions.map(\.bundleIdentifier),
+            nestedBundlePaths: Dictionary(appInfo.extensions.compactMap { item in
+                item.relativePath.map { (item.bundleIdentifier, $0) }
+            }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    static func validateEditedTargets(
+        appInfo: AppBundleInfo, edits: PackageEditOptions?, signedIdentifier: String,
+        nestedIdentifiers: [String]
+    ) throws {
+        let planned = targets(appInfo: appInfo, edits: edits)
+        guard planned == [signedIdentifier] + nestedIdentifiers.sorted() else {
+            throw StoreError.signingFailed(
+                "The edited bundle targets differ from signing preflight; reopen package preparation.")
         }
     }
 
@@ -65,17 +122,24 @@ enum SigningEligibility {
     static func assignedProfile(
         for bundleIdentifier: String,
         among extensionProfiles: [ProvisioningProfile],
-        selectedUUID: String?
+        selectedUUID: String?,
+        excludingUUID: String? = nil
     ) throws -> ProvisioningProfile {
         guard let selectedUUID, !selectedUUID.isEmpty else {
             throw StoreError.profileUnavailable(
                 "no provisioning profile UUID is assigned to nested bundle "
                     + bundleIdentifier)
         }
-        let matches = ProfileMatcher.preferredMatches(
-            for: bundleIdentifier, among: extensionProfiles)
-        let selected = matches.filter { $0.uuid == selectedUUID }
-        guard selected.count == 1, let profile = selected.first else {
+        guard selectedUUID != excludingUUID else {
+            throw StoreError.profileUnavailable(
+                "nested bundle \(bundleIdentifier) requires a profile distinct from the main app")
+        }
+        // An explicit UUID may select a valid wildcard when an exact profile
+        // for another identity exists; identity/team are checked separately.
+        let selected = extensionProfiles.filter { $0.uuid == selectedUUID }
+        guard selected.count == 1, let profile = selected.first,
+            profile.isValid(), profile.covers(bundleIdentifier: bundleIdentifier)
+        else {
             throw StoreError.profileUnavailable(
                 "the assigned profile UUID does not uniquely identify a current, covering profile for bundle "
                     + bundleIdentifier)
@@ -103,7 +167,8 @@ enum SigningEligibility {
             return try assignedProfile(
                 for: bundleIdentifier,
                 among: extensionProfiles,
-                selectedUUID: selectedUUID)
+                selectedUUID: selectedUUID,
+                excludingUUID: mainProfile.uuid)
         }
         guard matches.count == 1, let profile = matches.first else {
             throw StoreError.profileUnavailable(

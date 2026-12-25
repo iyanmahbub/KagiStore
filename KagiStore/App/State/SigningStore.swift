@@ -1022,7 +1022,12 @@ final class SigningStore: ObservableObject {
             throw InstallFailure.profileRejected(
                 "No verified provisioning profile authorizes this certificate.")
         }
-        let extensionProfiles = eligibleProfiles.filter { $0.uuid != profile.uuid }
+        let selectedIndex = eligibleProfiles.firstIndex {
+            $0.uuid == profile.uuid && $0.rawData == profile.rawData
+        }
+        let extensionProfiles = eligibleProfiles.enumerated().compactMap { index, candidate in
+            index == selectedIndex ? nil : candidate
+        }
         return InstallPipeline.SigningMaterial(
             identity: identity, profile: profile,
             extensionProfiles: extensionProfiles,

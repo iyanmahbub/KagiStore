@@ -235,6 +235,57 @@ final class MachOContainerTests: XCTestCase {
         XCTAssertEqual(images.map(\.standardizedFileURL.path), [target.standardizedFileURL.path])
     }
 
+    func testRecognizedUnsupportedThinFormatsAreNotSilentlyIgnored() {
+        let thin32 = Data([0xCE, 0xFA, 0xED, 0xFE]) + Data(repeating: 0, count: 28)
+        let thinBE = Data([0xFE, 0xED, 0xFA, 0xCF]) + Data(repeating: 0, count: 28)
+        XCTAssertTrue(MachOImage.looksLikeMachO(thin32))
+        XCTAssertTrue(MachOImage.looksLikeMachO(thinBE))
+        XCTAssertThrowsError(try MachOImage(data: thin32)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .notMachO)
+        }
+        XCTAssertThrowsError(try MachOImage(data: thinBE)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .notMachO)
+        }
+        let fat64 = Data([0xCA, 0xFE, 0xBA, 0xBF]) + Data(repeating: 0, count: 28)
+        XCTAssertTrue(MachOImage.looksLikeMachO(fat64))
+        XCTAssertThrowsError(try MachOImage(data: fat64)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .universalUnsupported)
+        }
+    }
+
+    func testMalformedSegmentGeometryIsRejectedBeforeSigning() throws {
+        var data = makeImage()
+        let linkedit = 32 + 152
+        for index in 0..<4 { data[linkedit + 44 + index] = 0xFF }
+        XCTAssertThrowsError(try MachOImage(data: data)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .truncated)
+        }
+    }
+
+    func testMalformedEncryptionCommandSizesAreRejectedBeforeSigning() {
+        let encryption = 32 + 152
+        var wrongLegacySize = makeImage(encrypted: true)
+        wrongLegacySize[encryption + 4] = 24
+        XCTAssertThrowsError(try MachOImage(data: wrongLegacySize)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .truncated)
+        }
+        var wrong64Size = makeImage(encrypted: true)
+        wrong64Size[encryption] = 0x2C
+        XCTAssertThrowsError(try MachOImage(data: wrong64Size)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .truncated)
+        }
+        var duplicate = makeImage(encrypted: true)
+        let end = 32 + 152 + 20 + 72
+        for index in 0..<20 { duplicate[end + index] = duplicate[encryption + index] }
+        duplicate[end + 16] = 0
+        duplicate[16] = 4
+        duplicate[20] = 8  // sizeofcmds = 264
+        duplicate[21] = 1
+        XCTAssertThrowsError(try MachOImage(data: duplicate)) { error in
+            XCTAssertEqual(error as? MachOImage.MachOError, .truncated)
+        }
+    }
+
     func testMachOCollectionRejectsUnsupportedUniversalByteOrderBeforeSigning() throws {
         let workspace = FileManager.default.temporaryDirectory
             .appendingPathComponent("macho-fat64-\(UUID().uuidString)", isDirectory: true)
@@ -387,5 +438,13 @@ final class MachOContainerTests: XCTestCase {
         let under = SigningProgress(stage: .unpacking, fraction: -2)
         XCTAssertEqual(under.fraction, 0)
         XCTAssertEqual(SigningProgressStage.repacking.rawValue, "repacking")
+    }
+}
+
+private extension Data {
+    mutating func appendUInt64(_ value: UInt64) {
+        for index in 0..<8 {
+            append(UInt8(truncatingIfNeeded: value >> (index * 8)))
+        }
     }
 }

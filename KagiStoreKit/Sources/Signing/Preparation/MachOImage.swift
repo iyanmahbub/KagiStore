@@ -48,8 +48,8 @@ public struct MachOImage {
     public static let magic64: UInt32 = 0xFEED_FACF
     /// `FAT_MAGIC`: bytes CA FE BA BE read little-endian.
     public static let fatMagic: UInt32 = 0xBEBA_FECA
-    /// `FAT_CIGAM`: byte-swapped universal header.
-    public static let fatMagicSwapped: UInt32 = 0xCAFE_FEBA
+    /// `FAT_CIGAM`: byte-swapped universal header read little-endian.
+    public static let fatMagicSwapped: UInt32 = 0xCAFE_BABE
 
     public static let lcCodeSignature: UInt32 = 0x1D
     public static let lcEncryptionInfo: UInt32 = 0x21
@@ -101,15 +101,27 @@ public struct MachOImage {
 
     public init(data: Data) throws {
         self.bytes = [UInt8](data)
-        guard bytes.count >= 32 else { throw MachOError.truncated }
+        if bytes.count >= 4, MachOFatImage.isFatContainer(Data(bytes.prefix(4))) {
+            throw MachOError.universalUnsupported
+        }
+        guard bytes.count >= 32 else {
+            if !bytes.isEmpty, bytes.count <= 4,
+                !Self.looksLikeMachO(Data(bytes)),
+                ![0xCF, 0xFA, 0xED, 0xFE].starts(with: bytes),
+                ![0xCE, 0xFA, 0xED, 0xFE].starts(with: bytes),
+                ![0xFE, 0xED, 0xFA, 0xCF].starts(with: bytes),
+                ![0xFE, 0xED, 0xFA, 0xCE].starts(with: bytes),
+                ![0xCA, 0xFE, 0xBA].starts(with: bytes),
+                ![0xBE, 0xBA, 0xFE].starts(with: bytes),
+                ![0xBF, 0xBA, 0xFE].starts(with: bytes)
+            { throw MachOError.notMachO }
+            throw MachOError.truncated
+        }
 
         let magic = Self.u32(bytes, at: 0)
         self.cpuType = Self.u32(bytes, at: 4)
         self.cpuSubtype = Self.u32(bytes, at: 8)
         self.fileType = Self.u32(bytes, at: 12)
-        if magic == Self.fatMagic || magic == Self.fatMagicSwapped {
-            throw MachOError.universalUnsupported
-        }
         guard magic == Self.magic64 else { throw MachOError.notMachO }
 
         self.ncmds = Self.u32(bytes, at: 16)
@@ -119,6 +131,9 @@ public struct MachOImage {
         // Walk the load commands looking for exactly one well-formed code
         // signature slot. Ambiguous slots are never safe to replace.
         var sawCodeSignature = false
+        var sawEncryption = false
+        var sawText = false
+        var sawLinkedit = false
         var cursor = headerSize
         let commandsEnd = loadCommandsEnd
         for _ in 0..<ncmds {
@@ -138,41 +153,46 @@ public struct MachOImage {
                 signatureDataOffset = Int(Self.u32(bytes, at: cursor + 8))
                 signatureDataSize = Int(Self.u32(bytes, at: cursor + 12))
             }
-            if command == Self.lcSegment64, commandSize >= 72 {
+            if command == Self.lcSegment64 {
+                guard commandSize >= 72 else { throw MachOError.truncated }
+                let sectionCount = UInt64(Self.u32(bytes, at: cursor + 64))
+                guard sectionCount <= UInt64((commandSize - 72) / 80),
+                    sectionCount * 80 == UInt64(commandSize - 72)
+                else { throw MachOError.truncated }
                 // segname lives at +8 for 16 bytes.
                 let nameBytes = bytes[(cursor + 8)..<(cursor + 24)]
                 let name = String(decoding: nameBytes.prefix(while: { $0 != 0 }), as: UTF8.self)
                 if name == "__TEXT" {
-                    let fileoff = Int(Self.u32(bytes, at: cursor + 40))
-                    let filesize = Int(Self.u32(bytes, at: cursor + 48))
-                    // filesize is 64-bit; read the high half too.
-                    let filesizeHigh = Int(Self.u32(bytes, at: cursor + 52))
-                    let fullSize = filesizeHigh << 32 | filesize
-                    if fullSize > 0 {
-                        textSegmentRange = fileoff..<(fileoff + fullSize)
-                    }
+                    guard !sawText else { throw MachOError.truncated }
+                    sawText = true
+                } else if name == "__LINKEDIT" {
+                    guard !sawLinkedit else { throw MachOError.truncated }
+                    sawLinkedit = true
                 }
-                if name == "__LINKEDIT" {
-                    let start =
-                        Int(Self.u32(bytes, at: cursor + 44)) << 32
-                        | Int(Self.u32(bytes, at: cursor + 40))
-                    let size =
-                        Int(Self.u32(bytes, at: cursor + 52)) << 32
-                        | Int(Self.u32(bytes, at: cursor + 48))
-                    if size > 0 {
+                let fileoff = Self.u64(bytes, at: cursor + 40)
+                let filesize = Self.u64(bytes, at: cursor + 48)
+                if filesize > 0 {
+                    guard fileoff <= UInt64(bytes.count),
+                        filesize <= UInt64(bytes.count) - fileoff,
+                        let start = Int(exactly: fileoff), let size = Int(exactly: filesize)
+                    else { throw MachOError.truncated }
+                    if name == "__TEXT" { textSegmentRange = start..<(start + size) }
+                    if name == "__LINKEDIT" {
                         linkeditRange = start..<(start + size)
                         linkeditCommandOffset = cursor
                     }
                 }
             }
-            if (command == Self.lcEncryptionInfo
-                || command == Self.lcEncryptionInfo64), commandSize >= 20,
-                Self.u32(bytes, at: cursor + 16) != 0
-            {
-                isEncrypted = true
+            if command == Self.lcEncryptionInfo || command == Self.lcEncryptionInfo64 {
+                guard !sawEncryption,
+                    commandSize == (command == Self.lcEncryptionInfo ? 20 : 24)
+                else { throw MachOError.truncated }
+                sawEncryption = true
+                if Self.u32(bytes, at: cursor + 16) != 0 { isEncrypted = true }
             }
             cursor += Int(commandSize)
         }
+        guard cursor == commandsEnd else { throw MachOError.truncated }
         if let offset = signatureDataOffset {
             let size = signatureDataSize ?? 0
             guard size == 0 || offset > 0,
@@ -201,14 +221,17 @@ public struct MachOImage {
         }
     }
 
-    /// True for thin arm64/arm64e and FAT headers at a glance.
+    /// True for recognized thin and universal Mach-O headers at a glance.
+    /// Recognition does not imply signing support; unsupported widths/orders
+    /// are rejected explicitly by the signer.
     public static func looksLikeMachO(_ data: Data) -> Bool {
         guard data.count >= 4 else { return false }
         let prefix = [UInt8](data.prefix(4))
         return prefix == [0xCF, 0xFA, 0xED, 0xFE]  // 64-bit LE
             || prefix == [0xCE, 0xFA, 0xED, 0xFE]  // 32-bit LE
-            || prefix == [0xCA, 0xFE, 0xBA, 0xBE]  // FAT
-            || prefix == [0xBE, 0xBA, 0xFE, 0xCA]  // FAT swapped
+            || prefix == [0xFE, 0xED, 0xFA, 0xCF]  // 64-bit BE
+            || prefix == [0xFE, 0xED, 0xFA, 0xCE]  // 32-bit BE
+            || MachOFatImage.isFatContainer(data)
     }
 
     /// Where the signed content ends and the signature blob begins.
@@ -222,10 +245,10 @@ public struct MachOImage {
             guard offset <= bytes.count else { throw MachOError.truncated }
             return offset
         }
-        guard let firstSection = firstSectionOffset(),
-            firstSection - loadCommandsEnd >= 16
-        else {
-            throw MachOError.noRoomForSignature
+        if codeSignatureCommandOffset == nil {
+            guard let firstSection = firstSectionOffset(),
+                firstSection - loadCommandsEnd >= 16
+            else { throw MachOError.noRoomForSignature }
         }
         // A first-time signature is laid out after __LINKEDIT,
         // 16-byte aligned — never inside the section data.
@@ -248,6 +271,7 @@ public struct MachOImage {
             blobSize >= 0, blobSize <= Int(UInt32.max),
             contentEnd <= Int.max - blobSize
         else { throw MachOError.unsupportedCodeSignatureSize }
+        guard contentEnd >= loadCommandsEnd else { throw MachOError.invalidCodeSignatureRange }
         if bytes.count < contentEnd {
             // Zero-fill up to the aligned signature offset.
             bytes.append(contentsOf: repeatElement(UInt8(0), count: contentEnd - bytes.count))
@@ -266,7 +290,8 @@ public struct MachOImage {
         // No slot yet: claim 16 bytes of padding after the command table.
         guard let firstSection = firstSectionOffset(),
             firstSection - loadCommandsEnd >= 16,
-            loadCommandsEnd + 16 <= bytes.count
+            loadCommandsEnd + 16 <= bytes.count,
+            bytes[loadCommandsEnd..<(loadCommandsEnd + 16)].allSatisfy({ $0 == 0 })
         else {
             throw MachOError.noRoomForSignature
         }
@@ -705,6 +730,10 @@ public struct MachOImage {
             cursor += commandSize
         }
         return lowest
+    }
+
+    private static func u64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
+        UInt64(u32(bytes, at: offset)) | UInt64(u32(bytes, at: offset + 4)) << 32
     }
 
     private static func u32(_ bytes: [UInt8], at offset: Int) -> UInt32 {

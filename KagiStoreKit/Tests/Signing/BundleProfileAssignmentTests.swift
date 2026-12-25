@@ -156,6 +156,82 @@ final class BundleProfileAssignmentTests: XCTestCase {
         }
     }
 
+    func testExplicitNestedWildcardRemainsSelectableWhenAnExactProfileExists() throws {
+        let main = makeProfile(prefix: "MAIN123456", bundleIdentifier: mainIdentifier, uuid: "main")
+        let exact = makeProfile(prefix: "NEST123456", bundleIdentifier: extensionIdentifier, uuid: "exact")
+        let wildcard = makeProfile(prefix: "NEST123456", bundleIdentifier: "*", uuid: "wildcard")
+        let selected = try SigningEligibility.profile(
+            for: extensionIdentifier, isMainBundle: false, mainProfile: main,
+            extensionProfiles: [exact, wildcard], selectedUUID: wildcard.uuid)
+        XCTAssertEqual(selected.uuid, wildcard.uuid)
+    }
+
+    func testNestedTargetCannotReuseMainProfileUUIDEvenWhenItCovers() {
+        let main = makeProfile(prefix: "MAIN123456", bundleIdentifier: "*", uuid: "main")
+        XCTAssertThrowsError(try BundleSigningSupport.appExecutableAuthorization(
+            for: extensionIdentifier, isMainBundle: false, mainProfile: main,
+            extensionProfiles: [main], profileAssignments: [extensionIdentifier: main.uuid],
+            requestedEntitlements: [:], increaseMemoryLimit: false, appGroups: nil))
+    }
+
+    func testGlobalRequestsFailWhenAnyNestedProfileDoesNotGrantThem() throws {
+        let main = makeProfile(prefix: "MAIN123456", bundleIdentifier: mainIdentifier, uuid: "main",
+            extraEntitlements: ["com.example.required": true])
+        let nested = makeProfile(prefix: "NEST123456", bundleIdentifier: extensionIdentifier, uuid: "nested")
+        XCTAssertThrowsError(try BundleSigningSupport.appExecutableAuthorization(
+            for: extensionIdentifier, isMainBundle: false, mainProfile: main,
+            extensionProfiles: [nested], profileAssignments: [extensionIdentifier: nested.uuid],
+            requestedEntitlements: ["com.example.required": false],
+            increaseMemoryLimit: false, appGroups: nil)) { error in
+            XCTAssertEqual(error as? EntitlementsPolicy.PolicyError,
+                .entitlementNotGranted(key: "com.example.required"))
+        }
+    }
+
+    func testAppGroupSelectionsAreWhollyAuthorizedIncludingEmptyGrants() throws {
+        let key = "com.apple.security.application-groups"
+        let main = makeProfile(prefix: "MAIN123456", bundleIdentifier: mainIdentifier, uuid: "main",
+            extraEntitlements: [key: ["group.example.allowed.*"]])
+        let resolved = try EntitlementsPolicy.resolve(profile: main, bundleIdentifier: mainIdentifier,
+            appGroups: ["group.example.allowed.widget"])
+        XCTAssertEqual(resolved[key] as? [String], ["group.example.allowed.widget"])
+        XCTAssertThrowsError(try EntitlementsPolicy.resolve(profile: main,
+            bundleIdentifier: mainIdentifier, appGroups: ["group.example.allowed.widget", "group.other"]))
+        let empty = makeProfile(prefix: "MAIN123456", bundleIdentifier: mainIdentifier, uuid: "empty",
+            extraEntitlements: [key: [String]()])
+        XCTAssertThrowsError(try EntitlementsPolicy.resolve(profile: empty,
+            bundleIdentifier: mainIdentifier, appGroups: ["group.example.allowed.widget"]))
+        let cleared = try EntitlementsPolicy.resolve(profile: main,
+            bundleIdentifier: mainIdentifier, appGroups: [])
+        XCTAssertNil(cleared[key])
+    }
+
+    func testKeychainRequestsRejectForeignPrefixesAndFinalSubsetRejectsFalseUnknownKeys() throws {
+        let main = makeProfile(prefix: "OLDP123456", bundleIdentifier: mainIdentifier, uuid: "main",
+            extraEntitlements: ["keychain-access-groups": ["OLDP123456.*"]])
+        let resolved = try EntitlementsPolicy.resolve(profile: main, bundleIdentifier: mainIdentifier,
+            requested: ["keychain-access-groups": ["TEAM123456.com.example.shared"]])
+        XCTAssertEqual(resolved["keychain-access-groups"] as? [String], ["OLDP123456.com.example.shared"])
+        XCTAssertThrowsError(try EntitlementsPolicy.resolve(profile: main, bundleIdentifier: mainIdentifier,
+            requested: ["keychain-access-groups": ["OTHER12345.com.example.shared"]]))
+        XCTAssertThrowsError(try EntitlementsPolicy.validateFinalGrantSubset([
+            "application-identifier": "OLDP123456.\(mainIdentifier)",
+            "team-identifier": "TEAM123456", "com.example.unknown": false,
+        ], granted: [:], applicationIdentifierPrefix: "OLDP123456",
+            teamIdentifier: "TEAM123456", bundleIdentifier: mainIdentifier)) { error in
+            XCTAssertEqual(error as? EntitlementsPolicy.PolicyError,
+                .entitlementNotGranted(key: "com.example.unknown"))
+        }
+        for group in ["OLDP123456.bad/group", "OLDP123456.*"] {
+            XCTAssertThrowsError(try EntitlementsPolicy.validateFinalGrantSubset([
+                "application-identifier": "OLDP123456.\(mainIdentifier)",
+                "team-identifier": "TEAM123456", "keychain-access-groups": [group],
+            ], granted: ["keychain-access-groups": ["OLDP123456.*"]],
+                applicationIdentifierPrefix: "OLDP123456", teamIdentifier: "TEAM123456",
+                bundleIdentifier: mainIdentifier))
+        }
+    }
+
     private func authorizeNested(
         main: ProvisioningProfile,
         profiles: [ProvisioningProfile],

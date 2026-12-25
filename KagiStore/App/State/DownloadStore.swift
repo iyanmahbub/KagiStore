@@ -600,13 +600,15 @@ final class DownloadStore: ObservableObject {
                         batchItemID: batchJobID,
                         signingPresetID: signingPresetID,
                         signingPresetName: signingPresetName,
-                        signingPolicy: policy)
+                        signingPolicy: policy,
+                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
                 } else {
                     request = InstallRequest(
                         source: .local(stagedInput),
                         channel: .export,
                         entitlementOverrides: entitlementOverrides,
                         workspaceDirectory: workspace,
+                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
                         edits: edits,
                         injections: stagedInjections,
                         injectionOptions: injectionOptions,

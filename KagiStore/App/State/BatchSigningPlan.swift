@@ -17,6 +17,7 @@ struct BatchSigningPackage: Sendable, Identifiable {
     let displayName: String
     let bundleIdentifier: String
     let extensionBundleIdentifiers: [String]
+    let extensionBundlePaths: [String: String]
     let identityReference: String
     let profileAssignments: [String: String]
     let edits: PackageEditOptions?
@@ -31,7 +32,8 @@ struct BatchSigningPackage: Sendable, Identifiable {
         extensionBundleIdentifiers: [String] = [], identityReference: String,
         profileAssignments: [String: String], edits: PackageEditOptions?,
         injections: [URL] = [], injectionOptions: InjectionOptions = InjectionOptions(),
-        appGroups: Set<String>? = nil, entitlementOverrides: EntitlementOverrides = .empty
+        appGroups: Set<String>? = nil, entitlementOverrides: EntitlementOverrides = .empty,
+        extensionBundlePaths: [String: String] = [:]
     ) {
         self.id = id
         self.sourceURL = sourceURL
@@ -39,6 +41,7 @@ struct BatchSigningPackage: Sendable, Identifiable {
         self.displayName = displayName
         self.bundleIdentifier = bundleIdentifier
         self.extensionBundleIdentifiers = extensionBundleIdentifiers
+        self.extensionBundlePaths = extensionBundlePaths
         self.identityReference = identityReference
         self.profileAssignments = profileAssignments
         self.edits = edits
@@ -52,7 +55,8 @@ struct BatchSigningPackage: Sendable, Identifiable {
         _ preset: PackageOptionsPreset, to sourceURL: URL, sourceSHA256: String,
         displayName: String, bundleIdentifier: String,
         extensionBundleIdentifiers: [String] = [], identityReference: String,
-        profileAssignments: [String: String], injections: [URL] = []
+        profileAssignments: [String: String], injections: [URL] = [],
+        extensionBundlePaths: [String: String] = [:]
     ) throws -> BatchSigningPackage {
         guard preset.isValid else {
             throw StoreError.preconditionFailed("This Package Option Preset is invalid or incomplete.")
@@ -75,7 +79,8 @@ struct BatchSigningPackage: Sendable, Identifiable {
             injections: injections,
             injectionOptions: preset.injectionOptions,
             appGroups: preset.appGroups.isEmpty ? nil : preset.appGroups,
-            entitlementOverrides: overrides)
+            entitlementOverrides: overrides,
+            extensionBundlePaths: extensionBundlePaths)
     }
 
     func replacing(
@@ -85,9 +90,13 @@ struct BatchSigningPackage: Sendable, Identifiable {
         injections: [URL]? = nil,
         injectionOptions: InjectionOptions? = nil,
         appGroups: Set<String>? = nil,
-        entitlementOverrides: EntitlementOverrides? = nil
+        entitlementOverrides: EntitlementOverrides? = nil,
+        extensionBundlePaths: [String: String]? = nil
     ) -> BatchSigningPackage {
-        BatchSigningPackage(
+        let resolvedGroups: Set<String>?
+        if let appGroups { resolvedGroups = appGroups.isEmpty ? nil : appGroups }
+        else { resolvedGroups = self.appGroups }
+        return BatchSigningPackage(
             id: id,
             sourceURL: sourceURL,
             sourceSHA256: sourceSHA256,
@@ -99,8 +108,9 @@ struct BatchSigningPackage: Sendable, Identifiable {
             edits: edits ?? self.edits,
             injections: injections ?? self.injections,
             injectionOptions: injectionOptions ?? self.injectionOptions,
-            appGroups: appGroups ?? self.appGroups,
-            entitlementOverrides: entitlementOverrides ?? self.entitlementOverrides)
+            appGroups: resolvedGroups,
+            entitlementOverrides: entitlementOverrides ?? self.entitlementOverrides,
+            extensionBundlePaths: extensionBundlePaths ?? self.extensionBundlePaths)
     }
 
     func matchesReviewedSourceDigest(_ actualSHA256: String) -> Bool {
@@ -119,7 +129,7 @@ struct BatchSigningPackage: Sendable, Identifiable {
         stagedURL: URL, workspaceDirectory: URL, expectedSourceSHA256: String,
         stagedInjections: [URL], batchID: UUID, batchItemID: UUID,
         signingPresetID: UUID?, signingPresetName: String?,
-        signingPolicy: SigningPolicySnapshot?
+        signingPolicy: SigningPolicySnapshot?, deviceUDID: String? = nil
     ) throws -> InstallRequest {
         InstallRequest(
             source: .local(stagedURL),
@@ -127,6 +137,7 @@ struct BatchSigningPackage: Sendable, Identifiable {
             identityReference: identityReference,
             entitlementOverrides: try entitlementOverrides.propertyListValues(),
             workspaceDirectory: workspaceDirectory,
+            deviceUDID: deviceUDID,
             edits: edits,
             injections: stagedInjections,
             injectionOptions: injectionOptions,
@@ -142,8 +153,15 @@ struct BatchSigningPackage: Sendable, Identifiable {
     }
 
     var signingTargets: [String] {
-        let main = edits?.resolvedBundleIdentifier(current: bundleIdentifier) ?? bundleIdentifier
-        return [main] + (edits?.removePlugins == true ? [] : extensionBundleIdentifiers)
+        (edits ?? PackageEditOptions()).signingTargetIdentifiers(
+            mainBundleIdentifier: bundleIdentifier,
+            nestedBundleIdentifiers: extensionBundleIdentifiers,
+            nestedBundlePaths: extensionBundlePaths)
+    }
+
+    var displaySigningTargets: [String] {
+        var seen = Set<String>()
+        return signingTargets.filter { seen.insert($0).inserted }
     }
 }
 
@@ -190,7 +208,7 @@ enum BatchSigningPlanValidation {
                     "\(label): bundle identifiers must be unique across the app and its extensions.")
             }
             let assignments = package.profileAssignments
-            for target in targets {
+            for target in package.displaySigningTargets {
                 guard let uuid = assignments[target],
                     !uuid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 else {

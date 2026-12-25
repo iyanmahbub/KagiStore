@@ -293,7 +293,7 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         XCTAssertTrue(noDevice[0].blockers.contains { $0.message.contains("no target UDID") })
     }
 
-    func testEntitlementCompatibilitySeparatesDroppedWarningsFromValueFailures() throws {
+    func testEntitlementCompatibilityBlocksMissingRequestsAndValueFailures() throws {
         let granted = try profile(
             extraEntitlements: ["get-task-allow": false])
         let assessment = SigningPreparationDiagnostics.assessProfiles(
@@ -312,10 +312,10 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         XCTAssertTrue(assessment[0].blockers.contains {
             $0.message.contains("get-task-allow")
         })
-        XCTAssertTrue(assessment[0].warnings.contains {
+        XCTAssertTrue(assessment[0].blockers.contains {
             $0.message.contains("com.apple.developer.healthkit")
         })
-        XCTAssertTrue(assessment[0].warnings.contains {
+        XCTAssertTrue(assessment[0].blockers.contains {
             $0.message.contains("group.example.not-granted")
         })
     }
@@ -390,6 +390,16 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
 
         XCTAssertEqual(selectable.map(\.uuid), ["EXTENSION"])
         XCTAssertFalse(selectable.contains { $0.uuid == unrelatedButNamedForExtension.uuid })
+    }
+
+    func testExplicitWildcardCandidateRemainsAvailableWhenExactProfileExists() throws {
+        let exact = try profile(uuid: "EXACT", appIdentifier: "TEAMID.\(bundleIdentifier)")
+        let wildcard = try profile(uuid: "WILDCARD", appIdentifier: "TEAMID.*")
+        let selectable = SigningPreparationDiagnostics.selectableProfiles(
+            for: bundleIdentifier, profiles: [wildcard, exact], identityTeam: "TEAMID",
+            identityCertificateDER: certificate, identityIsUsable: true, deviceUDID: "DEVICE-A")
+        XCTAssertEqual(Set(selectable.map(\.uuid)), ["EXACT", "WILDCARD"])
+        XCTAssertEqual(selectable.first?.uuid, "EXACT")
     }
 
     func testModifiedPackageBytesNoLongerMatchInspectedDiagnostics() throws {

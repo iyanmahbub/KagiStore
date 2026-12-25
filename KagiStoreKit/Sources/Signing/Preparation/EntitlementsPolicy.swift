@@ -10,9 +10,9 @@ import Foundation
 ///
 /// The rule is conservative: a signed app may only carry entitlements its
 /// provisioning profile grants, keyed to the exact bundle identifier being
-/// signed. Requested keys absent from the profile are omitted and surfaced by
-/// SigningWarnings; a requested value outside a present grant fails signing
-/// before a signed output is produced.
+/// signed. Every explicit request must be authorized; missing keys, values
+/// outside a grant and ungranted app groups fail before a signed output is
+/// produced. Unrequested profile grants are carried forward.
 public enum EntitlementsPolicy {
     public enum PolicyError: Error, Equatable {
         case profileDoesNotCover(bundleIdentifier: String, pattern: String)
@@ -84,62 +84,91 @@ public enum EntitlementsPolicy {
             result["team-identifier"] = team
         }
 
-        // Requested extras may narrow a profile grant, never widen it. Missing
-        // keys remain omitted and are reported by SigningWarnings; requesting
-        // an out-of-scope value for a granted key is a hard pre-sign failure.
+        // Explicit requests may narrow a profile grant, never widen it.
+        // Identity keys are derived from the authenticated profile and target;
+        // a request cannot silently replace them with an inconsistent value.
         let derivedKeys: Set<String> = [
             "application-identifier",
             "com.apple.application-identifier",
             "team-identifier",
             "com.apple.developer.team-identifier",
         ]
-        for (key, value) in requested where !derivedKeys.contains(key) {
-            guard let allowed = granted[key] else { continue }
+        for (key, value) in requested {
+            if derivedKeys.contains(key) {
+                let expected = key.contains("team-identifier")
+                    ? (profile.teamIdentifiers.first ?? (granted[key] as? String))
+                    : "\(seed).\(bundleIdentifier)"
+                guard let expected, let requestedValue = value as? String,
+                    requestedValue == expected
+                else { throw PolicyError.signedIdentityMismatch(key: key) }
+                result[key] = expected
+                continue
+            }
+            guard let allowed = granted[key] else {
+                throw PolicyError.entitlementNotGranted(key: key)
+            }
             let candidate: Any
+            let grant: Any
+            if key == "com.apple.security.application-groups" {
+                guard let groups = value as? [String],
+                    groups.allSatisfy({ !$0.isEmpty && !$0.contains("*") })
+                else { throw PolicyError.entitlementNotGranted(key: key) }
+            }
             if key == "keychain-access-groups" {
-                let groups = (value as? [String]) ?? []
-                candidate = Self.keychainGroups(
-                    groups,
-                    applicationIdentifierPrefix: profile.applicationIdentifierPrefix ?? seed)
+                guard let groups = value as? [String], let grantedGroups = allowed as? [String] else {
+                    throw PolicyError.entitlementNotGranted(key: key)
+                }
+                candidate = try Self.keychainGroups(
+                    groups, applicationIdentifierPrefix: seed,
+                    legacyPrefixes: Set(profile.teamIdentifiers))
+                grant = try Self.keychainGroups(
+                    grantedGroups, applicationIdentifierPrefix: seed,
+                    legacyPrefixes: Set(profile.teamIdentifiers))
             } else {
                 candidate = value
+                grant = allowed
             }
-            guard Self.value(candidate, isGrantedBy: allowed) else {
+            guard Self.value(candidate, isGrantedBy: grant) else {
                 throw PolicyError.entitlementNotGranted(key: key)
             }
             result[key] = candidate
         }
 
-        if increaseMemoryLimit,
-            granted["com.apple.developer.kernel.increased-memory-limit"] != nil
-        {
-            result["com.apple.developer.kernel.increased-memory-limit"] = true
+        if increaseMemoryLimit {
+            let key = "com.apple.developer.kernel.increased-memory-limit"
+            guard let allowed = granted[key], Self.value(true, isGrantedBy: allowed) else {
+                throw PolicyError.entitlementNotGranted(key: key)
+            }
+            result[key] = true
         }
 
-        // App-group selection narrows the profile's grant to the groups the
-        // user picked; anything outside the grant is dropped like any other
-        // ungranted capability.
-        if let selection = appGroups,
-            let grantedGroups = result["com.apple.security.application-groups"] as? [String]
-        {
-            let allowed = grantedGroups.filter { selection.contains($0) }
-            if allowed.isEmpty {
-                result.removeValue(forKey: "com.apple.security.application-groups")
+        // A nonempty explicit selection must be wholly authorized. An empty
+        // selection intentionally removes an existing grant; it requests none.
+        if let selection = appGroups {
+            let key = "com.apple.security.application-groups"
+            if selection.isEmpty {
+                result.removeValue(forKey: key)
             } else {
-                result["com.apple.security.application-groups"] = allowed
+                guard selection.allSatisfy({ Self.grantsAppGroup($0, in: profile) }) else {
+                    throw PolicyError.entitlementNotGranted(key: key)
+                }
+                result[key] = selection.sorted()
             }
         }
 
         // A profile may grant keychain groups as a wildcard (`TEAM.*`);
         // the signed binary must carry the exact application identifier
         // instead of the pattern.
-        if let groups = result["keychain-access-groups"] as? [String] {
-            let expanded = groups.map { group -> String in
-                group.hasSuffix(".*")
-                    ? (result["application-identifier"] as? String ?? group)
-                    : group
+        if let raw = result["keychain-access-groups"] {
+            guard let groups = raw as? [String] else {
+                throw PolicyError.entitlementNotGranted(key: "keychain-access-groups")
             }
-            result["keychain-access-groups"] = expanded
+            let canonical = try Self.keychainGroups(
+                groups, applicationIdentifierPrefix: seed,
+                legacyPrefixes: Set(profile.teamIdentifiers))
+            result["keychain-access-groups"] = canonical.map { group in
+                group == seed + ".*" ? seed + "." + bundleIdentifier : group
+            }
         }
 
         return result
@@ -181,23 +210,26 @@ public enum EntitlementsPolicy {
             && key != "team-identifier"
             && key != "com.apple.developer.team-identifier"
         {
-            if let number = value as? NSNumber,
-                CFGetTypeID(number) == CFBooleanGetTypeID(), !number.boolValue
-            {
-                continue
-            }
             guard let allowed = granted[key] else {
                 throw PolicyError.entitlementNotGranted(key: key)
             }
-            let candidate: Any
-            if key == "keychain-access-groups", let groups = value as? [String] {
-                candidate = Self.keychainGroups(
-                    groups,
-                    applicationIdentifierPrefix: applicationIdentifierPrefix)
-            } else {
-                candidate = value
+            if key == "keychain-access-groups" {
+                guard let groups = value as? [String], let grantedGroups = allowed as? [String],
+                    groups.allSatisfy({ $0.hasPrefix(applicationIdentifierPrefix + ".") })
+                else { throw PolicyError.entitlementNotGranted(key: key) }
+                let canonicalSigned = try Self.keychainGroups(
+                    groups, applicationIdentifierPrefix: applicationIdentifierPrefix,
+                    legacyPrefixes: [teamIdentifier])
+                let canonicalGrant = try Self.keychainGroups(
+                    grantedGroups, applicationIdentifierPrefix: applicationIdentifierPrefix,
+                    legacyPrefixes: [teamIdentifier])
+                guard canonicalSigned == groups, !groups.contains(applicationIdentifierPrefix + ".*"),
+                    Self.value(groups, isGrantedBy: canonicalGrant) else {
+                    throw PolicyError.entitlementNotGranted(key: key)
+                }
+                continue
             }
-            guard Self.value(candidate, isGrantedBy: allowed) else {
+            guard Self.value(value, isGrantedBy: allowed) else {
                 throw PolicyError.entitlementNotGranted(key: key)
             }
         }
@@ -229,14 +261,31 @@ public enum EntitlementsPolicy {
     /// an unprefixed group) to the profile's actual App ID prefix.
     private static func keychainGroups(
         _ groups: [String],
-        applicationIdentifierPrefix: String
-    ) -> [String] {
-        groups.map { group in
+        applicationIdentifierPrefix: String,
+        legacyPrefixes: Set<String>
+    ) throws -> [String] {
+        try groups.map { group in
+            guard !group.isEmpty, !group.hasPrefix("."), !group.hasSuffix("."),
+                !group.contains(".."), !group.contains("/")
+            else { throw PolicyError.entitlementNotGranted(key: "keychain-access-groups") }
             if group.hasPrefix(applicationIdentifierPrefix + ".") { return group }
             if let prefixRange = group.range(
                 of: "^[A-Z0-9]{10}\\.", options: .regularExpression)
             {
-                return applicationIdentifierPrefix + "." + group[prefixRange.upperBound...]
+                let prefix = String(group[..<prefixRange.upperBound].dropLast())
+                guard legacyPrefixes.contains(prefix) else {
+                    throw PolicyError.entitlementNotGranted(key: "keychain-access-groups")
+                }
+                return applicationIdentifierPrefix + "." + String(group[prefixRange.upperBound...])
+            }
+            if let dot = group.firstIndex(of: ".") {
+                let prefix = String(group[..<dot])
+                if legacyPrefixes.contains(prefix) {
+                    return applicationIdentifierPrefix + "." + String(group[group.index(after: dot)...])
+                }
+                if !prefix.isEmpty, prefix.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) }) {
+                    throw PolicyError.entitlementNotGranted(key: "keychain-access-groups")
+                }
             }
             return applicationIdentifierPrefix + "." + group
         }
@@ -246,18 +295,12 @@ public enum EntitlementsPolicy {
     /// wildcard is a prefix grant; arrays are checked element by element.
     private static func value(_ requested: Any, isGrantedBy allowed: Any) -> Bool {
         if let requestedNumber = requested as? NSNumber,
-            CFGetTypeID(requestedNumber) == CFBooleanGetTypeID(),
-            !requestedNumber.boolValue
-        {
-            return true
-        }
-        if let requestedNumber = requested as? NSNumber,
             CFGetTypeID(requestedNumber) == CFBooleanGetTypeID()
         {
             guard let allowedNumber = allowed as? NSNumber,
                 CFGetTypeID(allowedNumber) == CFBooleanGetTypeID()
             else { return false }
-            return allowedNumber.boolValue
+            return !requestedNumber.boolValue || allowedNumber.boolValue
         }
         if let allowedNumber = allowed as? NSNumber,
             CFGetTypeID(allowedNumber) == CFBooleanGetTypeID()
@@ -366,6 +409,14 @@ public enum EntitlementsPolicy {
             return Data([0x81, UInt8(count)])
         }
         return Data([0x82, UInt8(count >> 8), UInt8(count & 0xFF)])
+    }
+
+    /// Whether an authenticated profile grants a concrete app-group identifier.
+    public static func grantsAppGroup(_ group: String, in profile: ProvisioningProfile) -> Bool {
+        guard profile.signatureVerified, !group.isEmpty, !group.contains("*"),
+            let allowed = profile.entitlements["com.apple.security.application-groups"] as? [String]
+        else { return false }
+        return allowed.contains { Self.value(group, isGrantedBy: $0) }
     }
 
     /// The keys a profile grants, for the certificates UI.

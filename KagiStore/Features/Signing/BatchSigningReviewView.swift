@@ -135,7 +135,7 @@ struct BatchSigningReviewView: View {
                 .foregroundStyle(.secondary)
 
             identityPicker(for: package)
-            ForEach(package.signingTargets, id: \.self) { target in
+            ForEach(package.displaySigningTargets, id: \.self) { target in
                 profilePicker(for: package, target: target)
             }
 
@@ -180,7 +180,7 @@ struct BatchSigningReviewView: View {
             SigningPreparationDiagnostics.identityInputs(signingStore.identities))
             .first { $0.id == package.identityReference }
         let eligible = compatibleProfiles(
-            for: target, identity: identity,
+            for: target, package: package, identity: identity,
             identityUsable: identityAssessment?.isUsable == true)
         let pickerTitle = target == package.signingTargets.first
             ? "Main profile" : "Profile · \(target)"
@@ -195,6 +195,12 @@ struct BatchSigningReviewView: View {
                         assignments[target] = nil
                     } else {
                         assignments[target] = uuid
+                        if target == current.signingTargets.first {
+                            for nested in current.displaySigningTargets.dropFirst()
+                            where assignments[nested] == uuid {
+                                assignments[nested] = nil
+                            }
+                        }
                     }
                     return current.replacing(profileAssignments: assignments)
                 })) {
@@ -227,7 +233,8 @@ struct BatchSigningReviewView: View {
                         extensionBundleIdentifiers: package.extensionBundleIdentifiers,
                         identityReference: package.identityReference,
                         profileAssignments: package.profileAssignments,
-                        injections: package.injections)
+                        injections: package.injections,
+                        extensionBundlePaths: package.extensionBundlePaths)
                     let retainedAssignments = package.profileAssignments.filter {
                         presetPackage.signingTargets.contains($0.key)
                     }
@@ -441,7 +448,7 @@ struct BatchSigningReviewView: View {
         if let identityAssessment, !identityAssessment.isUsable {
             findings += identityAssessment.blockers.map(\.message)
         }
-        for target in package.signingTargets {
+        for target in package.displaySigningTargets {
             guard let uuid = package.profileAssignments[target] else { continue }
             guard let profile = signingStore.profiles.first(where: { $0.uuid == uuid }) else {
                 findings.append(
@@ -470,6 +477,13 @@ struct BatchSigningReviewView: View {
             }
             if signingStore.profiles.filter({ $0.uuid == uuid }).count != 1 {
                 findings.append("Profile UUID \(uuid) is ambiguous in the imported profile store.")
+            }
+            let main = package.signingTargets.first
+            if target != main, let main, package.profileAssignments[main] == uuid {
+                findings.append("Nested target \(target) requires its own explicitly assigned profile UUID.")
+            }
+            if !profile.isEligible(forDeviceUDID: UserDefaults.standard.string(forKey: "deviceUDID")) {
+                findings.append("Profile ‘\(profile.name)’ does not provision the selected device for \(target).")
             }
             if profile.signatureVerified, profile.isValid(), profile.covers(bundleIdentifier: target) {
                 do {
@@ -500,44 +514,26 @@ struct BatchSigningReviewView: View {
         {
             warnings += assessment.warnings.map(\.message)
         }
-        for target in package.signingTargets {
-            guard let uuid = package.profileAssignments[target],
-                let profile = signingStore.profiles.first(where: { $0.uuid == uuid }),
-                profile.signatureVerified, profile.isValid(), profile.covers(bundleIdentifier: target)
-            else { continue }
-            let requested = (try? package.entitlementOverrides.propertyListValues()) ?? [:]
-            let missing = requested.keys.filter { profile.entitlements[$0] == nil }
-            if !missing.isEmpty {
-                warnings.append(
-                    "Profile ‘\(profile.name)’ does not grant requested key(s) for "
-                        + "\(target): \(missing.sorted().joined(separator: ", ")); "
-                        + "the entitlement policy will not grant unsupported requests.")
-            }
-            if let groups = package.appGroups, !groups.isEmpty {
-                let granted = Set(profile.entitlements["com.apple.security.application-groups"] as? [String] ?? [])
-                let absent = groups.subtracting(granted)
-                if !absent.isEmpty {
-                    warnings.append(
-                        "Profile ‘\(profile.name)’ does not grant selected app group(s) "
-                            + "for \(target): \(absent.sorted().joined(separator: ", ")).")
-                }
-            }
-        }
         return Array(Set(warnings)).sorted()
     }
 
     private func compatibleProfiles(
-        for target: String, identity: PKCS12Identity?, identityUsable: Bool
+        for target: String, package: BatchSigningPackage,
+        identity: PKCS12Identity?, identityUsable: Bool
     ) -> [ProvisioningProfile] {
         guard let identity, identityUsable else { return [] }
-        return signingStore.profiles.filter { profile in
-            profile.signatureVerified && profile.isValid()
-                && profile.covers(bundleIdentifier: target)
-                && profile.developerCertificates.contains(identity.certificateDER)
-                && profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
-                && signingStore.profiles.filter { $0.uuid == profile.uuid }.count == 1
-        }
-        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let main = package.signingTargets.first
+        let excluded = target != main ? package.profileAssignments[main ?? ""] : nil
+        return SigningPreparationDiagnostics.selectableProfiles(
+            for: target,
+            profiles: signingStore.profiles,
+            identityTeam: identity.teamIdentifier,
+            identityCertificateDER: identity.certificateDER,
+            identityIsUsable: true,
+            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            requestedEntitlements: (try? package.entitlementOverrides.propertyListValues()) ?? [:],
+            selectedAppGroups: package.appGroups,
+            excludingProfileUUIDs: excluded.map { Set([$0]) } ?? [])
     }
 
     private func submit() {
@@ -583,8 +579,10 @@ struct BatchSigningReviewView: View {
         let current = packages[index]
         var edits = current.edits ?? PackageEditOptions()
         mutation(&edits)
-        let updatedTargets = [edits.resolvedBundleIdentifier(current: current.bundleIdentifier)]
-            + (edits.removePlugins ? [] : current.extensionBundleIdentifiers)
+        let updatedTargets = edits.signingTargetIdentifiers(
+            mainBundleIdentifier: current.bundleIdentifier,
+            nestedBundleIdentifiers: current.extensionBundleIdentifiers,
+            nestedBundlePaths: current.extensionBundlePaths)
         let retained = current.profileAssignments.filter { updatedTargets.contains($0.key) }
         packages[index] = current.replacing(profileAssignments: retained, edits: edits)
         selectedPresetIDs[id] = nil
@@ -628,6 +626,9 @@ enum BatchSigningReviewPreparation {
             extensionBundleIdentifiers: report.extensionInventory.map(\.bundleIdentifier),
             identityReference: "",
             profileAssignments: [:],
-            edits: nil)
+            edits: nil,
+            extensionBundlePaths: Dictionary(report.extensionInventory.compactMap { item in
+                item.relativePath.map { (item.bundleIdentifier, $0) }
+            }, uniquingKeysWith: { first, _ in first }))
     }
 }

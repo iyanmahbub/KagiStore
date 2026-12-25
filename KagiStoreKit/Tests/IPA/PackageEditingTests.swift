@@ -278,6 +278,50 @@ final class PackageEditingTests: XCTestCase {
             "WatchKit targets follow their bundle")
     }
 
+    func testProjectedTargetsHonorRenameRemovalAndRawOverridePrecedence() throws {
+        let nested = ["com.example.demo.widget", "com.example.demo2.widget", "com.example.watch"]
+        let paths = [
+            "com.example.demo.widget": "PlugIns/Widget.appex",
+            "com.example.demo2.widget": "Extensions/Sibling.appex",
+            "com.example.watch": "Watch/Companion.app",
+        ]
+        var edits = PackageEditOptions(bundleIdentifier: "org.renamed.app", removeWatch: true)
+        XCTAssertEqual(
+            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+                nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
+            ["org.renamed.app", "com.example.demo2.widget", "org.renamed.app.widget"])
+
+        edits.removePlugins = true
+        XCTAssertEqual(
+            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+                nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
+            ["org.renamed.app"])
+
+        edits.removePlugins = false
+        edits.removeFiles = ["PlugIns/Widget.appex"]
+        edits.infoPlistOverrides = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleIdentifier": "net.override.app"], format: .binary, options: 0)
+        XCTAssertEqual(edits.resolvedBundleIdentifier(current: "com.example.demo"), "net.override.app")
+        XCTAssertEqual(
+            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+                nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
+            ["net.override.app", "com.example.demo2.widget"])
+        edits.infoPlistOverrides = Data()
+        XCTAssertEqual(edits.resolvedBundleIdentifier(current: "com.example.demo"), "")
+    }
+
+    func testRenameSkipsMalformedNestedBundlesExplicitlyRemoved() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let nested = app.appendingPathComponent("PlugIns/Broken.appex", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data("not a plist".utf8).write(to: nested.appendingPathComponent("Info.plist"))
+
+        let edits = PackageEditOptions(bundleIdentifier: "org.renamed.app", removePlugins: true)
+        XCTAssertEqual(try PackageEditor().apply(edits, to: app), "org.renamed.app")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: nested.path))
+    }
+
     func testIconReplacementUsesDeclaredSlots() throws {
         let app = try makeAppDirectory()
         defer { try? FileManager.default.removeItem(at: app) }

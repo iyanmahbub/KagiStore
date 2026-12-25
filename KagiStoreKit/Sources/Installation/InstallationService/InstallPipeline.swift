@@ -220,11 +220,14 @@ public actor InstallPipeline {
             .resolvedBundleIdentifier(current: appInfo.bundleIdentifier)
             ?? appInfo.bundleIdentifier
         let candidateProfiles = [signing.profile] + signing.extensionProfiles
-        let preferredMainProfiles = ProfileMatcher.preferredMatches(
-            for: expectedIdentifier, among: candidateProfiles)
+        let coveringMainProfiles = candidateProfiles.filter {
+            $0.isValid() && $0.covers(bundleIdentifier: expectedIdentifier)
+        }
         let selectedProfile: ProvisioningProfile
         if let requestedUUID = request.profileAssignments[expectedIdentifier] {
-            guard let selected = preferredMainProfiles.first(where: { $0.uuid == requestedUUID }),
+            let selectedMatches = candidateProfiles.filter { $0.uuid == requestedUUID }
+            guard selectedMatches.count == 1, let selected = selectedMatches.first,
+                selected.isValid(), selected.covers(bundleIdentifier: expectedIdentifier),
                 selected.developerCertificates.contains(signing.identity.certificateDER),
                 selected.matches(teamIdentifier: signing.identity.teamIdentifier ?? "")
             else {
@@ -233,13 +236,19 @@ public actor InstallPipeline {
             }
             selectedProfile = selected
         } else if let selected = ProfileProvisioner.bestMatch(
-            in: candidateProfiles, for: expectedIdentifier),
-            selected.developerCertificates.contains(signing.identity.certificateDER)
+            in: coveringMainProfiles.filter {
+                $0.developerCertificates.contains(signing.identity.certificateDER)
+                    && $0.matches(teamIdentifier: signing.identity.teamIdentifier ?? "")
+            }, for: expectedIdentifier)
         {
             selectedProfile = selected
         } else {
             throw InstallFailure.profileRejected(
                 "No unique verified profile for this certificate covers \(expectedIdentifier). Select a matching profile in Signing Studio or import one in Certificates.")
+        }
+        guard candidateProfiles.filter({ $0.uuid == selectedProfile.uuid }).count == 1 else {
+            throw InstallFailure.profileRejected(
+                "The selected profile UUID is ambiguous in the current signing material.")
         }
         let selectedExtensionProfiles = candidateProfiles.filter {
             $0.uuid != selectedProfile.uuid
