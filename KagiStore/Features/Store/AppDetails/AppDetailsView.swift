@@ -174,13 +174,13 @@ struct AppDetailsView: View {
         }
         let latestDownload = matchingDownloads.last
         let operation: AppManagementOperation? = latestDownload.flatMap { item in
-            guard !item.isInstall else { return nil }
+            if item.isInstall { return nil }
             switch item.state {
-            case .queued: .queued
-            case .running, .paused, .verifying: .downloading
-            case .failed: .failed
-            case .cancelled: .cancelled
-            case .finished: .downloaded
+            case .queued: return .queued
+            case .running, .paused, .verifying: return .downloading
+            case .failed: return .failed
+            case .cancelled: return .cancelled
+            case .finished: return .downloaded
             }
         }
         let history = latestAppHistory
@@ -203,11 +203,11 @@ struct AppDetailsView: View {
         let delivery: AppManagementDelivery? = {
             if libraryEntry?.status == .installing { return .installationPendingConfirmation }
             switch history?.deliveryStatus {
-            case .some(.exported): .exported
-            case .some(.otaHandoffAccepted): .otaHandoffCompleted
-            case .some(.deviceInstallRequested): .installationPendingConfirmation
-            case .some(.deviceInstallConfirmed): .deviceConfirmedInstalled
-            default: nil
+            case .some(.exported): return .exported
+            case .some(.otaHandoffAccepted): return .otaHandoffCompleted
+            case .some(.deviceInstallRequested): return .installationPendingConfirmation
+            case .some(.deviceInstallConfirmed): return .deviceConfirmedInstalled
+            default: return nil
             }
         }()
         let confirmedInstalled = libraryEntry?.status == .installed
@@ -845,6 +845,7 @@ struct AppDetailsView: View {
         let request = InstallRequest(
             source: .remote(link.url),
             channel: deliveryChannel,
+            entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
             expectedChecksum: link.checksum,
             expectedSize: link.size,
@@ -854,8 +855,7 @@ struct AppDetailsView: View {
             edits: custom.installEdits,
             injections: custom.injections,
             injectionOptions: custom.injectionOptions,
-            appGroups: custom.installAppGroups,
-            entitlementOverrides: custom.installEntitlementOverrides)
+            appGroups: custom.installAppGroups)
         Task {
             await downloadStore.startInstall(
                 request,

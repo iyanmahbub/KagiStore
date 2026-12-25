@@ -389,19 +389,20 @@ final class AppEnvironment: ObservableObject {
             sourceName: sourceURL.lastPathComponent,
             copiedBytes: 0,
             totalBytes: 0))
+        let reportCopyProgress: @Sendable (Int64, Int64) -> Void = { copied, total in
+            Task { @MainActor in
+                self.updateArchivePreparationProgress(
+                    preparationID, copiedBytes: copied, totalBytes: total)
+            }
+        }
         let prepared: DurableArchiveExtractionStore.Session
         do {
-            prepared = try await Task.detached(priority: .userInitiated) { [weak self] in
+            prepared = try await Task.detached(priority: .userInitiated) {
                 try store.prepare(
                     from: sourceURL,
                     prefix: prefix,
                     control: control,
-                    onCopyProgress: { copied, total in
-                        Task { @MainActor [weak self] in
-                            self?.updateArchivePreparationProgress(
-                                preparationID, copiedBytes: copied, totalBytes: total)
-                        }
-                    })
+                    onCopyProgress: reportCopyProgress)
             }.value
             removeArchivePreparationProgress(preparationID)
         } catch {
@@ -437,14 +438,13 @@ final class AppEnvironment: ObservableObject {
         let store = durableArchiveExtractionStore
         durableExtractionControls[id] = control
         activeDurableExtractionIDs.insert(id)
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
-            try store.run(
-                id, control: control,
-                onProgress: { update in
-                    Task { @MainActor [weak self] in
-                        self?.recordDurableExtractionSession(update)
-                    }
-                })
+        let reportProgress: @Sendable (DurableArchiveExtractionStore.Session) -> Void = { update in
+            Task { @MainActor in
+                self.recordDurableExtractionSession(update)
+            }
+        }
+        let task = Task.detached(priority: .userInitiated) {
+            try store.run(id, control: control, onProgress: reportProgress)
         }
         durableExtractionTasks[id] = task
         defer {

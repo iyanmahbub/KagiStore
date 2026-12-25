@@ -751,6 +751,7 @@ struct CertificatesView: View {
         }
     }
 
+    @ViewBuilder
     private func profileCard(_ profile: ProvisioningProfile) -> some View {
         let status = profileStatus(profile)
         let exactIdentityMatches = signingStore.identities.filter { identity in

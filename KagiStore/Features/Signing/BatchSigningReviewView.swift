@@ -586,7 +586,7 @@ struct BatchSigningReviewView: View {
         let updatedTargets = [edits.resolvedBundleIdentifier(current: current.bundleIdentifier)]
             + (edits.removePlugins ? [] : current.extensionBundleIdentifiers)
         let retained = current.profileAssignments.filter { updatedTargets.contains($0.key) }
-        packages[index] = current.replacing(edits: edits, profileAssignments: retained)
+        packages[index] = current.replacing(profileAssignments: retained, edits: edits)
         selectedPresetIDs[id] = nil
     }
 

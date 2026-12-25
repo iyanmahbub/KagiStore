@@ -381,7 +381,7 @@ final class DownloadStore: ObservableObject {
         items.append(
             Item(
                 id: id, title: title, state: .queued,
-                installProgress: nil, speed: nil, eta: nil,
+                installProgress: nil, isInstall: false, speed: nil, eta: nil,
                 libraryOrigin: libraryOrigin,
                 librarySourceProvenance: librarySourceProvenance,
                 expectedBundleIdentifier: expectedBundleIdentifier,
