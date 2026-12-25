@@ -1,7 +1,8 @@
 name: Unsigned IPA
 
 # Builds an unsigned testing IPA only when explicitly dispatched. One job,
-# no test duplication (CI owns tests), macOS 15 image.
+# no test duplication (CI owns tests). Use the widely available macOS 15 Intel
+# runner with its latest stable Xcode 26 image while macOS 26 arm64 capacity is constrained.
 
 on:
   workflow_dispatch:
@@ -16,7 +17,7 @@ permissions:
 jobs:
   build:
     name: Build unsigned IPA
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,6 +32,9 @@ jobs:
           fi
           echo "Building commit $ACTUAL_SHA"
           echo "::notice title=Unsigned IPA source::Building commit $ACTUAL_SHA"
+
+      - name: Select latest stable Xcode on macOS 15
+        run: sudo xcode-select --switch /Applications/Xcode_26.3.app
 
       - name: Verify stable Swift toolchain
         run: scripts/check_swift_toolchain.sh

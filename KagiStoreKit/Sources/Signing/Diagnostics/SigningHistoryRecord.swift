@@ -234,18 +234,12 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             } != false
             && bundleIdentifier.map { Self.safeBundleIdentifier($0) == $0 } != false
             && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
-        let verificationStates: [VerificationStatus?] = [
-            codeDirectoryVerification, cmsVerification, resourceSealVerification,
-            entitlementAuthorizationVerification,
-        ]
-        let verificationStateIsConsistent = verificationStates.allSatisfy { status in
-            guard let status else { return true }
-            switch status {
-            case .verified: return outcome == .succeeded
-            case .failed: return outcome != .succeeded
-            case .notCompleted: return true
-            }
-        }
+        let verificationStateIsConsistent = Self.isVerificationStatusConsistent(
+            codeDirectoryVerification, outcome: outcome)
+            && Self.isVerificationStatusConsistent(cmsVerification, outcome: outcome)
+            && Self.isVerificationStatusConsistent(resourceSealVerification, outcome: outcome)
+            && Self.isVerificationStatusConsistent(
+                entitlementAuthorizationVerification, outcome: outcome)
         let deliveryStateIsConsistent = deliveryChannel.map {
             ["export", "ota", "tunnel"].contains($0)
         } != false
@@ -256,6 +250,17 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
                 digest: deliveryArtifactSHA256)
         return identityFieldsAreSafe && optionalEvidenceIsSafe
             && verificationStateIsConsistent && deliveryStateIsConsistent
+    }
+
+    private static func isVerificationStatusConsistent(
+        _ status: VerificationStatus?, outcome: Outcome
+    ) -> Bool {
+        guard let status else { return true }
+        switch status {
+        case .verified: return outcome == .succeeded
+        case .failed: return outcome != .succeeded
+        case .notCompleted: return true
+        }
     }
 
     private static func deliveryMetadataIsConsistent(
