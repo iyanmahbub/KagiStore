@@ -9,6 +9,7 @@ import KagiStoreKit
 
 enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
     case all, installed, imported, signed, downloaded, updates, favorites, pinned, smart
+    case unsigned, retained, failed, expiring
 
     var id: String { rawValue }
 
@@ -18,8 +19,12 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .installed: "Installed"
         case .imported: "Imported"
         case .signed: "Signed"
+        case .unsigned: "Unsigned"
         case .downloaded: "Downloaded"
+        case .retained: "Retained packages"
         case .updates: "Updates"
+        case .failed: "Failed"
+        case .expiring: "Expiring / expired"
         case .favorites: "Favorites"
         case .pinned: "Pinned"
         case .smart: "Smart"
@@ -32,36 +37,72 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .installed: "checkmark.circle"
         case .imported: "square.and.arrow.down"
         case .signed: "signature"
+        case .unsigned: "questionmark.circle"
         case .downloaded: "arrow.down.circle"
+        case .retained: "externaldrive"
         case .updates: "arrow.triangle.2.circlepath"
+        case .failed: "exclamationmark.circle"
+        case .expiring: "clock.badge.exclamationmark"
         case .favorites: "star"
         case .pinned: "pin"
         case .smart: "sparkles"
         }
     }
 
-    fileprivate func includes(_ entry: LibraryEntry) -> Bool {
+    var emptyTitle: String? {
+        switch self {
+        case .smart: "Nothing needs attention"
+        case .failed: "No failed apps"
+        case .expiring: "No apps need a refresh"
+        case .unsigned: "No unsigned apps"
+        case .retained: "No retained packages"
+        default: nil
+        }
+    }
+
+    var explanation: String? {
+        switch self {
+        case .unsigned: "No signing identity was recorded; this does not inspect an embedded signature."
+        case .retained: "Shows packages with a recorded local path; unavailable files are flagged in Library."
+        case .expiring: "Includes expired profiles and profiles expiring within three days."
+        case .failed: "Shows failed Library operations or a recorded error. Errors are not retried automatically."
+        default: nil
+        }
+    }
+
+    fileprivate func includes(_ entry: LibraryEntry, now: Date, calendar: Calendar) -> Bool {
         switch self {
         case .all:
-            true
+            return true
         case .installed:
-            entry.status == .installed
+            return entry.status == .installed
         case .imported:
-            entry.origin == .file
+            return entry.origin == .file
         case .signed:
-            entry.signedWith != nil
+            return entry.hasRecordedSigningIdentity
+        case .unsigned:
+            return !entry.hasRecordedSigningIdentity
         case .downloaded:
-            entry.packageURL != nil
+            if case .source = entry.origin { return true }
+            if entry.packageLineage.contains(where: { $0.operation == .downloaded }) { return true }
+            // Legacy linked/imported rows stored only a package URL; preserve
+            // their historical visibility without treating new file imports as downloads.
+            return entry.packageLineage.isEmpty && entry.packageURL?.isFileURL == true
+        case .retained:
+            return entry.packageURL?.isFileURL == true
         case .updates:
-            entry.updateAvailableVersion != nil
+            return entry.hasUpdate
+        case .failed:
+            return entry.hasRecordedFailure
+        case .expiring:
+            return entry.needsRefresh(at: now, calendar: calendar)
         case .favorites:
-            entry.isFavorite
+            return entry.isFavorite
         case .pinned:
-            entry.isPinned
+            return entry.isPinned
         case .smart:
-            entry.updateAvailableVersion != nil
-                || entry.expiryHealth == .expiringSoon
-                || (entry.origin == .file && entry.signedWith == nil)
+            return entry.hasUpdate || entry.needsRefresh(at: now, calendar: calendar) || entry.hasRecordedFailure
+                || (entry.origin == .file && !entry.hasRecordedSigningIdentity)
         }
     }
 }
@@ -93,6 +134,8 @@ actor LibraryListQueryService {
         let sort: StoreConfiguration.LibrarySort
         let filter: LibraryListFilter
         let query: String
+        /// Expiry decisions are valid only for the current calendar day.
+        let day: Date
     }
 
     private var cache: [Key: [LibraryEntry]] = [:]
@@ -103,13 +146,16 @@ actor LibraryListQueryService {
         revision: UInt64,
         sort: StoreConfiguration.LibrarySort,
         filter: LibraryListFilter = .all,
-        query: String = ""
+        query: String = "",
+        now: Date = Date(),
+        calendar: Calendar = .current
     ) -> [LibraryEntry] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = Key(revision: revision, sort: sort, filter: filter, query: term)
+        let key = Key(revision: revision, sort: sort, filter: filter, query: term,
+            day: calendar.startOfDay(for: now))
         if let cached = cache[key] { return cached }
 
-        let matching = entries.filter { filter.includes($0) && matches($0, term: term) }
+        let matching = entries.filter { filter.includes($0, now: now, calendar: calendar) && matches($0, term: term) }
         let sorted: [LibraryEntry]
         switch sort {
         case .name:

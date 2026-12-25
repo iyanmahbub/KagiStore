@@ -238,6 +238,115 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(smartIDs, ["test.imported", "test.update"])
     }
 
+    func testLibraryLifecycleFiltersUseRecordedEvidence() async {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date(timeIntervalSince1970: 1_798_200_000)
+        let path = URL(fileURLWithPath: "/tmp/library-lifecycle.ipa")
+        let importedLineage = LibraryEntry.PackageLineage(
+            operation: .imported, packageSHA256: String(repeating: "1", count: 64))!
+        let editedLineage = LibraryEntry.PackageLineage(
+            operation: .edited, packageSHA256: String(repeating: "2", count: 64))!
+        func entry(_ id: String, origin: LibraryEntry.Origin = .link,
+            packageURL: URL? = nil, status: LibraryEntry.Status = .ready,
+            signedWith: String? = "Known", lastError: String? = nil,
+            expiry: Date? = nil, update: String? = nil,
+            skipped: String? = nil, muted: Bool = false,
+            lineage: [LibraryEntry.PackageLineage] = []) -> LibraryEntry {
+            var value = LibraryEntry(
+                bundleIdentifier: "test.\(id)", name: id, versionString: "1.0", origin: origin,
+                packageURL: packageURL, status: status, profileExpiry: expiry,
+                signedWith: signedWith, lastError: lastError, packageLineage: lineage)
+            value.updateAvailableVersion = update
+            value.skippedVersion = skipped
+            value.updatesIgnored = muted
+            return value
+        }
+        let entries = [
+            entry("imported", origin: .file, packageURL: path, signedWith: " \n", lineage: [importedLineage]),
+            entry("downloaded", origin: .source(URL(string: "https://filters.test/feed")!)),
+            entry("retained", packageURL: path, signedWith: nil, lastError: "  ", lineage: [editedLineage]),
+            entry("failed", lastError: "signature verification failed"),
+            entry("explicit-failed", status: .failed),
+            entry("expired", expiry: now.addingTimeInterval(-60)),
+            entry("soon", expiry: now.addingTimeInterval(2 * 86_400)),
+            entry("valid", expiry: now.addingTimeInterval(10 * 86_400)),
+            entry("update", update: "2.0"),
+            entry("skipped", update: "2.0", skipped: "2.0"),
+            entry("muted", update: "2.0", muted: true),
+            entry("outdated", update: "0.9"),
+            entry("invalid", update: "invalid"),
+            entry("legacy", packageURL: path, signedWith: nil),
+            entry("remote-path", packageURL: URL(string: "https://filters.test/not-local.ipa")!),
+        ]
+        let service = LibraryListQueryService()
+        func ids(_ filter: LibraryListFilter) async -> Set<String> {
+            let result = await service.sortedEntries(
+                entries, revision: 401, sort: .name, filter: filter, now: now, calendar: calendar)
+            return Set(result.map(\.bundleIdentifier))
+        }
+
+        let unsigned = await ids(.unsigned)
+        let signed = await ids(.signed)
+        let retained = await ids(.retained)
+        let downloaded = await ids(.downloaded)
+        let failed = await ids(.failed)
+        let expiring = await ids(.expiring)
+        let updates = await ids(.updates)
+        let smart = await ids(.smart)
+        XCTAssertEqual(unsigned, ["test.imported", "test.retained", "test.legacy"])
+        XCTAssertFalse(signed.contains("test.imported"))
+        XCTAssertTrue(signed.contains("test.downloaded"))
+        XCTAssertEqual(retained, ["test.imported", "test.retained", "test.legacy"])
+        XCTAssertEqual(downloaded, ["test.downloaded", "test.legacy"])
+        XCTAssertEqual(failed, ["test.failed", "test.explicit-failed"])
+        XCTAssertEqual(expiring, ["test.expired", "test.soon"])
+        XCTAssertEqual(updates, ["test.update"])
+        XCTAssertEqual(smart, ["test.imported", "test.failed", "test.explicit-failed", "test.expired", "test.soon", "test.update"])
+        XCTAssertNotNil(LibraryListFilter.unsigned.explanation)
+        XCTAssertEqual(LibraryListFilter.smart.emptyTitle, "Nothing needs attention")
+    }
+
+    func testLibraryExpiryCacheInvalidatesAtCalendarDayWithSameRevision() async {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date(timeIntervalSince1970: 1_798_200_000)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
+        let expiry = calendar.date(byAdding: .day, value: 4, to: now)!
+        let entry = LibraryEntry(
+            bundleIdentifier: "test.expiry", name: "Expiry", versionString: "1.0", origin: .link,
+            profileExpiry: expiry, signedWith: "Known")
+        let service = LibraryListQueryService()
+        let before = await service.sortedEntries(
+            [entry], revision: 402, sort: .name, filter: .expiring, now: now, calendar: calendar)
+        let after = await service.sortedEntries(
+            [entry], revision: 402, sort: .name, filter: .expiring, now: tomorrow, calendar: calendar)
+        XCTAssertTrue(before.isEmpty)
+        XCTAssertEqual(after.map(\.bundleIdentifier), [entry.bundleIdentifier])
+    }
+
+    func testQuickActionsPrioritizeFailuresAndDeduplicateSigningHistory() {
+        let shared = UUID()
+        let queueOnly = UUID()
+        let historyOnly = UUID()
+        let failures = QuickActionsSummary.failureCount(
+            queueIDs: [shared, queueOnly, shared], signingHistoryIDs: [shared, historyOnly])
+        XCTAssertEqual(failures, 3)
+        XCTAssertEqual(QuickActionsSummary.activeCount([
+            .queued, .running(received: 1, total: 2), .paused(received: 1, total: 2), .verifying,
+            .finished(URL(fileURLWithPath: "/tmp/finished.ipa")), .failed("failed"), .cancelled,
+        ]), 4)
+        XCTAssertEqual(QuickActionsSummary(
+            activeImports: 1, activeOperations: 2, failedOperations: failures,
+            hasUsableIdentity: false).activity, .failed(3))
+        XCTAssertEqual(QuickActionsSummary(
+            activeImports: 0, activeOperations: 2, failedOperations: 0,
+            hasUsableIdentity: true).activity, .active(2))
+        XCTAssertEqual(QuickActionsSummary(
+            activeImports: 0, activeOperations: 0, failedOperations: 0,
+            hasUsableIdentity: false).activity, .idle)
+    }
+
     func testLibrarySearchMatchesSafeMetadataAndCombinesWithFilters() async {
         let feed = URL(string: "https://library-metadata.example/feed.json?token=private-marker")!
         var first = LibraryEntry(

@@ -7,12 +7,26 @@
   "review_start_local_commit": "b067c235fe13b4c53b518241e9e977cfe5c7c09d",
   "review_start_remote_commit": "b067c235fe13b4c53b518241e9e977cfe5c7c09d",
   "authoritative_progress_note": "SOURCE_AUDIT_PROGRESS.md",
+  "master_continuation": {
+    "date": "2026-12-25",
+    "branch": "arena/12fe8292-kagistore",
+    "starting_remote_commit": "205a646f6b56bdde1d1f195d4f5bcf5cc8783437",
+    "pr": "https://github.com/iyanmahbub/KagiStore/pull/29",
+    "source_matrix": "docs/engineering/source-provenance-index.md#2026-12-25--26-repository-source-to-feature-matrix",
+    "source_count": 26,
+    "status": "IN_PROGRESS",
+    "historical_scope": "The repositories and features below retain the prior 14-repository snapshot. The linked current matrix covers all 26 supplied repositories; DLiPA is README/images-only.",
+    "implementation": [
+      "Library lifecycle filters: unsigned (no recorded signer), retained (indexed local path), failed and expiring/expired; smart attention includes failures and expiry; updates honor skip/mute and version evidence.",
+      "State-aware Profile Hub Settings quick actions reuse staged IPA/TIPA import, expose signing/queue state, and route to truthful on-device delivery and existing activity history; direct authenticated installation remains unavailable."
+    ]
+  },
   "scope": {
     "mandatory_repositories": ["BariStore", "SideInstaller", "AltLoad", "iLoaderX", "RyukSign", "Ksign", "Feather", "KorSign", "Odysseus", "SignOs", "Quill", "NexStore", "DefianceSign", "SayoSign"],
     "excluded_repositories": ["SofuTest", "IyanZign", "VexSign", "KlyxSign"],
     "minimum_ios": "17.0",
     "root_tabs": ["Today", "Games", "Apps", "Library", "Search"],
-    "profile_hub": ["Settings", "Accounts", "Certificates", "Signing Studio", "Device Center", "Tools"],
+    "profile_hub": ["Settings", "Sources", "Accounts", "Certificates", "Signing Studio", "Device Center", "Tools"],
     "completion_claim": "None. This is a partial working set; every repository's implementation/test audit and the complete unique feature denominator remain open."
   },
   "evidence_method": {

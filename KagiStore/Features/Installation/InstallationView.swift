@@ -52,7 +52,7 @@ struct InstallationView: View {
 
                 Section("Continue") {
                     NavigationLink {
-                        DownloadsView()
+                        DownloadsView(showsDoneButton: false)
                     } label: {
                         Label("Downloads and installation history", systemImage: "arrow.down.circle")
                     }

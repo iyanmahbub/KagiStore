@@ -35,6 +35,26 @@ final class SettingsTests: XCTestCase {
     }
 
     @MainActor
+    func testQuickActivityOpensTheExistingHistory() {
+        let app = XCUIApplication()
+        app.launch()
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 15))
+        today.tap()
+        let profile = app.buttons["profile.open"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        profile.tap()
+        let settings = app.buttons["profile.row.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let activity = app.descendants(matching: .any)["quick.activity"]
+        XCTAssertTrue(activity.waitForExistence(timeout: 10))
+        activity.tap()
+        XCTAssertTrue(app.staticTexts["Downloads"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testSettingsOpenFromProfileHub() {
         let app = XCUIApplication()
         app.launch()

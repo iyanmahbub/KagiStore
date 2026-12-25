@@ -28,9 +28,11 @@ struct DownloadsView: View {
     @State private var proceedingFromReplacementReview = false
 
     let initialActivityID: String?
+    let showsDoneButton: Bool
 
-    init(initialActivityID: String? = nil) {
+    init(initialActivityID: String? = nil, showsDoneButton: Bool = true) {
         self.initialActivityID = initialActivityID
+        self.showsDoneButton = showsDoneButton
     }
 
     var body: some View {
@@ -44,8 +46,8 @@ struct DownloadsView: View {
                     Button("Clear") {
                         downloadStore.clearFinished()
                     }
-                    Button("Done") {
-                        dismiss()
+                    if showsDoneButton {
+                        Button("Done") { dismiss() }
                     }
                 }
                 .padding(.horizontal)

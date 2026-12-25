@@ -22,11 +22,14 @@ final class OnDeviceFlowUITests: XCTestCase {
         let settings = app.buttons["profile.row.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
-        let row = app.staticTexts["On-device install"]
+        let row = app.descendants(matching: .any)["quick.on-device"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(
             app.navigationBars["On-Device"]
                 .waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["quick.on-device.unavailable"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["quick.on-device.export"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["quick.on-device.ota"].waitForExistence(timeout: 10))
     }
 }
