@@ -68,6 +68,47 @@
 "Failed" = "ব্যর্থ";
 "Cancelled" = "বাতিল";
 
+/* লাইব্রেরি — অনুসন্ধান ও ফিল্টার */
+"Search Library by name, bundle ID, version, or signer" = "নাম, বান্ডল ID, ভার্সন বা সইকারী দিয়ে লাইব্রেরি খুঁজুন";
+"Loading Library…" = "লাইব্রেরি লোড হচ্ছে…";
+"Searching Library…" = "লাইব্রেরি খোঁজা হচ্ছে…";
+"Installed" = "ইনস্টল করা";
+"Imported" = "ইমপোর্ট করা";
+"Signed" = "সাইন করা";
+"Favorites" = "পছন্দের";
+"Favorite" = "পছন্দের";
+"Pinned" = "পিন করা";
+"Smart" = "স্মার্ট";
+"Date added" = "যোগের তারিখ";
+"Version" = "ভার্সন";
+"Size" = "আকার";
+"Nothing here yet" = "এখনো এখানে কিছু নেই";
+"Nothing needs attention" = "কোনো কিছুতে মনোযোগের প্রয়োজন নেই";
+"Choose another Library view or add an app to continue." = "চালিয়ে যেতে অন্য লাইব্রেরি ভিউ বেছে নিন অথবা একটি অ্যাপ যোগ করুন।";
+"Try a different name, bundle ID, version, or signer, or clear the search." = "অন্য নাম, বান্ডল ID, ভার্সন বা সইকারী দিয়ে চেষ্টা করুন, অথবা অনুসন্ধান মুছুন।";
+"Library actions" = "লাইব্রেরির কাজ";
+"Downloads, %lld active" = "ডাউনলোড, %lldটি সক্রিয়";
+"%@ · Package %@" = "%@ · প্যাকেজ %@";
+"Installed version %@" = "ইনস্টল করা ভার্সন %@";
+"Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed." = "Files থেকে IPA বা TIPA ইমপোর্ট করুন, অথবা স্টোর থেকে কিছু ইনস্টল করুন। সাইন করার আগে ইমপোর্ট করা প্যাকেজ যাচাই করা হয়।";
+"imported" = "ইমপোর্ট করা";
+"signing" = "সাইন হচ্ছে";
+"ready" = "প্রস্তুত";
+"installing" = "ইনস্টল হচ্ছে";
+"installed" = "ইনস্টল করা";
+"failed" = "ব্যর্থ";
+"update" = "আপডেট";
+"retained" = "সংরক্ষিত";
+"validated" = "যাচাই করা";
+"invalid" = "অবৈধ";
+"modified" = "পরিবর্তিত";
+"candidate" = "প্রার্থী";
+"has history" = "ইতিহাস আছে";
+"unavailable" = "অনুপলব্ধ";
+"duplicate" = "ডুপ্লিকেট";
+"no profile" = "কোনো প্রোফাইল নেই";
+"expired" = "মেয়াদ শেষ";
+
 /* ফিচার গন্তব্য */
 "Import" = "ইমপোর্ট";
 "Installation" = "ইনস্টলেশন";

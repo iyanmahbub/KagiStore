@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Foundation
 import SwiftUI
 import KagiStoreKit
 import UniformTypeIdentifiers
@@ -60,13 +61,21 @@ struct LibraryView: View {
     @State private var selectedBatchIDs: Set<String> = []
     @State private var batchNotice: String?
     @State private var selectedFilter: LibraryListFilter = .all
+    @State private var searchText = ""
     @State private var sortedEntries: [LibraryEntry] = []
+    @State private var completedSortTaskID: String?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private var sortTaskID: String {
-        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)"
+    private var normalizedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
+
+    private var sortTaskID: String {
+        "\(libraryStore.revision)|\(settingsStore.configuration.librarySort.rawValue)|\(selectedFilter.rawValue)|\(normalizedSearchText)"
+    }
+
+    private var isListPending: Bool { completedSortTaskID != sortTaskID }
 
     private var selectedBatchEntries: [LibraryEntry] {
         libraryStore.entries.filter { selectedBatchIDs.contains($0.bundleIdentifier) }
@@ -246,20 +255,27 @@ struct LibraryView: View {
         }
         .onChange(of: libraryStore.revision) { _, _ in
             openPendingLibraryDetail()
+            if libraryStore.entries.isEmpty { searchText = "" }
             Task { await environment.libraryManagementStore.refresh(entries: libraryStore.entries) }
         }
         .onChange(of: sourceStore.catalogRevision) { _, _ in
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
         }
         .task(id: sortTaskID) {
+            let taskID = sortTaskID
+            if !normalizedSearchText.isEmpty {
+                do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
+            }
             let snapshot = libraryStore.entries
             let sorted = await LibraryListQueryService.shared.sortedEntries(
                 snapshot,
                 revision: libraryStore.revision,
                 sort: settingsStore.configuration.librarySort,
-                filter: selectedFilter)
-            guard !Task.isCancelled else { return }
+                filter: selectedFilter,
+                query: normalizedSearchText)
+            guard !Task.isCancelled, taskID == sortTaskID else { return }
             sortedEntries = sorted
+            completedSortTaskID = taskID
         }
     }
 
@@ -379,7 +395,8 @@ struct LibraryView: View {
                         }
                     }
                 }
-                .accessibilityLabel("Downloads, \(downloadStore.activeCount) active")
+                .accessibilityLabel(String(format: NSLocalizedString("Downloads, %lld active", comment: ""), downloadStore.activeCount))
+                .accessibilityIdentifier("library.downloads")
                 libraryMenu
             }
         }
@@ -483,7 +500,7 @@ struct LibraryView: View {
             }
             Picker(selection: $settingsStore.configuration.librarySort) {
                 ForEach(StoreConfiguration.LibrarySort.allCases, id: \.self) { sort in
-                    Text(sort.displayName).tag(sort)
+                    Text(LocalizedStringKey(sort.displayName)).tag(sort)
                 }
             } label: {
                 Label("Sort", systemImage: "arrow.up.arrow.down")
@@ -494,6 +511,7 @@ struct LibraryView: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Library actions")
+        .accessibilityIdentifier("library.actions")
     }
 
     /// The list column: identical content in both containers; only
@@ -513,6 +531,13 @@ struct LibraryView: View {
                 )
             } else {
                 VStack(spacing: 0) {
+                    if !libraryStore.entries.isEmpty {
+                        SearchBarView(
+                            text: $searchText, placeholder: "Search Library by name, bundle ID, version, or signer",
+                            accessibilityID: "library.search")
+                            .padding(.horizontal)
+                            .padding(.top, Theme.Spacing.xSmall)
+                    }
                     filterBar
                     List {
                         if let persistenceError = libraryStore.persistenceError {
@@ -551,11 +576,21 @@ struct LibraryView: View {
                         if !libraryStore.updatesAvailable.isEmpty && selectedFilter == .all {
                             updatesBanner
                         }
-                        if sortedEntries.isEmpty && environment.activeImports.isEmpty {
+                        if isListPending {
+                            ProgressView(LocalizedStringKey(normalizedSearchText.isEmpty ? "Loading Library…" : "Searching Library…"))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, Theme.Spacing.section)
+                                .accessibilityIdentifier("library.progress")
+                        } else if sortedEntries.isEmpty && environment.activeImports.isEmpty {
                             ContentUnavailableView(
-                                selectedFilter == .smart ? "Nothing needs attention" : "No matching apps",
-                                systemImage: selectedFilter == .updates ? "arrow.down.circle" : "square.stack",
-                                description: Text("Choose another Library view or add an app to continue."))
+                                LocalizedStringKey(normalizedSearchText.isEmpty && selectedFilter == .smart
+                                    ? "Nothing needs attention" : "No matching apps"),
+                                systemImage: normalizedSearchText.isEmpty
+                                    ? (selectedFilter == .updates ? "arrow.down.circle" : "square.stack") : "magnifyingglass",
+                                description: Text(LocalizedStringKey(normalizedSearchText.isEmpty
+                                    ? "Choose another Library view or add an app to continue."
+                                    : "Try a different name, bundle ID, version, or signer, or clear the search.")))
+                                .accessibilityIdentifier("library.empty")
                         } else {
                             ForEach(sortedEntries) { entry in
                                 entryRow(entry, presentsDetail: presentsDetail)
@@ -583,7 +618,7 @@ struct LibraryView: View {
                     Button {
                         selectedFilter = filter
                     } label: {
-                        Label(filter.title, systemImage: filter.systemImage)
+                        Label { Text(LocalizedStringKey(filter.title)) } icon: { Image(systemName: filter.systemImage) }
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
@@ -597,6 +632,7 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
+                    .accessibilityIdentifier("library.filter.\(filter.rawValue)")
                 }
             }
             .padding(.horizontal)
@@ -624,10 +660,13 @@ struct LibraryView: View {
                     .foregroundStyle(
                         selectedBatchIDs.contains(entry.bundleIdentifier)
                             ? Theme.accent : Color.secondary)
-                    LibraryRow(entry: entry, managementStore: environment.libraryManagementStore)
+                    LibraryRow(entry: entry, iconURL: LibraryIconResolver.url(for: entry, catalog: sourceStore.catalog),
+                        managementStore: environment.libraryManagementStore)
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("library.entry.\(entry.bundleIdentifier)")
+            .accessibilityAddTraits(selectedBatchIDs.contains(entry.bundleIdentifier) ? .isSelected : [])
         } else {
             Button {
                 selectedLibraryID = entry.bundleIdentifier
@@ -635,11 +674,13 @@ struct LibraryView: View {
             } label: {
                 LibraryRow(
                     entry: entry,
+                    iconURL: LibraryIconResolver.url(for: entry, catalog: sourceStore.catalog),
                     canComparePackage: safeLocalPackageURL(for: entry) != nil,
                     onComparePackage: { openPackageComparison(for: entry) },
                     managementStore: environment.libraryManagementStore)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("library.entry.\(entry.bundleIdentifier)")
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                 Button {
                     libraryStore.toggleFavorite(bundleIdentifier: entry.bundleIdentifier)
@@ -1171,6 +1212,7 @@ struct LibraryView: View {
 /// Row for one library entry.
 struct LibraryRow: View {
     let entry: LibraryEntry
+    var iconURL: URL? = nil
     var canComparePackage = false
     var onComparePackage: () -> Void = {}
     @EnvironmentObject private var libraryStore: LibraryStore
@@ -1184,7 +1226,7 @@ struct LibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AppIconView(url: nil, size: 46)
+            AppIconView(url: iconURL, size: 46)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -1198,21 +1240,23 @@ struct LibraryRow: View {
                         Image(systemName: "star.fill")
                             .font(.caption2)
                             .foregroundStyle(Theme.accent)
+                            .accessibilityLabel("Favorite")
                     }
                     if entry.isPinned {
                         Image(systemName: "pin.fill")
                             .font(.caption2)
                             .foregroundStyle(Theme.accent)
+                            .accessibilityLabel("Pinned")
                     }
                 }
-                Text("\(entry.bundleIdentifier) · Package \(entry.versionString)")
+                Text(String(format: NSLocalizedString("%@ · Package %@", comment: ""), entry.bundleIdentifier, entry.versionString))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 if let installedVersion = entry.installedVersionString,
                     entry.packageURL != nil, installedVersion != entry.versionString
                 {
-                    Text("Installed version \(installedVersion)")
+                    Text(String(format: NSLocalizedString("Installed version %@", comment: ""), installedVersion))
                         .font(.caption2)
                         .foregroundStyle(Theme.success)
                         .lineLimit(1)

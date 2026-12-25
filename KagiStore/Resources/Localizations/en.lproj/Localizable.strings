@@ -68,6 +68,47 @@
 "Failed" = "Failed";
 "Cancelled" = "Cancelled";
 
+/* Library — search and filters */
+"Search Library by name, bundle ID, version, or signer" = "Search Library by name, bundle ID, version, or signer";
+"Loading Library…" = "Loading Library…";
+"Searching Library…" = "Searching Library…";
+"Installed" = "Installed";
+"Imported" = "Imported";
+"Signed" = "Signed";
+"Favorites" = "Favorites";
+"Favorite" = "Favorite";
+"Pinned" = "Pinned";
+"Smart" = "Smart";
+"Date added" = "Date added";
+"Version" = "Version";
+"Size" = "Size";
+"Nothing here yet" = "Nothing here yet";
+"Nothing needs attention" = "Nothing needs attention";
+"Choose another Library view or add an app to continue." = "Choose another Library view or add an app to continue.";
+"Try a different name, bundle ID, version, or signer, or clear the search." = "Try a different name, bundle ID, version, or signer, or clear the search.";
+"Library actions" = "Library actions";
+"Downloads, %lld active" = "Downloads, %lld active";
+"%@ · Package %@" = "%@ · Package %@";
+"Installed version %@" = "Installed version %@";
+"Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed." = "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed.";
+"imported" = "imported";
+"signing" = "signing";
+"ready" = "ready";
+"installing" = "installing";
+"installed" = "installed";
+"failed" = "failed";
+"update" = "update";
+"retained" = "retained";
+"validated" = "validated";
+"invalid" = "invalid";
+"modified" = "modified";
+"candidate" = "candidate";
+"has history" = "has history";
+"unavailable" = "unavailable";
+"duplicate" = "duplicate";
+"no profile" = "no profile";
+"expired" = "expired";
+
 /* Feature destinations */
 "Import" = "Import";
 "Installation" = "Installation";
