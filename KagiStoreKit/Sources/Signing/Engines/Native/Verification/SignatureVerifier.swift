@@ -1170,13 +1170,13 @@ enum SignatureVerifier {
             pageHashesVerified: true,
             specialSlotsVerified: true,
             cmsSignatureVerified: cmsFacts.signatureVerified,
+            signerIdentityMatched: expectedCertificateDER.map { $0 == cmsFacts.signerCertificateDER },
+            certificateChainTrusted: nil,
+            provisioningProfileAuthenticated: nil,
             embeddedEntitlementKeys: embeddedEntitlementKeys,
             missingProfileGrantKeys: missingProfileGrantKeys,
             mismatchedProfileGrantKeys: mismatchedProfileGrantKeys,
             unsupportedProfileGrantKeys: unsupportedProfileGrantKeys,
-            signerIdentityMatched: expectedCertificateDER.map { $0 == cmsFacts.signerCertificateDER },
-            certificateChainTrusted: nil,
-            provisioningProfileAuthenticated: nil,
             appleGlobalTrustEstablished: false,
             diagnostic: "CodeDirectory page hashes, special slots, bundle identity and detached CMS signature verified using the embedded signer certificate. Certificate-chain trust, profile authorization and Apple-wide trust are separate and not asserted here.")
     }

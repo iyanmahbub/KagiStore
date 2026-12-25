@@ -217,7 +217,7 @@ enum CodeResourcesBuilder {
             else { throw BuildError.resourceLimitExceeded("resource bytes") }
             size = nextSize
             sha1.update(data: chunk)
-            sha256.update(data: chunk)
+            sha256.process(chunk)
         }
         return (Data(sha1.finalize()), Data(sha256.finalize()), size)
     }

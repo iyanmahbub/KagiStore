@@ -83,7 +83,7 @@ public final class URLSessionHTTPClient: HTTPClient, @unchecked Sendable {
 
     /// Internal URLProtocol seam for deterministic tests only. Production code
     /// has no initializer that can select the unpinned URLSession transport.
-    init(configuration: URLSessionConfiguration) {
+    convenience init(configuration: URLSessionConfiguration) {
         self.init(
             timeout: 30, userAgent: Self.defaultUserAgent,
             configuration: configuration, usePinnedTransport: false)

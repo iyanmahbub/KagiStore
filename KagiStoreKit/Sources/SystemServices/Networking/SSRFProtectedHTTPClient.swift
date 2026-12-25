@@ -259,7 +259,7 @@ public final class SSRFProtectedHTTPClient: HTTPClient, @unchecked Sendable {
             let addresses: [PinnedIPAddress]
             do {
                 addresses = try await withTimeout(hopTimeout) {
-                    try await resolver.resolve(host: host)
+                    try await self.resolver.resolve(host: host)
                 }
             } catch is CancellationError {
                 throw SSRFNetworkError.cancelled
@@ -281,7 +281,7 @@ public final class SSRFProtectedHTTPClient: HTTPClient, @unchecked Sendable {
             let response: HTTPURLResponse
             do {
                 response = try await withTimeout(hopTimeout) {
-                    try await transactor.execute(
+                    try await self.transactor.execute(
                         request: hopRequest,
                         address: address,
                         maximumSize: maximumSize,
