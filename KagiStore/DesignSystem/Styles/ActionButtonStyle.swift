@@ -20,7 +20,7 @@ struct ActionButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(
-                role == .destructive ? Color.red : Color.accentColor,
+                role == .destructive ? Theme.danger : Theme.accent,
                 in: Capsule()
             )
             .foregroundStyle(.white)

@@ -47,7 +47,9 @@ enum AppMotion {
     /// call site already passed `nil` for its own reasons.
     @MainActor
     static func resolved(_ animation: Animation?) -> Animation? {
-        isReduceMotionEnabled ? nil : animation
+        isReduceMotionEnabled || !AppearanceStore.snapshot().animationsEnabled
+            ? nil
+            : animation
     }
 }
 
@@ -80,8 +82,11 @@ private struct AppAnimationModifier<V: Equatable>: ViewModifier {
     let value: V
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var appearance = AppearanceStore.shared
 
     func body(content: Content) -> some View {
-        content.animation(reduceMotion ? nil : animation, value: value)
+        content.animation(
+            reduceMotion || !appearance.animationsEnabled ? nil : animation,
+            value: value)
     }
 }

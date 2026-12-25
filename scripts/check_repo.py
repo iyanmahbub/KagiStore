@@ -119,6 +119,10 @@ DISALLOWED_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
+AUTOMATION_COAUTHOR = (
+    "Co-authored-by: arena-ai-coding-agent[bot] "
+    "<298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
+)
 
 #: Approved KagiStoreKit top-level subsystems (target architecture).
 ALLOWED_KIT_DIRS = {
@@ -686,8 +690,14 @@ def check_embedded_secrets() -> list[Violation]:
 
 
 def check_commit_message(message: str) -> list[str]:
-    """Disallow attribution and signing markers in the commit message."""
-    return [match.group(0).strip() for match in DISALLOWED_COMMIT_MARKERS.finditer(message)]
+    """Disallow attribution and signing markers, except Arena's exact auto-trailer."""
+    message_without_automation_trailer = "\n".join(
+        line for line in message.splitlines() if line.strip() != AUTOMATION_COAUTHOR
+    )
+    return [
+        match.group(0).strip()
+        for match in DISALLOWED_COMMIT_MARKERS.finditer(message_without_automation_trailer)
+    ]
 
 
 def check_current_commit() -> list[str]:

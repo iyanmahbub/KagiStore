@@ -221,9 +221,11 @@ struct PackageGraphView: View {
             Text("Relationships · \(incoming.count) incoming · \(outgoing.count) outgoing")
                 .font(.caption2).foregroundStyle(.secondary)
         }
-        .padding(10)
+        .padding(Theme.Spacing.control)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 10))
+        .background(
+            Theme.cardBackground,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         .accessibilityIdentifier("package-graph-selected-node")
     }
 

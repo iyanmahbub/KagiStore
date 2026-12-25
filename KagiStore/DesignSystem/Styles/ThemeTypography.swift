@@ -39,3 +39,27 @@ extension Theme {
         static let identifier = Font.system(.caption, design: .monospaced)
     }
 }
+
+/// A root-level base font that honors both the app's selected family/scale
+/// and the system's current Dynamic Type category. Explicit semantic text
+/// styles in child views remain system-scaled and retain their hierarchy.
+private struct AppBaseTypographyModifier: ViewModifier {
+    @ObservedObject private var appearance = AppearanceStore.shared
+    @ScaledMetric(relativeTo: .body) private var bodyPointSize: CGFloat = 17
+
+    func body(content: Content) -> some View {
+        content.font(
+            ThemePreferences.font(
+                familyRawValue: appearance.fontFamily.rawValue,
+                scale: appearance.fontScale,
+                bodyPointSize: bodyPointSize))
+    }
+}
+
+extension View {
+    /// Installs the shared custom font environment without overriding
+    /// explicit semantic styles or suppressing Dynamic Type scaling.
+    func appBaseTypography() -> some View {
+        modifier(AppBaseTypographyModifier())
+    }
+}

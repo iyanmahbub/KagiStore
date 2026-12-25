@@ -14,18 +14,37 @@ enum SurfaceMaterials {
     static let card = Material.ultraThin
     /// Modal sheet surface.
     static let sheet = Material.thick
-    /// Navigation bar surface: restrained glass that lets the
-    /// content show through. iOS 17 materials only — no API newer
-    /// than the deployment target is referenced anywhere in the
-    /// treatment, so nothing needs an `#available` guard.
+    /// Navigation and bottom-action surface. Uses iOS 17 materials;
+    /// Liquid Glass is applied by the shared StoreRootBar where supported.
     static let bar = Material.ultraThin
+}
+
+private struct AdaptiveMaterialBackground: ViewModifier {
+    let material: Material
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(Theme.cardBackground)
+        } else {
+            content.background(material)
+        }
+    }
 }
 
 extension View {
     /// Applies the restrained glass treatment to the navigation bar
     /// of the stack the view sits in.
     func navBarGlass() -> some View {
-        toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+        toolbarBackground(SurfaceMaterials.bar, for: .navigationBar)
             .toolbar(.visible, for: .navigationBar)
+    }
+
+    /// Applies a shared translucent surface, replacing it with a solid
+    /// theme card when the user requests reduced transparency.
+    func adaptiveMaterialBackground(_ material: Material = SurfaceMaterials.bar) -> some View {
+        modifier(AdaptiveMaterialBackground(material: material))
     }
 }

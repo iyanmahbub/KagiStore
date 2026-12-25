@@ -373,7 +373,7 @@ private struct PairingExportSheet: View {
                     copied = true
                 }
                 .padding()
-                .background(.ultraThinMaterial)
+                .adaptiveMaterialBackground(SurfaceMaterials.bar)
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

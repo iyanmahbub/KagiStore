@@ -154,9 +154,15 @@ enum ThemePreferences {
         min(max(scale, fontScaleMinimum), fontScaleMaximum)
     }
 
-    static func font(familyRawValue: String, scale: Double) -> Font {
+    static func font(
+        familyRawValue: String,
+        scale: Double,
+        bodyPointSize: CGFloat = 17
+    ) -> Font {
         let family = ThemeFontFamily(rawValue: familyRawValue) ?? .system
-        return .system(size: 17 * clampedFontScale(scale), design: family.design)
+        return .system(
+            size: bodyPointSize * CGFloat(clampedFontScale(scale)),
+            design: family.design)
     }
 }
 
@@ -171,38 +177,33 @@ enum ThemePreferences {
 /// read inside the body view for the same reason.
 struct ThemePressButtonStyle: ButtonStyle {
     var enabled = true
-    var isFlareTheme = AppearanceStore.snapshot().isFlare
-
-    init(enabled: Bool = true) {
-        self.enabled = enabled
-        self.isFlareTheme = AppearanceStore.snapshot().isFlare
-    }
 
     func makeBody(configuration: Configuration) -> some View {
-        ThemePressBody(
-            configuration: configuration,
-            enabled: enabled,
-            isFlareTheme: isFlareTheme
-        )
+        ThemePressBody(configuration: configuration, enabled: enabled)
     }
 }
 
 private struct ThemePressBody: View {
     let configuration: ThemePressButtonStyle.Configuration
     let enabled: Bool
-    let isFlareTheme: Bool
+    @ObservedObject private var appearance = AppearanceStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var isMotionEnabled: Bool {
+        enabled && appearance.animationsEnabled && !reduceMotion
+    }
+
     var body: some View {
+        let isFlareTheme = appearance.isFlare
         let pressedScale: CGFloat = isFlareTheme ? 0.965 : 0.97
         let response: Double = isFlareTheme ? 0.30 : 0.24
         let damping: Double = isFlareTheme ? 0.68 : 0.72
 
         configuration.label
-            .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? pressedScale : 1)
+            .scaleEffect(configuration.isPressed && isMotionEnabled ? pressedScale : 1)
             .opacity(configuration.isPressed && enabled ? (isFlareTheme ? 0.82 : 0.86) : 1)
             .animation(
-                enabled && !reduceMotion
+                isMotionEnabled
                     ? .spring(response: response, dampingFraction: damping)
                     : .linear(duration: 0),
                 value: configuration.isPressed

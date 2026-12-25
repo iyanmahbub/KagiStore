@@ -65,6 +65,25 @@ final class AppearanceTests: XCTestCase {
         XCTAssertEqual(Color.userTintSoft.toHex(), "#8F9AF7")
     }
 
+    @MainActor
+    func testActiveSurfaceAndSemanticStatusColorsResolveThroughThemeTokens() {
+        let store = AppearanceStore(defaults: defaults)
+        store.setVisualTheme(.paper)
+
+        XCTAssertEqual(Theme.background.toHex(), Theme.background(for: .paper).toHex())
+        XCTAssertEqual(Color.success.toHex(), Theme.success.toHex())
+        XCTAssertEqual(Color.warning.toHex(), Theme.warning.toHex())
+        XCTAssertEqual(Color.danger.toHex(), Theme.danger.toHex())
+    }
+
+    @MainActor
+    func testAnimationPreferenceDisablesSharedAnimationResolver() {
+        let store = AppearanceStore(defaults: defaults)
+        store.setAnimationsEnabled(false)
+
+        XCTAssertNil(AppMotion.resolved(.easeInOut(duration: 0.25)))
+    }
+
     // MARK: - Interface scheme mapping
 
     @MainActor

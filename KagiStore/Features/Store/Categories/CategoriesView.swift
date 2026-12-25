@@ -28,7 +28,9 @@ struct CategoriesView: View {
                                 .font(.title3)
                                 .foregroundStyle(Theme.accent)
                                 .frame(width: 38, height: 38)
-                                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+                                .background(
+                                    Theme.accentSoft,
+                                    in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(category.displayName)
                                     .font(.headline)

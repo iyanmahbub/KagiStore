@@ -313,11 +313,13 @@ private struct FeaturedAppCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(Theme.Spacing.compactCard)
         .frame(width: 260, alignment: .leading)
         .background(
             Theme.cardBackground,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            in: RoundedRectangle(
+                cornerRadius: Theme.Radius.featured,
+                style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

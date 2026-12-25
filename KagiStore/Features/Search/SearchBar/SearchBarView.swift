@@ -32,8 +32,10 @@ struct SearchBarView: View {
                     .accessibilityLabel("Clear search")
                 }
             }
-            .padding(10)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .padding(Theme.Spacing.control)
+            .background(
+                .quaternary.opacity(0.5),
+                in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         )
     }
 }

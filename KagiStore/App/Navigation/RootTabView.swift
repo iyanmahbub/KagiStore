@@ -327,6 +327,7 @@ private struct HostedTabRoot: View {
 
     var body: some View {
         content
+            .appBaseTypography()
             .tint(Theme.accent)
             .preferredColorScheme(appearance.effectiveColorScheme)
     }

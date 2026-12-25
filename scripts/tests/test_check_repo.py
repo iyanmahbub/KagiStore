@@ -193,6 +193,18 @@ class CommitMarkerTests(FixtureTree):
     def test_normal_commit_body_is_allowed(self) -> None:
         self.assertEqual(check_repo.check_commit_message("fix: preserve state\n\nValidate before writing."), [])
 
+    def test_only_exact_arena_generated_coauthor_is_allowed(self) -> None:
+        self.assertEqual(
+            check_repo.check_commit_message(
+                "fix: preserve state\n\n" + check_repo.AUTOMATION_COAUTHOR),
+            [],
+        )
+        self.assertEqual(
+            check_repo.check_commit_message(
+                "fix: preserve state\n\nCo-authored-by: Other <other@example.invalid>"),
+            ["Co-authored-by: Other <other@example.invalid>"],
+        )
+
 
 class LegacyMetadataTests(FixtureTree):
     def test_legacy_bundle_identifier_is_rejected(self) -> None:

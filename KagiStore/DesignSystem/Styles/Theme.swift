@@ -120,10 +120,45 @@ enum Theme {
     /// secondary highlights.
     static var accentSoft: Color { Color.userTintSoft }
 
-    /// Status colors used across library rows and cards.
-    static let success = Color.green
-    static let warning = Color.orange
-    static let danger = Color.red
+    /// Status colors used across library rows and cards. Their explicit light
+    /// and dark variants remain legible when used as text as well as icons.
+    static var success: Color {
+        dynamicStatusColor(light: Status.success(for: .light), dark: Status.success(for: .dark))
+    }
+
+    static var warning: Color {
+        dynamicStatusColor(light: Status.warning(for: .light), dark: Status.warning(for: .dark))
+    }
+
+    static var danger: Color {
+        dynamicStatusColor(light: Status.danger(for: .light), dark: Status.danger(for: .dark))
+    }
+
+    enum Status {
+        static func success(for scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 0.31, green: 0.88, blue: 0.54)
+                : Color(red: 0.08, green: 0.43, blue: 0.23)
+        }
+
+        static func warning(for scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 1.00, green: 0.78, blue: 0.28)
+                : Color(red: 0.52, green: 0.31, blue: 0.00)
+        }
+
+        static func danger(for scheme: ColorScheme) -> Color {
+            scheme == .dark
+                ? Color(red: 1.00, green: 0.45, blue: 0.44)
+                : Color(red: 0.70, green: 0.12, blue: 0.13)
+        }
+    }
+
+    private static func dynamicStatusColor(light: Color, dark: Color) -> Color {
+        Color(uiColor: UIColor { traits in
+            UIColor(traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
 
     // MARK: - Website-inspired palette (Flare)
 
@@ -137,6 +172,9 @@ enum Theme {
     enum Radius {
         static let large: CGFloat = 12
         static let card: CGFloat = 18
+        static let compactCard: CGFloat = 14
+        static let control: CGFloat = 10
+        static let featured: CGFloat = 16
         static let cardWide: CGFloat = 22
         static let rail: CGFloat = 20
         static let hero: CGFloat = 30
@@ -149,6 +187,9 @@ enum Theme {
         static let xSmall: CGFloat = 4
         static let small: CGFloat = 8
         static let medium: CGFloat = 12
+        static let compactCard: CGFloat = 12
+        static let control: CGFloat = 10
+        static let storeRow: CGFloat = 10
         static let cardPadding: CGFloat = 16
         static let section: CGFloat = 24
         static let large: CGFloat = 32
@@ -192,8 +233,9 @@ enum Theme {
     /// Background gradient behind grouped content (pre-theme brand
     /// backdrop, kept for the one screen that layers it manually).
     static var backdrop: some View {
-        LinearGradient(
-            colors: [Color(.systemBackground), tint.opacity(0.06)],
+        let activeTheme = AppearanceStore.snapshot().visualTheme
+        return LinearGradient(
+            colors: [background(for: activeTheme), tint.opacity(0.06)],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -242,9 +284,11 @@ extension View {
 
     /// Standard card styling for rows and panels.
     func cardStyle() -> some View {
-        padding(12)
+        padding(Theme.Spacing.compactCard)
             .background(
                 Theme.cardBackground,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                in: RoundedRectangle(
+                    cornerRadius: Theme.Radius.compactCard,
+                    style: .continuous))
     }
 }

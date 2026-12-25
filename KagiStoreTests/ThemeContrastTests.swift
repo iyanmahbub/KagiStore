@@ -118,4 +118,24 @@ final class ThemeContrastTests: XCTestCase {
             assertGraphic(token, .white, name)
         }
     }
+
+    func testSemanticStatusTextClearsAAInLightAndDarkAppearances() {
+        let lightStatuses = [
+            ("Status.success.light", Theme.Status.success(for: .light)),
+            ("Status.warning.light", Theme.Status.warning(for: .light)),
+            ("Status.danger.light", Theme.Status.danger(for: .light)),
+        ]
+        let darkStatuses = [
+            ("Status.success.dark", Theme.Status.success(for: .dark)),
+            ("Status.warning.dark", Theme.Status.warning(for: .dark)),
+            ("Status.danger.dark", Theme.Status.danger(for: .dark)),
+        ]
+
+        for (name, token) in lightStatuses {
+            assertText(token, .white, name)
+        }
+        for (name, token) in darkStatuses {
+            assertText(token, .black, name)
+        }
+    }
 }

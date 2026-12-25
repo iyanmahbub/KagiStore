@@ -35,7 +35,7 @@ struct StoreRootBar<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Theme.Spacing.small) {
             HStack(spacing: 0) {
                 sourcesButton
                 Spacer(minLength: 0)
@@ -59,12 +59,12 @@ struct StoreRootBar<Trailing: View>: View {
         .buttonStyle(.plain)
         .font(.title3)
         .foregroundStyle(Theme.accent)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
+        .padding(.horizontal, Theme.Spacing.medium)
+        .padding(.vertical, Theme.Spacing.xSmall)
         .background(barSurface)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.horizontal, Theme.Spacing.cardPadding)
+        .padding(.top, Theme.Spacing.small)
+        .padding(.bottom, Theme.Spacing.small)
         .sheet(isPresented: isShowingSources) {
             SourcesView()
                 .frame(maxWidth: sizeClass == .regular ? 520 : .infinity)
@@ -101,21 +101,21 @@ struct StoreRootBar<Trailing: View>: View {
     @ViewBuilder
     private var barSurface: some View {
         if reduceTransparency {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
                 .fill(Theme.cardBackground)
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
                     .fill(.clear)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.rail))
             } else {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
+                    .fill(SurfaceMaterials.bar)
             }
             #else
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
+                .fill(SurfaceMaterials.bar)
             #endif
         }
     }
@@ -129,10 +129,10 @@ struct StoreRootBar<Trailing: View>: View {
             if #available(iOS 26.0, *) {
                 Circle().fill(.clear).glassEffect(.regular, in: .circle)
             } else {
-                Circle().fill(.ultraThinMaterial)
+                Circle().fill(SurfaceMaterials.bar)
             }
             #else
-            Circle().fill(.ultraThinMaterial)
+            Circle().fill(SurfaceMaterials.bar)
             #endif
         }
     }

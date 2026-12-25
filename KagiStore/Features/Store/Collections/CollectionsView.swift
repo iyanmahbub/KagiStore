@@ -51,7 +51,9 @@ struct CollectionsView: View {
                                     .font(.title3)
                                     .foregroundStyle(Theme.accent)
                                     .frame(width: 42, height: 42)
-                                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 11))
+                                    .background(
+                                        Theme.accentSoft,
+                                        in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(collection.name)
                                         .font(.headline)

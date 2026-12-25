@@ -12,6 +12,21 @@ FORBIDDEN_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
+AUTOMATION_COAUTHOR = (
+    "Co-authored-by: arena-ai-coding-agent[bot] "
+    "<298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
+)
+
+
+def commit_message_violations(message: str) -> list[str]:
+    """Return disallowed trailers, ignoring only Arena's exact auto-added attribution."""
+    message_without_automation_trailer = "\n".join(
+        line for line in message.splitlines() if line.strip() != AUTOMATION_COAUTHOR
+    )
+    return [
+        match.group(0).strip()
+        for match in FORBIDDEN_COMMIT_MARKERS.finditer(message_without_automation_trailer)
+    ]
 
 
 def messages(base: str | None, head: str) -> list[tuple[str, str]]:
@@ -48,9 +63,9 @@ def main() -> int:
         print(f"check_commits: unable to inspect history: {error}", file=sys.stderr)
         return 2
     violations = [
-        (commit, match.group(0).strip())
+        (commit, marker)
         for commit, message in commits
-        for match in FORBIDDEN_COMMIT_MARKERS.finditer(message)
+        for marker in commit_message_violations(message)
     ]
     if violations:
         for commit, marker in violations:

@@ -799,7 +799,7 @@ struct AppDetailsView: View {
             }
         }
         .padding()
-        .background(.ultraThinMaterial)
+        .adaptiveMaterialBackground(SurfaceMaterials.bar)
     }
 
     private var installTitle: String {

@@ -59,10 +59,12 @@ struct StoreAppRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(10)
+        .padding(Theme.Spacing.storeRow)
         .background(
             Theme.cardBackground,
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            in: RoundedRectangle(
+                cornerRadius: Theme.Radius.compactCard,
+                style: .continuous))
     }
 }
 

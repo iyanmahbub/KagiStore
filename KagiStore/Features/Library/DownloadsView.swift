@@ -215,7 +215,7 @@ struct DownloadsView: View {
         }
         guard focusedRowID != rowID else { return }
         focusedRowID = rowID
-        withAnimation(.easeInOut(duration: 0.25)) {
+        withAppAnimation(.easeInOut(duration: 0.25)) {
             proxy.scrollTo(rowID, anchor: .center)
         }
         Task { @MainActor in

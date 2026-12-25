@@ -274,7 +274,7 @@ struct ImportCertificateSheet: View {
                 }
                 Spacer()
                 Image(systemName: file == nil ? "plus.circle" : "checkmark.circle.fill")
-                    .foregroundStyle(file == nil ? Color.secondary : Color.green)
+                    .foregroundStyle(file == nil ? Theme.secondary : Theme.success)
             }
             .contentShape(Rectangle())
         }
@@ -290,8 +290,8 @@ struct ImportCertificateSheet: View {
             )
             .foregroundStyle(
                 state == true
-                    ? Color.green
-                    : state == false ? Color.orange : Color.secondary)
+                    ? Theme.success
+                    : state == false ? Theme.warning : Theme.secondary)
             Text(title).font(.caption.weight(.medium))
             Spacer()
             Text(state == nil ? "Waiting for files" : state == true ? "Verified" : "Review")
