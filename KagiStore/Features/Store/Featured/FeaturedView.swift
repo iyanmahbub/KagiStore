@@ -11,10 +11,12 @@ import KagiStoreKit
 struct FeaturedView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @State private var selectedApp: StoreApp?
+    var category: AppCategory? = nil
 
     var body: some View {
         List {
-            let entries = sourceStore.catalog.featuredEntries()
+            let entries = category.map { sourceStore.catalog.editorial(category: $0).featured }
+                ?? sourceStore.catalog.featuredEntries()
             if entries.isEmpty {
                 ContentUnavailableView(
                     "No Featured Apps",

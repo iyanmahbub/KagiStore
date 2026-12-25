@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Foundation
 import SwiftUI
 import UIKit
 import KagiStoreKit
@@ -19,11 +20,11 @@ enum RootTab: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .today: "Today"
-        case .games: "Games"
-        case .apps: "Apps"
-        case .library: "Library"
-        case .search: "Search"
+        case .today: NSLocalizedString("Today", comment: "Today tab")
+        case .games: NSLocalizedString("Games", comment: "Games tab")
+        case .apps: NSLocalizedString("Apps", comment: "Apps tab")
+        case .library: NSLocalizedString("Library", comment: "Library tab")
+        case .search: NSLocalizedString("Search", comment: "Search tab")
         }
     }
 

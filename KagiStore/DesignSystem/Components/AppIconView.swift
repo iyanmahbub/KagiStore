@@ -40,17 +40,36 @@ struct AppScreenshotView: View {
     }
 }
 
+/// Publisher-supplied artwork. Failure leaves a transparent host so the
+/// editorial surface can retain its themed fallback and foreground app icon.
+struct AppArtworkView: View {
+    let url: URL
+    var maxPixelSize: CGFloat = 720
+
+    var body: some View {
+        AppIconImageRepresentable(
+            url: url, size: maxPixelSize, contentMode: .scaleAspectFill,
+            showsPlaceholder: false, pixelSize: Int(maxPixelSize))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+    }
+}
+
 private struct AppIconImageRepresentable: UIViewRepresentable {
     let url: URL?
     let size: CGFloat
     let contentMode: UIView.ContentMode
+    var showsPlaceholder = true
+    var pixelSize: Int? = nil
 
     func makeUIView(context: Context) -> AppIconImageHostView {
         AppIconImageHostView(frame: .zero)
     }
 
     func updateUIView(_ view: AppIconImageHostView, context: Context) {
-        view.configure(url: url, points: size, contentMode: contentMode)
+        view.configure(
+            url: url, points: size, contentMode: contentMode,
+            showsPlaceholder: showsPlaceholder, pixelSize: pixelSize)
     }
 
     static func dismantleUIView(_ view: AppIconImageHostView, coordinator: ()) {
@@ -64,6 +83,8 @@ private final class AppIconImageHostView: UIImageView {
     private var representedURL: URL?
     private var representedPixelSize = 0
     private var representedContentMode: UIView.ContentMode = .scaleAspectFill
+    private var representedShowsPlaceholder = true
+    private var hasLoadedImage = false
     private var loadTask: Task<Void, Never>?
 
     override init(frame: CGRect) {
@@ -81,21 +102,29 @@ private final class AppIconImageHostView: UIImageView {
         clipsToBounds = true
         isAccessibilityElement = false
         accessibilityElementsHidden = true
-        backgroundColor = UIColor(Theme.accent.opacity(0.12))
-        image = Self.placeholder
+        backgroundColor = .clear
     }
 
-    func configure(url: URL?, points: CGFloat, contentMode: UIView.ContentMode) {
-        let pixelSize = max(1, Int(points * 3))
+    func configure(
+        url: URL?, points: CGFloat, contentMode: UIView.ContentMode,
+        showsPlaceholder: Bool, pixelSize requestedPixelSize: Int?
+    ) {
+        let pixelSize = max(1, requestedPixelSize ?? Int(points * 3))
+        backgroundColor = showsPlaceholder ? UIColor(Theme.accent.opacity(0.12)) : .clear
         guard representedURL != url || representedPixelSize != pixelSize
-            || representedContentMode != contentMode
-        else { return }
+            || representedContentMode != contentMode || representedShowsPlaceholder != showsPlaceholder
+        else {
+            if showsPlaceholder && !hasLoadedImage { image = Self.placeholder }
+            return
+        }
         representedURL = url
         representedPixelSize = pixelSize
         representedContentMode = contentMode
+        representedShowsPlaceholder = showsPlaceholder
         self.contentMode = contentMode
+        hasLoadedImage = false
         loadTask?.cancel()
-        image = Self.placeholder
+        image = showsPlaceholder ? Self.placeholder : nil
         guard let url else { return }
 
         loadTask = Task { [weak self] in
@@ -117,7 +146,8 @@ private final class AppIconImageHostView: UIImageView {
             else {
                 return
             }
-            self?.image = bitmap.map(UIImage.init(cgImage:)) ?? Self.placeholder
+            self?.hasLoadedImage = bitmap != nil
+            self?.image = bitmap.map(UIImage.init(cgImage:)) ?? (showsPlaceholder ? Self.placeholder : nil)
         }
     }
 

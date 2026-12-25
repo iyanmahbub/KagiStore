@@ -103,6 +103,51 @@
 "%@ updated" = "%@ updated";
 "-%@ removed" = "-%@ removed";
 
+/* Store — editorial discovery */
+"All" = "All";
+"All Apps" = "All Apps";
+"All Games" = "All Games";
+"Browse" = "Browse";
+"Categories" = "Categories";
+"Collections" = "Collections";
+"Featured" = "Featured";
+"Featured by Sources" = "Featured by Sources";
+"Recently Updated" = "Recently Updated";
+"New & Noteworthy" = "New & Noteworthy";
+"Featured releases from the past 30 days" = "Featured releases from the past 30 days";
+"Explore Categories" = "Explore Categories";
+"From the Developers" = "From the Developers";
+"Game Developers" = "Game Developers";
+"From your sources" = "From your sources";
+"See All" = "See All";
+"Search Results" = "Search Results";
+"Searching…" = "Searching…";
+"Loading apps…" = "Loading apps…";
+"Loading sources…" = "Loading sources…";
+"No sources yet" = "No sources yet";
+"Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier." = "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.";
+"No matching apps" = "No matching apps";
+"Try a different name, developer, or category." = "Try a different name, developer, or category.";
+"FEATURED BY SOURCES" = "FEATURED BY SOURCES";
+"LATEST FROM YOUR SOURCES" = "LATEST FROM YOUR SOURCES";
+"FROM YOUR SOURCES" = "FROM YOUR SOURCES";
+"Featured by sources" = "Featured by sources";
+"Latest from your sources" = "Latest from your sources";
+"Featured app: %@" = "Featured app: %@";
+"Opens app details" = "Opens app details";
+"Shows apps from this developer" = "Shows apps from this developer";
+"Shows apps in this category" = "Shows apps in this category";
+"Entertainment" = "Entertainment";
+"Utilities" = "Utilities";
+"Productivity" = "Productivity";
+"Development" = "Development";
+"Social" = "Social";
+"Media" = "Media";
+"Customization" = "Customization";
+"Education" = "Education";
+"Other" = "Other";
+"%lld apps" = "%lld apps";
+
 /* Store — app detail */
 "Show more" = "Show more";
 "Show less" = "Show less";

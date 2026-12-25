@@ -12,10 +12,12 @@ import KagiStoreKit
 struct ChartsView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @State private var selectedApp: StoreApp?
+    var category: AppCategory? = nil
 
     var body: some View {
         List {
-            let entries = sourceStore.catalog.recentlyUpdatedEntries()
+            let entries = category.map { Array(sourceStore.catalog.editorial(category: $0).recent.prefix(50)) }
+                ?? sourceStore.catalog.recentlyUpdatedEntries()
             if entries.isEmpty {
                 ContentUnavailableView(
                     "No Dated Releases",

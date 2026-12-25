@@ -16,24 +16,20 @@ struct GamesCatalogView: View {
 
     @State private var selectedApp: StoreApp?
     @State private var selectedAppSourceFeedURL: URL?
+    @State private var selectedShelf: StoreShelfDestination?
+    @State private var selectedPublisher: SourceCatalog.Editorial.Publisher?
 
     private var games: [SourceCatalog.Entry] {
         sourceStore.catalog.entries(category: .games)
     }
 
+    private var editorial: SourceCatalog.Editorial { sourceStore.catalog.editorial(category: .games) }
+
     private var featuredGames: [SourceCatalog.Entry] {
-        games.filter { $0.app.featured == true }
+        editorial.featured.filter { $0.app.bundleIdentifier != editorial.hero?.entry.app.bundleIdentifier }
     }
 
-    private var recentlyUpdatedGames: [SourceCatalog.Entry] {
-        games.filter { $0.newestVersion?.date != nil }
-            .sorted {
-                let lhs = $0.newestVersion?.date ?? .distantPast
-                let rhs = $1.newestVersion?.date ?? .distantPast
-                if lhs != rhs { return lhs > rhs }
-                return $0.app.name.localizedCaseInsensitiveCompare($1.app.name) == .orderedAscending
-            }
-    }
+    private var recentlyUpdatedGames: [SourceCatalog.Entry] { editorial.recent }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,6 +52,12 @@ struct GamesCatalogView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app, initialSourceFeedURL: selectedAppSourceFeedURL)
+        }
+        .sheet(item: $selectedShelf) { destination in
+            StoreShelfView(destination: destination, category: .games) { selectedShelf = nil }
+        }
+        .sheet(item: $selectedPublisher) { publisher in
+            StorePublisherView(publisher: publisher) { selectedPublisher = nil }
         }
         .onChange(of: selectedApp) { _, app in
             if app == nil { selectedAppSourceFeedURL = nil }
@@ -84,6 +86,11 @@ struct GamesCatalogView: View {
         }
     }
 
+    private func present(_ app: StoreApp) {
+        selectedAppSourceFeedURL = nil
+        selectedApp = app
+    }
+
     private var gamesList: some View {
         List {
             SourceRefreshBanner()
@@ -95,70 +102,37 @@ struct GamesCatalogView: View {
                 )
                 .padding(.top, 28)
             } else {
+                if let hero = editorial.hero {
+                    StoreEditorialHero(hero: hero) { present($0) }
+                }
+                StoreCollectionsShortcut { selectedShelf = .collections }
                 if !featuredGames.isEmpty {
-                    SectionHeader(title: "Featured by Sources")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(featuredGames, id: \.app.bundleIdentifier) { entry in
-                                Button {
-                                    selectedAppSourceFeedURL = nil
-                                    selectedApp = entry.app
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        AppIconView(url: entry.app.iconURL, size: 54)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(entry.app.name)
-                                                .font(.subheadline.weight(.semibold))
-                                                .lineLimit(1)
-                                            Text(entry.app.subtitle ?? entry.app.developerName ?? "Featured game")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(2)
-                                        }
-                                    }
-                                    .padding(10)
-                                    .frame(width: 250, alignment: .leading)
-                                    .cardStyle()
-                                }
-                                .buttonStyle(.plain)
-                                .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                                    selectedAppSourceFeedURL = nil
-                                    selectedApp = entry.app
-                                }
-                            }
-                        }
-                    }
+                    SectionHeader(title: "Featured by Sources", actionTitle: "See All") { selectedShelf = .featured }
+                    StoreEditorialRail(entries: featuredGames) { present($0) }
+                }
+                if !editorial.publishers.isEmpty {
+                    SectionHeader(title: "Game Developers")
+                    StorePublisherRail(publishers: editorial.publishers) { selectedPublisher = $0 }
                 }
                 if !recentlyUpdatedGames.isEmpty {
-                    SectionHeader(title: "Recently Updated")
+                    SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
                     ForEach(recentlyUpdatedGames.prefix(6), id: \.app.bundleIdentifier) { entry in
-                        Button {
-                            selectedAppSourceFeedURL = nil
-                            selectedApp = entry.app
-                        } label: {
+                        let date = entry.newestVersion?.date?.formatted(date: .abbreviated, time: .omitted) ?? "date unavailable"
+                        Button { present(entry.app) } label: {
                             StoreAppRow(entry: entry)
                         }
                         .buttonStyle(.plain)
-                        .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                            selectedAppSourceFeedURL = nil
-                            selectedApp = entry.app
-                        }
-                        .accessibilityLabel("\(entry.app.name), updated \(entry.newestVersion?.date?.formatted(date: .abbreviated, time: .omitted) ?? "date unavailable")")
+                        .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
+                        .accessibilityLabel("\(entry.app.name), updated \(date)")
                     }
                 }
                 SectionHeader(title: "All Games")
                 ForEach(games, id: \.app.bundleIdentifier) { entry in
-                    Button {
-                        selectedAppSourceFeedURL = nil
-                        selectedApp = entry.app
-                    } label: {
+                    Button { present(entry.app) } label: {
                         StoreAppRow(entry: entry)
                     }
                     .buttonStyle(.plain)
-                    .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                        selectedAppSourceFeedURL = nil
-                        selectedApp = entry.app
-                    }
+                    .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
                     .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "Game")")
                 }
             }

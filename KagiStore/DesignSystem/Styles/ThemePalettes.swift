@@ -95,4 +95,23 @@ extension Theme {
         static let middle = Color(red: 0.20, green: 0.52, blue: 1.0)
         static let end = Color(red: 0.45, green: 0.20, blue: 0.95)
     }
+
+    /// Text over publisher artwork is always white; the bottom of the scrim
+    /// remains dark enough for small labels, irrespective of the source image.
+    enum Editorial {
+        static let text = Color.white
+        static let secondaryTextOpacity = 0.88
+        static let scrimTextOpacity = 0.65
+        static let secondaryText = Color.white.opacity(secondaryTextOpacity)
+        static let artworkFallback = Color(white: 0.12)
+        static var artworkScrim: LinearGradient {
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.12), location: 0),
+                    .init(color: .black.opacity(scrimTextOpacity), location: 0.16),
+                    .init(color: .black.opacity(0.82), location: 0.65),
+                    .init(color: .black.opacity(0.92), location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+        }
+    }
 }

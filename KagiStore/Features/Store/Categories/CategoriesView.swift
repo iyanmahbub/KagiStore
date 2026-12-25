@@ -24,7 +24,7 @@ struct CategoriesView: View {
                         CategoryAppsView(category: category)
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: icon(for: category))
+                            Image(systemName: AppIcons.category(category))
                                 .font(.title3)
                                 .foregroundStyle(Theme.accent)
                                 .frame(width: 38, height: 38)
@@ -32,7 +32,7 @@ struct CategoriesView: View {
                                     Theme.accentSoft,
                                     in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(category.displayName)
+                                Text(LocalizedStringKey(category.displayName))
                                     .font(.headline)
                                 Text("\(sourceStore.catalog.entries(category: category).count) apps")
                                     .font(.caption)
@@ -47,21 +47,6 @@ struct CategoriesView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(Theme.backdrop)
-    }
-
-    private func icon(for category: AppCategory) -> String {
-        return switch category {
-        case .games: "gamecontroller.fill"
-        case .entertainment: "play.rectangle.fill"
-        case .utilities: "wrench.and.screwdriver.fill"
-        case .productivity: "checklist"
-        case .development: "chevron.left.forwardslash.chevron.right"
-        case .social: "person.2.fill"
-        case .media: "play.square.stack.fill"
-        case .customization: "slider.horizontal.3"
-        case .education: "book.closed.fill"
-        case .other: "square.grid.3x3.fill"
-        }
     }
 }
 

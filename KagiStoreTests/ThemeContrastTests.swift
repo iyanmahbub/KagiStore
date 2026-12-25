@@ -119,6 +119,15 @@ final class ThemeContrastTests: XCTestCase {
         }
     }
 
+    func testEditorialArtworkTextClearsAAAtTheScrimBoundaryAndFallback() {
+        let worstArtwork = 1 - Theme.Editorial.scrimTextOpacity
+        let foreground = Theme.Editorial.secondaryTextOpacity
+            + (1 - Theme.Editorial.secondaryTextOpacity) * worstArtwork
+        assertText(Theme.Editorial.text, Color(white: worstArtwork), "Editorial primary on artwork")
+        assertText(Color(white: foreground), Color(white: worstArtwork), "Editorial secondary on artwork")
+        assertText(Theme.Editorial.text, Theme.Editorial.artworkFallback, "Editorial fallback")
+    }
+
     func testSemanticStatusTextClearsAAInLightAndDarkAppearances() {
         let lightStatuses = [
             ("Status.success.light", Theme.Status.success(for: .light)),

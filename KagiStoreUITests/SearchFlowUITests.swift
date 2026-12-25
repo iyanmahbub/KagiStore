@@ -17,7 +17,7 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertTrue(apps.waitForExistence(timeout: 15))
         apps.tap()
         XCTAssertTrue(
-            app.navigationBars["Apps"].waitForExistence(timeout: 10),
+            app.staticTexts["store.root.apps"].waitForExistence(timeout: 10),
             "Apps browse should be visible on the Apps tab")
     }
 }

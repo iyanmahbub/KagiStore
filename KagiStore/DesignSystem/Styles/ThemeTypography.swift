@@ -31,6 +31,10 @@ extension Theme {
         /// The primary line of a list row.
         static let rowTitle = Font.body.weight(.semibold)
 
+        /// Editorial headings and overlines retain Dynamic Type in every tab.
+        static let editorialTitle = Font.title2.weight(.bold)
+        static let editorialEyebrow = Font.caption.weight(.heavy)
+
         /// Counts, dates, and other tabular metadata.
         static let metadata = Font.caption.monospacedDigit()
 

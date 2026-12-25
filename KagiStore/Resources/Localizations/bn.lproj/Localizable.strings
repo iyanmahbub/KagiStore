@@ -103,6 +103,51 @@
 "%@ updated" = "%@ হালনাগাদ হয়েছে";
 "-%@ removed" = "-%@ অপসারিত হয়েছে";
 
+/* Store — editorial discovery */
+"All" = "সব";
+"All Apps" = "সব অ্যাপ";
+"All Games" = "সব গেম";
+"Browse" = "ব্রাউজ";
+"Categories" = "বিভাগসমূহ";
+"Collections" = "সংগ্রহ";
+"Featured" = "নির্বাচিত";
+"Featured by Sources" = "সোর্সের নির্বাচিত";
+"Recently Updated" = "সম্প্রতি আপডেট করা";
+"New & Noteworthy" = "নতুন ও উল্লেখযোগ্য";
+"Featured releases from the past 30 days" = "গত ৩০ দিনের নির্বাচিত রিলিজ";
+"Explore Categories" = "বিভাগ ঘুরে দেখুন";
+"From the Developers" = "ডেভেলপারদের কাছ থেকে";
+"Game Developers" = "গেম ডেভেলপার";
+"From your sources" = "আপনার সোর্স থেকে";
+"See All" = "সব দেখুন";
+"Search Results" = "অনুসন্ধানের ফলাফল";
+"Searching…" = "খোঁজা হচ্ছে…";
+"Loading apps…" = "অ্যাপ লোড হচ্ছে…";
+"Loading sources…" = "সোর্স লোড হচ্ছে…";
+"No sources yet" = "এখনো কোনো সোর্স নেই";
+"Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier." = "ব্রাউজ শুরু করতে একটি সোর্স ফিড যোগ করুন। আপনার সোর্সগুলো বান্ডল আইডেন্টিফায়ার অনুযায়ী একত্রিত হয়ে একটি ক্যাটালগ তৈরি করে।";
+"No matching apps" = "মিলে এমন কোনো অ্যাপ নেই";
+"Try a different name, developer, or category." = "অন্য নাম, ডেভেলপার বা বিভাগ দিয়ে চেষ্টা করুন।";
+"FEATURED BY SOURCES" = "সোর্সের নির্বাচিত";
+"LATEST FROM YOUR SOURCES" = "আপনার সোর্সের সর্বশেষ";
+"FROM YOUR SOURCES" = "আপনার সোর্স থেকে";
+"Featured by sources" = "সোর্সের নির্বাচিত";
+"Latest from your sources" = "আপনার সোর্সের সর্বশেষ";
+"Featured app: %@" = "নির্বাচিত অ্যাপ: %@";
+"Opens app details" = "অ্যাপের বিস্তারিত খোলে";
+"Shows apps from this developer" = "এই ডেভেলপারের অ্যাপ দেখায়";
+"Shows apps in this category" = "এই বিভাগের অ্যাপ দেখায়";
+"Entertainment" = "বিনোদন";
+"Utilities" = "ইউটিলিটি";
+"Productivity" = "প্রোডাক্টিভিটি";
+"Development" = "ডেভেলপমেন্ট";
+"Social" = "সামাজিক";
+"Media" = "মিডিয়া";
+"Customization" = "কাস্টমাইজেশন";
+"Education" = "শিক্ষা";
+"Other" = "অন্যান্য";
+"%lld apps" = "%lldটি অ্যাপ";
+
 /* Store — app detail */
 "Show more" = "আরও দেখুন";
 "Show less" = "কম দেখুন";

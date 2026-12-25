@@ -19,12 +19,22 @@ struct AppsCatalogView: View {
     @State private var selectedCategory: AppCategory?
     @State private var selectedApp: StoreApp?
     @State private var selectedAppSourceFeedURL: URL?
+    @State private var selectedShelf: StoreShelfDestination?
+    @State private var selectedPublisher: SourceCatalog.Editorial.Publisher?
     @State private var showSourceSheet = false
     @State private var results: [SourceCatalog.Entry] = []
+    @State private var completedResultsTaskID: String?
 
     private var resultsTaskID: String {
         "\(sourceStore.catalogRevision)|\(selectedCategory?.rawValue ?? "all")|\(searchText)"
     }
+
+    private var isBrowsing: Bool {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedCategory == nil
+    }
+
+    private var isResultsPending: Bool { completedResultsTaskID != resultsTaskID }
+    private var editorial: SourceCatalog.Editorial { sourceStore.catalog.editorial }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +58,12 @@ struct AppsCatalogView: View {
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app, initialSourceFeedURL: selectedAppSourceFeedURL)
         }
+        .sheet(item: $selectedShelf) { destination in
+            StoreShelfView(destination: destination) { selectedShelf = nil }
+        }
+        .sheet(item: $selectedPublisher) { publisher in
+            StorePublisherView(publisher: publisher) { selectedPublisher = nil }
+        }
         .onChange(of: selectedApp) { _, app in
             if app == nil { selectedAppSourceFeedURL = nil }
         }
@@ -64,13 +80,15 @@ struct AppsCatalogView: View {
             schedulePendingNavigation()
         }
         .task(id: resultsTaskID) {
+            let taskID = resultsTaskID
             let snapshot = sourceStore.catalog
             let matching = await SourceCatalogSearchService.shared.search(
                 catalog: snapshot,
                 query: searchText,
                 category: selectedCategory)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, taskID == resultsTaskID else { return }
             results = matching
+            completedResultsTaskID = taskID
         }
     }
 
@@ -88,19 +106,41 @@ struct AppsCatalogView: View {
                     .padding(.top, 28)
             } else {
                 categoryBar
-                ForEach(results, id: \.app.bundleIdentifier) { entry in
-                    Button {
-                        selectedAppSourceFeedURL = nil
-                        selectedApp = entry.app
-                    } label: {
-                        StoreAppRow(entry: entry)
+                if isBrowsing {
+                    StoreCollectionsShortcut { selectedShelf = .collections }
+                    if !editorial.featured.isEmpty {
+                        SectionHeader(title: "Featured by Sources", actionTitle: "See All") { selectedShelf = .featured }
+                        StoreEditorialRail(entries: editorial.featured) { present($0) }
                     }
-                    .buttonStyle(.plain)
-                    .storeAppActions(for: entry.app, sourceURL: entry.sources.first) {
-                        selectedAppSourceFeedURL = nil
-                        selectedApp = entry.app
+                    if !editorial.publishers.isEmpty {
+                        SectionHeader(title: "From the Developers")
+                        StorePublisherRail(publishers: editorial.publishers) { selectedPublisher = $0 }
                     }
-                    .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
+                    if !editorial.recent.isEmpty {
+                        SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
+                        ForEach(editorial.recent.prefix(3), id: \.app.bundleIdentifier) { entry in
+                            Button { present(entry.app) } label: { StoreAppRow(entry: entry) }
+                                .buttonStyle(.plain)
+                                .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
+                        }
+                    }
+                }
+                if isResultsPending {
+                    ProgressView(LocalizedStringKey(isBrowsing ? "Loading apps…" : "Searching…"))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Theme.Spacing.section)
+                } else if results.isEmpty, !isBrowsing {
+                    EmptyStateView(
+                        icon: "magnifyingglass", title: "No matching apps",
+                        message: "Try a different name, developer, or category.")
+                } else if !results.isEmpty {
+                    SectionHeader(title: isBrowsing ? "All Apps" : (selectedCategory?.displayName ?? "Search Results"))
+                    ForEach(results, id: \.app.bundleIdentifier) { entry in
+                        Button { present(entry.app) } label: { StoreAppRow(entry: entry) }
+                            .buttonStyle(.plain)
+                            .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
+                            .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
+                    }
                 }
             }
         }
@@ -111,6 +151,11 @@ struct AppsCatalogView: View {
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .refreshable { await sourceStore.refreshAll() }
+    }
+
+    private func present(_ app: StoreApp) {
+        selectedAppSourceFeedURL = nil
+        selectedApp = app
     }
 
     /// A deep link can arrive before this tab has ever been shown, so pending
