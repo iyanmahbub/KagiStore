@@ -11,6 +11,7 @@
     "date": "2026-12-25",
     "branch": "arena/12fe8292-kagistore",
     "starting_remote_commit": "205a646f6b56bdde1d1f195d4f5bcf5cc8783437",
+    "implementation_commit": "0760b0476764d9ae9ac3e115a34e4ccb7552640d",
     "pr": "https://github.com/iyanmahbub/KagiStore/pull/29",
     "source_matrix": "docs/engineering/source-provenance-index.md#2026-12-25--26-repository-source-to-feature-matrix",
     "source_count": 26,
