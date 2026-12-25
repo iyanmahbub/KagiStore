@@ -1782,25 +1782,11 @@ private struct LibraryDetailView: View {
         Group {
             if let entry {
                 List {
-                    Section(entry.name) {
-                        LabeledContent("Name", value: entry.name)
-                        LabeledContent("Bundle ID", value: entry.bundleIdentifier)
-                        LabeledContent("Package version", value: entry.versionString)
-                        if let installedVersion = entry.installedVersionString {
-                            LabeledContent("Installed version", value: installedVersion)
-                        }
-                        LabeledContent("Status", value: entry.status.rawValue)
-                    }
+                    overviewSection(for: entry)
                     if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
                     organizationSection(for: entry)
                     signingSection(for: entry)
-                    if let error = entry.lastError {
-                        Section("Last error") {
-                            Text(error)
-                                .font(.footnote)
-                                .foregroundStyle(Theme.danger)
-                        }
-                    }
+                    lastErrorSection(for: entry)
                     if let packageURL = entry?.packageURL {
                         packageIntegritySection(packageURL)
                     }
@@ -1808,21 +1794,12 @@ private struct LibraryDetailView: View {
                     if let inspection {
                         inspectionSection(inspection)
                     }
-                    if let compatibilityPassportReport {
-                        CompatibilityPassportSection(
-                            report: compatibilityPassportReport,
-                            packageURL: entry.packageURL,
-                            publisher: sourceStore.catalog.entry(bundleIdentifier: entry.bundleIdentifier)?.app.developerName)
-                    }
+                    compatibilityPassportSection(for: entry)
                     provisioningCoverageSection
                     refreshReadinessSection
                     packageActionsSection(for: entry)
                     availableUpdatesSection(for: entry)
-                    Section {
-                        Button("Remove from library", role: .destructive) {
-                            confirmDelete = true
-                        }
-                    }
+                    removeLibrarySection()
                 }
                 .task(id: entry?.packageURL) {
                     inspection = nil
@@ -1912,37 +1889,75 @@ private struct LibraryDetailView: View {
     }
 
     @ViewBuilder
-    private func latestSigningSection(_ history: SigningHistoryRecord) -> some View {
-        if let latestSigningHistory {
-            Section("Latest signing & delivery") {
-                LabeledContent(
-                    "Signing",
-                    value: latestSigningHistory.outcome.rawValue.capitalized)
-                LabeledContent(
-                    "Delivery",
-                    value: latestSigningHistory.deliveryStatus?.displayName ?? "No receipt")
-                LabeledContent("Recorded", value: latestSigningHistory.signedAt.formatted(date: .abbreviated, time: .shortened))
-                if let provenance = latestSigningHistory.sourceProvenance {
-                    LabeledContent(
-                        "Source publication",
-                        value: "\(provenance.feedID.host ?? "feed") · \(provenance.appRecordID) · \(provenance.version)")
-                }
-                Text(deliveryExplanation(latestSigningHistory.deliveryStatus))
+    private func overviewSection(for entry: LibraryEntry) -> some View {
+        Section(entry.name) {
+            LabeledContent("Name", value: entry.name)
+            LabeledContent("Bundle ID", value: entry.bundleIdentifier)
+            LabeledContent("Package version", value: entry.versionString)
+            if let installedVersion = entry.installedVersionString {
+                LabeledContent("Installed version", value: installedVersion)
+            }
+            LabeledContent("Status", value: entry.status.rawValue)
+        }
+    }
+
+    @ViewBuilder
+    private func lastErrorSection(for entry: LibraryEntry) -> some View {
+        if let error = entry.lastError {
+            Section("Last error") {
+                Text(error)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if let failure = latestSigningHistory.failureReason {
-                    Text(failure)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.warning)
-                }
-                if let recovery = latestSigningHistory.recoverySuggestion {
-                    Text(recovery)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                    .foregroundStyle(Theme.danger)
             }
         }
+    }
 
+    @ViewBuilder
+    private func compatibilityPassportSection(for entry: LibraryEntry) -> some View {
+        if let compatibilityPassportReport {
+            CompatibilityPassportSection(
+                report: compatibilityPassportReport,
+                packageURL: entry.packageURL,
+                publisher: sourceStore.catalog.entry(bundleIdentifier: entry.bundleIdentifier)?.app.developerName)
+        }
+    }
+
+    private func removeLibrarySection() -> some View {
+        Section {
+            Button("Remove from library", role: .destructive) {
+                confirmDelete = true
+            }
+        }
+    }
+
+    private func latestSigningSection(_ history: SigningHistoryRecord) -> some View {
+        Section("Latest signing & delivery") {
+            LabeledContent(
+                "Signing",
+                value: history.outcome.rawValue.capitalized)
+            LabeledContent(
+                "Delivery",
+                value: history.deliveryStatus?.displayName ?? "No receipt")
+            LabeledContent("Recorded", value: history.signedAt.formatted(date: .abbreviated, time: .shortened))
+            if let provenance = history.sourceProvenance {
+                LabeledContent(
+                    "Source publication",
+                    value: "\(provenance.feedID.host ?? "feed") · \(provenance.appRecordID) · \(provenance.version)")
+            }
+            Text(deliveryExplanation(history.deliveryStatus))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            if let failure = history.failureReason {
+                Text(failure)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+            }
+            if let recovery = history.recoverySuggestion {
+                Text(recovery)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder

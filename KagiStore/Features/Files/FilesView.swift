@@ -1065,8 +1065,8 @@ struct PackageEditWorkflowView: View {
                 if let packageDirectory, let packageBaseline {
                     PackageFileBrowserSheet(
                         packageDirectory: packageDirectory,
-                        baseline: packageBaseline,
-                        packageWasModified: $packageWasModified)
+                        packageWasModified: $packageWasModified,
+                        baseline: packageBaseline)
                 }
             }
         }
