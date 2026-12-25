@@ -30,7 +30,7 @@ final class CoreSigningTests: XCTestCase {
         XCTAssertTrue(StandardSigner().supports(.deepVerification))
     }
 
-    func testAutomaticWalkPrefersCoreForInjection() throws {
+    func testDefaultSelectionPrefersCoreForInjection() throws {
         let picked = try SignerSelector()
             .select(required: [.tweakInjection], configuration: .init())
         XCTAssertEqual(picked.id, .core)

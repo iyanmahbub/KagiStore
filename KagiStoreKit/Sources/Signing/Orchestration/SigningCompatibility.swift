@@ -21,17 +21,19 @@ public enum SigningCompatibility {
             return StandardSigner().capabilities
         case .native:
             return NativeSigner().capabilities
-        case .automatic:
-            return []
         }
     }
 
-    /// True when the named signer declares every required capability.
+    /// True when the named signer declares every required capability. Core
+    /// can negotiate Standard-only capabilities only when fallback is explicit.
     public static func supports(
         _ id: SigningBackendSelection,
-        required: SigningCapabilities
+        required: SigningCapabilities,
+        allowFallback: Bool = false
     ) -> Bool {
-        guard id != .automatic else { return false }
+        if id == .core, !allowFallback {
+            return required.isSubset(of: NativeSigner().capabilities)
+        }
         return required.isSubset(of: capabilities(of: id))
     }
 

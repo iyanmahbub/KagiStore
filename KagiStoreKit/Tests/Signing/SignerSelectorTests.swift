@@ -11,7 +11,7 @@ import XCTest
 final class SignerSelectorTests: XCTestCase {
     private let baseline: SigningCapabilities = .baseline
 
-    func testAutomaticWalkPrefersCoreForBaseline() throws {
+    func testDefaultSelectionIsCoreForBaseline() throws {
         let signer = try SignerSelector().select(
             required: baseline, configuration: .default)
         XCTAssertEqual(signer.id, .core)
@@ -106,11 +106,14 @@ final class SignerSelectorTests: XCTestCase {
                 SigningCompatibility.capabilities(of: id).isEmpty,
                 "\(id.displayName) must declare capabilities")
         }
-        XCTAssertTrue(SigningCompatibility.capabilities(of: .automatic).isEmpty)
+        XCTAssertEqual(SigningBackendSelection.allCases, [.core, .standard, .native])
+        XCTAssertNil(SigningBackendSelection(rawValue: "automatic"))
+        XCTAssertEqual(SigningBackendSelection.fromStoredValue("automatic"), .core)
+        XCTAssertNil(SigningBackendSelection.fromStoredValue("futureBackend"))
     }
 
     func testCandidatesFollowSelectionAndFallbackRules() throws {
-        // Automatic selection resolves one compatible backend before execution.
+        // The default Core selection resolves one backend before execution.
         XCTAssertEqual(
             try SignerSelector.candidates(
                 required: baseline,
@@ -143,6 +146,15 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertEqual(
             try SignerSelector.candidates(required: baseline, configuration: leading),
             [.native])
+    }
+
+    func testCoreFallbackRequiresAnExplicitOptInAndDoesNotRetryFailures() {
+        let unsupported = SigningCapabilities(rawValue: 1 << 20)
+        XCTAssertFalse(SigningCompatibility.supports(.core, required: unsupported))
+        XCTAssertFalse(SigningCompatibility.supports(.core, required: unsupported, allowFallback: true))
+        XCTAssertFalse(SigningConfiguration().allowFallback)
+        XCTAssertFalse(SigningPreset(name: "Default").allowFallback)
+        XCTAssertFalse(StoreConfiguration().allowSigningFallback)
     }
 
     func testSigningReportRecordsSelectedAndExecutedEngineSeparately() {

@@ -204,10 +204,9 @@ struct SettingsView: View {
                     get: { settingsStore.configuration.signingMode },
                     set: { settingsStore.setSigningMode($0) })
             ) {
-                Text("Automatic").tag(SigningBackendSelection.automatic)
-                Text("Core").tag(SigningBackendSelection.core)
-                Text("Standard").tag(SigningBackendSelection.standard)
-                Text("Native").tag(SigningBackendSelection.native)
+                ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
+                    Text(selection.displayName).tag(selection)
+                }
             }
 
             Button {

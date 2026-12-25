@@ -308,7 +308,7 @@ final class SigningHistoryTests: XCTestCase {
         """.utf8)
         let preset = try JSONDecoder().decode(SigningPreset.self, from: unknown)
         XCTAssertFalse(preset.isApplicable)
-        XCTAssertEqual(preset.selection, .automatic)
+        XCTAssertEqual(preset.selection, .core)
 
         let disabled = SigningPreset(
             name: "Unsafe", selection: .native, allowFallback: false,

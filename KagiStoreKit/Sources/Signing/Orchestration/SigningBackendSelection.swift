@@ -6,34 +6,48 @@
 //
 import Foundation
 
-/// The signer a signing configuration asks for.
+/// The three signing engines a configuration can select. The former
+/// `automatic` preference is migrated to Core, its original first choice.
 public enum SigningBackendSelection: String, Codable, CaseIterable, Sendable {
-    /// Resolve by capability compatibility, newest capable signer last.
-    case automatic
-    /// The original KagiStore pipeline.
     case core
-    /// The staged resign flow with structural verification.
     case standard
-    /// The deep-verification signer.
     case native
 
     public var displayName: String {
         switch self {
-        case .automatic: return "Automatic"
         case .core: return "Core"
         case .standard: return "Standard"
         case .native: return "Native"
         }
     }
 
-    /// Builds the concrete signer this selection names. `.automatic`
-    /// resolves through `SignerSelector` instead.
-    public func makeSigner() -> any CodeSigner {
+    /// Only historical `automatic` data is accepted as Core. It is not a
+    /// fourth engine or a user-visible selection; unknown values stay invalid.
+    public static func fromStoredValue(_ rawValue: String?) -> Self? {
+        guard let rawValue else { return nil }
+        if rawValue == "automatic" { return .core }
+        return Self(rawValue: rawValue)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        guard let selection = Self.fromStoredValue(raw) else {
+            throw DecodingError.dataCorruptedError(
+                in: container, debugDescription: "Unknown signing engine")
+        }
+        self = selection
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public func makeSigner(allowFallback: Bool = false) -> any CodeSigner {
         switch self {
-        case .automatic:
-            return CoreSigner()
         case .core:
-            return CoreSigner()
+            return CoreSigner(allowStandardFallback: allowFallback)
         case .standard:
             return StandardSigner()
         case .native:

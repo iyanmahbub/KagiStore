@@ -18,8 +18,8 @@ public struct SigningPreset: Codable, Hashable, Sendable, Identifiable {
 
     public init(
         id: UUID = UUID(), name: String,
-        selection: SigningBackendSelection = .automatic,
-        allowFallback: Bool = true,
+        selection: SigningBackendSelection = .core,
+        allowFallback: Bool = false,
         verifyAfterSigning: Bool = true
     ) {
         self.id = id
@@ -39,14 +39,14 @@ public struct SigningPreset: Codable, Hashable, Sendable, Identifiable {
         id = try container.decode(UUID.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         let rawSelection = try container.decodeIfPresent(String.self, forKey: .selection)
-        let decodedSelection = rawSelection.flatMap(SigningBackendSelection.init(rawValue:))
+        let decodedSelection = SigningBackendSelection.fromStoredValue(rawSelection)
         let backendIsValid = decodedSelection != nil
         if let decodedSelection {
             selection = decodedSelection
         } else {
             // Keep malformed/removed backend presets visible for deletion,
             // but make them non-applicable instead of silently selecting a signer.
-            selection = .automatic
+            selection = .core
         }
         allowFallback = try container.decodeIfPresent(Bool.self, forKey: .allowFallback) ?? false
         let storedVerification = try container.decodeIfPresent(
