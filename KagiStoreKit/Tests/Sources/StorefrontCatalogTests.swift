@@ -32,6 +32,20 @@ final class StorefrontCatalogTests: XCTestCase {
         XCTAssertTrue(catalog.recentlyUpdatedEntries(limit: 0).isEmpty)
     }
 
+    func testCatalogSearchMatchesCategoriesWithoutLosingSelectedCategoryScope() {
+        let source = AppSource(id: URL(string: "https://category.example/feed.json")!, name: "Category", apps: [
+            app("com.example.game", name: "Puzzle", category: .games),
+            app("com.example.utility", name: "Toolkit", category: .utilities),
+        ])
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(catalog.search("GAMES").map(\.app.bundleIdentifier), ["com.example.game"])
+        XCTAssertEqual(catalog.search("utilities", category: .utilities).map(\.app.bundleIdentifier), ["com.example.utility"])
+        XCTAssertTrue(catalog.search("games", category: .utilities).isEmpty)
+        XCTAssertTrue(AppCategory.games.matchesSearchTerm("game"))
+        XCTAssertFalse(AppCategory.games.matchesSearchTerm("not-a-category"))
+    }
+
     func testEditorialHeroPrefersFeaturedArtworkThenIconsThenCatalogFallback() {
         let artwork = URL(string: "https://images.example/hero.png")!
         let icon = URL(string: "https://images.example/icon.png")!

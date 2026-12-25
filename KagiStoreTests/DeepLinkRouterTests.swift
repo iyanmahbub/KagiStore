@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import XCTest
+import KagiStoreKit
 @testable import KagiStore
 
 /// Deep-link parsing for `kagistore://` URLs.
@@ -153,6 +154,18 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(AppRoute.library.rootTab, .library)
         XCTAssertEqual(AppRoute.downloads.rootTab, .library)
         XCTAssertEqual(AppRoute.today.rootTab, .today)
+    }
+
+    func testAppDetailTargetPreventsRetainedAppsAndGamesTabsFromConsumingEachOther() {
+        XCTAssertTrue(AppDetailNavigation.accepts(.games, target: .games, category: .games))
+        XCTAssertFalse(AppDetailNavigation.accepts(.apps, target: .games, category: .games))
+        XCTAssertTrue(AppDetailNavigation.accepts(.apps, target: .apps, category: .games))
+        XCTAssertFalse(AppDetailNavigation.accepts(.games, target: .apps, category: .games))
+        XCTAssertTrue(AppDetailNavigation.accepts(.apps, target: nil, category: .utilities))
+        XCTAssertFalse(AppDetailNavigation.accepts(.games, target: nil, category: .utilities))
+        XCTAssertTrue(AppDetailNavigation.accepts(.games, target: nil, category: .games))
+        XCTAssertFalse(AppDetailNavigation.accepts(.apps, target: nil, category: .games))
+        XCTAssertFalse(AppDetailNavigation.accepts(.today, target: .today, category: .games))
     }
 
     func testProfileOrbitMapping() {

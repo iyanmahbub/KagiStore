@@ -90,6 +90,81 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(results.first?.destination, .game(bundleIdentifier: "org.example.game"))
     }
 
+    func testGlobalGameResultRoutesToGamesAndCategorySearchUsesPublishedMetadata() async {
+        let game = StoreApp(bundleIdentifier: "org.example.puzzle", name: "Puzzle", category: .games, versions: [])
+        let tool = StoreApp(bundleIdentifier: "org.example.tool", name: "Toolkit", category: .utilities, versions: [])
+        let catalog = SourceCatalog(sources: [AppSource(
+            id: URL(string: "https://scope.example/feed.json")!, name: "Scope", apps: [game, tool])])
+        let service = SearchQueryService()
+        func search(_ term: String, scope: SearchScope) async -> [SearchResult] {
+            await service.results(
+                term: term, scope: scope, sortOrder: .relevance, installedOnly: false,
+                catalog: catalog, library: [], sources: [], certificateNames: [],
+                catalogRevision: 310, recordsRevision: 310, libraryRevision: 310, identityRevision: 310)
+        }
+
+        let global = await search("Puzzle", scope: .all)
+        let games = await search("games", scope: .games)
+        let apps = await search("utilities", scope: .apps)
+        XCTAssertEqual(global.first?.destination, .game(bundleIdentifier: game.bundleIdentifier))
+        XCTAssertEqual(games.map(\.title), ["Puzzle"])
+        XCTAssertEqual(apps.map(\.title), ["Toolkit"])
+        XCTAssertTrue(SearchScope.all.supportsCatalogFilters)
+        XCTAssertTrue(SearchScope.games.supportsCatalogFilters)
+        XCTAssertTrue(SearchScope.apps.supportsCatalogFilters)
+        XCTAssertFalse(SearchScope.library.supportsCatalogFilters)
+        XCTAssertFalse(SearchScope.sources.supportsCatalogFilters)
+        XCTAssertFalse(SearchScope.certificates.supportsCatalogFilters)
+        XCTAssertFalse(SearchScope.activity.supportsCatalogFilters)
+    }
+
+    func testSearchSuggestionsKeepRecentPriorityExcludeExactMatchesAndRespectLimit() async {
+        let catalog = SourceCatalog(sources: [AppSource(
+            id: URL(string: "https://suggestions.example/feed.json")!, name: "Suggestions", apps: [
+                StoreApp(bundleIdentifier: "org.example.nova", name: "Nova Notes", developerName: "Northstar", versions: []),
+                StoreApp(bundleIdentifier: "org.example.north", name: "Northwind", developerName: "Northstar", versions: []),
+            ])])
+        let service = SearchQueryService()
+        let suggestions = await service.suggestions(
+            ["Nova", "Nova Notes", "Nova Plus", "Noise"], matching: "nova", catalog: catalog, limit: 3)
+        let bounded = await service.suggestions([], matching: "nor", catalog: catalog, limit: 2)
+        let empty = await service.suggestions(["Northstar"], matching: "   ", catalog: catalog)
+        XCTAssertEqual(suggestions, ["Nova Notes", "Nova Plus"])
+        XCTAssertEqual(bounded, ["Northwind", "Northstar"])
+        XCTAssertTrue(empty.isEmpty)
+    }
+
+    func testGlobalSearchRetainsDistinctLibraryNamesWhenCatalogDidNotMatch() async {
+        let bundle = "org.example.shared"
+        let catalog = SourceCatalog(sources: [AppSource(
+            id: URL(string: "https://library-search.example/feed.json")!, name: "Library Search", apps: [
+                StoreApp(bundleIdentifier: bundle, name: "Catalog Name", versions: []),
+            ])])
+        let library = [LibraryEntry(bundleIdentifier: bundle, name: "Local Alias", versionString: "1.0", origin: .file)]
+        let service = SearchQueryService()
+        func search(_ term: String) async -> [SearchResult] {
+            await service.results(
+                term: term, scope: .all, sortOrder: .relevance, installedOnly: false,
+                catalog: catalog, library: library, sources: [], certificateNames: [],
+                catalogRevision: 311, recordsRevision: 311, libraryRevision: 311, identityRevision: 311)
+        }
+        let alias = await search("Local Alias")
+        let shared = await search("org.example.shared")
+        XCTAssertEqual(alias.map(\.destination), [.library(bundleIdentifier: bundle)])
+        XCTAssertEqual(shared.map(\.destination), [.app(bundleIdentifier: bundle)])
+    }
+
+    func testSearchResultKeepsRawIdentitySeparateFromPresentationLocalization() {
+        let plain = SearchResult(title: "Tool", subtitle: "App · org.example.tool", destination: .app(bundleIdentifier: "org.example.tool"))
+        let localized = SearchResult(
+            title: "Tool", subtitle: "App · org.example.tool", destination: .app(bundleIdentifier: "org.example.tool"),
+            subtitleKey: "App · %@", subtitleArguments: ["org.example.tool"])
+        XCTAssertEqual(plain, localized)
+        XCTAssertEqual(Set([plain, localized]).count, 1)
+        XCTAssertEqual(localized.subtitle, "App · org.example.tool")
+        XCTAssertFalse(localized.localizedSubtitle.isEmpty)
+    }
+
     func testLibrarySearchResultsRetainBundleIdentityForNavigation() async {
         let entry = LibraryEntry(
             bundleIdentifier: "test.local.only",

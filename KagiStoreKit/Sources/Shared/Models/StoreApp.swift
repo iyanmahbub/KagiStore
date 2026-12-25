@@ -34,6 +34,15 @@ public enum AppCategory: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// Matches the stable English label and the app's localized category name.
+    /// The package does not own localization resources; the host bundle supplies
+    /// translations when available, with the stable label as a fallback.
+    public func matchesSearchTerm(_ term: String) -> Bool {
+        if displayName.localizedCaseInsensitiveContains(term) { return true }
+        let localized = Bundle.main.localizedString(forKey: displayName, value: displayName, table: nil)
+        return localized != displayName && localized.localizedCaseInsensitiveContains(term)
+    }
+
     /// Maps the loose category strings feeds use onto the known set.
     public init(normalizing raw: String) {
         switch raw.lowercased() {

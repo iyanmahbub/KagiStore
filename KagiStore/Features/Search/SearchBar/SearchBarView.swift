@@ -13,28 +13,33 @@ import SwiftUI
 struct SearchBarView: View {
     @Binding var text: String
     let placeholder: String
+    var accessibilityID: String? = nil
 
     var body: some View {
         AnyView(
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField(placeholder, text: $text)
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+                TextField(LocalizedStringKey(placeholder), text: $text)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    .accessibilityIdentifier(accessibilityID.map { "\($0).field" } ?? "")
                 if !text.isEmpty {
                     Button {
                         text = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.secondary)
+                            .accessibilityHidden(true)
                     }
                     .accessibilityLabel("Clear search")
+                    .accessibilityIdentifier(accessibilityID.map { "\($0).clear" } ?? "")
                 }
             }
             .padding(Theme.Spacing.control)
             .background(
-                .quaternary.opacity(0.5),
+                Theme.quaternary.opacity(0.5),
                 in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         )
     }
