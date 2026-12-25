@@ -429,6 +429,35 @@ This is an independent re-expression of the observed behavior, not a copy of App
 
 `python3 scripts/check_repo.py` passes, `bash scripts/preflight.sh` passes (106 script tests), and `git diff --check` is clean. New XCTest source is added under `KagiStoreKit/Tests/Installation/FreeProfileAppLimitTests.swift`, `KagiStoreKit/Tests/SystemServices/LogRedactorTests.swift`, and `KagiStoreTests/InstallationTests/InstallExplainerTests.swift`; none of it was executed because no Swift/Xcode toolchain exists in this Linux environment. No device, signing, or Apple-service behavior is claimed. The remaining gap is Apple-platform compile/test validation and real-device confirmation that the recognized wording matches current installd/Apple responses.
 
+#### Branch reconciliation: `arena/2e081702-kagistore` vs `arena/10670560-kagistore` (2026-12-25)
+
+Fetched and compared both remote branches read-only (no merge, cherry-pick, reset, rebase, force-push, branch switch, or history rewrite):
+
+| Branch | Remote tip | Relationship |
+|---|---|---|
+| `arena/2e081702-kagistore` (required) | `fd59f6a07fe3fe45d028272721ab162e838e90cc` | Unchanged baseline |
+| `arena/10670560-kagistore` (this session) | `d3f093f683670d599fd20a45d8d7fa5644ba5655` | Exactly 2 commits ahead: `b68a1db`, then `d3f093f` |
+
+- Merge base is `fd59f6a`; `fd59f6a` is an ancestor of both branches (it is the required branch's tip). Required → session is a clean fast-forward; session → required is not an ancestor relationship. `git rev-list --left-right --count` reports `0` commits only on required and `2` only on session. GitHub compare API confirms `ahead_by=2, behind_by=0`.
+- Neither `b68a1db` nor `d3f093f` exists on the required branch, and there are no divergent or duplicated commits between the two branches. `git diff fd59f6a..d3f093f` contains no file deletions: all earlier milestones in the `fd59f6a` tree are preserved by ancestry, with changes confined to 16 files.
+- Working tree was clean before this unit's changes.
+- A third remote Arena branch, `arena/761ab02a-kagistore` at `7194a95596a1cbc9c5c97a9712970fc4cfb86415` (2026-12-18), diverged from `fd59f6a` at `532dec3c6e7e52197d71e6ca317b4243ca9ca194` (GitHub compare: 9 ahead / 264 behind relative to `fd59f6a`). It was not fetched into the working tree, merged, or modified; integrating it would require a separate explicit reconciliation decision.
+
+**Safest integration strategy (not executed from this session):** because the required branch tip is still `fd59f6a`, a single fast-forward push of the session branch onto it (`git push origin arena/10670560-kagistore:arena/2e081702-kagistore`, guarded by re-verifying the required tip is still `fd59f6a` or an ancestor of the session tip immediately beforehand) preserves every SHA and needs no merge commit or force. If the required tip has moved to a non-ancestor, stop and reconcile explicitly instead. A pull request from the session branch into the required branch is the reviewable alternative; a squash merge would rewrite SHAs and is not recommended for this reconciliation. This Arena session is bound to `arena/10670560-kagistore` for its own commits and pushes, so the fast-forward to the required branch must be executed under separate branch authorization; development continues on the session branch meanwhile.
+
+#### Deeper candidate re-review and ASC-API-003 (2026-12-25)
+
+SwiftIPA (MIT) paths were re-inspected against KagiStore's current implementations and rejected with concrete reasons rather than adopted by analogy:
+
+- `Shared/FileHashing.swift`: chunked SHA-256 already exists as `InstallPipeline.artifactSHA256(at:)`, but SwiftIPA's version breaks out of the read loop on any read error and returns a digest of partial data; KagiStore's throws. Its unbounded path|size|mtime memo also has no eviction. Preserved KagiStore's implementation.
+- `Shared/FileManager+Replace.swift`: remove-then-link/copy leaves a non-atomic window with no destination and loses replace semantics; KagiStore's `AtomicFileWriter` (stage, atomic write, `replaceItemAt`/move, cleanup on error) is strictly safer. Preserved.
+- `Signing/SigningCache.swift`: the cache key (`sourceHash|optionsFingerprint|certificateFingerprint`) omits provisioning-profile identity/expiry, engine selection, entitlement-policy version, and injected tweaks, and a cache hit returns the stored IPA without re-verifying its digest or signature. Under KagiStore's fail-closed contract that could silently reuse output across a profile renewal. Deferred pending a dedicated design: full fingerprint, hit-time digest re-verification, and deep verification of cached output before any reuse.
+- `DebExtractor`, `ProgressReportingDownloader`, `LocalServerIdentity`, `InfoPlistPatcher`: already covered by `DebArchive`, `DownloadManager` progress, `LocalInstallCA`, and `IPA/Modification` respectively; no duplicate subsystem was added.
+
+Adopted instead, from Apple's documented App Store Connect API (no third-party code): read-only certificate and profile inventory listing (ASC-API-003) in the existing `AppStoreConnectAPI` client. Sparse `fields[]` selection excludes `certificateContent`/`profileContent`; filter values are allowlist-validated before transport; summaries are bounded and content-free. This closes the account-inventory gap next to the existing Devices/BundleIds/Capabilities surface and supports the APP-LIMIT-001 certificate-slot diagnostic. Certificate/profile creation, download, and revocation remain unimplemented and are not implied by listing.
+
+Verification: `python3 scripts/check_repo.py` passes and `bash scripts/preflight.sh` passes (106 script tests); `git diff --check` clean. New XCTest source in `AppStoreConnectAPITests.swift` was not executed (no Swift/Xcode toolchain in this Linux environment), and no live Apple API call was made.
+
 #### Mach-O hardening and ATS triage signals — BetaDrop behavioral reference (2026-12-25)
 
 `https://betadrop.app/ipa-inspector/` was fetched as a public page. It describes an entirely client-side browser IPA viewer and a security-analysis pass covering App Transport Security, hardcoded-secret triage, Mach-O protections (PIE, ARC, stack canary, 64-bit, FairPlay encryption), and privacy-permission declarations. Its implementation source was not exposed or inspected; this remains a behavioral reference only, and no BetaDrop code or assets were copied.

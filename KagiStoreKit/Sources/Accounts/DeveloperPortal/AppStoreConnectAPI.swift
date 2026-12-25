@@ -135,11 +135,84 @@ public struct AppStoreConnectBundleIDCapability: Sendable, Equatable, Identifiab
     }
 }
 
+/// A signing certificate resource in the developer account.
+///
+/// Deliberately excludes `certificateContent`: listing supports inventory
+/// and certificate-slot diagnostics, and KagiStore does not retain PEM
+/// material returned by a list call. `isActivated` is `nil` when Apple omits
+/// the `activated` attribute.
+public struct AppStoreConnectCertificate: Sendable, Equatable, Identifiable {
+    public let resourceID: String
+    public let certificateType: String
+    public let displayName: String?
+    public let name: String?
+    public let serialNumber: String?
+    public let platform: String?
+    public let expirationDate: Date?
+    public let isActivated: Bool?
+
+    public var id: String { resourceID }
+
+    public init(
+        resourceID: String, certificateType: String, displayName: String? = nil,
+        name: String? = nil, serialNumber: String? = nil, platform: String? = nil,
+        expirationDate: Date? = nil, isActivated: Bool? = nil
+    ) {
+        self.resourceID = resourceID
+        self.certificateType = certificateType
+        self.displayName = displayName
+        self.name = name
+        self.serialNumber = serialNumber
+        self.platform = platform
+        self.expirationDate = expirationDate
+        self.isActivated = isActivated
+    }
+}
+
+/// A provisioning profile resource in the developer account.
+///
+/// Deliberately excludes `profileContent`: listing supports inventory only.
+/// Downloading and installing a profile remains a separate, explicit
+/// operation; this summary never treats a listed profile as authorized for
+/// signing. `bundleIDResourceID` is `nil` when Apple omits the linkage.
+public struct AppStoreConnectProfile: Sendable, Equatable, Identifiable {
+    public let resourceID: String
+    public let name: String
+    public let uuid: String?
+    public let profileType: String?
+    public let profileState: String?
+    public let platform: String?
+    public let expirationDate: Date?
+    public let createdDate: Date?
+    public let bundleIDResourceID: String?
+
+    public var id: String { resourceID }
+
+    public init(
+        resourceID: String, name: String, uuid: String? = nil,
+        profileType: String? = nil, profileState: String? = nil,
+        platform: String? = nil, expirationDate: Date? = nil,
+        createdDate: Date? = nil, bundleIDResourceID: String? = nil
+    ) {
+        self.resourceID = resourceID
+        self.name = name
+        self.uuid = uuid
+        self.profileType = profileType
+        self.profileState = profileState
+        self.platform = platform
+        self.expirationDate = expirationDate
+        self.createdDate = createdDate
+        self.bundleIDResourceID = bundleIDResourceID
+    }
+}
+
 public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
     case invalidCredentials
     case tokenCreationFailed
     case invalidDevice
     case invalidBundleIdentifier
+    case invalidCertificateType
+    case invalidProfileType
     case invalidResourceIdentifier
     case malformedResponse
     case httpStatus(Int)
@@ -154,6 +227,10 @@ public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
             "The device name or UDID is invalid."
         case .invalidBundleIdentifier:
             "The bundle identifier or App ID name is invalid. Use a concrete reverse-DNS identifier and a non-empty name."
+        case .invalidCertificateType:
+            "The certificate type filter is not a documented App Store Connect certificate type."
+        case .invalidProfileType:
+            "The profile type filter is not a documented App Store Connect profile type."
         case .invalidResourceIdentifier:
             "App Store Connect returned an invalid resource identifier."
         case .malformedResponse:
@@ -168,6 +245,25 @@ public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
 /// fixed; credentials are never sent to a URL supplied by a caller.
 public struct AppStoreConnectAPI: Sendable {
     private static let baseURL = URL(string: "https://api.appstoreconnect.apple.com")!
+
+    /// Documented `CertificateType` values accepted as a list filter.
+    private static let certificateTypeValues: Set<String> = [
+        "APPLE_PAY", "APPLE_PAY_MERCHANT_IDENTITY", "APPLE_PAY_PSP_IDENTITY",
+        "APPLE_PAY_RSA", "DEVELOPER_ID_KEXT", "DEVELOPER_ID_KEXT_G2",
+        "DEVELOPER_ID_APPLICATION", "DEVELOPER_ID_APPLICATION_G2",
+        "DEVELOPMENT", "DISTRIBUTION", "IDENTITY_ACCESS", "IOS_DEVELOPMENT",
+        "IOS_DISTRIBUTION", "MAC_APP_DISTRIBUTION", "MAC_INSTALLER_DISTRIBUTION",
+        "MAC_APP_DEVELOPMENT", "PASS_TYPE_ID", "PASS_TYPE_ID_WITH_NFC",
+    ]
+
+    /// Documented profile-type values accepted as a list filter.
+    private static let profileTypeValues: Set<String> = [
+        "IOS_APP_DEVELOPMENT", "IOS_APP_STORE", "IOS_APP_ADHOC",
+        "IOS_APP_INHOUSE", "MAC_APP_DEVELOPMENT", "MAC_APP_STORE",
+        "MAC_APP_DIRECT", "TVOS_APP_DEVELOPMENT", "TVOS_APP_STORE",
+        "TVOS_APP_ADHOC", "TVOS_APP_INHOUSE", "MAC_CATALYST_APP_DEVELOPMENT",
+        "MAC_CATALYST_APP_STORE", "MAC_CATALYST_APP_DIRECT",
+    ]
     private let apiKey: AppStoreConnectAPIKey
     private let http: HTTPClient
 
@@ -364,6 +460,160 @@ public struct AppStoreConnectAPI: Sendable {
             let items = root["data"] as? [[String: Any]]
         else { throw AppStoreConnectAPIError.malformedResponse }
         return items.compactMap(Self.decodeCapability)
+    }
+
+    /// Lists at most 200 signing certificates, optionally filtered by exact
+    /// documented certificate type. The sparse field selection excludes
+    /// `certificateContent`, so certificate PEM material is never requested
+    /// or retained by this inventory call.
+    public func certificates(
+        certificateType: String? = nil, limit: Int = 200
+    ) async throws -> [AppStoreConnectCertificate] {
+        let boundedLimit = min(max(limit, 1), 200)
+        var query = [
+            ("limit", String(boundedLimit)),
+            (
+                "fields[certificates]",
+                "certificateType,displayName,name,serialNumber,platform,expirationDate,activated"
+            ),
+        ]
+        if let certificateType {
+            guard Self.certificateTypeValues.contains(certificateType) else {
+                throw AppStoreConnectAPIError.invalidCertificateType
+            }
+            query.append(("filter[certificateType]", certificateType))
+        }
+        let data = try await request(path: "/v1/certificates", query: query, method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap(Self.decodeCertificate)
+    }
+
+    /// Lists iOS development certificates. This is the inventory behind the
+    /// free-account certificate-slot diagnostic; it only filters Apple's
+    /// list and does not claim how many slots remain.
+    public func developmentCertificates(
+        limit: Int = 200
+    ) async throws -> [AppStoreConnectCertificate] {
+        try await certificates(certificateType: "IOS_DEVELOPMENT", limit: limit)
+    }
+
+    /// Lists at most 200 provisioning profiles, optionally filtered by exact
+    /// documented profile type. The sparse field selection excludes
+    /// `profileContent`, so profile payloads are never requested or retained
+    /// by this inventory call, and a listed profile is not treated as
+    /// authorized for signing.
+    public func profiles(
+        profileType: String? = nil, limit: Int = 200
+    ) async throws -> [AppStoreConnectProfile] {
+        let boundedLimit = min(max(limit, 1), 200)
+        var query = [
+            ("limit", String(boundedLimit)),
+            (
+                "fields[profiles]",
+                "name,platform,uuid,createdDate,profileState,profileType,expirationDate"
+            ),
+        ]
+        if let profileType {
+            guard Self.profileTypeValues.contains(profileType) else {
+                throw AppStoreConnectAPIError.invalidProfileType
+            }
+            query.append(("filter[profileType]", profileType))
+        }
+        let data = try await request(path: "/v1/profiles", query: query, method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap(Self.decodeProfile)
+    }
+
+    private static func decodeCertificate(
+        _ item: [String: Any]
+    ) -> AppStoreConnectCertificate? {
+        guard item["type"] as? String == "certificates",
+            let id = item["id"] as? String, isSafeResourceIdentifier(id),
+            let attributes = item["attributes"] as? [String: Any],
+            let certificateType = boundedToken(attributes["certificateType"] as? String)
+        else { return nil }
+        return AppStoreConnectCertificate(
+            resourceID: id,
+            certificateType: certificateType,
+            displayName: boundedString(attributes["displayName"] as? String),
+            name: boundedString(attributes["name"] as? String),
+            serialNumber: boundedString(attributes["serialNumber"] as? String),
+            platform: boundedString(attributes["platform"] as? String),
+            expirationDate: apiDate(attributes["expirationDate"] as? String),
+            isActivated: booleanValue(attributes["activated"]))
+    }
+
+    private static func decodeProfile(_ item: [String: Any]) -> AppStoreConnectProfile? {
+        guard item["type"] as? String == "profiles",
+            let id = item["id"] as? String, isSafeResourceIdentifier(id),
+            let attributes = item["attributes"] as? [String: Any],
+            let name = boundedString(attributes["name"] as? String)
+        else { return nil }
+        var bundleIDResourceID: String?
+        if let relationships = item["relationships"] as? [String: Any],
+            let bundle = relationships["bundleId"] as? [String: Any],
+            let linkage = bundle["data"] as? [String: Any],
+            linkage["type"] as? String == "bundleIds",
+            let linkedID = linkage["id"] as? String,
+            isSafeResourceIdentifier(linkedID)
+        {
+            bundleIDResourceID = linkedID
+        }
+        return AppStoreConnectProfile(
+            resourceID: id,
+            name: name,
+            uuid: boundedString(attributes["uuid"] as? String),
+            profileType: boundedToken(attributes["profileType"] as? String),
+            profileState: boundedToken(attributes["profileState"] as? String),
+            platform: boundedString(attributes["platform"] as? String),
+            expirationDate: apiDate(attributes["expirationDate"] as? String),
+            createdDate: apiDate(attributes["createdDate"] as? String),
+            bundleIDResourceID: bundleIDResourceID)
+    }
+
+    /// A non-empty, length-bounded string without control characters, or
+    /// `nil` when the server value is unusable. Used for optional summary
+    /// fields so one malformed attribute cannot poison a whole inventory.
+    private static func boundedString(_ value: String?) -> String? {
+        guard let value, (1...255).contains(value.utf8.count),
+            !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return nil }
+        return value
+    }
+
+    /// An uppercase-token string such as a certificate or profile type, or
+    /// `nil` when the value does not have that shape. Unknown future token
+    /// values still decode; only the filter allowlists are closed.
+    private static func boundedToken(_ value: String?) -> String? {
+        guard let value = boundedString(value), value.utf8.count <= 64,
+            value.utf8.allSatisfy({
+                (65...90).contains($0) || (48...57).contains($0) || $0 == 95
+            })
+        else { return nil }
+        return value
+    }
+
+    private static func booleanValue(_ value: Any?) -> Bool? {
+        guard let number = value as? NSNumber,
+            CFGetTypeID(number) == CFBooleanGetTypeID()
+        else { return nil }
+        return number.boolValue
+    }
+
+    /// Parses Apple's date-time strings, with and without fractional
+    /// seconds. Unparseable values stay `nil` rather than failing the item.
+    private static func apiDate(_ value: String?) -> Date? {
+        guard let value, (1...64).contains(value.utf8.count) else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: value) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: value)
     }
 
     private static func decodeBundleIdentifier(_ item: [String: Any]) -> AppStoreConnectBundleID? {

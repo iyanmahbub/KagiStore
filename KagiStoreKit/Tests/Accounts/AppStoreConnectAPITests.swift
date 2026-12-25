@@ -211,6 +211,93 @@ final class AppStoreConnectAPITests: XCTestCase {
             keyID: "../secret", privateKeyPEM: "invalid"))
     }
 
+    func testCertificatesListParsesSummariesAndNeverRequestsContent() async throws {
+        let payload = Data(#"{"data":[{"id":"cert-resource-1","type":"certificates","attributes":{"certificateType":"IOS_DEVELOPMENT","displayName":"Apple Development: Example (TEAMID)","name":"Example Dev","serialNumber":"5F3A9C01","platform":"IOS","expirationDate":"2027-01-15T08:00:00.000Z","activated":true,"certificateContent":"-----BEGIN CERTIFICATE-----MUST-NOT-BE-RETAINED-----END CERTIFICATE-----"}},{"id":"cert-resource-2","type":"certificates","attributes":{"certificateType":"MAC_APP_DEVELOPMENT","name":"Mac Dev","expirationDate":"2027-06-01T08:00:00Z","activated":false}},{"id":"../bad","type":"certificates","attributes":{"certificateType":"IOS_DEVELOPMENT"}},{"id":"cert-resource-3","type":"certificates","attributes":{"name":"missing type"}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, payload)])
+        let api = try makeAPI(transport: transport)
+        let certificates = try await api.certificates(certificateType: "IOS_DEVELOPMENT")
+        XCTAssertEqual(certificates.count, 2, "unsafe ids and typeless items are dropped")
+
+        let first = try XCTUnwrap(certificates.first)
+        XCTAssertEqual(first.resourceID, "cert-resource-1")
+        XCTAssertEqual(first.certificateType, "IOS_DEVELOPMENT")
+        XCTAssertEqual(first.name, "Example Dev")
+        XCTAssertEqual(first.serialNumber, "5F3A9C01")
+        XCTAssertEqual(first.platform, "IOS")
+        XCTAssertEqual(first.expirationDate, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(first.isActivated, true)
+
+        let second = try XCTUnwrap(certificates.last)
+        XCTAssertEqual(second.expirationDate, Date(timeIntervalSince1970: 1_811_836_800))
+        XCTAssertEqual(second.isActivated, false, "an explicit false stays distinct from nil")
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "GET")
+        XCTAssertEqual(request.url?.path, "/v1/certificates")
+        let urlString = try XCTUnwrap(request.url?.absoluteString)
+        XCTAssertTrue(urlString.contains("certificateType%5D=IOS_DEVELOPMENT")
+            || urlString.contains("certificateType]=IOS_DEVELOPMENT"))
+        XCTAssertTrue(urlString.contains("fields%5Bcertificates%5D=")
+            || urlString.contains("fields[certificates]="))
+        XCTAssertTrue(urlString.contains("certificateType%2CdisplayName")
+            || urlString.contains("certificateType,displayName"))
+        XCTAssertFalse(urlString.contains("certificateContent"),
+            "list calls must not request certificate PEM material")
+    }
+
+    func testDevelopmentCertificatesUsesIOSDevelopmentFilter() async throws {
+        let transport = StubASCTransport(responses: [(200, Data(#"{"data":[]}"#.utf8))])
+        let api = try makeAPI(transport: transport)
+        let certificates = try await api.developmentCertificates()
+        XCTAssertTrue(certificates.isEmpty)
+        let urlString = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
+        XCTAssertTrue(urlString.contains("IOS_DEVELOPMENT"))
+    }
+
+    func testProfilesListParsesSummaryAndBundleLinkageWithoutContent() async throws {
+        let payload = Data(#"{"data":[{"id":"profile-resource-1","type":"profiles","attributes":{"name":"Example Dev Profile","uuid":"12345678-1234-1234-1234-123456789012","profileState":"ACTIVE","profileType":"IOS_APP_DEVELOPMENT","platform":"IOS","expirationDate":"2027-01-22T08:00:00.000Z","createdDate":"2027-01-15T08:00:00Z","profileContent":"BASE64-PROFILE-MUST-NOT-BE-RETAINED"},"relationships":{"bundleId":{"data":{"type":"bundleIds","id":"bundle-resource-7"}}}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, payload)])
+        let api = try makeAPI(transport: transport)
+        let profiles = try await api.profiles(profileType: "IOS_APP_DEVELOPMENT")
+        XCTAssertEqual(profiles.count, 1)
+
+        let profile = try XCTUnwrap(profiles.first)
+        XCTAssertEqual(profile.resourceID, "profile-resource-1")
+        XCTAssertEqual(profile.name, "Example Dev Profile")
+        XCTAssertEqual(profile.uuid, "12345678-1234-1234-1234-123456789012")
+        XCTAssertEqual(profile.profileState, "ACTIVE")
+        XCTAssertEqual(profile.profileType, "IOS_APP_DEVELOPMENT")
+        XCTAssertEqual(profile.expirationDate, Date(timeIntervalSince1970: 1_800_604_800))
+        XCTAssertEqual(profile.createdDate, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(profile.bundleIDResourceID, "bundle-resource-7")
+
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.url?.path, "/v1/profiles")
+        let urlString = try XCTUnwrap(request.url?.absoluteString)
+        XCTAssertTrue(urlString.contains("profileType%5D=IOS_APP_DEVELOPMENT")
+            || urlString.contains("profileType]=IOS_APP_DEVELOPMENT"))
+        XCTAssertFalse(urlString.contains("profileContent"),
+            "list calls must not request profile payloads")
+    }
+
+    func testCertificateAndProfileTypeValidationFailsBeforeNetwork() async throws {
+        let transport = StubASCTransport(responses: [])
+        let api = try makeAPI(transport: transport)
+        do {
+            _ = try await api.certificates(certificateType: "IOS_DEV_BOGUS")
+            XCTFail("expected invalid certificate type")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidCertificateType)
+        }
+        do {
+            _ = try await api.profiles(profileType: "IOS_APP_BOGUS")
+            XCTFail("expected invalid profile type")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidProfileType)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     private func makeAPI(transport: StubASCTransport) throws -> AppStoreConnectAPI {
         let signingKey = P256.Signing.PrivateKey()
         let key = try AppStoreConnectAPIKey(
