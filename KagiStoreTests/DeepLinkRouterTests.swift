@@ -17,6 +17,17 @@ final class DeepLinkRouterTests: XCTestCase {
         URL(string: string)!
     }
 
+    // MARK: - Five-tab shell
+
+    func testPrimaryNavigationHasExactlyTheRequiredFiveTabs() {
+        XCTAssertEqual(
+            RootTab.allCases,
+            [.today, .games, .apps, .library, .search])
+        XCTAssertEqual(RootTab.allCases.map(\.title), [
+            "Today", "Games", "Apps", "Library", "Search",
+        ])
+    }
+
     // MARK: - Actions
 
     func testInstallRequiresHTTPSPayload() {

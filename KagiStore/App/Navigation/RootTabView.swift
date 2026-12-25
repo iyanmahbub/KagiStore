@@ -183,6 +183,7 @@ private struct RootTabController: UIViewControllerRepresentable {
         controller.selectedIndex = selectedIndex
         installHostIfNeeded(in: controller, at: selectedIndex)
         updateTabBar(controller)
+        configureTabBarMinimization(controller)
         context.coordinator.selection = $selection
         return controller
     }
@@ -194,6 +195,7 @@ private struct RootTabController: UIViewControllerRepresentable {
         }
         installHostIfNeeded(in: controller, at: selectedIndex)
         updateTabBar(controller)
+        configureTabBarMinimization(controller)
     }
 
     private func tabBarItem(for tab: RootTab, index: Int) -> UITabBarItem {
@@ -234,6 +236,18 @@ private struct RootTabController: UIViewControllerRepresentable {
         {
             item.badgeValue = activeDownloadCount > 0 ? String(activeDownloadCount) : nil
         }
+    }
+
+    /// Use UIKit's native scroll-driven tab-bar minimization on current OS
+    /// releases. Earlier releases (including the iOS 17 deployment floor)
+    /// keep the standard, always-visible system tab bar; the five destinations
+    /// and their independently retained hosting controllers are unchanged.
+    private func configureTabBarMinimization(_ controller: UITabBarController) {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            controller.tabBarMinimizeBehavior = .onScrollDown
+        }
+        #endif
     }
 
     private func hostedRoot(for tab: RootTab) -> AnyView {
