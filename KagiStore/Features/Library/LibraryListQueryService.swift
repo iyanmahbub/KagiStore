@@ -66,8 +66,25 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// Filters, sorts Library rows, and reads package sizes away from SwiftUI
-/// rendering. Results are cached by store revision, filter, and sort mode.
+/// Only explicit source provenance may supply artwork for a Library record.
+enum LibraryIconResolver {
+    static func url(for entry: LibraryEntry, catalog: SourceCatalog) -> URL? {
+        let sourceURL: URL?
+        if let provenance = entry.sourceProvenance {
+            sourceURL = provenance.feedID
+        } else if case .source(let url) = entry.origin {
+            sourceURL = url
+        } else {
+            sourceURL = nil
+        }
+        guard let sourceURL else { return nil }
+        return catalog.sources.first { $0.id == sourceURL }?
+            .app(withBundleIdentifier: entry.bundleIdentifier)?.iconURL
+    }
+}
+
+/// Filters, searches and sorts Library rows, and reads package sizes away from
+/// SwiftUI rendering. Results are cached by revision, filter, sort and query.
 actor LibraryListQueryService {
     static let shared = LibraryListQueryService()
 
@@ -75,6 +92,7 @@ actor LibraryListQueryService {
         let revision: UInt64
         let sort: StoreConfiguration.LibrarySort
         let filter: LibraryListFilter
+        let query: String
     }
 
     private var cache: [Key: [LibraryEntry]] = [:]
@@ -84,12 +102,14 @@ actor LibraryListQueryService {
         _ entries: [LibraryEntry],
         revision: UInt64,
         sort: StoreConfiguration.LibrarySort,
-        filter: LibraryListFilter = .all
+        filter: LibraryListFilter = .all,
+        query: String = ""
     ) -> [LibraryEntry] {
-        let key = Key(revision: revision, sort: sort, filter: filter)
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Key(revision: revision, sort: sort, filter: filter, query: term)
         if let cached = cache[key] { return cached }
 
-        let matching = entries.filter(filter.includes)
+        let matching = entries.filter { filter.includes($0) && matches($0, term: term) }
         let sorted: [LibraryEntry]
         switch sort {
         case .name:
@@ -139,6 +159,19 @@ actor LibraryListQueryService {
             cache.removeValue(forKey: expired)
         }
         return organized
+    }
+
+    /// Search local, non-secret metadata only. Package paths, raw feed URLs,
+    /// diagnostics and signing material are deliberately not indexed.
+    private func matches(_ entry: LibraryEntry, term: String) -> Bool {
+        guard !term.isEmpty else { return true }
+        let values = [
+            entry.name, entry.bundleIdentifier, entry.versionString,
+            entry.installedVersionString, entry.signedWith,
+            entry.sourceProvenance?.appRecordID, entry.sourceProvenance?.version,
+            entry.sourceProvenance?.feedID.host,
+        ].compactMap { $0 }
+        return values.contains { $0.localizedCaseInsensitiveContains(term) }
     }
 
     private func packageSize(_ entry: LibraryEntry) -> Int64 {

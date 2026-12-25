@@ -238,6 +238,58 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(smartIDs, ["test.imported", "test.update"])
     }
 
+    func testLibrarySearchMatchesSafeMetadataAndCombinesWithFilters() async {
+        let feed = URL(string: "https://library-metadata.example/feed.json?token=private-marker")!
+        var first = LibraryEntry(
+            bundleIdentifier: "org.example.alpha", name: "Alpha", versionString: "1.2",
+            origin: .file, signedWith: "Northstar Identity")
+        first.sourceProvenance = LibraryEntry.SourceProvenance(
+            feedID: feed, appRecordID: "published-record", version: "1.2", linkID: "stable-link")
+        let second = LibraryEntry(
+            bundleIdentifier: "org.example.beta", name: "Beta", versionString: "2.0",
+            origin: .file, status: .installed, installedVersionString: "1.9")
+        let service = LibraryListQueryService()
+        func search(_ term: String, filter: LibraryListFilter = .all) async -> [String] {
+            await service.sortedEntries([first, second], revision: 312, sort: .name, filter: filter, query: term)
+                .map(\.bundleIdentifier)
+        }
+
+        let signer = await search("northstar")
+        let bundle = await search("org.example.beta")
+        let installedVersion = await search("1.9")
+        let provenance = await search("published-record")
+        let host = await search("library-metadata.example")
+        let secret = await search("private-marker")
+        let filtered = await search("alpha", filter: .installed)
+        let trimmed = await search("  beta  ")
+        XCTAssertEqual(signer, [first.bundleIdentifier])
+        XCTAssertEqual(bundle, [second.bundleIdentifier])
+        XCTAssertEqual(installedVersion, [second.bundleIdentifier])
+        XCTAssertEqual(provenance, [first.bundleIdentifier])
+        XCTAssertEqual(host, [first.bundleIdentifier])
+        XCTAssertTrue(secret.isEmpty)
+        XCTAssertTrue(filtered.isEmpty)
+        XCTAssertEqual(trimmed, [second.bundleIdentifier])
+    }
+
+    func testLibraryIconsRequireExactSourceProvenanceInsteadOfBundleCoincidence() {
+        let feed = URL(string: "https://icons.example/feed.json")!
+        let other = URL(string: "https://other-icons.example/feed.json")!
+        let icon = URL(string: "https://icons.example/app.png")!
+        let app = StoreApp(bundleIdentifier: "org.example.icon", name: "Icon", iconURL: icon, versions: [])
+        let catalog = SourceCatalog(sources: [AppSource(id: feed, name: "Icons", apps: [app])])
+        let local = LibraryEntry(bundleIdentifier: app.bundleIdentifier, name: app.name, versionString: "1", origin: .file)
+        let linked = LibraryEntry(bundleIdentifier: app.bundleIdentifier, name: app.name, versionString: "1", origin: .source(feed))
+        let stale = LibraryEntry(bundleIdentifier: app.bundleIdentifier, name: app.name, versionString: "1", origin: .source(other))
+        var attributed = local
+        attributed.sourceProvenance = LibraryEntry.SourceProvenance(
+            feedID: feed, appRecordID: "record", version: "1", linkID: "link")
+        XCTAssertNil(LibraryIconResolver.url(for: local, catalog: catalog))
+        XCTAssertEqual(LibraryIconResolver.url(for: linked, catalog: catalog), icon)
+        XCTAssertNil(LibraryIconResolver.url(for: stale, catalog: catalog))
+        XCTAssertEqual(LibraryIconResolver.url(for: attributed, catalog: catalog), icon)
+    }
+
     func testLibraryPinsAndFavoritesPersistAsPriorityGroups() async {
         let alpha = LibraryEntry(
             bundleIdentifier: "org.example.alpha", name: "Alpha",

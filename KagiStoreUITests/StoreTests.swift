@@ -35,6 +35,18 @@ final class StoreTests: XCTestCase {
     }
 
     @MainActor
+    func testLibraryRootKeepsDownloadsAndActionsAccessible() {
+        let app = XCUIApplication()
+        app.launch()
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        XCTAssertTrue(app.staticTexts["store.root.library"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library.downloads"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library.actions"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testGamesAndAppsKeepTheirOwnRootHeaders() {
         let app = XCUIApplication()
         app.launch()
