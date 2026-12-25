@@ -334,16 +334,18 @@ public final class SSRFProtectedHTTPClient: HTTPClient, @unchecked Sendable {
     }
 
     private static func redirectIdentity(_ url: URL) -> String {
-        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        parts?.scheme = parts?.scheme?.lowercased()
-        parts?.host = parts?.host?.lowercased()
-        parts?.fragment = nil
-        if let scheme = parts?.scheme?.lowercased(),
-            (scheme == "https" && parts?.port == 443) || (scheme == "http" && parts?.port == 80)
-        {
-            parts?.port = nil
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url.absoluteString
         }
-        return parts?.url?.absoluteString ?? url.absoluteString
+        parts.scheme = parts.scheme?.lowercased()
+        parts.host = parts.host?.lowercased()
+        parts.fragment = nil
+        if let scheme = parts.scheme?.lowercased(),
+            (scheme == "https" && parts.port == 443) || (scheme == "http" && parts.port == 80)
+        {
+            parts.port = nil
+        }
+        return parts.url?.absoluteString ?? url.absoluteString
     }
 }
 
