@@ -918,8 +918,9 @@ struct CertificatesView: View {
             return "Not valid until \(creationDate.formatted(date: .abbreviated, time: .shortened))"
         }
         if profile.expirationDate <= now { return "Expired" }
-        return "Current · \(expiryRemainingLabel(profile.expirationDate, now: now)) · \(CertificateProfileLifecycle.expiryForecast(
-            expiration: profile.expirationDate, now: now).title.lowercased())"
+        let forecast = CertificateProfileLifecycle.expiryForecast(
+            expiration: profile.expirationDate, now: now).title.lowercased()
+        return "Current · \(expiryRemainingLabel(profile.expirationDate, now: now)) · \(forecast)"
     }
 
     private func expiryRemainingLabel(_ expiration: Date, now: Date = Date()) -> String {

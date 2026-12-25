@@ -267,7 +267,7 @@ actor SearchQueryService {
                     relevance: relevanceScore(
                         title: activity.title,
                         searchable: "\(activity.searchableText) \(activity.status)",
-                        term: term))
+                        term: term)))
             }
         }
 

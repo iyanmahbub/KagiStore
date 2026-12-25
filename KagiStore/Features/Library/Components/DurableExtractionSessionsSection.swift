@@ -26,9 +26,11 @@ struct DurableExtractionSessionsSection: View {
                                 .lineLimit(1)
                             if let fraction = progress.fractionCompleted {
                                 ProgressView(value: fraction)
-                                Text("Copying source archive · \(ByteCountFormatter.string(
-                                    fromByteCount: progress.copiedBytes, countStyle: .file)) of \(ByteCountFormatter.string(
-                                        fromByteCount: progress.totalBytes, countStyle: .file))")
+                                let copied = ByteCountFormatter.string(
+                                    fromByteCount: progress.copiedBytes, countStyle: .file)
+                                let total = ByteCountFormatter.string(
+                                    fromByteCount: progress.totalBytes, countStyle: .file)
+                                Text("Copying source archive · \(copied) of \(total)")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             } else {

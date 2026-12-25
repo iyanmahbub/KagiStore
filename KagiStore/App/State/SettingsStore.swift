@@ -159,9 +159,9 @@ final class SettingsStore: ObservableObject {
     func saveSigningPreset(named name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 48,
-            !trimmed.unicodeScalars.contains {
+            !trimmed.unicodeScalars.contains(where: {
                 CharacterSet.controlCharacters.contains($0)
-            }
+            })
         else {
             throw StoreError.preconditionFailed(
                 "Preset names must be 1–48 visible characters.")
