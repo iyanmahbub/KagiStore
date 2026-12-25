@@ -119,11 +119,11 @@ struct SearchView: View {
     }
 
     private var scopeSelection: Binding<SearchScope> {
-        Binding(get: { scope }, set: { scope = $0 })
+        Binding(get: { scope }, set: { storedScope = $0.rawValue })
     }
 
     private var sortOrderSelection: Binding<SearchSortOrder> {
-        Binding(get: { sortOrder }, set: { sortOrder = $0 })
+        Binding(get: { sortOrder }, set: { storedSortOrder = $0.rawValue })
     }
 
     private var searchTaskID: String {

@@ -14,7 +14,7 @@ struct SigningPreparationSummaryView: View {
     let packageURL: URL
     let expectedBundleIdentifier: String
     let sourceOrigin: LibraryEntry.Origin
-    let sourceProvenance: LibraryEntry.SourceProvenance? = nil
+    var sourceProvenance: LibraryEntry.SourceProvenance? = nil
 
     @EnvironmentObject private var signingStore: SigningStore
     @State private var report: IPAInspectionReport?

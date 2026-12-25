@@ -636,8 +636,8 @@ struct LibraryView: View {
                 LibraryRow(
                     entry: entry,
                     canComparePackage: safeLocalPackageURL(for: entry) != nil,
-                    managementStore: environment.libraryManagementStore,
-                    onComparePackage: { openPackageComparison(for: entry) })
+                    onComparePackage: { openPackageComparison(for: entry) },
+                    managementStore: environment.libraryManagementStore)
             }
             .buttonStyle(.plain)
             .swipeActions(edge: .leading, allowsFullSwipe: false) {

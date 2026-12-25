@@ -332,13 +332,13 @@ enum AppNavigation {
             let request = InstallRequest(
                 source: .remote(url),
                 channel: environment.settingsStore.preferredChannel,
+                entitlementOverrides: custom.installEntitlementOverrides,
                 workspaceDirectory: AppEnvironment.workspaceDirectory,
                 deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
                 edits: custom.installEdits,
                 injections: custom.injections,
                 injectionOptions: custom.injectionOptions,
-                appGroups: custom.installAppGroups,
-                entitlementOverrides: custom.installEntitlementOverrides)
+                appGroups: custom.installAppGroups)
             await environment.downloadStore.startInstall(
                 request,
                 title: url.lastPathComponent)

@@ -22,10 +22,7 @@ struct PairingView: View {
     @State private var isDiscovering = false
     @State private var discoveryError: String?
 
-    var body: some View {
-        ZStack {
-            screenBackground()
-            List {
+    private var pairingGuideSection: some View {
                 Section("Pairing guide") {
                     Label("Pairing record setup", systemImage: "lock.shield")
                         .font(.headline)
@@ -39,6 +36,9 @@ struct PairingView: View {
                         .foregroundStyle(.secondary)
                 }
 
+    }
+
+    private var nearbyServicesSection: some View {
                 Section("Nearby RemotePairing services") {
                     Button {
                         Task { await discoverDevices() }
@@ -70,6 +70,9 @@ struct PairingView: View {
                         .foregroundStyle(.secondary)
                 }
 
+    }
+
+    private var savedRecordsSection: some View {
                 Section("Saved pairing records") {
                     if store.records.isEmpty {
                         ContentUnavailableView(
@@ -104,7 +107,17 @@ struct PairingView: View {
                     .disabled(store.records.isEmpty)
                 } footer: {
                     Text("Pairing records contain device secrets. Share them only with devices you trust.")
-                }
+                }    }
+
+    var body: some View {
+        ZStack {
+            screenBackground()
+            List {
+                pairingGuideSection
+
+                nearbyServicesSection
+
+                savedRecordsSection
             }
         }
         .navigationTitle("Pairing")
@@ -190,11 +203,7 @@ struct PairingView: View {
             }
         } message: {
             if !pendingRemovals.isEmpty {
-                Text(
-                    "Remove the saved credential for "
-                        + pendingRemovals.map { $0.deviceName }.joined(separator: ", ")
-                        + "? This removes only local Keychain pairing data; "
-                        + "Library and installation history are unchanged.")
+                Text(removalConfirmationMessage)
             } else if let candidate = store.pendingReplacement {
                 Text(
                     "A different credential for this same imported identity is already stored for "
@@ -204,6 +213,11 @@ struct PairingView: View {
                 Text("The existing credential will remain unchanged unless replacement is confirmed.")
             }
         }
+    }
+
+    private var removalConfirmationMessage: String {
+        let names = pendingRemovals.map(\.deviceName).joined(separator: ", ")
+        return "Remove the saved credential for \(names)? This removes only local Keychain pairing data; Library and installation history are unchanged."
     }
 
     @MainActor

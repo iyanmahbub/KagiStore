@@ -25,6 +25,15 @@ from team identifiers, match scoped wildcard App IDs, and refuse requested
 entitlement values that exceed a profile's grant. The upstream license text is
 included at `KagiStoreKit/Dependencies/LICENSE-wax-signer`.
 
+`KagiStoreKit/Sources/IPA/Modification/IPAArchitectureThinner.swift` is
+informed by the Mach-O inspection approach in
+`VexSign/Services/Import/IPA/MachO/MachOInspector.swift` from
+iyanmahbub/VexSign at commit `51902832e32adf22041ee6051d7043c7de65cc5b`,
+licensed under GNU GPL-3.0. The implementation uses KagiStore's existing
+archive and Mach-O parsers, removes stale bundle seals only when a universal image changes, preserves embedded
+profiles as untrusted content, verifies the repacked output, and never signs
+or installs it. The repository's GPL-3.0 `LICENSE` applies.
+
 The bundled Apple root and intermediate certificates, where referenced by URL
 or embedded for chain validation, are the property of Apple Inc. and are used
 only to validate code-signing chains.

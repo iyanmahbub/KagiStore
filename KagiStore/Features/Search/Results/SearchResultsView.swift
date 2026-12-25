@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import KagiStoreKit
 
 /// Result rows preserve domain identity so a hit can open the relevant
 /// Store, Library, source, or Profile Hub destination.
