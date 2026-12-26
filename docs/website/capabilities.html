@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capabilities — every workflow, and where it runs</title>
+<meta name="description" content="Install, sources, signing, certificates, refresh, devices, tools and data: what this build does on the device, what needs a companion, and what iOS does not permit.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Capabilities — every workflow, and where it runs">
+<meta property="og:description" content="Install, sources, signing, certificates, refresh, devices, tools and data: what this build does on the device, what needs a companion, and what iOS does not permit.">
+<meta property="og:image" content="assets/banner.png">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/capabilities.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="compatibility.html">Compatibility</a>
+      <a href="capabilities.html" aria-current="page">Capabilities</a>
+      <a href="devices.html">Devices</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="section" id="capabilities">
+  <div class="shell">
+    <p class="eyebrow">Capabilities</p>
+    <h1>Every workflow, and where it runs</h1>
+    <p class="lede">
+      Sideloading tools rarely disagree about what should exist. They disagree
+      about where it runs: on the phone, on a computer, behind a tunnel, or
+      inside a shell. This page lists the workflows the family converges on and
+      states, for each, what this build actually does — because a missing route
+      should look like a missing route, not like a feature that quietly works.
+    </p>
+    <p class="muted">
+      35 workflows: 28 on device,
+      1 after one computer step,
+      3 needing a companion,
+      3 not permitted by iOS.
+      Nothing here is a promise that a package installs: a file, a handoff or an
+      upload is still not an installation.
+    </p>
+    <h2>Install</h2>
+<ul class="combo-list">
+<li data-workflow="install-web-entry" data-state="native"><span class="badge ok">On device</span> <strong>Install from the web without a computer</strong><br><span class="muted">The site offers a route and the app performs it. A route's own limits still apply.</span></li>
+<li data-workflow="install-ipa-files" data-state="native"><span class="badge ok">On device</span> <strong>Install an IPA from Files, a link or the share sheet</strong><br><span class="muted">Staged in the shared inbox, inspected, then signed. Nothing is assumed about the file.</span></li>
+<li data-workflow="install-source-app" data-state="native"><span class="badge ok">On device</span> <strong>Install an app from a source</strong><br><span class="muted">A source row downloads only when the feed publishes a SHA-256 for it.</span></li>
+<li data-workflow="install-queue" data-state="native"><span class="badge ok">On device</span> <strong>Queue several installs</strong><br><span class="muted">One at a time, with a reason recorded for every stop.</span></li>
+<li data-workflow="install-other-device" data-state="companion"><span class="badge warn">Needs a companion</span> <strong>Install onto a second iPhone from this one</strong><br><span class="muted">Needs a paired device with its own authenticated session.</span></li>
+</ul>
+<h2>Sources</h2>
+<ul class="combo-list">
+<li data-workflow="source-add-refresh" data-state="native"><span class="badge ok">On device</span> <strong>Add, refresh and search sources</strong><br><span class="muted">Coalesced refresh, conditional requests and a cache that survives relaunch.</span></li>
+<li data-workflow="source-news" data-state="native"><span class="badge ok">On device</span> <strong>Read news across every source</strong><br><span class="muted">Newest first, duplicates collapsed.</span></li>
+<li data-workflow="source-import-bulk" data-state="native"><span class="badge ok">On device</span> <strong>Import a list of sources at once</strong><br><span class="muted">Validated per entry, so one bad line does not discard the rest.</span></li>
+<li data-workflow="source-export" data-state="native"><span class="badge ok">On device</span> <strong>Export sources</strong><br><span class="muted">A portable list with no credentials in it.</span></li>
+</ul>
+<h2>Signing</h2>
+<ul class="combo-list">
+<li data-workflow="sign-your-own" data-state="native"><span class="badge ok">On device</span> <strong>Sign with your own certificate and profile</strong><br><span class="muted">Identity, profile and entitlements are checked before signing starts.</span></li>
+<li data-workflow="sign-customize" data-state="native"><span class="badge ok">On device</span> <strong>Rename, re-icon, change identifier, version or entitlements</strong><br><span class="muted">Applied before signing; the package you started from is left untouched.</span></li>
+<li data-workflow="sign-tweaks" data-state="native"><span class="badge ok">On device</span> <strong>Add or remove tweaks</strong><br><span class="muted">Injected libraries are listed and verified, never assumed to load.</span></li>
+<li data-workflow="sign-export" data-state="native"><span class="badge ok">On device</span> <strong>Export a signed package</strong><br><span class="muted">Export produces a file. It is not an installation.</span></li>
+<li data-workflow="sign-batch" data-state="native"><span class="badge ok">On device</span> <strong>Sign a batch</strong><br><span class="muted">Each item keeps its own outcome.</span></li>
+</ul>
+<h2>Certificates</h2>
+<ul class="combo-list">
+<li data-workflow="cert-import-p12" data-state="native"><span class="badge ok">On device</span> <strong>Import a .p12 with its profile</strong><br><span class="muted">Kept in the Keychain; the private key does not leave the device.</span></li>
+<li data-workflow="cert-create-free" data-state="native"><span class="badge ok">On device</span> <strong>Create a certificate with a free Apple Account</strong><br><span class="muted">Seven-day profiles, renewed from the app.</span></li>
+<li data-workflow="cert-move-between-devices" data-state="native"><span class="badge ok">On device</span> <strong>Move a certificate to another device</strong><br><span class="muted">An export you perform deliberately, one file at a time.</span></li>
+<li data-workflow="cert-shared" data-state="restricted"><span class="badge off">Not permitted by iOS</span> <strong>Use someone else's shared certificate</strong><br><span class="muted">Refused on purpose: a shared certificate can be revoked for everyone at once.</span></li>
+</ul>
+<h2>Refresh</h2>
+<ul class="combo-list">
+<li data-workflow="refresh-in-place" data-state="native"><span class="badge ok">On device</span> <strong>Renew profiles without reinstalling</strong><br><span class="muted">Only the profile is renewed; the app and its data stay where they are.</span></li>
+<li data-workflow="refresh-all" data-state="native"><span class="badge ok">On device</span> <strong>Refresh everything before expiry</strong><br><span class="muted">Reports each app and never changes a version.</span></li>
+<li data-workflow="refresh-background" data-state="native"><span class="badge ok">On device</span> <strong>Refresh while the app is closed</strong><br><span class="muted">The system decides when to grant the time; a missed run is not a failure.</span></li>
+<li data-workflow="refresh-widget" data-state="native"><span class="badge ok">On device</span> <strong>See the days left on the Home Screen</strong><br><span class="muted">A snapshot in the shared container, with no credentials in it.</span></li>
+</ul>
+<h2>Devices</h2>
+<ul class="combo-list">
+<li data-workflow="device-pair" data-state="native"><span class="badge ok">On device</span> <strong>Pair a device from the phone</strong><br><span class="muted">Pair-verify over the tunnel. A pairing record is a credential and stays in the Keychain.</span></li>
+<li data-workflow="device-pairing-file" data-state="setupOnce"><span class="badge warn">One computer step</span> <strong>Import a pairing file made on a computer</strong><br><span class="muted">One setup step, then the phone is enough.</span></li>
+<li data-workflow="device-install-direct" data-state="native"><span class="badge ok">On device</span> <strong>Install straight to a paired device</strong><br><span class="muted">Needs an authenticated session. Only device evidence counts as installed.</span></li>
+<li data-workflow="device-loopback" data-state="companion"><span class="badge warn">Needs a companion</span> <strong>Loopback tunnel through the device</strong><br><span class="muted">Needs a tunnel provider this build does not ship; the handoff route works without it.</span></li>
+</ul>
+<h2>Tools</h2>
+<ul class="combo-list">
+<li data-workflow="tools-jit" data-state="restricted"><span class="badge off">Not permitted by iOS</span> <strong>Enable JIT for an app</strong><br><span class="muted">Only where the system permits it. An app cannot grant itself the entitlement.</span></li>
+<li data-workflow="tools-location" data-state="native"><span class="badge ok">On device</span> <strong>Preview a GPX route</strong><br><span class="muted">Local simulation for development, not a device-wide override.</span></li>
+<li data-workflow="tools-inspect" data-state="native"><span class="badge ok">On device</span> <strong>Inspect a package before signing</strong><br><span class="muted">Bundle, versions, architectures, entitlements, frameworks, embedded profiles.</span></li>
+<li data-workflow="tools-diagnostics" data-state="native"><span class="badge ok">On device</span> <strong>Read diagnostics in plain language</strong><br><span class="muted">Every failure carries a cause and, where one is known, the next step.</span></li>
+<li data-workflow="tools-container" data-state="restricted"><span class="badge off">Not permitted by iOS</span> <strong>Track guest containers</strong><br><span class="muted">Descriptors only. This build does not execute a guest app.</span></li>
+<li data-workflow="tools-shell-host" data-state="companion"><span class="badge warn">Needs a companion</span> <strong>Run the storefront inside a shell app</strong><br><span class="muted">Needs a shell host that this build does not embed.</span></li>
+</ul>
+<h2>Data</h2>
+<ul class="combo-list">
+<li data-workflow="data-backup" data-state="native"><span class="badge ok">On device</span> <strong>Back up library state</strong><br><span class="muted">Metadata and lineage only; credentials stay in the Keychain.</span></li>
+<li data-workflow="data-restore" data-state="native"><span class="badge ok">On device</span> <strong>Restore a backup</strong><br><span class="muted">A backup whose digests do not match its files is refused.</span></li>
+<li data-workflow="data-history" data-state="native"><span class="badge ok">On device</span> <strong>Keep an install and signing history</strong><br><span class="muted">Append-only, with the evidence each row rests on.</span></li>
+</ul>
+    <p class="muted">
+      Method-by-method installation detail lives on the
+      <a href="install.html">install page</a>; the rules that decide which
+      routes this build offers are on the
+      <a href="compatibility.html">compatibility page</a>.
+    </p>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          <li><a href="devices.html">Device connection</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Reference</h2>
+          <ul>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

@@ -45,11 +45,36 @@ struct ToolsView: View {
                 VStack(spacing: 16) {
                     grid
                     statusCard
+                    capabilitiesCard
                 }
                 .padding()
             }
         }
         .navigationTitle("Tools")
+    }
+
+    /// The union of the workflows this family of tools is expected to offer,
+    /// with the ones this build cannot run stated rather than implied.
+    private var capabilitiesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Capabilities")
+                .font(.headline)
+            Text(CompanionCapabilityCatalogue.summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(CompanionCapabilityCatalogue.Availability.allCases, id: \.self) { level in
+                if level != .native {
+                    Text(CompanionCapabilityCatalogue.explanation(for: level))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .cardStyle()
     }
 
     private var grid: some View {

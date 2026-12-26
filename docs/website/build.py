@@ -31,6 +31,7 @@ NAV = [
     ("download", "Download"),
     ("install", "Install"),
     ("compatibility", "Compatibility"),
+    ("capabilities", "Capabilities"),
     ("devices", "Devices"),
     ("releases", "Releases"),
     ("docs", "Docs"),
@@ -2135,6 +2136,160 @@ def methods_section() -> str:
     return "\n".join(line.rstrip() for line in markup.splitlines()) + "\n"
 
 
+COMBO_GROUPS = [
+    ("Install", [
+        ("install-web-entry", "Install from the web without a computer", "native",
+         "The site offers a route and the app performs it. A route's own limits still apply."),
+        ("install-ipa-files", "Install an IPA from Files, a link or the share sheet", "native",
+         "Staged in the shared inbox, inspected, then signed. Nothing is assumed about the file."),
+        ("install-source-app", "Install an app from a source", "native",
+         "A source row downloads only when the feed publishes a SHA-256 for it."),
+        ("install-queue", "Queue several installs", "native",
+         "One at a time, with a reason recorded for every stop."),
+        ("install-other-device", "Install onto a second iPhone from this one", "companion",
+         "Needs a paired device with its own authenticated session."),
+    ]),
+    ("Sources", [
+        ("source-add-refresh", "Add, refresh and search sources", "native",
+         "Coalesced refresh, conditional requests and a cache that survives relaunch."),
+        ("source-news", "Read news across every source", "native",
+         "Newest first, duplicates collapsed."),
+        ("source-import-bulk", "Import a list of sources at once", "native",
+         "Validated per entry, so one bad line does not discard the rest."),
+        ("source-export", "Export sources", "native",
+         "A portable list with no credentials in it."),
+    ]),
+    ("Signing", [
+        ("sign-your-own", "Sign with your own certificate and profile", "native",
+         "Identity, profile and entitlements are checked before signing starts."),
+        ("sign-customize", "Rename, re-icon, change identifier, version or entitlements", "native",
+         "Applied before signing; the package you started from is left untouched."),
+        ("sign-tweaks", "Add or remove tweaks", "native",
+         "Injected libraries are listed and verified, never assumed to load."),
+        ("sign-export", "Export a signed package", "native",
+         "Export produces a file. It is not an installation."),
+        ("sign-batch", "Sign a batch", "native",
+         "Each item keeps its own outcome."),
+    ]),
+    ("Certificates", [
+        ("cert-import-p12", "Import a .p12 with its profile", "native",
+         "Kept in the Keychain; the private key does not leave the device."),
+        ("cert-create-free", "Create a certificate with a free Apple Account", "native",
+         "Seven-day profiles, renewed from the app."),
+        ("cert-move-between-devices", "Move a certificate to another device", "native",
+         "An export you perform deliberately, one file at a time."),
+        ("cert-shared", "Use someone else's shared certificate", "restricted",
+         "Refused on purpose: a shared certificate can be revoked for everyone at once."),
+    ]),
+    ("Refresh", [
+        ("refresh-in-place", "Renew profiles without reinstalling", "native",
+         "Only the profile is renewed; the app and its data stay where they are."),
+        ("refresh-all", "Refresh everything before expiry", "native",
+         "Reports each app and never changes a version."),
+        ("refresh-background", "Refresh while the app is closed", "native",
+         "The system decides when to grant the time; a missed run is not a failure."),
+        ("refresh-widget", "See the days left on the Home Screen", "native",
+         "A snapshot in the shared container, with no credentials in it."),
+    ]),
+    ("Devices", [
+        ("device-pair", "Pair a device from the phone", "native",
+         "Pair-verify over the tunnel. A pairing record is a credential and stays in the Keychain."),
+        ("device-pairing-file", "Import a pairing file made on a computer", "setupOnce",
+         "One setup step, then the phone is enough."),
+        ("device-install-direct", "Install straight to a paired device", "native",
+         "Needs an authenticated session. Only device evidence counts as installed."),
+        ("device-loopback", "Loopback tunnel through the device", "companion",
+         "Needs a tunnel provider this build does not ship; the handoff route works without it."),
+    ]),
+    ("Tools", [
+        ("tools-jit", "Enable JIT for an app", "restricted",
+         "Only where the system permits it. An app cannot grant itself the entitlement."),
+        ("tools-location", "Preview a GPX route", "native",
+         "Local simulation for development, not a device-wide override."),
+        ("tools-inspect", "Inspect a package before signing", "native",
+         "Bundle, versions, architectures, entitlements, frameworks, embedded profiles."),
+        ("tools-diagnostics", "Read diagnostics in plain language", "native",
+         "Every failure carries a cause and, where one is known, the next step."),
+        ("tools-container", "Track guest containers", "restricted",
+         "Descriptors only. This build does not execute a guest app."),
+        ("tools-shell-host", "Run the storefront inside a shell app", "companion",
+         "Needs a shell host that this build does not embed."),
+    ]),
+    ("Data", [
+        ("data-backup", "Back up library state", "native",
+         "Metadata and lineage only; credentials stay in the Keychain."),
+        ("data-restore", "Restore a backup", "native",
+         "A backup whose digests do not match its files is refused."),
+        ("data-history", "Keep an install and signing history", "native",
+         "Append-only, with the evidence each row rests on."),
+    ]),
+]
+
+COMBO_STATUS = {
+    "native": ("ok", "On device"),
+    "setupOnce": ("warn", "One computer step"),
+    "companion": ("warn", "Needs a companion"),
+    "restricted": ("off", "Not permitted by iOS"),
+}
+
+
+def combo_section() -> str:
+    """Every workflow this family of tools is expected to offer, and its state."""
+    counts = {}
+    for _, entries in COMBO_GROUPS:
+        for _, _, status, _ in entries:
+            counts[status] = counts.get(status, 0) + 1
+    blocks = []
+    for group, entries in COMBO_GROUPS:
+        rows = []
+        for identifier, title, status, detail in entries:
+            tone, label = COMBO_STATUS[status]
+            rows.append(
+                f"<li data-workflow=\"{identifier}\" data-state=\"{status}\">"
+                f"<span class=\"badge {tone}\">{label}</span> "
+                f"<strong>{title}</strong><br><span class=\"muted\">{detail}</span></li>")
+        blocks.append(
+            f'<h2>{group}</h2>\n<ul class="combo-list">\n'
+            + "\n".join(rows)
+            + "\n</ul>")
+    body = "\n".join(blocks)
+    total = sum(counts.values())
+    return f"""
+<section class="section" id="capabilities">
+  <div class="shell">
+    <p class="eyebrow">Capabilities</p>
+    <h1>Every workflow, and where it runs</h1>
+    <p class="lede">
+      Sideloading tools rarely disagree about what should exist. They disagree
+      about where it runs: on the phone, on a computer, behind a tunnel, or
+      inside a shell. This page lists the workflows the family converges on and
+      states, for each, what this build actually does — because a missing route
+      should look like a missing route, not like a feature that quietly works.
+    </p>
+    <p class="muted">
+      {total} workflows: {counts.get("native", 0)} on device,
+      {counts.get("setupOnce", 0)} after one computer step,
+      {counts.get("companion", 0)} needing a companion,
+      {counts.get("restricted", 0)} not permitted by iOS.
+      Nothing here is a promise that a package installs: a file, a handoff or an
+      upload is still not an installation.
+    </p>
+    {body}
+    <p class="muted">
+      Method-by-method installation detail lives on the
+      <a href="install.html">install page</a>; the rules that decide which
+      routes this build offers are on the
+      <a href="compatibility.html">compatibility page</a>.
+    </p>
+  </div>
+</section>
+"""
+
+
+
+COMBO_BODY = combo_section()
+
+
 PAGES = [
     Page(
         "index",
@@ -2193,6 +2348,14 @@ PAGES = [
         "What JIT needs, what the audited projects document, and why this build "
         "reports it as unavailable instead of faking a switch.",
         JIT,
+    ),
+    Page(
+        "capabilities",
+        "Capabilities — every workflow, and where it runs",
+        "Install, sources, signing, certificates, refresh, devices, tools and data: "
+        "what this build does on the device, what needs a companion, and what iOS "
+        "does not permit.",
+        COMBO_BODY,
     ),
     Page(
         "devices",
