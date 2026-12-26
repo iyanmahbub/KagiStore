@@ -32,6 +32,7 @@ Every capability below carries three independent marks, never collapsed:
 | Signing verification, staging, atomic commit | implemented | `Signing/Verification/`, `Signing/Orchestration/` |
 | Pairing record import + typed validation | implemented | `Devices/Pairing/PairingRecord.swift` |
 | Pairing codecs (TLV8, SipHash-2-4, OPACK) | implemented, tests written, **unexecuted** | `Devices/Pairing/{TLV8,SipHash,OPACK}.swift` |
+| Pairing key-set audit (duplicates, PEM in DER fields, DER shape, size caps, key pair) | implemented, tests written, **unexecuted** | `Devices/Pairing/PairingKeySetAudit.swift` |
 | Device runtime capability honesty (what a link can do) | implemented | `Devices/Communication/DeviceRuntimeCapabilities.swift` |
 | Installation delivery channels (export, OTA) | implemented | `Installation/`, `KagiStore/App/Environment/InstallDelivery.swift` |
 | Installation-method registry + evidence gate | implemented, tested (Python) | `docs/website/data/installation-methods.json`, `scripts/check_site_data.py` |
@@ -51,8 +52,10 @@ finished here.
 
 1. **Codecs** — TLV8, SipHash-2-4, OPACK. *Done.* Pure, exercised by fixtures.
 2. **Pairing record key-set validation** — per-format required keys, types and size,
-   on top of the existing `PairingRecord.importPlist`. Pure; testable with
-   fixtures. **Next.**
+   on top of the existing `PairingRecord.importPlist`. *Done* as a separate audit,
+   deliberately not wired into import: import has to stay permissive enough to hold
+   an old record, and the audit is what a transport consults before use. Still
+   unexecuted; still not a statement that any device trusts the record.
 3. **pair-verify state machine** — message sequence, key derivation, TLV error
    mapping (wrong code, wait, too many tries, unavailable, busy). Implementable as
    pure logic behind a byte-sink protocol; testable with recorded fixtures *if*
