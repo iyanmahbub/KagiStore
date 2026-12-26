@@ -50,6 +50,22 @@ enum InstallTargetStorage {
 @MainActor
 enum InstallTargetResolver {
     /// Capability and server facts for the current build.
+    /// What a handoff route would do with `package`, asked of the kit's adapters.
+    ///
+    /// A route with no adapter in this build is refused rather than assumed available: the
+    /// resolver never invents a delivery path.
+    static func handoffVerdict(
+        for package: InstallMethodPackage,
+        facts: DeviceFacts,
+        route: InstallationRouteID,
+        methods: [any InstallMethodAdapter] = PackageHandoffAdapter.standard
+    ) -> InstallMethodVerdict {
+        guard let method = methods.first(where: { $0.route == route }) else {
+            return .refused("This build has no adapter for \(route.rawValue).")
+        }
+        return method.assess(package, facts: facts)
+    }
+
     static func facts(environment: AppEnvironment) -> InstallTargetSelector.Facts {
         InstallTargetSelector.Facts(
             tunnel: DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(

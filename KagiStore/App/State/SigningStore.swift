@@ -83,12 +83,85 @@ final class SigningStore: ObservableObject {
     private let identityIndexKey = "identities"
     private var didLoad = false
 
-    init(vault: CredentialVault, log: StoreLog = .shared) {
+    /// Whether a failed pipeline may be replaced by the next capable one.
+    ///
+    /// Off, and off is the runtime rule this project already keeps: once signing starts, a
+    /// failure is terminal, so a second pipeline cannot mask an authorization or
+    /// verification error with a signature nobody asked for. A caller that wants the
+    /// capability walk opts in per call.
+    var allowPipelineFallback = false
+    /// Why the last routed attempt chose what it chose, or why it refused.
+    @Published private(set) var pipelineDiagnostics: [String] = []
+
+    /// The signers the router may select between, in the order it ranks them.
+    private let pipelineSigners: [any CodeSigner]
+
+    init(
+        vault: CredentialVault,
+        log: StoreLog = .shared,
+        signers: [any CodeSigner] = SigningStore.defaultPipelineSigners()
+    ) {
         self.vault = vault
+        self.pipelineSigners = signers
         self.nativeAppleAuthorizer = GrandSlamNativeAppleAccountAuthorizer(vault: vault)
         self.log = log
         self.profilesDirectory = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Profiles", isDirectory: true)
+    }
+
+    /// The signers this build ships, each constructed with the conservative settings the
+    /// selector already uses: no in-signer fallback unless a caller asks for it.
+    static func defaultPipelineSigners() -> [any CodeSigner] {
+        [CoreSigner(), StandardSigner(), NativeSigner()]
+    }
+
+    /// The pipelines that declare every required capability, best first.
+    func pipelineCandidates(requiring required: SigningCapabilities = .baseline)
+        -> [SigningPipelineIdentifier] {
+        CodeSignerPipelineAdapter.router(signers: pipelineSigners)
+            .candidates(requiring: required)
+            .map(\.engine)
+    }
+
+    /// Signs through the pipeline router and records what it decided.
+    ///
+    /// `allowFallback` defaults to the store's own setting, which is off; passing `true`
+    /// here is the only way a second pipeline is ever tried, and every failure along the way
+    /// is recorded so the choice can be explained rather than guessed at.
+    @discardableResult
+    func signThroughPipeline(
+        _ request: SigningRequest,
+        requiring required: SigningCapabilities = .baseline,
+        allowFallback: Bool? = nil
+    ) async -> SigningResult? {
+        let router = CodeSignerPipelineAdapter.router(signers: pipelineSigners)
+        let fallback = allowFallback ?? allowPipelineFallback
+        let capable = router.candidates(requiring: required).map(\.engine.rawValue)
+        guard !capable.isEmpty else {
+            let message = SigningPipelineRoutingError.noCapablePipeline(missing: required)
+                .localizedDescription
+            pipelineDiagnostics.append(message)
+            lastError = message
+            return nil
+        }
+        pipelineDiagnostics.append(
+            "capable pipelines: " + capable.joined(separator: ", ")
+                + (fallback ? " (fallback permitted)" : " (fallback disabled)"))
+        do {
+            let result = try await router.sign(
+                request, requiring: required, allowFallback: fallback)
+            pipelineDiagnostics.append(
+                "signed with " + (result.executedBackendName ?? result.executedBackendID ?? "?"))
+            return result
+        } catch {
+            pipelineDiagnostics.append(error.localizedDescription)
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func clearPipelineDiagnostics() {
+        pipelineDiagnostics.removeAll()
     }
 
     // MARK: - Loading

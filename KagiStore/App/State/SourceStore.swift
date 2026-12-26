@@ -398,6 +398,33 @@ final class SourceStore: ObservableObject {
         return true
     }
 
+    /// Freshness as the feed adapter measured it, never as the request's success implied.
+    @Published private(set) var lastFeedResponses: [URL: SourceFeedResponse] = [:]
+
+    /// Refreshes one source through the feed adapter.
+    ///
+    /// The adapter wraps `SourceClient`, so conditional requests, the on-disk cache and
+    /// per-URL coalescing are unchanged; what it adds is a bounded body and a response that
+    /// states whether anything new arrived. A failed adapter refresh falls through to the
+    /// existing path rather than leaving the catalog stale.
+    @discardableResult
+    func refreshThroughFeedAdapter(id: URL) async -> SourceFeedResponse? {
+        guard let record = records.first(where: { $0.feedURL == id }), record.isEnabled else {
+            return nil
+        }
+        let adapter = SourceClientFeedAdapter(client: client, record: record)
+        do {
+            let response = try await adapter.refresh(entityTag: lastFeedResponses[id]?.entityTag)
+            lastFeedResponses[id] = response
+            await rebuildCatalogAsync()
+            save()
+            return response
+        } catch {
+            lastRefreshErrors[id.absoluteString] = error.localizedDescription
+            return nil
+        }
+    }
+
     func refreshSource(id: URL) async {
         guard let record = records.first(where: { $0.feedURL == id }), record.isEnabled else { return }
         await refresh(record)

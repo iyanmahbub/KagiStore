@@ -20,6 +20,12 @@ final class FirstInstallationStore: ObservableObject {
     @Published private(set) var facts: DeviceFacts
     @Published private(set) var outcome: FirstInstallationOutcome
     @Published private(set) var refreshedAt: Date?
+    /// What each handoff route would do with the package the user selected.
+    @Published private(set) var handoffVerdicts: [InstallationRouteID: InstallMethodVerdict] = [:]
+
+    /// The routes that can hand a package to another app in this build. They are concrete
+    /// adapters from the kit, so the screen cannot invent a route the app cannot take.
+    let installMethods: [any InstallMethodAdapter]
 
     /// The user's answers, persisted so the screen does not ask again on every launch.
     /// `nil` in the defaults means the user has not said.
@@ -66,11 +72,13 @@ final class FirstInstallationStore: ObservableObject {
     init(
         signing: SigningStore,
         pairing: PairingStore,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        installMethods: [any InstallMethodAdapter] = PackageHandoffAdapter.standard
     ) {
         self.signing = signing
         self.pairing = pairing
         self.defaults = defaults
+        self.installMethods = installMethods
         let initial = Self.assembleFacts(signing: signing, pairing: pairing, defaults: defaults)
         self.facts = initial
         self.outcome = FirstInstallationEvaluator.assess(initial)
@@ -84,6 +92,21 @@ final class FirstInstallationStore: ObservableObject {
         facts = updated
         outcome = FirstInstallationEvaluator.assess(updated)
         refreshedAt = Date()
+    }
+
+    /// Judges every handoff route against one measured package. A package is only offered
+    /// to another app while every route that sends it agrees — and none of these verdicts
+    /// say the package is installed, because a handoff is not an installation.
+    func assessHandoff(for package: InstallMethodPackage?) {
+        guard let package else {
+            handoffVerdicts = [:]
+            return
+        }
+        var verdicts: [InstallationRouteID: InstallMethodVerdict] = [:]
+        for method in installMethods where method.handoff.sendsPackage {
+            verdicts[method.route] = method.assess(package, facts: facts)
+        }
+        handoffVerdicts = verdicts
     }
 
     func answer(for question: Question) -> Answer {
