@@ -331,3 +331,44 @@ This is the first and, at the time of writing, the only direct implementation
 reuse from the four audited sources. Everything else in KagiStore that was
 informed by them is an independent implementation, and the three
 restrictively-licensed projects contributed no code.
+
+## RemotePairing control channel: facts observed, code not copied
+
+Added while implementing `Devices/Communication/RemotePairingFrame.swift`.
+
+Observed in two pinned sources, both studied only:
+
+- SideInstaller `1ee5ae6ee0964a79d7427559a81465ff8bdf9a2f` —
+  `rust-core/src/pairing.rs` (host side) and `rust-core/src/pair_verify_tests.rs`
+  (loopback stand-in for the device).
+- iLoaderX `51e0aa8337bc26f3119b8a021b49a824a249a6f4` — `rust-core/src/direct.rs`.
+
+Both build on the `idevice` crate; neither delegates framing to code of its own, so the
+bytes below are visible in their sources and in the crate they call.
+
+Facts recorded (also present in the standalone fixture tests, which are *not* captures):
+
+- A frame is 9 ASCII bytes `RPPairing`, then a 2-byte big-endian body length, then a
+  UTF-8 JSON body.
+- Envelope fields: `originatedBy` (`"host"`/`"device"`), `sequenceNumber`, and one of
+  `request` / `response` / `message`.
+- Calls are wrapped in single-key objects: `{"_0": …}` for requests, `{"_1": …}` for
+  responses; the handshake call itself is wrapped again as `{"handshake": {"_0": …}}`.
+- Host handshake: `hostOptions.attemptPairVerify` plus `wireProtocolVersion`; the
+  observed host announces `19` and the device answered `26`.
+- Device handshake: `deviceOptions.allowsPairSetup`, `peerDeviceInfo.{name,model}`,
+  `wireProtocolVersion`.
+- Pairing data arrives as an event whose payload is `pairingData._0 = {data: base64
+  TLV8, kind: "verifyManualPairing"}`; TLV types seen: `0x03` public key (32 bytes),
+  `0x06` state, `0x07` error.
+
+Not established, and therefore not implemented: the handshake's cryptographic content
+beyond these fields, the TLS-PSK tunnel, pair-verify's own message bodies, and any
+mapping from TLV state numbers to named protocol steps. TLV state values are carried
+through as numbers for that reason.
+
+Nothing was copied or translated from either repository: both are restrictively
+licensed and neither was consulted for code structure — only for wire facts, which the
+crate both call also documents. KagiStore's decoder is an independent design
+(value-typed JSON tree, streaming frame decoder, depth-limited search, sequence
+monitor) written for this codebase.
