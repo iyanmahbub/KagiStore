@@ -222,6 +222,7 @@
         "minimum": "17.0"
       },
       "requires": [
+        "KagiStore already installed",
         "a computer able to write a pairing record for the device",
         "the pairing file"
       ],
@@ -257,6 +258,7 @@
         "minimum": "17.0"
       },
       "requires": [
+        "KagiStore already installed",
         "an authenticated device transport"
       ],
       "computer": [],
@@ -283,6 +285,7 @@
         "minimum": "17.0"
       },
       "requires": [
+        "KagiStore already installed",
         "a signed LiveContainer build",
         "a signing identity that covers its bundle identifier"
       ],
@@ -314,6 +317,7 @@
         "minimum": "17.0"
       },
       "requires": [
+        "KagiStore already installed",
         "LiveContainer installed",
         "a signed package"
       ],
@@ -341,6 +345,7 @@
         "minimum": "17.0"
       },
       "requires": [
+        "KagiStore already installed",
         "an authenticated device transport",
         "a debug-enabled signed app"
       ],

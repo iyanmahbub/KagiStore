@@ -109,3 +109,27 @@ days; the app's re-signing flow and the site's renewal note both say the same th
 | Website data validation | `scripts/check_site_data.py` passes with the new method (13 methods) |
 | A published IPA artifact | **none** — no signed archive exists in this environment |
 | End-to-end install on a device | **not performed**; needs a phone, a signer app and an archive |
+
+## The routes, judged by the app
+
+`KagiStoreKit/Sources/OnDevice/Installation/FirstInstallationEvaluator.swift` judges every
+route in `data/installation-methods.json` against measured facts — iOS version, whether a
+computer is to hand, the account, an existing signing app, an imported identity, a matching
+profile, a pairing record, a transport — and returns either one installable route or a
+refusal that names what is missing. The identifiers are the site's identifiers, and
+`scripts/check_installation_routes.py` fails the gate if the two surfaces ever disagree.
+
+The rule the evaluator encodes, and the gate now enforces on the data as well: **a first
+installation always needs a computer or a signer already on the device.** A route claiming
+otherwise fails with that sentence, because iOS installs only packages signed by an identity.
+
+| Question | Answer on a free account |
+| --- | --- |
+| A. No signer, no computer | **Not possible.** `blocked`, naming the two ways out |
+| B. Signer already installed | `on-device-signer-handoff`: hand a KagiStore package to it |
+| C. Own Apple Account and identity | works, but the identity has to be created inside a signer; a free account's profile lasts seven days |
+| D. Installing other IPAs afterwards | the signing routes (import, export, OTA, refresh) — all maintenance, all require KagiStore running |
+| E. Self-update | re-hand the new package to the signer, or re-sign in KagiStore |
+
+The app therefore offers no fake button. When the facts say "free account, no computer, no
+signer", the screen shows the refusal above and the routes with their real prerequisites.

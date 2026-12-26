@@ -9,7 +9,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 | `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
-| `python3 -m unittest discover -s scripts/tests` | `Ran 393 tests … OK (skipped=4)` |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 400 tests … OK (skipped=4)` |
 | `make check` | `preflight: passed` |
 | `git diff --cached --check` | clean |
 
@@ -21,6 +21,10 @@ Exact commands and results, kept current. Dates are when the run happened.
   including the new `CertificateProviderTests`, `ProfileValidatorTests` and
   `SigningEligibilityGateTests` (33 tests across the three).
 - **SwiftPM target validation** — requires a Swift toolchain.
+- **Installation route consistency** — `scripts/check_installation_routes.py` runs in
+  `scripts/preflight.sh`: the app's evaluator and the site registry must name the same
+  routes, no first installation may claim to need neither computer nor signer, and the
+  evaluator's own first-install classification must match the site's.
 - **Release automation preflight** — `scripts/check_release_automation.py` runs in
   `scripts/preflight.sh`. Its `--remote` mode reports two blockers recorded in
   `implementation/release-automation.md`: the publish workflow is not on the default branch,

@@ -12,6 +12,9 @@ python3 scripts/generate_feed.py --check
 # site build, deployment order and a rollback path. Local only; `--remote` adds the
 # GitHub checks and is run by hand because it needs a token.
 python3 scripts/check_release_automation.py
+# The app and the site must agree on how KagiStore can be installed, and neither may
+# claim a first installation that needs no signature.
+python3 scripts/check_installation_routes.py
 python3 -m unittest discover -s scripts/tests -v
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the
