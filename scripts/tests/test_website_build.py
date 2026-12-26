@@ -122,6 +122,33 @@ class RenderedShellTests(unittest.TestCase):
                 self.assertNotIn(marker, html, page.slug)
 
 
+class DownloadOfferTests(unittest.TestCase):
+    """The download page must not offer a package it cannot point at."""
+
+    def download_page(self) -> str:
+        return build.render(
+            next(page for page in build.PAGES if page.slug == "download"))
+
+    def test_primary_button_is_gated_by_release_metadata(self):
+        html = self.download_page()
+        self.assertIn("data-release-gated-download", html)
+        self.assertIn("data-release-gated-note", html)
+
+    def test_primary_button_does_not_link_to_a_guessed_package(self):
+        html = self.download_page()
+        start = html.index("data-release-gated-download")
+        opening = html[html.rindex("<a ", 0, start):start]
+        self.assertNotIn("ipaURL", opening)
+        self.assertIn('href="releases.html"', opening)
+
+    def test_the_site_script_only_promotes_verified_artifacts(self):
+        script = (SITE_ROOT / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertIn("verifiedIpa", script)
+        self.assertIn('artifact.kind === "ipa"', script)
+        self.assertIn("artifact.verified === true", script)
+        self.assertIn('link.setAttribute("href", "releases.html")', script)
+
+
 class FreshnessTests(unittest.TestCase):
     def test_committed_pages_are_current(self):
         for page in build.PAGES:

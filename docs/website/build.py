@@ -383,14 +383,14 @@ DOWNLOAD = """
           release carries it.
         </p>
         <p class="button-row">
-          <a class="button primary" data-branding-href="ipaURL" href="releases.html">
-            <span data-branding-text="downloadLabel">Download the IPA</span>
+          <a class="button primary" href="releases.html" data-release-gated-download>
+            <span data-release-gated-label>Release status</span>
           </a>
         </p>
-        <p class="fineprint">
-          The link resolves to the newest release asset. If that release has no
-          verified package, nothing is published there and the link leads
-          nowhere useful — check <a href="releases.html">Releases</a> first.
+        <p class="fineprint" data-release-gated-note>
+          This button becomes a download only when a release entry publishes a
+          verified <code>.ipa</code> with a checksum. Until then it leads to
+          <a href="releases.html">Releases</a>, which is the authoritative list.
         </p>
       </article>
 

@@ -223,9 +223,60 @@
     fillReleaseCard(releases[0]);
   }
 
+  /* The download button is an offer, so it is only allowed to point at a
+     package that a release entry describes as verified. Everything else is a
+     promise the site cannot keep. */
+  function verifiedIpa(data) {
+    var releases = sortedReleases(data);
+    for (var index = 0; index < releases.length; index += 1) {
+      var release = releases[index];
+      if (!isVerified(release)) { continue; }
+      var artifacts = Array.isArray(release.artifacts) ? release.artifacts : [];
+      for (var position = 0; position < artifacts.length; position += 1) {
+        var artifact = artifacts[position];
+        if (artifact && artifact.kind === "ipa" && artifact.verified === true &&
+            typeof artifact.url === "string" && artifact.url.indexOf("https://") === 0) {
+          return { artifact: artifact, release: release };
+        }
+      }
+    }
+    return null;
+  }
+
+  function renderDownloadGate(data) {
+    var link = document.querySelector("[data-release-gated-download]");
+    if (!link) { return; }
+    var label = link.querySelector("[data-release-gated-label]");
+    var note = document.querySelector("[data-release-gated-note]");
+    var found = verifiedIpa(data);
+    if (found) {
+      link.href = found.artifact.url;
+      link.removeAttribute("aria-disabled");
+      link.classList.remove("is-disabled");
+      if (label) {
+        label.textContent = "Download " + text(found.artifact.name, "the package");
+      }
+      if (note) {
+        note.textContent = "Version " + text(found.release.version, "unknown") +
+          " · sha256 " + found.artifact.sha256 +
+          ". Compare the checksum after downloading.";
+      }
+      return;
+    }
+    link.setAttribute("href", "releases.html");
+    link.setAttribute("aria-disabled", "true");
+    link.classList.add("is-disabled");
+    if (label) { label.textContent = "No verified package yet"; }
+    if (note) {
+      note.textContent = "No release has published a verified package. " +
+        "Build from source, or watch Releases for the first checked artifact.";
+    }
+  }
+
   function loadReleases() {
     if (!document.querySelector("[data-release-list]") &&
-        !document.querySelector("[data-release-card]")) {
+        !document.querySelector("[data-release-card]") &&
+        !document.querySelector("[data-release-gated-download]")) {
       return;
     }
     fetch(RELEASE_DATA, { cache: "no-cache" })
@@ -233,8 +284,12 @@
         if (!response.ok) { throw new Error("metadata unavailable"); }
         return response.json();
       })
-      .then(renderReleaseList)
+      .then(function (data) {
+        renderReleaseList(data);
+        renderDownloadGate(data);
+      })
       .catch(function () {
+        renderDownloadGate(null);
         var card = document.querySelector("[data-release-card]");
         if (card) { fillReleaseCard(null); }
         var host = document.querySelector("[data-release-list]");
