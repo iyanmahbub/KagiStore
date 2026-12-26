@@ -31,8 +31,12 @@ jobs:
           node-version: "24"
       - name: Check repository rules
         run: python3 scripts/check_repo.py
+      - name: Check the committed pages match the builder
+        run: python3 docs/website/build.py --check
       - name: Check website
         run: python3 scripts/check_website.py
+      - name: Check release metadata
+        run: python3 scripts/check_release_metadata.py
 
   deploy:
     name: Deploy to GitHub Pages

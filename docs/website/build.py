@@ -18,6 +18,7 @@ hydrated in the browser. Links written here use relative paths or
 
 from __future__ import annotations
 
+import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +62,17 @@ FOOTER_GROUPS = [
 ]
 
 
+def _load_branding() -> dict:
+    path = SITE_ROOT / "assets" / "branding.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+BRANDING = _load_branding()
+
+
 @dataclass(frozen=True)
 class Page:
     slug: str
@@ -72,7 +84,23 @@ class Page:
     shows_release_card: bool = False
 
 
+def canonical_url(slug: str) -> str:
+    """The page's own address, built from the sanctioned branding value.
+
+    ``assets/branding.json`` is the only source of the site URL; nothing here
+    invents a host. ``site.js`` re-derives the same value at runtime.
+    """
+    website = BRANDING.get("websiteURL") or BRANDING.get("websiteUrl") or ""
+    base = website.rstrip("/")
+    if not base:
+        return ""
+    return f"{base}/" if slug == "index" else f"{base}/{slug}.html"
+
+
 def head(page: Page) -> str:
+    canonical = canonical_url(page.slug)
+    canonical_tag = (
+        f'\n<link rel="canonical" href="{canonical}">' if canonical else "")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -84,7 +112,7 @@ def head(page: Page) -> str:
 <meta property="og:type" content="website">
 <meta property="og:title" content="{page.title}">
 <meta property="og:description" content="{page.description}">
-<meta property="og:image" content="assets/banner.png">
+<meta property="og:image" content="assets/banner.png">{canonical_tag}
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/app-icon.png">

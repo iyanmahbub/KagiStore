@@ -32,8 +32,9 @@
         document.head.appendChild(canonical);
       }
       if (canonical) {
-        var page = location.pathname.split("/").pop() || "index.html";
-        canonical.href = branding.websiteURL.replace(/\/$/, "") + "/" + page;
+        var page = location.pathname.split("/").pop();
+        canonical.href = branding.websiteURL.replace(/\/$/, "") +
+          (page && page !== "index.html" ? "/" + page : "/");
       }
     }
     if (branding.accentColorHex) {
