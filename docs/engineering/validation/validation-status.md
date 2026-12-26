@@ -9,7 +9,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 | `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
-| `python3 -m unittest discover -s scripts/tests` | `Ran 407 tests … OK (skipped=4)` |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 416 tests … OK (skipped=4)` |
 | `make check` | `preflight: passed` |
 | `git diff --cached --check` | clean |
 
@@ -21,6 +21,10 @@ Exact commands and results, kept current. Dates are when the run happened.
   including the new `CertificateProviderTests`, `ProfileValidatorTests` and
   `SigningEligibilityGateTests` (33 tests across the three).
 - **SwiftPM target validation** — requires a Swift toolchain.
+- **Signer handoff** — `scripts/check_signer_handoff.py` runs in `scripts/preflight.sh`:
+  the stage vocabulary is complete, a returned package is re-validated rather than trusted,
+  no URL-scheme probing or undocumented interface appears in the handoff code, no stage
+  claims installation, and the store, view and composition root are actually wired.
 - **Installation route consistency** — `scripts/check_installation_routes.py` runs in
   `scripts/preflight.sh`: the app's evaluator and the site registry must name the same
   routes, no first installation may claim to need neither computer nor signer, and the

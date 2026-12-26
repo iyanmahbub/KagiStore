@@ -52,6 +52,8 @@ struct InstallationView: View {
 
                 FirstInstallationSection()
 
+                SignerHandoffSection()
+
                 InstallTargetSection()
 
                 Section("Continue") {

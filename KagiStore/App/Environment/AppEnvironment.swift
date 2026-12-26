@@ -45,6 +45,8 @@ final class AppEnvironment: ObservableObject {
     let signingStore: SigningStore
     /// The first-installation verdict, kept current from the stores above.
     let firstInstallationStore: FirstInstallationStore
+    /// The import-to-signer handoff, for users who already have a signing app.
+    let signerHandoffStore: SignerHandoffStore
     let signingHistoryStore: SigningHistoryStore
     let settingsStore: SettingsStore
     let pairingStore: PairingStore
@@ -174,6 +176,7 @@ final class AppEnvironment: ObservableObject {
         self.signingStore = SigningStore(vault: credentialVault, log: log)
         self.firstInstallationStore = FirstInstallationStore(
             signing: self.signingStore, pairing: self.pairingStore)
+        self.signerHandoffStore = SignerHandoffStore()
         self.signingHistoryStore = SigningHistoryStore(
             fileURL: Self.workspaceDirectory
                 .appendingPathComponent("signing-history.json"))

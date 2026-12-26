@@ -146,8 +146,7 @@ class AppIntegrationTests(unittest.TestCase):
 
     def testASectionThatIsNeverShownIsRefused(self) -> None:
         self.edit("Features/Installation/InstallationView.swift",
-                  "FirstInstallationSection()\n\n                InstallTargetSection()",
-                  "InstallTargetSection()")
+                  "FirstInstallationSection()", "")
         self.assertIn("never shows the first-installation section", " ".join(self.problems()))
 
     def testAStoreThatNeverInjectsIsRefused(self) -> None:
