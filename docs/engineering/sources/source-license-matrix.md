@@ -9,6 +9,20 @@ The decision column is what KagiStore actually did, not what it might do.
 | AltLoad | Custom, © mirazbakis | No — same reading | **Studied only** |
 | iLoaderX | Derivative of SideInstaller's terms | No | **Studied only** |
 
+## The other 22 named repositories
+
+Seventeen are now pinned (`source-register.md`) and their licences fall into three classes,
+each with a fixed consequence before any file is read:
+
+| Licence class | Repositories | Consequence |
+| --- | --- | --- |
+| Copyleft — GPL-3.0 | RyukSign, Ksign, Feather, SignOs, NexStore, DefianceSign, SayoSign | Study only. KagiStore is GPL-3.0 itself, so reuse is *legally* possible, but these are sibling applications rather than libraries; nothing is reused without a notice and a recorded commit, and nothing has been |
+| Copyleft — AGPL-3.0 | AltStore, SideStore, LiveContainer | Study only. AGPL's network clause is a real consideration for anything that could be merged here; no code has been taken |
+| Permissive | wax-signer (Apache-2.0), Apparition, SwiftIPA, Feather-Installer, Purple-Installer (MIT) | Reusable in principle with notice and commit; none used yet |
+| None stated | DLiPA, ForgeSign-iOS | No permission is granted by publishing source without a licence. Study only, no reuse |
+
+Five names remain unidentified and are not listed as evidence anywhere.
+
 ## Rules applied
 
 1. A licence is read from the pinned tree, not from a README or a marketplace listing.
