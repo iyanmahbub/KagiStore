@@ -23,6 +23,8 @@ struct ValidatedSourceCandidate: Sendable {
 final class SourceStore: ObservableObject {
     @Published private(set) var records: [SourceRecord] = []
     @Published private(set) var catalog = SourceCatalog(sources: [])
+    /// What each accepted source can verify, rebuilt with the catalog.
+    @Published private(set) var sourceReadiness: [URL: SourceReadiness] = [:]
     @Published private(set) var catalogRevision: UInt64 = 0
     @Published private(set) var recordsRevision: UInt64 = 0
     @Published private(set) var isRefreshing = false
@@ -91,6 +93,7 @@ final class SourceStore: ObservableObject {
         }.value
         guard generation == catalogBuildGeneration else { return }
         catalog = updatedCatalog
+        sourceReadiness = SourceReadiness.evaluateAll(updatedCatalog.sources)
         catalogRevision &+= 1
     }
 
