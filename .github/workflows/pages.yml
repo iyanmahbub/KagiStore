@@ -11,6 +11,18 @@ name: Pages
 # Validation runs before upload. It can be overridden deliberately, because a
 # check can be wrong: `override_validation` exists for that, and it demands a
 # written reason so the run's own record says what happened and why.
+#
+# One limit is not ours to lift: the `github-pages` environment carries a
+# deployment branch policy, and GitHub evaluates it against the ref the run was
+# *started from* — not the ref this workflow checks out. A run started from a
+# branch the policy does not list is rejected before its first step, whatever it
+# intends to deploy. So:
+#   * to deploy another branch's content, start the dispatch from `dev`, `main`
+#     or `master` and pass that branch in `ref`;
+#   * to make a branch itself deployable, add it under
+#     Settings › Environments › github-pages › Deployment branches;
+#   * otherwise the run validates the requested ref and leaves a preview artifact
+#     instead of failing on a rejection it cannot influence.
 
 on:
   push:
@@ -50,6 +62,8 @@ jobs:
   validate:
     name: Validate site
     runs-on: ubuntu-latest
+    outputs:
+      deployable: ${{ steps.policy.outputs.deployable }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,10 +100,44 @@ jobs:
         if: ${{ inputs.override_validation }}
         run: |
           echo "::warning title=Validation skipped::Deploying ${{ inputs.ref || github.ref }} without the gate. Reason: ${{ inputs.override_reason }}"
+      # The environment policy looks at this ref, so decide here whether a
+      # deployment can succeed — and say why, rather than let the deploy job be
+      # rejected with a message nobody can act on.
+      - name: Decide whether this run may deploy
+        id: policy
+        run: |
+          case "${GITHUB_REF}" in
+            refs/heads/dev|refs/heads/main|refs/heads/master)
+              echo "deployable=true" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Deployable::${GITHUB_REF} is a branch the github-pages environment allows." ;;
+            *)
+              echo "deployable=false" >> "$GITHUB_OUTPUT"
+              echo "::warning title=Preview only::${GITHUB_REF} is not listed in the github-pages deployment branch policy, so this run validates ${INPUTS_REF:-its own ref} and publishes a preview artifact instead of deploying. To deploy this content, dispatch this workflow from dev, main or master and pass the branch in `ref`. To make this branch deployable itself, add it under Settings › Environments › github-pages › Deployment branches." ;;
+          esac
+        env:
+          INPUTS_REF: ${{ inputs.ref }}
+
+  preview:
+    name: Preview artifact
+    needs: validate
+    # A refused deployment is not a broken site: the same validated build is
+    # published as a workflow artifact so the run still produces something.
+    if: ${{ needs.validate.outputs.deployable != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-preview
+          path: docs/website
+          if-no-files-found: error
 
   deploy:
     name: Deploy to GitHub Pages
     needs: validate
+    if: ${{ needs.validate.outputs.deployable == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

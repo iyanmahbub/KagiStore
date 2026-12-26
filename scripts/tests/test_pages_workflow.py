@@ -38,7 +38,7 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", self.text)
         for name in ("ref:", "override_validation:", "override_reason:"):
             self.assertIn(name, self.text)
-        self.assertEqual(self.text.count("ref: ${{ inputs.ref || github.ref }}"), 2)
+        self.assertEqual(self.text.count("ref: ${{ inputs.ref || github.ref }}"), 3)
 
     def test_pushes_are_scoped_to_the_release_branches(self) -> None:
         self.assertIn("branches: [dev, main, master]", self.text)
@@ -65,6 +65,25 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("inputs.override_validation && inputs.override_reason == ''", self.text)
         self.assertIn("exit 1", self.text)
         self.assertGreaterEqual(self.text.count("if: ${{ !inputs.override_validation }}"), 6)
+
+    def test_the_environment_policy_is_diagnosed_rather_than_suffered(self) -> None:
+        # The github-pages environment decides on the run's own ref, so the
+        # workflow says so before a deployment can be rejected.
+        self.assertIn("outputs:\n      deployable: ${{ steps.policy.outputs.deployable }}", self.text)
+        self.assertIn("refs/heads/dev|refs/heads/main|refs/heads/master", self.text)
+        self.assertIn("Deployment branches", self.text)
+        self.assertIn("deployment branch policy", self.text)
+
+    def test_an_unlisted_ref_gets_a_preview_instead_of_a_rejection(self) -> None:
+        self.assertIn("  preview:", self.text)
+        preview = self.text[self.text.index("  preview:"):self.text.index("  deploy:")]
+        self.assertNotIn("environment:", preview)
+        self.assertIn("if: ${{ needs.validate.outputs.deployable != 'true' }}", preview)
+        self.assertIn("upload-artifact@", preview)
+        self.assertIn("if-no-files-found: error", preview)
+        deploy = self.text[self.text.index("  deploy:"):]
+        self.assertIn("if: ${{ needs.validate.outputs.deployable == 'true' }}", deploy)
+        self.assertIn("environment:", deploy)
 
     def test_an_override_is_recorded(self) -> None:
         self.assertIn("::warning title=Validation skipped::", self.text)
