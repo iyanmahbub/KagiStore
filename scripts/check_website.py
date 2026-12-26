@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static-site validation for ``website``.
+"""Static-site validation for ``docs/website``.
 
 Checks that the distribution surface is complete and self-consistent:
 
@@ -7,7 +7,7 @@ Checks that the distribution surface is complete and self-consistent:
 2. Every local ``href``/``src`` resolves to a file inside the site root.
 3. ``source.json`` parses, carries the required keys, and points at the
    repository's release assets.
-4. No page links to a root-level ``website/`` path or to localhost.
+4. No page links outside the site root, to a retired ``website/`` path, or to localhost.
 5. JavaScript files are syntactically valid (via ``node --check`` when
    node is available).
 
@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SITE_ROOT = REPO_ROOT / "website"
+SITE_ROOT = REPO_ROOT / "docs" / "website"
 
 REQUIRED_FILES = [
     "index.html",

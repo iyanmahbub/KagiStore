@@ -43,10 +43,10 @@ class FixtureTree(unittest.TestCase):
 class LayoutTests(FixtureTree):
     def test_clean_layout_passes(self) -> None:
         for required in check_repo.REQUIRED_LAYOUT if hasattr(check_repo, "REQUIRED_LAYOUT") else [
-            "website/index.html",
-            "website/install.html",
-            "website/source.json",
-            "website/assets/styles.css",
+            "docs/website/index.html",
+            "docs/website/install.html",
+            "docs/website/source.json",
+            "docs/website/assets/styles.css",
             "KagiStoreKit/Package.swift",
             "project.yml",
             "README.md",
@@ -57,6 +57,9 @@ class LayoutTests(FixtureTree):
             self.write(required, "placeholder")
         for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
             (self.root / required_dir).mkdir(parents=True, exist_ok=True)
+        # The real docs/ tree holds the site beside its own README, engineering
+        # and signing records, so its layout rule sees more than one entry.
+        self.write("docs/README.md", "placeholder")
         # The single-sub-folder rule needs a realistic tree: a second
         # feature module beside Store, and more than one entry inside
         # Store itself (the real tree has both).

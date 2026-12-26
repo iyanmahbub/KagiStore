@@ -213,10 +213,10 @@ def iter_files() -> list[Path]:
 
 #: Files the repository must always contain.
 REQUIRED_LAYOUT = [
-    "website/index.html",
-    "website/install.html",
-    "website/source.json",
-    "website/assets/styles.css",
+    "docs/website/index.html",
+    "docs/website/install.html",
+    "docs/website/source.json",
+    "docs/website/assets/styles.css",
     "KagiStoreKit/Package.swift",
     "project.yml",
     "README.md",
@@ -385,8 +385,8 @@ def check_layout() -> list[str]:
     for path in REPO_ROOT.rglob(INSTRUCTION_FILE_NAME):
         if ".git" not in path.parts:
             problems.append(f"instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
-    if (REPO_ROOT / "website").is_dir() is False:
-        problems.append("website/ must exist at the repository root")
+    if (REPO_ROOT / "docs" / "website").is_dir() is False:
+        problems.append("docs/website/ must exist")
     # The package layout is flat: subsystems under Sources/, suites
     # under Tests/. A re-created target-name wrapper is the overlap
     # this layout exists to prevent.

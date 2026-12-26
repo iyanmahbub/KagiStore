@@ -36,7 +36,7 @@ hygiene: ## Repository hygiene rules (layout, markers, website location)
 swift-syntax: ## Parse every Swift source with the tree-sitter Swift grammar
 	@$(PYTHON) scripts/swift_syntax.py --strict
 
-website: ## Validate the static site under website
+website: ## Validate the static site under docs/website
 	$(PYTHON) scripts/check_website.py
 
 script-tests: ## Unit tests for the repository scripts

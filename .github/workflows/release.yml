@@ -66,17 +66,17 @@ jobs:
           gh release upload "$TAG" \
             "build/${{ steps.digest.outputs.filename }}" \
             build/manifest.plist \
-            website/source.json \
+            docs/website/source.json \
             --clobber
 
       - name: Commit refreshed feed
         run: |
-          if git diff --quiet website/source.json; then
+          if git diff --quiet docs/website/source.json; then
             echo "feed unchanged"
             exit 0
           fi
           git config user.name "kagistore-release"
           git config user.email "release@kagistore.invalid"
-          git add website/source.json
+          git add docs/website/source.json
           git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
           git push

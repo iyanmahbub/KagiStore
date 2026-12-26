@@ -95,7 +95,7 @@ jobs:
           node-version: "24"
       - name: Syntax check
         run: |
-          for file in website/assets/*.js; do
+          for file in docs/website/assets/*.js; do
             node --check "$file"
           done
 
