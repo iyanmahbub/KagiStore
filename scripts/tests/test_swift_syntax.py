@@ -385,3 +385,81 @@ class RealTreeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealGrammarInjectionTests(FixtureTree):
+    """End-to-end gate behaviour with the real grammar.
+
+    A gate is only worth having if it fails on a broken tree. These tests inject
+    a known-invalid Swift file into a temporary tree and assert the gate rejects
+    it, then assert the same tree passes once it is removed. They skip when the
+    optional grammar is not installed, exactly as `make check` does.
+    """
+
+    def setUp(self) -> None:
+        # Resolve the grammar before touching shared state: a skip raised inside
+        # setUp never runs tearDown, which would leave the module map mutated.
+        self.parse = swift_syntax._load_parser()
+        if self.parse is None:
+            self.skipTest("tree-sitter-swift is not installed")
+        super().setUp()
+
+    def test_gate_rejects_an_injected_syntax_error(self) -> None:
+        self.write(
+            "Alpha/Sources/Broken.swift",
+            "func f() {\n    for name where name.hasSuffix(\".appex\") {\n        break\n    }\n}\n",
+        )
+        self.write("Alpha/Sources/Fine.swift", "struct Fine {}\n")
+        findings = swift_syntax.collect(
+            swift_syntax.swift_files(self.root), self.parse, {}, root=self.root
+        )
+        self.assertEqual(len(findings), 1, findings)
+        self.assertEqual(findings[0].path, "Alpha/Sources/Broken.swift")
+        self.assertIn("cannot derive", findings[0].message)
+
+    def test_gate_passes_once_the_broken_file_is_fixed(self) -> None:
+        path = self.write(
+            "Alpha/Sources/Broken.swift",
+            "func f() { for name in names where name.hasSuffix(\".appex\") { break } }\n",
+        )
+        self.write("Alpha/Sources/Fine.swift", "struct Fine {}\n")
+        self.assertEqual(
+            swift_syntax.collect(
+                swift_syntax.swift_files(self.root), self.parse, {}, root=self.root
+            ),
+            [],
+        )
+        self.assertTrue(path.is_file())
+
+    def test_gate_rejects_a_duplicate_top_level_type(self) -> None:
+        self.write("Alpha/Sources/One.swift", "struct Shared {}\n")
+        self.write("Alpha/Sources/Two.swift", "struct Shared {}\n")
+        findings = swift_syntax.collect(
+            swift_syntax.swift_files(self.root), self.parse, {}, root=self.root
+        )
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn("declared more than once in module Alpha", findings[0].message)
+
+    def test_baseline_covers_a_real_grammar_gap(self) -> None:
+        # `if await x { ... }` is valid Swift the grammar cannot derive, so it is
+        # the shape the committed baseline exists for.
+        self.write(
+            "Alpha/Sources/Awaiting.swift",
+            "func f() async {\n    if await gate.count > 0 { return }\n}\n",
+        )
+        relative = "Alpha/Sources/Awaiting.swift"
+        self.assertEqual(
+            len(
+                swift_syntax.collect(
+                    swift_syntax.swift_files(self.root), self.parse, {}, root=self.root
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            swift_syntax.collect(
+                swift_syntax.swift_files(self.root), self.parse, {relative: "await in a condition"},
+                root=self.root,
+            ),
+            [],
+        )
