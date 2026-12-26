@@ -72,6 +72,15 @@ final class SourceReadinessTests: XCTestCase {
         XCTAssertEqual(readiness.digestCount, 1)
     }
 
+    func testTheBadgeNamesTheMissingEvidenceAndStaysSilentWhenThereIsADigest() {
+        let verified = SourceCatalog(sources: [source([[link(digest)]])])
+            .entry(bundleIdentifier: "com.example.app0")
+        XCTAssertNil(verified?.verificationBadge)
+        let unverified = SourceCatalog(sources: [source([[link(nil)]])])
+            .entry(bundleIdentifier: "com.example.app0")
+        XCTAssertEqual(unverified?.verificationBadge, "No SHA-256")
+    }
+
     func testTheCatalogEntryAnswersAboutItsNewestVersion() {
         let catalog = SourceCatalog(sources: [
             source([[link(nil)], [link(digest)]]),

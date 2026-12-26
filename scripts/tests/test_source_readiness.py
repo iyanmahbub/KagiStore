@@ -60,6 +60,30 @@ class SourceReadinessTests(unittest.TestCase):
         self.assertIn("testDigestsAreCountedPerLinkNotPerApp", source)
         self.assertIn("testASourceThatShipsNoDigestsIsUnverifiable", source)
 
+    def test_the_catalog_badge_names_the_missing_digest(self) -> None:
+        self.assertIn("public var verificationBadge: String?", self.source)
+        self.assertIn('"No SHA-256"', self.source)
+        self.assertIn("newestVersionPublishesDigest ? nil :", self.source)
+
+    def test_both_catalogs_reach_the_badge_through_the_shared_row(self) -> None:
+        row = (REPO_ROOT / "KagiStore" / "Features" / "Store" / "Today"
+               / "StoreComponents.swift").read_text(encoding="utf-8")
+        self.assertIn("entry.verificationBadge", row)
+        self.assertIn("color: Theme.warning", row)
+        self.assertIn("publishes no SHA-256", row)
+        for path in ("KagiStore/Features/Store/Apps/AppsCatalogView.swift",
+                     "KagiStore/Features/Games/GamesCatalogView.swift"):
+            view = (REPO_ROOT / path).read_text(encoding="utf-8")
+            self.assertIn("StoreAppRow(entry: entry)", view, path)
+
+    def test_the_badge_does_not_claim_installation(self) -> None:
+        row = (REPO_ROOT / "KagiStore" / "Features" / "Store" / "Today"
+               / "StoreComponents.swift").read_text(encoding="utf-8")
+        start = row.index("struct StoreAppRow")
+        block = row[start:row.index("\nstruct ", start + 10)]
+        for claim in ("Installed", "installed"):
+            self.assertNotIn(claim, block)
+
     def test_the_stage_one_refusals_are_still_intact(self) -> None:
         store = STORE.read_text(encoding="utf-8")
         self.assertIn("func noteDownloadRefusal(", store)

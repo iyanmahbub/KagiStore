@@ -122,6 +122,14 @@ public struct SourceReadiness: Equatable, Sendable {
 }
 
 extension SourceCatalog.Entry {
+    /// Short row label for a version that cannot be verified before download,
+    /// or `nil` when it can. The wording names the missing evidence rather than
+    /// calling the app broken: the feed may still carry an older release that
+    /// does publish a digest.
+    public var verificationBadge: String? {
+        newestVersionPublishesDigest ? nil : "No SHA-256"
+    }
+
     /// Whether the newest version this entry offers can be verified at all.
     ///
     /// An app may still be installable from an older, digest-bearing release,
