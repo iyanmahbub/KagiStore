@@ -47,19 +47,30 @@ entitlements and provisioning; LiveContainer requires its container app installe
 launched. Neither is implementable in this environment, and claiming either would be
 fabrication.
 
-## 5. Download and install state share one store
+## 5. A profile without an `application-identifier` is now refused
+
+**Reason.** The validator treats a missing `application-identifier` as blocking, because a
+profile that cannot state its own application identifier cannot be checked against the
+bundle it claims to authorize. Entitlement resolution would fail later anyway; refusing
+earlier means the reason is named.
+
+**Risk.** A hand-edited or unusually shaped profile that previously reached signing will now
+be refused. That is the intended direction — fail closed — and it is recorded here rather
+than discovered by a user.
+
+## 6. Download and install state share one store
 
 **Reason.** `DownloadStore` predates the installation department split. Separating it is
 a refactor that cannot be verified without a compiler, so it is documented rather than
 attempted.
 
-## 6. 22 of 26 source repositories are not pinned
+## 7. 22 of 26 source repositories are not pinned
 
 **Reason.** Canonical URLs were not resolved and verified here. See
 `sources/source-register.md` for what clearing it requires. No feature decision rests on an
 unpinned repository.
 
-## 7. Apple Account flows are unverified
+## 8. Apple Account flows are unverified
 
 **Reason.** They require network access to Apple, an account, and Anisette data. Code and
 typed errors exist; no end-to-end run has happened in this environment.

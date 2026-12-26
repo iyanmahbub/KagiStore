@@ -23,6 +23,18 @@
 4. **Device → device.** Every attempt is recorded against one identifier; a failed attempt
    writes a timestamp and nothing else.
 
+## Signing-specific boundaries
+
+- A private key that was never proved to match its certificate cannot sign; the import
+  records the proof, and the provider refuses when it is absent.
+- A certificate's stated purpose is read from its name. A name that says the certificate is
+  for passes, push, website notifications or installer packages is a refusal; an
+  unrecognized name is not, because a name is a convention rather than a signed property.
+- A profile authorizes certificates by exact DER bytes, and authorizes one bundle, never a
+  family. Nested bundles are validated against their own profiles.
+- An App Store profile is not installable and the install path refuses it; export does not,
+  because export is not an install.
+
 ## Anti-patterns this repository refuses
 
 - Substituting ordinary TLS for TLS-PSK and calling it a session.

@@ -16,6 +16,8 @@ whether they ever ran.
 | Device service coordinator (deadlines, cancellation, response validation) | yes | library (no live transport) | written | no | no |
 | Install queue, pipeline, target selection | yes | Downloads, install flow | written | no | no |
 | Signing engines (Core/Native/Standard) | yes | signing flow | written | no | no |
+| Certificate provider (key match, window, purpose, team, chain) | yes | `SigningEligibility` gate, all engines | written | no | no |
+| Profile validator (kind, coverage, team, prefix, certificate, device) | yes | `SigningEligibility` gate, main and nested | written | no | no |
 | IPA/TIPA inspection, library lifecycle | yes | Library, import | written | no | no |
 | Sources, catalog, updates | yes | Today/Games/Apps/Search | written | no | no |
 | Apple Account auth, Anisette, App Store Connect | yes | Accounts, device registration | written | **no** — no network or device evidence | no |

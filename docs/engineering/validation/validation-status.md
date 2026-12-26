@@ -6,7 +6,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 
 | Command | Result |
 | --- | --- |
-| `python3 scripts/swift_syntax.py --strict` | 553 files parsed, no errors |
+| `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
 | `python3 -m unittest discover -s scripts/tests` | `Ran 336 tests … OK (skipped=4)` |
@@ -17,7 +17,9 @@ Exact commands and results, kept current. Dates are when the run happened.
 
 - **Swift compilation** — no `swift`, `swiftc` or `xcodebuild` in this environment.
   Grammar parsing is not compilation and is never reported as such.
-- **XCTest** — same reason. Every Swift test in this repository is written but unexecuted.
+- **XCTest** — same reason. Every Swift test in this repository is written but unexecuted,
+  including the new `CertificateProviderTests`, `ProfileValidatorTests` and
+  `SigningEligibilityGateTests` (33 tests across the three).
 - **SwiftPM target validation** — requires a Swift toolchain.
 - **Website build/link checks** — run when the website is touched; not part of the code
   units above.

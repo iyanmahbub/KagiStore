@@ -22,6 +22,7 @@ executed are not "passing"; a scripted transport is not a device.
 | What may be reused, and what was? | `sources/source-license-matrix.md` |
 | Which features came from where? | `sources/source-feature-comparison.md` |
 | What exactly was copied or observed? | `sources/source-provenance.md` |
+| How does signing decide it may sign? | `implementation/signing-and-provisioning.md` |
 | What is implemented right now? | `implementation/implementation-status.md` |
 | What platforms and devices? | `implementation/compatibility-matrix.md` |
 | What does not work, and why? | `implementation/known-limitations.md` |
