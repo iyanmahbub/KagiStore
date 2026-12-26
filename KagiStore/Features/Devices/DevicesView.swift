@@ -37,6 +37,29 @@ struct DevicesView: View {
             }
 
             Section {
+                if pairingStore.deviceRegistry.devices.isEmpty {
+                    Label(
+                        "No devices yet. Importing a pairing record adds the device it belongs to.",
+                        systemImage: "iphone.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(pairingStore.deviceRegistry.devices) { device in
+                        deviceRow(device)
+                    }
+                }
+                if let notice = pairingStore.deviceNotice {
+                    Text(notice)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            } header: {
+                Text("Devices")
+            } footer: {
+                Text("A device appears here once a pairing credential is stored for it, and stays listed after its last credential is deleted so the loss is visible. These labels describe stored credentials and past attempts; none of them is an open session.")
+            }
+
+            Section {
                 capabilityRow("Discovery", state: capabilityAssessment.discovery)
                 capabilityRow("Device identity", state: capabilityAssessment.identity)
                 capabilityRow("Pairing credential", state: capabilityAssessment.pairingRecord)
@@ -136,6 +159,65 @@ struct DevicesView: View {
             evidence: DeviceCapabilityEvidence(
                 pairingRecordAvailable: !pairingStore.records.isEmpty,
                 transportConfigured: false))
+    }
+
+    /// One device, as the store knows it.
+    ///
+    /// The wording is deliberately careful: "credential held" is not "connected", and
+    /// "used before" is not "connected now".
+    @ViewBuilder
+    private func deviceRow(_ device: DeviceRegistry.Device) -> some View {
+        Button {
+            pairingStore.selectDevice(id: device.id)
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(device.name)
+                        .foregroundStyle(.primary)
+                    Text(detail(for: device))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(stateTitle(for: device))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(stateColor(for: device))
+                if pairingStore.deviceRegistry.activeID == device.id {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(device.name), \(stateTitle(for: device)). \(detail(for: device))"
+        )
+        .accessibilityAddTraits(
+            pairingStore.deviceRegistry.activeID == device.id ? [.isSelected] : [])
+    }
+
+    private func stateTitle(for device: DeviceRegistry.Device) -> String {
+        switch device.credentialState {
+        case .credentialMissing: "Needs credential"
+        case .credentialHeld: device.hasEverConnected ? "Used before" : "Credential held"
+        }
+    }
+
+    private func stateColor(for device: DeviceRegistry.Device) -> Color {
+        switch device.credentialState {
+        case .credentialMissing: Theme.warning
+        case .credentialHeld: device.hasEverConnected ? Theme.success : .secondary
+        }
+    }
+
+    private func detail(for device: DeviceRegistry.Device) -> String {
+        let transport = device.transport == .lockdown ? "Lockdown record" : "RemotePairing identity"
+        var parts = [transport, device.identifier]
+        if let last = device.lastSuccessfulConnection {
+            parts.append("last confirmed \(last.formatted(date: .abbreviated, time: .shortened))")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func isInProgress(_ state: DownloadState) -> Bool {

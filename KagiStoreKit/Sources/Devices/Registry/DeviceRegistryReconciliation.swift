@@ -49,31 +49,32 @@ extension DeviceRegistry {
     /// It is idempotent: a second run on unchanged inputs reports nothing.
     @discardableResult
     public mutating func synchronize(with vault: PairingVault) -> Reconciliation {
-        let knownIDs = Set(devices.map(\.id))
+        let previouslyHeld = Set(devices.flatMap(\.pairingRecordIDs))
+        let knownBefore = Set(devices.map(\.id))
         var addedDevices: [String] = []
         var addedCredentials = 0
 
         for record in vault.records {
             let transport: Transport = record.format == .lockdown ? .lockdown : .remotePairing
             let id = Device.stableID(transport: transport, identifier: record.deviceUDID)
-            let existed = knownIDs.contains(id) || devices.contains { $0.id == id }
-            let hadCredential = devices.first { $0.id == id }?
+            let existed = knownBefore.contains(id)
+            let held = devices.first { $0.id == id }?
                 .pairingRecordIDs.contains(record.id) ?? false
+            // `learn` merges on the stable identity and never resets what a session earned.
             learn(record: record)
-            if !existed { addedDevices.append(id) }
-            if existed && !hadCredential { addedCredentials += 1 }
+            if !existed {
+                addedDevices.append(id)
+            } else if !held {
+                addedCredentials += 1
+            }
         }
 
-        let heldIDs = Set(vault.records.map(\.id))
-        var dropped: [String] = []
-        for index in devices.indices {
-            let before = devices[index].pairingRecordIDs
-            let kept = before.filter { heldIDs.contains($0) }
-            if kept != before {
-                dropped.append(contentsOf: before.filter { !heldIDs.contains($0) })
-                devices[index].pairingRecordIDs = kept
-            }
-            devices[index].credentialState = kept.isEmpty ? .credentialMissing : .credentialHeld
+        let held = Set(vault.records.map(\.id))
+        let dropped = previouslyHeld.subtracting(held).sorted()
+        for recordID in dropped {
+            // Uses the registry's own rule: a device keeps its entry when its last
+            // credential goes, and says so rather than vanishing.
+            forget(pairingRecordID: recordID)
         }
 
         let withoutCredentials = devices
@@ -85,6 +86,6 @@ extension DeviceRegistry {
             addedDevices: addedDevices,
             addedCredentials: addedCredentials,
             devicesWithoutCredentials: withoutCredentials,
-            droppedCredentials: dropped.sorted())
+            droppedCredentials: dropped)
     }
 }
