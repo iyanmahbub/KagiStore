@@ -78,7 +78,15 @@ public enum InstallFailureExplainer {
     ]
 
     /// The guidance for `message`, or `nil` when nothing matches.
+    ///
+    /// The free-profile app limit is checked first and outside the table below,
+    /// because it is not a keyword match: the device names the apps holding the
+    /// slots, and that list is the actionable part of the message. Every other
+    /// failure keeps the first-matching-rule behaviour.
     public static func guidance(for message: String) -> String? {
+        if let limit = FreeDeveloperProfileAppLimit.parse(from: message) {
+            return limit.guidance
+        }
         let lowered = message.lowercased()
         for entry in table where entry.keywords.contains(where: lowered.contains) {
             return entry.guidance

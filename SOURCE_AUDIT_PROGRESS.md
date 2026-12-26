@@ -456,3 +456,36 @@ This remains an additive, path-scoped comparison under the same 14-source audit.
 - Added: `scripts/swift_syntax.py` with `scripts/swift_syntax_baseline.json` and `scripts/tests/test_swift_syntax.py`, wired into `scripts/preflight.sh` and a `make swift-syntax` target (commit `b74dd10`). It parses every Swift source with the tree-sitter-swift grammar — 516 files, previously only ad-hoc parsing of the files a change touched — and fails on unterivable syntax and on the same top-level type declared twice in one module. Grammar gaps carry a written reason and an entry is reported stale once its file parses again.
 - Behaviour-preserving source change: `CodeSignatureBuilder.embeddedSize` now names `memberCount` and computes the superblob as 12 header bytes plus 8 bytes per member plus padded members, instead of placing a binary operator at the start of a continuation line.
 - Validation boundary: `make check` passes (130 Python tests plus repository, website and feed checks) and a strict gate run parsed all 516 Swift files with no findings. No Swift 6 toolchain exists in this environment, so `make test` is still blocked: **no Swift compilation, XCTest, simulator, device, or on-device signature validation was performed**, and the gate is a syntax check rather than a type check.
+
+## 2026-12-26 continuation: 30-repository inspection and the free-profile install limit
+
+- Repository state: `arena/a12cfe26-kagistore` at `879cd74`, two commits ahead of
+  `dev` (`9d901e9`), no PR associated with the branch and none created. All 30
+  named repositories were resolved through the GitHub API and inspected at their
+  current heads; licences, vendored components, file composition, test files and
+  CI workflows were recorded per repository in
+  `docs/engineering/source-inspection-2026-12.md`, together with the inspection
+  depth actually reached for each one.
+- Executed evidence: 16 of VexSign's 18 portable `Tools/Validation` scripts pass
+  in this environment; one fails only because the tree was extracted without
+  `.git`, and the native signing-core test cannot compile without OpenSSL 3
+  headers. VexSign's own audit records that its 90-gate suite skips Swift parsing
+  when `swiftc` is absent; that finding is reproduced in the new document, and the
+  injection test it prescribes was added to KagiStore's gate.
+- Adopted: the free-developer-profile installed-app limit diagnosis from
+  illixion/Apparition `85cd669d8b8563bcb2ada927f6950f4737df1460` (`Probe/AppLimit.swift`,
+  MIT). KagiStore now recognises the `installd` refusal, recovers the named apps,
+  strips a team prefix only when it is exactly ten upper-case ASCII letters or
+  digits, and reports which slots to free. Removal and retry machinery were not
+  copied; KagiStore performs no device action. Licence text is at
+  `KagiStoreKit/Dependencies/LICENSE-Apparition` and the adaptation is in `NOTICE`.
+- Rejected on licence or evidence: SideKick, ForgeSign-iOS and DLiPA (no licence),
+  SideInstaller, AltLoad and iLoaderX (custom non-commercial terms), KlyxSign
+  (AGPL-3.0, and the same lineage as VexSign rather than an independent
+  reference). DLiPA, Feather-Installer and Purple-Installer contain no
+  implementation tree at the pinned commits.
+- Validation boundary: `make check` passes (134 script tests with the grammar
+  installed, 130 plus four skips without it) and the strict gate parsed 518 Swift
+  files with no findings. No Swift toolchain exists here, so the new Kit type and
+  its XCTest file are **syntax-verified only**: not type-checked, not compiled,
+  not run. `make test` is still blocked.

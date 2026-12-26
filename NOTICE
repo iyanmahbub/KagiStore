@@ -34,6 +34,16 @@ archive and Mach-O parsers, removes stale bundle seals only when a universal ima
 profiles as untrusted content, verifies the repacked output, and never signs
 or installs it. The repository's GPL-3.0 `LICENSE` applies.
 
+The wording and structure of the device-side free-developer-profile app limit
+reported in `KagiStoreKit/Sources/Installation/Diagnostics/FreeDeveloperProfileAppLimit.swift`
+were identified from `Probe/AppLimit.swift` in illixion/Apparition at commit
+`85cd669d8b8563bcb2ada927f6950f4737df1460`, Copyright 2026 Illixion, licensed
+under the MIT License. The license text is included at
+`KagiStoreKit/Dependencies/LICENSE-Apparition`. KagiStore's parser is an
+independent, standard-library implementation: it prints the recovered bundle
+identifiers as guidance and performs no removal, retry, or device action, so no
+upstream removal/retry machinery is copied.
+
 The bundled Apple root and intermediate certificates, where referenced by URL
 or embedded for chain validation, are the property of Apple Inc. and are used
 only to validate code-signing chains.
