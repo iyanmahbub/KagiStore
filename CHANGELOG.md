@@ -9,6 +9,15 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+### Fixed
+
+- Code-bundle discovery no longer rejects a package that ships a `.bundle`
+  directory with no Info.plist. Such a directory is a resource bundle: the
+  signer seals it with its containing bundle and signs any Mach-O inside it as
+  a loose image, so requiring bundle metadata there failed valid packages. Apps,
+  extensions, frameworks, XPC services and test bundles still require their
+  Info.plist and still fail without one.
+
 - Unified `KagiStoreKit` package covering models, configuration, networking,
   source feeds, archive handling, signing, sideloading, and the device layer.
 - SwiftUI application shell with Discover, Library, Certificates, Tools, and
