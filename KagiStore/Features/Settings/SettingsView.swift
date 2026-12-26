@@ -295,6 +295,9 @@ struct SettingsView: View {
             Button("Export trust profile…") {
                 exportTrustProfile()
             }
+            LabeledContent(
+                "Certificate trust",
+                value: localInstallTrust.isTrusted ? "Trusted" : "Not trusted yet")
         } header: {
             Text("Install")
         } footer: {
@@ -302,6 +305,7 @@ struct SettingsView: View {
                 Text(
                     "The local server supports the on-device OTA handoff after its trust profile is installed. It does not provide an authenticated RemotePairing/RSD device transport; direct device installation remains unavailable."
                 )
+                Text("Certificate trust: \(localInstallTrust.message)")
                 Text("Tunnel unavailable: \(directInstallAvailability.message)")
             }
         }
@@ -310,6 +314,12 @@ struct SettingsView: View {
     private var directInstallAvailability: DirectDeviceInstallAvailability {
         DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
             transportConfigured: false)
+    }
+
+    /// Evaluation is cheap and local, but it touches the keychain, so it is read
+    /// once per body evaluation rather than on every row.
+    private var localInstallTrust: LocalInstallTrust.Status {
+        LocalInstallTrust.evaluate()
     }
 
     private func startLocalServer() {

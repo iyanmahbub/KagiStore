@@ -203,6 +203,18 @@
         </p>
       </li>
       <li>
+        <h3>Trust the local certificate first</h3>
+        <p>
+          iOS fetches an <code>itms-services</code> manifest over HTTPS only, so
+          the on-device handoff serves it from a local certificate authority.
+          Export the trust profile from <strong>Settings → Install → Export trust
+          profile</strong>, install it, then enable full trust for it in
+          <strong>Settings → General → About → Certificate Trust Settings</strong>.
+          KagiStore checks that trust before offering the handoff and says so when
+          it is missing, instead of letting Safari fail with a network error.
+        </p>
+      </li>
+      <li>
         <h3>Open the install link on the device</h3>
         <p>
           An <code>itms-services://?action=download-manifest&amp;url=&hellip;</code>

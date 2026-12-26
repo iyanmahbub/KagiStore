@@ -9,6 +9,12 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Certificate-trust check for the on-device OTA handoff: `LocalInstallTrust`
+  evaluates the served leaf certificate with the same SSL policy and system
+  anchors Safari will use, and delivery refuses with the profile-install
+  instruction when the device does not trust it yet. Settings shows the evaluated
+  state beside the trust-profile export instead of relying on a footnote.
+
 - Remote install links are classified before anything is fetched. An `.ipa`/`.tipa`
   link is a package; a `.plist` link is an OTA manifest, which is fetched under a
   size bound, parsed, and required to name one credential-free HTTPS package asset
