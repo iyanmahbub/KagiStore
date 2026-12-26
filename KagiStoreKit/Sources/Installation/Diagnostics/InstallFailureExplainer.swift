@@ -12,6 +12,14 @@
 public enum InstallFailureExplainer {
     private static let table: [(keywords: [String], guidance: String)] = [
         (
+            ["did not publish a sha-256", "no measured sha-256"],
+            "Nothing was transferred. Ask the source to publish the package's SHA-256, or import the file yourself and check it before signing."
+        ),
+        (
+            ["is not a sha-256"],
+            "The advertised digest cannot be checked against, so the transfer never started. The source has to publish the full 64-character SHA-256."
+        ),
+        (
             ["no authenticated device-session transport", "direct device installation"],
             "Direct device installation needs an authenticated device session, which this build does not ship. Export the signed package or use the OTA handoff instead."
         ),

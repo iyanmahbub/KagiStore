@@ -43,6 +43,19 @@ public struct DownloadIntegrityPolicy: Sendable {
         /// A digest was present but is not a SHA-256.
         case digestMalformed(String)
 
+        /// What the user can do next. A refusal that only says "no" leaves the
+        /// tap unexplained, so every case names the way forward.
+        public var remedy: String {
+            switch self {
+            case .digestMissing:
+                return "Ask the source to publish a SHA-256, or import the file "
+                    + "yourself and check it before signing."
+            case .digestMalformed:
+                return "The source needs to publish the full 64-character "
+                    + "SHA-256 before this package can be downloaded."
+            }
+        }
+
         /// Evidence the caller can show instead of a silent no-op row.
         public var detail: String {
             switch self {

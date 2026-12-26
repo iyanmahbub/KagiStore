@@ -350,6 +350,12 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Starts a plain download with progress observation.
+    ///
+    /// Returns the integrity refusal when the transfer never started. The row
+    /// still appears — carrying the reason — because a tap that vanishes is
+    /// indistinguishable from a broken button, but the caller gets the refusal
+    /// so the surface the user tapped can explain it there.
+    @discardableResult
     func enqueueDownload(
         url: URL, title: String,
         expectedChecksum: String? = nil,
@@ -359,7 +365,7 @@ final class DownloadStore: ObservableObject {
         librarySourceProvenance: LibraryEntry.SourceProvenance? = nil,
         expectedBundleIdentifier: String? = nil,
         expectedVersion: String? = nil
-    ) async {
+    ) async -> DownloadIntegrityPolicy.Refusal? {
         let destination = reserveDownloadDestination(named: url.lastPathComponent)
         let request = DownloadRequest(
             url: url, destination: destination,
@@ -370,13 +376,28 @@ final class DownloadStore: ObservableObject {
             releaseChannel: releaseChannel,
             expectedBundleIdentifier: expectedBundleIdentifier,
             expectedVersion: expectedVersion)
+        // The queue refuses a digest-less source row on its own; asking here as
+        // well keeps the refusal attached to the surface that started it.
+        if case .refused(let refusal) = DownloadIntegrityPolicy.standard.verdict(for: request) {
+            reservedDownloadDestinations.remove(destination)
+            items.append(
+                Item(
+                    id: request.id, title: title, state: .failed(refusal.detail),
+                    installProgress: nil, isInstall: false, speed: nil, eta: nil,
+                    libraryOrigin: libraryOrigin,
+                    librarySourceProvenance: librarySourceProvenance,
+                    expectedBundleIdentifier: expectedBundleIdentifier,
+                    expectedVersion: expectedVersion,
+                    releaseChannel: releaseChannel))
+            return refusal
+        }
         let id = await manager.enqueue(request)
         if let existing = items.first(where: { $0.id == id }) {
             // The actor admitted an identical source/release request. Preserve
             // its original title/provenance and show one actionable row.
             reservedDownloadDestinations.remove(destination)
             await observe(id: id, title: existing.title)
-            return
+            return nil
         }
         items.append(
             Item(
@@ -388,6 +409,7 @@ final class DownloadStore: ObservableObject {
                 expectedVersion: expectedVersion,
                 releaseChannel: releaseChannel))
         await observe(id: id, title: title)
+        return nil
     }
 
     private func reserveDownloadDestination(named name: String) -> URL {

@@ -819,7 +819,7 @@ struct AppDetailsView: View {
         let libraryOrigin = selectedSourceCandidate.map { LibraryEntry.Origin.source($0.source.id) }
         let provenance = selectedSourceProvenance
         Task {
-            await downloadStore.enqueueDownload(
+            let refusal = await downloadStore.enqueueDownload(
                 url: link.url,
                 title: "Download · \(app.name) · \(chosenVersion.versionString)",
                 expectedChecksum: link.checksum,
@@ -831,6 +831,9 @@ struct AppDetailsView: View {
                     ? app.bundleIdentifier : nil,
                 expectedVersion: isSelectedVersionUpdate
                     ? chosenVersion.versionString : nil)
+            if let refusal {
+                sourceStore.noteDownloadRefusal(title: app.name, refusal: refusal)
+            }
             isDownloadingForLibrary = false
             dismiss()
         }

@@ -401,6 +401,36 @@ final class SourceStore: ObservableObject {
     /// Freshness as the feed adapter measured it, never as the request's success implied.
     @Published private(set) var lastFeedResponses: [URL: SourceFeedResponse] = [:]
 
+    /// A download that never started, with the reason and the way forward.
+    ///
+    /// These belong to the source surface rather than the queue: the row in the
+    /// Library says what stopped, and this says which source caused it and what
+    /// that source has to do about it.
+    struct DownloadRefusal: Identifiable, Equatable {
+        let id = UUID()
+        let title: String
+        let detail: String
+        let remedy: String
+        let recordedAt = Date()
+    }
+
+    /// Newest first, capped so a repeatedly tapped row cannot grow unbounded.
+    @Published private(set) var downloadRefusals: [DownloadRefusal] = []
+
+    /// Records a refusal the user can act on, dropping the oldest beyond five.
+    func noteDownloadRefusal(title: String, refusal: DownloadIntegrityPolicy.Refusal) {
+        downloadRefusals.insert(
+            DownloadRefusal(title: title, detail: refusal.detail, remedy: refusal.remedy),
+            at: 0)
+        if downloadRefusals.count > 5 {
+            downloadRefusals.removeLast(downloadRefusals.count - 5)
+        }
+    }
+
+    func dismissDownloadRefusals() {
+        downloadRefusals.removeAll()
+    }
+
     /// Refreshes one source through the feed adapter.
     ///
     /// The adapter wraps `SourceClient`, so conditional requests, the on-disk cache and

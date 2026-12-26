@@ -35,6 +35,27 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !sourceStore.downloadRefusals.isEmpty {
+                    Section {
+                        ForEach(sourceStore.downloadRefusals) { refusal in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(refusal.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(refusal.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.danger)
+                                Text(refusal.remedy)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Dismiss") {
+                            sourceStore.dismissDownloadRefusals()
+                        }
+                    } header: {
+                        Text("Not downloaded")
+                    }
+                }
                 Section("Add a source") {
                     HStack {
                         TextField("https://example.com/feed.json", text: $newSourceURL)

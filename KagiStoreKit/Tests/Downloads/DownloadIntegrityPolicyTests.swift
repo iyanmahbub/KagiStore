@@ -97,6 +97,13 @@ final class DownloadIntegrityPolicyTests: XCTestCase {
             .digestOptional)
     }
 
+    func testEveryRefusalNamesAWayForward() {
+        XCTAssertFalse(DownloadIntegrityPolicy.Refusal.digestMissing.remedy.isEmpty)
+        XCTAssertFalse(DownloadIntegrityPolicy.Refusal.digestMalformed("short").remedy.isEmpty)
+        XCTAssertTrue(
+            DownloadIntegrityPolicy.Refusal.digestMalformed("short").remedy.contains("64"))
+    }
+
     func testRefusalDetailNamesTheMissingDigestRatherThanThePackage() {
         XCTAssertTrue(DownloadIntegrityPolicy.Refusal.digestMissing.detail.contains("SHA-256"))
         XCTAssertTrue(
