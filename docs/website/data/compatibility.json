@@ -31,6 +31,7 @@
     {"id": "export-ipa", "status": "available"},
     {"id": "ipsw-sign-install", "status": "available"},
     {"id": "pairing-file-import", "status": "available"},
+    {"id": "on-device-signer-handoff", "status": "available"},
     {"id": "refresh-installed", "status": "available"},
     {"id": "direct-device-install", "status": "unavailable"},
     {"id": "livecontainer-host", "status": "unavailable"},

@@ -562,12 +562,13 @@ INSTALL = """
         <p><a class="button small ghost" href="#ota">OTA route</a></p>
       </article>
       <article class="card">
-        <h3>I have neither</h3>
+        <h3>I have only my iPhone</h3>
         <p>
-          There is no route that installs an unsigned IPA on iOS. An Apple ID and
-          a signing identity are required by iOS itself, not by KagiStore.
+          One route needs no computer and no paid membership: download the package
+          on the phone and open it in a signing app you already have. It needs that
+          app — iOS installs only what something with a signing identity signed.
         </p>
-        <p><a class="button small ghost" href="faq.html#requirements">Read the FAQ</a></p>
+        <p><a class="button small ghost" href="#computerless">iPhone-only route</a></p>
       </article>
     </div>
   </div>
@@ -759,6 +760,96 @@ __METHODS_SECTION__
     </div>
   </div>
 </section>
+
+<section class="section" id="computerless">
+  <div class="shell">
+    <h2>Only an iPhone</h2>
+    <p class="lead">
+      This route needs no computer, no cable, no pairing file and no paid
+      membership. It has one prerequisite that cannot be removed, and it is
+      stated first because everything else depends on it.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3>The prerequisite: a signing app you already have</h3>
+        <p>
+          iOS installs a package only when a certificate signed it. A website
+          cannot sign, and Safari cannot install an unsigned <code>.ipa</code>, so
+          something on the phone must hold your Apple ID and a signing identity. If
+          you already use an IPA signing app, that is the something. KagiStore does
+          not ship one and does not name one: recommending a particular app would
+          be a claim about software this project does not maintain.
+        </p>
+        <p class="fineprint">
+          If you have neither a signing app nor a computer, there is no supported
+          path on a non-jailbroken device. That is Apple's restriction, not an
+          unfinished feature, and no amount of website work removes it.
+        </p>
+      </li>
+      <li>
+        <h3>A package with a published checksum</h3>
+        <p>
+          The package itself has to come from somewhere. This site publishes one
+          only after it has been measured: <code>scripts/publish_release.py</code>
+          reads the built archive, checks the bundle identifier, version, build and
+          deployment target against this project, refuses an archive that is not
+          signed, and records the SHA-256 of the file it actually hashed. Until a
+          release lists an artifact with a checksum, there is nothing to download
+          here and this page will not pretend otherwise — check the
+          <a href="releases.html">release page</a>, which renders exactly what the
+          metadata contains.
+        </p>
+      </li>
+      <li>
+        <h3>Download it on the phone</h3>
+        <p>
+          Open the release page in Safari on the iPhone and download the
+          <code>.ipa</code>. Choose <em>Save to Files</em> rather than opening it
+          immediately, so a failed handoff does not lose the file.
+        </p>
+      </li>
+      <li>
+        <h3>Hand it to the signing app</h3>
+        <p>
+          In Files, tap the package and choose <em>Share</em>, then the signing app
+          you use. Some signing apps appear in the share sheet, others import from
+          their own file browser; either way the file is copied, not modified.
+        </p>
+      </li>
+      <li>
+        <h3>Sign with your Apple ID and install</h3>
+        <p>
+          The signing app creates or reuses a development certificate and a profile
+          for <code>app.kagistore.ios</code>, signs the package and installs it. On
+          a free Apple ID the profile lasts seven days and three apps can be signed
+          at once. Signing happens entirely in that app; KagiStore is not involved
+          until it launches.
+        </p>
+      </li>
+      <li>
+        <h3>Trust the developer, then launch</h3>
+        <p>
+          If iOS refuses the first launch, open Settings → General → VPN &amp;
+          Device Management, select the developer profile the signing app created,
+          and trust it. Then open KagiStore.
+        </p>
+      </li>
+    </ol>
+    <p class="fineprint">
+      <strong>After seven days:</strong> the development profile expires and the app
+      stops launching. Sign the same package again in the same app and reinstall
+      over the existing copy; a free account cannot renew a profile without
+      re-signing from the app that holds the certificate.
+    </p>
+    <p class="fineprint">
+      <strong>What this route never does:</strong> it does not bypass code signing,
+      does not use an enterprise certificate this project does not hold, and does not
+      claim the install succeeded. The first confirmation that the app runs is the
+      app running.
+    </p>
+  </div>
+</section>
+
 """
 
 

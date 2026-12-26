@@ -20,6 +20,9 @@ whether they ever ran.
 | Profile validator (kind, coverage, team, prefix, certificate, device) | yes | `SigningEligibility` gate, main and nested | written | no | no |
 | IPA/TIPA inspection, library lifecycle | yes | Library, import | written | no | no |
 | Sources, catalog, updates | yes | Today/Games/Apps/Search | written | no | no |
+| Release publishing and measurement (`scripts/publish_release.py`) | yes | `releases.json`, site build, release gate | 13 executed | n/a (Python) | n/a |
+| iPhone-only first-install route | yes | install page, method registry, compatibility copy | site + data checks executed | n/a | no |
+| A published IPA artifact | **no** — nothing to publish | — | — | — | — |
 | Apple Account auth, Anisette, App Store Connect | yes | Accounts, device registration | written | **no** — no network or device evidence | no |
 | Pair-verify handshake | **no** — components only | — | — | — | — |
 | RemotePairing tunnel (TLS-PSK) | **no** | — | — | — | — |

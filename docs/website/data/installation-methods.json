@@ -391,6 +391,39 @@
         "device_verified": false,
         "evidence": "KagiStoreTests/InstallationTests/InstalledAppReconciliationTests.swift"
       }
+    },
+    {
+      "id": "on-device-signer-handoff",
+      "name": "Hand an IPA to a signing app on the device",
+      "summary": "Download the package on the iPhone and open it in a signing app you already have; that app signs it with your Apple ID and installs it.",
+      "channel": "export",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "an IPA signing app already installed on the device, with your Apple ID added to it",
+        "a KagiStore .ipa from a release that publishes one, or one you built yourself"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "This is the only route that needs no computer and no paid membership. It cannot create the signing app: iOS installs a package only when something with a signing identity has signed it.",
+      "steps": [
+        "On this site, check the release page for a package that lists a SHA-256. No package is published for the current version yet, so until one is, this route needs a build of your own.",
+        "In Safari on the iPhone, download the .ipa and keep it in Files.",
+        "In Files, tap the .ipa and choose Share, then the signing app you already use.",
+        "Sign it in that app with your Apple ID, and install from there.",
+        "If iOS refuses the first launch, trust the developer under Settings › General › VPN & Device Management."
+      ],
+      "recovery": "A free Apple ID's development profile lasts seven days. Sign the package again in the same app before it expires; reinstall over the existing app to keep its data.",
+      "doc": "install.html#computerless",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "scripts/tests/test_publish_release.py"
+      }
     }
   ]
 }

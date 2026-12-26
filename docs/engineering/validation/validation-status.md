@@ -9,7 +9,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 | `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
-| `python3 -m unittest discover -s scripts/tests` | `Ran 336 tests … OK (skipped=4)` |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 349 tests … OK (skipped=4)` |
 | `make check` | `preflight: passed` |
 | `git diff --cached --check` | clean |
 
@@ -21,8 +21,9 @@ Exact commands and results, kept current. Dates are when the run happened.
   including the new `CertificateProviderTests`, `ProfileValidatorTests` and
   `SigningEligibilityGateTests` (33 tests across the three).
 - **SwiftPM target validation** — requires a Swift toolchain.
-- **Website build/link checks** — run when the website is touched; not part of the code
-  units above.
+- **Website build/link checks** — run when the website is touched: `build.py`,
+  `check_website.py`, `check_site_data.py` and `check_release_metadata.py` all pass with the
+  iPhone-only install route registered. An actual install on a phone was not performed.
 - **Any device interaction** — no device, no transport implementation, and no permitted
   session mechanism.
 

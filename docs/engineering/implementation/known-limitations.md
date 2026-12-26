@@ -2,6 +2,19 @@
 
 Each entry states the technical reason, what would clear it, and what remains independent.
 
+## 0. A first install needs a signing app or a computer
+
+**Reason.** iOS installs a package only when a certificate iOS trusts signed it. No public
+API lets a web page, or an app that is not yet installed, sign anything. With a free Apple ID
+the two paths are a one-time computer or an on-device signing app the user already has.
+
+**What would clear it.** Nothing available to this project: an authorised distribution
+mechanism that does not require a signature, which Apple does not offer.
+
+**Implemented anyway.** The package publishing pipeline measures and records what it
+published, the site states the prerequisite before the steps, and the registry reports the
+route honestly — including that no artifact is published yet.
+
 ## 1. No authenticated device transport
 
 **Reason.** Both device transports need primitives that are not available to third-party
