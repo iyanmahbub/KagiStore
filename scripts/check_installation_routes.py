@@ -47,6 +47,69 @@ def evaluator_first_install_cases() -> set[str]:
     return set(re.findall(r"\.(\w+)", true_branch))
 
 
+APP_ROOT = REPO_ROOT / "KagiStore"
+
+
+def relative(path: Path) -> str:
+    """A path for a message, whether or not it sits inside the repository."""
+    try:
+        return str(path.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def check_integration(problems: list[str]) -> None:
+    """The evaluator has to be reachable from the app, not only correct."""
+    section = APP_ROOT / "Features" / "Installation" / "FirstInstallationSection.swift"
+    store = APP_ROOT / "App" / "State" / "FirstInstallationStore.swift"
+    environment = APP_ROOT / "App" / "Environment" / "AppEnvironment.swift"
+    injection = APP_ROOT / "KagiStoreApp.swift"
+    install_view = APP_ROOT / "Features" / "Installation" / "InstallationView.swift"
+
+    for path in (section, store):
+        if not path.is_file():
+            problems.append(f"missing {relative(path)}: the evaluator has no screen")
+
+    if section.is_file() and "FirstInstallationEvaluator" in section.read_text(encoding="utf-8") \
+            and "assess(" in section.read_text(encoding="utf-8"):
+        problems.append(
+            "FirstInstallationSection judges routes itself; judgement belongs in KagiStoreKit")
+
+    if not store.is_file() or "FirstInstallationEvaluator.assess" not in store.read_text(
+            encoding="utf-8"):
+        problems.append("FirstInstallationStore does not call the evaluator")
+
+    if environment.is_file():
+        text = environment.read_text(encoding="utf-8")
+        if "let firstInstallationStore: FirstInstallationStore" not in text:
+            problems.append("AppEnvironment does not hold a FirstInstallationStore")
+        if "FirstInstallationStore(" not in text:
+            problems.append("AppEnvironment never constructs the first-installation store")
+    else:
+        problems.append("AppEnvironment is missing")
+
+    if injection.is_file():
+        if "environment.firstInstallationStore" not in injection.read_text(encoding="utf-8"):
+            problems.append("KagiStoreApp never injects the first-installation store")
+    else:
+        problems.append("KagiStoreApp is missing")
+
+    if install_view.is_file():
+        if "FirstInstallationSection()" not in install_view.read_text(encoding="utf-8"):
+            problems.append("the installation screen never shows the first-installation section")
+    else:
+        problems.append("InstallationView is missing")
+
+    # One vocabulary: the identifiers live in the evaluator (and the site), nowhere else.
+    routes = swift_routes()
+    for path in APP_ROOT.rglob("*.swift"):
+        text = path.read_text(encoding="utf-8")
+        for route in routes:
+            if f'"{route}"' in text:
+                problems.append(
+                    f"{relative(path)} re-declares the route identifier '{route}'")
+
+
 def check() -> list[str]:
     problems: list[str] = []
     methods = json.loads(METHODS.read_text(encoding="utf-8"))["methods"]
@@ -79,6 +142,8 @@ def check() -> list[str]:
         # A first installation that needs no computer must name the signer it uses.
         if first and not computer and method.get("pairing") == "none" and not signer_named:
             problems.append(f"{where} needs no computer and no pairing but never says who signs")
+
+    check_integration(problems)
 
     first_install = [method for method in methods if is_first_install(method)]
     if not first_install:

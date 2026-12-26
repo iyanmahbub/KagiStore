@@ -133,3 +133,32 @@ otherwise fails with that sentence, because iOS installs only packages signed by
 
 The app therefore offers no fake button. When the facts say "free account, no computer, no
 signer", the screen shows the refusal above and the routes with their real prerequisites.
+
+## The screen it feeds
+
+The evaluator is not a library ornament. `KagiStore/Features/Installation/FirstInstallationSection.swift`
+opens the Installation hub with its verdict, and `KagiStore/App/State/FirstInstallationStore.swift`
+keeps that verdict current:
+
+- **Measured facts** are read from what the app already holds — imported identities,
+  stored profiles, saved pairing records, the account session, the running iOS version —
+  and shown back as a short list so the user can see what the judgement rests on.
+- **Undetectable facts** are questions, not assumptions. "Can you use a computer now?" and
+  "Is a signing app already on this iPhone?" are two segmented pickers; an unanswered
+  question makes the verdict `needsAnswers` rather than a refusal the facts do not support.
+  The second is undetectable by design: other apps are sandboxed, and probing their schemes
+  would need a declared allow-list plus a cooperating app, so KagiStore asks.
+- **Every first-installation route** is listed with its prerequisites, its reason when
+  unavailable (`Missing: …` / `Not known yet: …`) and the next action. Maintenance routes
+  are omitted, because they run inside KagiStore and are not first installations.
+- **Reassessment** happens when the stores that hold the facts change (`signing.$identities`,
+  `$profiles`, `$accounts`, `pairing.$records`), when an answer changes, and on demand via
+  *Recheck this device*.
+- The section states that KagiStore will not use a shared certificate, so no blocked route
+  invites the user to look for one.
+
+Business judgement stays in `KagiStoreKit` — the section renders `RouteAssessment` and never
+decides availability itself, which `scripts/check_installation_routes.py` now enforces: it
+fails if the section calls the evaluator, if the store stops calling it, if
+`AppEnvironment` stops holding it, if `KagiStoreApp` stops injecting it, if the installation
+screen stops showing it, or if any route identifier is re-declared in the app layer.

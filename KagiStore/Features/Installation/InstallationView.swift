@@ -50,6 +50,8 @@ struct InstallationView: View {
                     Text("Activity overview")
                 }
 
+                FirstInstallationSection()
+
                 InstallTargetSection()
 
                 Section("Continue") {

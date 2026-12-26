@@ -54,6 +54,7 @@ private struct KagiStoreRuntimeRoot: View {
                 .environmentObject(environment.libraryStore)
                 .environmentObject(environment.downloadStore)
                 .environmentObject(environment.signingStore)
+                .environmentObject(environment.firstInstallationStore)
                 .environmentObject(environment.settingsStore)
                 .environmentObject(environment.pairingStore)
                 .environmentObject(environment.packageOptionsStore)

@@ -43,6 +43,8 @@ final class AppEnvironment: ObservableObject {
     let libraryManagementStore: LibraryManagementStore
     let downloadStore: DownloadStore
     let signingStore: SigningStore
+    /// The first-installation verdict, kept current from the stores above.
+    let firstInstallationStore: FirstInstallationStore
     let signingHistoryStore: SigningHistoryStore
     let settingsStore: SettingsStore
     let pairingStore: PairingStore
@@ -170,6 +172,8 @@ final class AppEnvironment: ObservableObject {
             log: log,
             novaDNSDynamicEnabled: { settingsStore.useNovaDNSDynamic })
         self.signingStore = SigningStore(vault: credentialVault, log: log)
+        self.firstInstallationStore = FirstInstallationStore(
+            signing: self.signingStore, pairing: self.pairingStore)
         self.signingHistoryStore = SigningHistoryStore(
             fileURL: Self.workspaceDirectory
                 .appendingPathComponent("signing-history.json"))

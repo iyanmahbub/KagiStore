@@ -23,7 +23,8 @@ whether they ever ran.
 | Release publishing and measurement (`scripts/publish_release.py`) | yes | `releases.json`, site build, release gate | 13 executed | n/a (Python) | n/a |
 | iPhone-only first-install route | yes | install page, method registry, compatibility copy | site + data checks executed | n/a | no |
 | Automatic release → website pipeline | yes | `publish-release.yml`, `release.yml`, site build | 32 executed (Python) | n/a | not run on GitHub |
-| First-installation route evaluator | yes | `FirstInstallationEvaluator.swift`, site registry | 7 executed (Python gate) + Swift tests written, not compiled | n/a | no device |
+| First-installation route evaluator | yes | `FirstInstallationEvaluator.swift`, site registry | 14 executed (Python gate) + 8 Swift tests written, not compiled | n/a | no device |
+| First-installation screen | yes | `FirstInstallationSection.swift`, `FirstInstallationStore.swift`, `AppEnvironment`, `KagiStoreApp`, `InstallationView` | wiring asserted by the gate | n/a | not run in Simulator |
 | Release wiring preflight + rehearsal | yes | `scripts/preflight.sh`, `workflow_dispatch` dry run | 25 executed (Python) | n/a | `--remote` reports default-branch and Actions-permission blockers |
 | A published IPA artifact | **no** — nothing to publish | — | — | — | — |
 | Apple Account auth, Anisette, App Store Connect | yes | Accounts, device registration | written | **no** — no network or device evidence | no |

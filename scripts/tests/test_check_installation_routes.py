@@ -102,3 +102,77 @@ class InstallationRouteGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AppIntegrationTests(unittest.TestCase):
+    """The evaluator has to be reachable from the app, not merely correct in the library."""
+
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        app = Path(self._temp.name) / "KagiStore"
+        sources = {
+            "App/State/FirstInstallationStore.swift": "App/State",
+            "Features/Installation/FirstInstallationSection.swift": "Features/Installation",
+            "Features/Installation/InstallationView.swift": "Features/Installation",
+            "App/Environment/AppEnvironment.swift": "App/Environment",
+        }
+        for relative, directory in sources.items():
+            target = app / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO_ROOT / "KagiStore" / relative, target)
+        shutil.copy(REPO_ROOT / "KagiStore" / "KagiStoreApp.swift", app / "KagiStoreApp.swift")
+        self.app = app
+        self._original = gate.APP_ROOT
+        gate.APP_ROOT = app
+        self.addCleanup(self._restore)
+
+    def _restore(self) -> None:
+        gate.APP_ROOT = self._original
+
+    def problems(self) -> list[str]:
+        found: list[str] = []
+        gate.check_integration(found)
+        return found
+
+    def edit(self, relative: str, old: str, new: str) -> None:
+        path = self.app / relative
+        text = path.read_text()
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new, 1))
+
+    def testTheWiringPasses(self) -> None:
+        self.assertEqual(self.problems(), [])
+
+    def testASectionThatIsNeverShownIsRefused(self) -> None:
+        self.edit("Features/Installation/InstallationView.swift",
+                  "FirstInstallationSection()\n\n                InstallTargetSection()",
+                  "InstallTargetSection()")
+        self.assertIn("never shows the first-installation section", " ".join(self.problems()))
+
+    def testAStoreThatNeverInjectsIsRefused(self) -> None:
+        self.edit("KagiStoreApp.swift",
+                  ".environmentObject(environment.firstInstallationStore)", "")
+        self.assertIn("never injects the first-installation store", " ".join(self.problems()))
+
+    def testAStoreThatSkipsTheEvaluatorIsRefused(self) -> None:
+        path = self.app / "App/State/FirstInstallationStore.swift"
+        text = path.read_text().replace("FirstInstallationEvaluator.assess", "Routes.assess")
+        path.write_text(text)
+        self.assertIn("does not call the evaluator", " ".join(self.problems()))
+
+    def testAnUnregisteredStoreIsRefused(self) -> None:
+        self.edit("App/Environment/AppEnvironment.swift",
+                  "let firstInstallationStore: FirstInstallationStore", "")
+        self.assertIn("does not hold a FirstInstallationStore", " ".join(self.problems()))
+
+    def testADuplicatedRouteIdentifierInTheAppLayerIsRefused(self) -> None:
+        self.edit("Features/Installation/FirstInstallationSection.swift",
+                  "struct FirstInstallationSection: View {",
+                  'struct FirstInstallationSection: View {\n    let duplicated = "development-build"')
+        self.assertIn("re-declares the route identifier", " ".join(self.problems()))
+
+    def testASectionThatJudgesRoutesItselfIsRefused(self) -> None:
+        self.edit("Features/Installation/FirstInstallationSection.swift",
+                  "store.refresh()", "FirstInstallationEvaluator.assess(store.facts)")
+        self.assertIn("judgement belongs in KagiStoreKit", " ".join(self.problems()))
