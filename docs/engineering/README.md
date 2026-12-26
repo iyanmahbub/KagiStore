@@ -24,6 +24,7 @@ executed are not "passing"; a scripted transport is not a device.
 | What exactly was copied or observed? | `sources/source-provenance.md` |
 | How does signing decide it may sign? | `implementation/signing-and-provisioning.md` |
 | How does the first install work without a computer? | `implementation/first-installation.md` |
+| How does a release reach the website? | `implementation/release-automation.md` |
 | What is implemented right now? | `implementation/implementation-status.md` |
 | What platforms and devices? | `implementation/compatibility-matrix.md` |
 | What does not work, and why? | `implementation/known-limitations.md` |

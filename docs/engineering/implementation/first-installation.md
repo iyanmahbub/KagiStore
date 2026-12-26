@@ -62,6 +62,38 @@ the file.
 - The method is `available` in the registry because the handoff path exists and can be
   exercised; it is **not** device-verified, and `validation.device_verified` is `false`.
 
+## What the four sources actually do, and what that changes
+
+Read at the pins in `sources/source-register.md`. AltLoad's own README is the clearest
+statement of the bootstrap problem, and it names three routes for **installing AltLoad
+itself**:
+
+1. **Direct install with a shared certificate**, accepted through a DNS configuration
+   profile — the README says plainly that it "uses a shared certificate, so it can be
+   revoked".
+2. **AltStore or SideStore**, which the user must already run.
+3. **The user's own signer**, given the published `AltLoad.ipa`.
+
+It separately documents an `altpair` command that installs AltLoad from a computer. The
+README also notes that on iOS 27 a system flow (Settings › Privacy & Security › Developer
+Mode › Pair with AltLoad) replaces the pairing file that iOS 17.4–26 needs from a computer.
+
+Three conclusions, kept apart because they are three different questions:
+
+- **AltLoad's own first install** is not computerless for free accounts either: it is a
+  shared certificate (which KagiStore does not have and could not obtain legitimately), an
+  existing store, or a computer.
+- **AltLoad installing other apps** works because AltLoad is already installed, is paired,
+  and holds the user's certificate. That is the same position KagiStore is in *after* it is
+  installed — which is why KagiStore's own signing and install work proceeds normally.
+- **iOS 27's pairing flow removes the pairing-file prerequisite, not the signature
+  prerequisite.** A free-account install still needs something on the device that holds the
+  certificate.
+
+KagiStore therefore offers the route it can actually honour (hand the package to a signing
+app the user already has), states the shared-certificate route is not offered, and does not
+pretend a website can sign.
+
 ## After installation
 
 The app is not involved in its own first install. Once it launches, signing, provisioning and

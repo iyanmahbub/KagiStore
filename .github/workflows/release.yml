@@ -100,51 +100,19 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          SHA256: ${{ steps.digest.outputs.sha256 }}
           IPA_FILENAME: ${{ steps.digest.outputs.filename }}
         run: |
+          # One writer for release metadata. The package is measured here, not described:
+          # scripts/publish_release.py refuses an unsigned archive, a version or build that
+          # disagrees with the package, and a deployment target below the project minimum.
           python3 scripts/release_checksums.py "build/$IPA_FILENAME" > build/checksums.txt
           cat build/checksums.txt
-          python3 - <<'PY'
-          import json, os, pathlib, subprocess
-          path = pathlib.Path("docs/website/data/releases.json")
-          data = json.loads(path.read_text(encoding="utf-8"))
-          version = os.environ["VERSION"]
-          filename = os.environ["IPA_FILENAME"]
-          digest = os.environ["SHA256"]
-          tag = os.environ.get("GITHUB_REF_NAME", f"v{version}")
-          repo = os.environ.get("GITHUB_REPOSITORY", "iyanmahbub/KagiStore")
-          url = f"https://github.com/{repo}/releases/download/{tag}/{filename}"
-          entry = next(
-              (item for item in data["releases"] if item.get("version") == version),
-              None)
-          body = {
-              "version": version,
-              "build": os.environ.get("GITHUB_RUN_NUMBER", "1"),
-              "date": subprocess.run(
-                  ["date", "-u", "+%Y-%m-%d"], capture_output=True, text=True,
-                  check=True).stdout.strip(),
-              "channel": "adhoc",
-              "status": "unverified",
-              "summary": (
-                  f"Signed with the release identity configured for this workflow. "
-                  f"Verification of the exported package against a device is still "
-                  f"required."),
-              "notes": ["Built by the release workflow from the tagged commit."],
-              "artifacts": [{
-                  "name": filename,
-                  "kind": "ipa",
-                  "url": url,
-                  "sha256": digest,
-                  "verified": False,
-              }],
-          }
-          if entry is None:
-              data["releases"].append(body)
-          else:
-              entry.update(body)
-          path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-          PY
+          python3 scripts/publish_release.py \
+            --ipa "build/$IPA_FILENAME" \
+            --from-archive \
+            --tag "${GITHUB_REF_NAME}" \
+            --channel adhoc \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${IPA_FILENAME}"
           python3 scripts/check_release_metadata.py
 
       - name: Create release
@@ -178,6 +146,20 @@ jobs:
           git add docs/website/source.json docs/website/data/releases.json
           git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
           git push
+
+      - name: Ask the publish workflow to deploy the site
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Runs started by GITHUB_TOKEN do not trigger other workflows' `release`
+          # events, so the page would sit at the previous release. A repository
+          # dispatch is the documented exception and starts publish-release.yml,
+          # which re-measures the asset and deploys.
+          gh api "repos/${GITHUB_REPOSITORY}/dispatches" \
+            -f event_type=release-published \
+            -f "client_payload[tag]=${TAG}"
 
       - name: Remove the signing identity
         if: always()

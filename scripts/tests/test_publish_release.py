@@ -238,6 +238,125 @@ class PublishReleaseTests(unittest.TestCase):
         self.assertEqual(exit_code, 1)
         self.assertEqual(json.loads(metadata_path.read_text())["releases"][0]["status"], "unverified")
 
+class ArchiveIdentityTests(unittest.TestCase):
+    """Publishing takes the version from the package, not from the caller."""
+
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.directory = Path(self._temp.name)
+
+    def metadata_file(self) -> Path:
+        path = self.directory / "releases.json"
+        path.write_text(json.dumps(base_metadata(), indent=2))
+        return path
+
+    def run_cli(self, *arguments: str) -> int:
+        return publish.main(list(arguments))
+
+    def testTheArchiveSuppliesVersionAndBuild(self) -> None:
+        ipa = make_ipa(self.directory, version="2.1.0", build="42")
+        metadata = self.metadata_file()
+        exit_code = self.run_cli(
+            "--ipa", str(ipa), "--from-archive", "--channel", "adhoc",
+            "--url", GOOD_URL.replace("v1.0.0", "v2.1.0"),
+            "--metadata", str(metadata), "--date", "2026-12-26")
+        self.assertEqual(exit_code, 0)
+        entry = json.loads(metadata.read_text())["releases"][1]
+        self.assertEqual(entry["version"], "2.1.0")
+        self.assertEqual(entry["build"], "42")
+        self.assertEqual(entry["status"], "verified")
+
+    def testATagThatNamesAnotherVersionIsRefused(self) -> None:
+        ipa = make_ipa(self.directory, version="2.1.0", build="42")
+        metadata = self.metadata_file()
+        before = metadata.read_text()
+        exit_code = self.run_cli(
+            "--ipa", str(ipa), "--from-archive", "--tag", "v2.0.0",
+            "--channel", "adhoc", "--url", GOOD_URL, "--metadata", str(metadata))
+        self.assertEqual(exit_code, 1)
+        self.assertEqual(metadata.read_text(), before)
+
+    def testATagThatAgreesIsAccepted(self) -> None:
+        ipa = make_ipa(self.directory, version="1.0.0", build="1")
+        metadata = self.metadata_file()
+        self.assertEqual(
+            self.run_cli(
+                "--ipa", str(ipa), "--from-archive", "--tag", "v1.0.0",
+                "--channel", "adhoc", "--url", GOOD_URL,
+                "--metadata", str(metadata), "--date", "2026-12-26"),
+            0)
+
+    def testAnExplicitVersionThatDisagreesWithThePackageIsRefused(self) -> None:
+        ipa = make_ipa(self.directory, version="1.0.0", build="1")
+        metadata = self.metadata_file()
+        self.assertEqual(
+            self.run_cli(
+                "--ipa", str(ipa), "--version", "1.2.3", "--build", "1",
+                "--channel", "adhoc", "--url", GOOD_URL, "--metadata", str(metadata)),
+            1)
+
+    def testPublishingTheSameAssetTwiceChangesNothing(self) -> None:
+        ipa = make_ipa(self.directory)
+        metadata = self.metadata_file()
+        arguments = [
+            "--ipa", str(ipa), "--from-archive", "--channel", "adhoc",
+            "--url", GOOD_URL, "--metadata", str(metadata), "--date", "2026-12-26",
+        ]
+        self.assertEqual(self.run_cli(*arguments), 0)
+        first = metadata.read_text()
+        self.assertEqual(self.run_cli(*arguments), 0)
+        self.assertEqual(metadata.read_text(), first)
+
+
+class RollbackTests(unittest.TestCase):
+    """A bad publish can be withdrawn without disturbing anything else."""
+
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp.cleanup)
+        self.directory = Path(self._temp.name)
+        ipa = make_ipa(self.directory)
+        measurement, problems = publish.measure(ipa, BUNDLE, "1.0.0", "1", "17.0")
+        assert measurement is not None and not problems
+        self.published = publish.apply_release(
+            base_metadata(), measurement, GOOD_URL, "adhoc", [], "2026-12-26")
+
+    def testWithdrawingTheOnlyArtifactStopsTheEntryClaimingToBeVerified(self) -> None:
+        withdrawn, changed = publish.remove_artifact(self.published, GOOD_URL)
+        self.assertTrue(changed)
+        entry = withdrawn["releases"][1]
+        self.assertEqual(entry["artifacts"], [])
+        self.assertEqual(entry["status"], "unverified")
+        self.assertEqual(withdrawn["releases"][0]["summary"], "Earlier entry that must survive publishing.")
+
+    def testWithdrawingOneOfTwoArtifactsKeepsTheReleaseVerified(self) -> None:
+        second = GOOD_URL.replace("KagiStore.ipa", "KagiStore-other.ipa")
+        both = json.loads(json.dumps(self.published))
+        both["releases"][1]["artifacts"].append(
+            {"name": "KagiStore-other.ipa", "url": second, "sha256": "a" * 64,
+             "sizeBytes": 1, "verified": True})
+        withdrawn, changed = publish.remove_artifact(both, GOOD_URL)
+        self.assertTrue(changed)
+        self.assertEqual(withdrawn["releases"][1]["status"], "verified")
+        self.assertEqual(len(withdrawn["releases"][1]["artifacts"]), 1)
+
+    def testWithdrawingAnUnknownUrlChangesNothing(self) -> None:
+        withdrawn, changed = publish.remove_artifact(self.published, "https://example.com/x.ipa")
+        self.assertFalse(changed)
+        self.assertEqual(json.dumps(withdrawn), json.dumps(self.published))
+
+    def testWithdrawalIsReachableFromTheCommandLineAndIdempotent(self) -> None:
+        metadata = self.directory / "releases.json"
+        metadata.write_text(json.dumps(self.published, indent=2))
+        self.assertEqual(
+            publish.main(["--remove-url", GOOD_URL, "--metadata", str(metadata)]), 0)
+        first = metadata.read_text()
+        self.assertEqual(json.loads(first)["releases"][1]["status"], "unverified")
+        self.assertEqual(
+            publish.main(["--remove-url", GOOD_URL, "--metadata", str(metadata)]), 0)
+        self.assertEqual(metadata.read_text(), first)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -94,6 +94,73 @@ def _at_least(candidate: str, minimum: str) -> bool:
     return left >= right
 
 
+def read_identity(ipa: Path, expected_bundle: str) -> tuple[dict[str, str] | None, list[str]]:
+    """Reads the bundle identifier, version, build and deployment target from the archive.
+
+    The archive is the authority for what it is. A workflow should not have to be told the
+    version of the package it just built, and if it is told, the two must agree.
+    """
+    if not ipa.is_file():
+        return None, [f"no file at {ipa}"]
+    try:
+        archive = zipfile.ZipFile(ipa)
+    except zipfile.BadZipFile:
+        return None, ["the package is not a zip archive"]
+    with archive:
+        names = archive.namelist()
+        apps = sorted(
+            {
+                name.split("/")[1]
+                for name in names
+                if name.startswith("Payload/") and name.count("/") >= 2
+                and name.split("/")[1].endswith(".app")
+            })
+        if len(apps) != 1:
+            return None, [
+                f"the package must contain exactly one Payload/…app bundle, found {len(apps)}"]
+        plist_name = f"Payload/{apps[0]}/Info.plist"
+        if plist_name not in names:
+            return None, [f"{plist_name} is missing"]
+        try:
+            info = plistlib.loads(archive.read(plist_name))
+        except Exception as error:  # noqa: BLE001 — any parse failure is the same answer
+            return None, [f"{plist_name} is unreadable: {error}"]
+    fields = {
+        "bundleIdentifier": str(info.get("CFBundleIdentifier", "")),
+        "version": str(info.get("CFBundleShortVersionString", "")),
+        "build": str(info.get("CFBundleVersion", "")),
+        "minimumOSVersion": str(info.get("MinimumOSVersion", "")),
+    }
+    problems: list[str] = []
+    if fields["bundleIdentifier"] != expected_bundle:
+        problems.append(
+            f"the package is {fields['bundleIdentifier']!r}, not {expected_bundle!r}")
+    for key in ("version", "build", "minimumOSVersion"):
+        if not fields[key]:
+            problems.append(f"the package declares no {key}")
+    return (fields if not problems else None), problems
+
+
+def remove_artifact(metadata: dict[str, Any], url: str) -> tuple[dict[str, Any], bool]:
+    """Withdraws one artifact, keeping every other release untouched.
+
+    Rollback for a bad publish is usually a revert, but a revert cannot withdraw a single
+    artifact from a release that is otherwise sound. An entry left with no verified
+    artifact stops claiming to be verified.
+    """
+    updated = json.loads(json.dumps(metadata))
+    changed = False
+    for entry in updated.get("releases", []):
+        artifacts = entry.get("artifacts", [])
+        kept = [item for item in artifacts if item.get("url") != url]
+        if len(kept) != len(artifacts):
+            changed = True
+            entry["artifacts"] = kept
+            if not any(item.get("verified") for item in kept):
+                entry["status"] = "unverified"
+    return updated, changed
+
+
 def measure(
     ipa: Path, expected_bundle: str, version: str, build: str, minimum_ios: str
 ) -> tuple[Measurement | None, list[str]]:
@@ -242,11 +309,21 @@ def apply_release(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ipa", required=True, type=Path)
-    parser.add_argument("--version", required=True)
-    parser.add_argument("--build", required=True)
-    parser.add_argument("--channel", required=True, choices=sorted(["testflight", "adhoc", "ota", "development"]))
-    parser.add_argument("--url", required=True)
+    parser.add_argument("--ipa", type=Path, help="the built package to publish")
+    parser.add_argument("--version", help="defaults to the archive's own version")
+    parser.add_argument("--build", help="defaults to the archive's own build")
+    parser.add_argument(
+        "--from-archive", action="store_true",
+        help="read version and build from the package instead of being told them")
+    parser.add_argument(
+        "--tag",
+        help="the release tag being published; a v<version> tag must agree with the package")
+    parser.add_argument("--date", help="ISO date for a new entry; defaults to today")
+    parser.add_argument(
+        "--remove-url",
+        help="withdraw a previously published artifact URL and exit; nothing else changes")
+    parser.add_argument("--channel", choices=sorted(["testflight", "adhoc", "ota", "development"]))
+    parser.add_argument("--url")
     parser.add_argument("--note", action="append", default=[], help="repeatable")
     parser.add_argument("--metadata", type=Path, default=RELEASES_PATH)
     parser.add_argument("--dry-run", action="store_true")
@@ -256,6 +333,53 @@ def main(argv: list[str] | None = None) -> int:
     compatibility = json.loads(COMPATIBILITY_PATH.read_text())
     expected_bundle = metadata.get("bundleIdentifier")
     minimum_ios = str(compatibility.get("ios", {}).get("minimum", "17.0"))
+
+    if arguments.remove_url:
+        updated, changed = remove_artifact(metadata, arguments.remove_url)
+        if not changed:
+            print("publish_release: that URL is not published; nothing to do", file=sys.stderr)
+            return 0
+        rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
+        if arguments.dry_run:
+            print(rendered)
+            return 0
+        arguments.metadata.write_text(rendered)
+        print(f"publish_release: withdrew {arguments.remove_url}")
+        return 0
+
+    if arguments.ipa is None:
+        print("publish_release: --ipa is required unless --remove-url is given", file=sys.stderr)
+        return 1
+    if not arguments.channel or not arguments.url:
+        print("publish_release: --channel and --url are required when publishing", file=sys.stderr)
+        return 1
+
+    if arguments.from_archive or not (arguments.version and arguments.build):
+        identity, problems = read_identity(arguments.ipa, expected_bundle)
+        if identity is None:
+            for problem in problems:
+                print(f"publish_release: {problem}", file=sys.stderr)
+            return 1
+        if arguments.version and arguments.version != identity["version"]:
+            print(
+                "publish_release: --version disagrees with the package "
+                f"({identity['version']})", file=sys.stderr)
+            return 1
+        if arguments.build and arguments.build != identity["build"]:
+            print(
+                "publish_release: --build disagrees with the package "
+                f"({identity['build']})", file=sys.stderr)
+            return 1
+        arguments.version = identity["version"]
+        arguments.build = identity["build"]
+
+    if arguments.tag:
+        tag_version = arguments.tag[1:] if arguments.tag.startswith("v") else arguments.tag
+        if tag_version != arguments.version:
+            print(
+                f"publish_release: tag {arguments.tag} names {tag_version}, "
+                f"the package is {arguments.version}", file=sys.stderr)
+            return 1
 
     validator = _release_validator()
     url_problem = validator.check_url(arguments.url)
@@ -277,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         arguments.url,
         arguments.channel,
         arguments.note,
-        date.today().isoformat(),
+        arguments.date or date.today().isoformat(),
     )
     rendered = json.dumps(updated, indent=2, ensure_ascii=False) + "\n"
     if arguments.dry_run:

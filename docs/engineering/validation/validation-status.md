@@ -9,7 +9,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 | `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
-| `python3 -m unittest discover -s scripts/tests` | `Ran 349 tests … OK (skipped=4)` |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 359 tests … OK (skipped=4)` |
 | `make check` | `preflight: passed` |
 | `git diff --cached --check` | clean |
 

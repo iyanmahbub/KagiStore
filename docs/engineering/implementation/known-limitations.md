@@ -15,6 +15,16 @@ mechanism that does not require a signature, which Apple does not offer.
 published, the site states the prerequisite before the steps, and the registry reports the
 route honestly — including that no artifact is published yet.
 
+## 0b. The release automation has never run on GitHub
+
+**Reason.** The measurement, the recording, the refusals, the rollback and the site rebuild
+are executed by tests here; the workflow itself needs a GitHub runner and a signed asset,
+neither of which exists in this environment.
+
+**What would clear it.** One tagged release built with the repository's signing secrets, or a
+manually uploaded signed package on a release — then reading the workflow run and the
+deployed page.
+
 ## 1. No authenticated device transport
 
 **Reason.** Both device transports need primitives that are not available to third-party
