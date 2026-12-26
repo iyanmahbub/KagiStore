@@ -131,6 +131,26 @@ class WorkflowPreflightTests(unittest.TestCase):
         joined = " ".join(self.problems())
         self.assertIn("does not deploy Pages itself", joined)
 
+    def testTheDeployJobMustDependOnThePublishJob(self) -> None:
+        self.edit("publish-release.yml", "    needs: publish\n", "")
+        self.assertIn(
+            "the deploy job does not depend on the publish job, so it can deploy nothing",
+            self.problems())
+
+    def testTheDeployJobMustNotRunDuringARehearsal(self) -> None:
+        self.edit("publish-release.yml", "    if: ${{ !inputs.dry_run }}\n", "")
+        self.assertIn("the deploy job would run during a rehearsal", self.problems())
+
+    def testTheEnvironmentMustNotGateMeasurement(self) -> None:
+        self.edit(
+            "publish-release.yml",
+            "    name: Measure and record\n",
+            "    name: Measure and record\n    environment:\n      name: github-pages\n")
+        self.assertIn(
+            "the publish job carries an environment, so a rehearsal would wait for its "
+            "protection rules instead of measuring",
+            self.problems())
+
     def testARollbackPathMustExist(self) -> None:
         self.edit("publish-release.yml", "workflow_dispatch:", "no_manual_entry:")
         joined = " ".join(self.problems())

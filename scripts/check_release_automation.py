@@ -164,6 +164,24 @@ def check_deployment(problems: list[str]) -> None:
     deploy = text.find("deploy-pages")
     if commit == -1 or deploy == -1 or deploy < commit:
         problems.append("publish-release.yml deploys before committing, so it ships stale pages")
+    # The deployment lives in its own job: it needs the publish job to have finished, and
+    # it carries the github-pages environment. Measurement must not, because a rehearsal
+    # behind environment protection rules would never run.
+    if "  deploy:" not in text:
+        problems.append("publish-release.yml has no separate deploy job")
+        return
+    deploy_job = text[text.index("  deploy:") :]
+    publish_job = text[text.index("  publish:") : text.index("  deploy:")]
+    if "needs: publish" not in deploy_job:
+        problems.append("the deploy job does not depend on the publish job, so it can deploy nothing")
+    if "environment:" not in deploy_job:
+        problems.append("the deploy job has no github-pages environment")
+    if "!inputs.dry_run" not in deploy_job:
+        problems.append("the deploy job would run during a rehearsal")
+    if "environment:" in publish_job:
+        problems.append(
+            "the publish job carries an environment, so a rehearsal would wait for its "
+            "protection rules instead of measuring")
 
 
 def check_rollback(problems: list[str]) -> None:

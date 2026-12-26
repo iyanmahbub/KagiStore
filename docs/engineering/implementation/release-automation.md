@@ -55,6 +55,18 @@ changes nothing in the repository. The workflow exposes the same rehearsal as
 `workflow_dispatch` inputs (`tag`, `dry_run`, `asset_path`), where every writing step and the
 deployment are guarded by `if: ${{ !inputs.dry_run }}`.
 
+## Two jobs, because measurement must not wait for a deployment
+
+The publish job measures, records and commits. The deploy job `needs: publish`, carries the
+`github-pages` environment and is guarded by `!inputs.dry_run`. Separating them is not
+tidiness: while the environment sat on the single job, any protection rule on `github-pages`
+would have stopped a rehearsal at the first step, and the rehearsal exists precisely to run
+without deploying.
+
+`pages.yml` also deploys on pushes to `dev` now, not only `main`/`master`: the default branch
+is `dev`, so a release commit landing there previously would not have reached the site through
+that workflow.
+
 ## Live state, as measured
 
 `--remote` on this branch reports two blockers, and both are real:
@@ -62,7 +74,9 @@ deployment are guarded by `if: ${{ !inputs.dry_run }}`.
 | Finding | Consequence |
 | --- | --- |
 | `publish-release.yml` is not on the default branch (`dev`) | A `release` event only runs workflows from the default branch, so nothing fires until this branch lands there |
-| This token cannot read repository Actions permissions (HTTP 403) | Workflow runs, secrets and dispatches cannot be verified from here |
+| `GET /repos/{owner}/{repo}/actions/permissions` → **403** | Repository Actions permissions and secrets are unreadable here |
+| `gh workflow view publish-release.yml` → **404** | The workflow is not dispatchable: a `workflow_dispatch` can only run a file that exists on the default branch |
+| No release exists (`gh release list` → empty) and no `.ipa` exists in the tree | There is no signed package to rehearse with, and none may be invented |
 
 Notes it also reports: default branch is `dev`; Pages `build_type` is `workflow`, which is
 consistent with deploying an artifact from a job rather than from a branch source.

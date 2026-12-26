@@ -49,11 +49,8 @@ concurrency:
 
 jobs:
   publish:
-    name: Measure, record and deploy
+    name: Measure and record
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,12 +183,23 @@ jobs:
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
+  deploy:
+    name: Deploy the website
+    needs: publish
+    # A rehearsal measures and stops: no commit means nothing new to deploy, and the
+    # environment below stays untouched.
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-        if: ${{ !inputs.dry_run }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: ${{ !inputs.dry_run }}
         with:
           path: docs/website
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        if: ${{ !inputs.dry_run }}
