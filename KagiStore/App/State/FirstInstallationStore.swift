@@ -97,6 +97,20 @@ final class FirstInstallationStore: ObservableObject {
     /// Judges every handoff route against one measured package. A package is only offered
     /// to another app while every route that sends it agrees — and none of these verdicts
     /// say the package is installed, because a handoff is not an installation.
+    /// One plan for one package, built from the routes this store holds.
+    ///
+    /// The store does not second-guess the engine: discovery, ordering and the
+    /// fallback set come from the same code the app and its tests share, so a
+    /// screen cannot drift into offering a route the engine would refuse.
+    func unifiedPlan(
+        for package: InstallMethodPackage,
+        facts: DeviceFacts,
+        preferring environment: InstallEnvironment? = nil
+    ) -> Result<InstallPlan, InstallPlanningRefusal> {
+        UnifiedInstallEngine(adapters: installMethods, facts: facts)
+            .plan(package, preferring: environment)
+    }
+
     func assessHandoff(for package: InstallMethodPackage?) {
         guard let package else {
             handoffVerdicts = [:]
