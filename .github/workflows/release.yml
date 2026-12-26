@@ -30,27 +30,54 @@ jobs:
           IPA_FILENAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["ipa_filename"])')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "ipa_filename=$IPA_FILENAME" >> "$GITHUB_OUTPUT"
-
-      - name: Check signing configuration
-        run: |
-          # The export step signs with a real Apple identity. Without one the
-          # archive cannot be exported, so say that here instead of failing
-          # inside xcodebuild with an opaque error.
-          if [[ -z "${APPLE_TEAM_ID:-}" && -z "${APPLE_CERT_P12_BASE64:-}" ]]; then
-            echo "::error title=Signing not configured::Add the signing secrets described in docs/installation/release-workflow.md, or build locally. An unsigned archive cannot be exported for installation."
-            exit 1
+          # Only a tag names a published asset path. A dispatched run from a
+          # branch builds and checks the package but publishes nothing, because
+          # `releases/download/<branch>/...` is not a URL any release serves.
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Build only::This run is not on a tag, so no release, asset or metadata change is published."
           fi
+
+      - name: Prepare the signing identity
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROFILE_BASE64: ${{ secrets.APPLE_PROFILE_BASE64 }}
+          APPLE_KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+        run: |
+          # Imports the certificate into a temporary keychain, unlocks it for
+          # codesign, and installs the provisioning profile — or stops here with
+          # the missing piece named. Idempotent; the keychain is removed on exit.
+          ./scripts/ci_signing_setup.sh \
+            --keychain "${RUNNER_TEMP:-/tmp}/signing.keychain-db" \
+            --keep-keychain
 
       - name: Build IPA
         env:
           IPA_FILENAME: ${{ steps.version.outputs.ipa_filename }}
         run: |
+          # The package URL names the tagged asset: `latest` moves, and an OTA
+          # manifest that points at a moving target can hand a device a package
+          # whose digest was published for a different build.
+          MANIFEST_ARGUMENTS=()
+          if [[ "${{ steps.version.outputs.publish }}" == "true" ]]; then
+            MANIFEST_ARGUMENTS=(
+              --package-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${IPA_FILENAME}"
+              --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.plist"
+            )
+          fi
           ./scripts/build_ipa.sh \
             --configuration Release \
+            --export-method ad-hoc \
+            --team-id "${DEVELOPMENT_TEAM:?ci_signing_setup did not export DEVELOPMENT_TEAM}" \
+            --profile-specifier "${PROVISIONING_PROFILE_SPECIFIER:?ci_signing_setup did not export PROVISIONING_PROFILE_SPECIFIER}" \
+            --keychain "${SIGNING_KEYCHAIN:?ci_signing_setup did not export SIGNING_KEYCHAIN}" \
             --version "${{ steps.version.outputs.version }}" \
             --build "${GITHUB_RUN_NUMBER:-1}" \
-            --package-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${IPA_FILENAME}" \
-            --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.plist"
+            "${MANIFEST_ARGUMENTS[@]}"
 
       - name: Compute checksum and size
         id: digest
@@ -69,25 +96,8 @@ jobs:
             --sha256 "${{ steps.digest.outputs.sha256 }}" \
             --size "${{ steps.digest.outputs.size }}"
 
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="${GITHUB_REF_NAME:-v${{ steps.version.outputs.version }}}"
-          APP_DISPLAY_NAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["display_name"])')
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --title "$APP_DISPLAY_NAME ${{ steps.version.outputs.version }}" \
-              --generate-notes
-          fi
-          gh release upload "$TAG" \
-            "build/${{ steps.digest.outputs.filename }}" \
-            build/manifest.plist \
-            build/checksums.txt \
-            docs/website/source.json \
-            --clobber
-
       - name: Write checksum statement and release metadata
+        if: steps.version.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           SHA256: ${{ steps.digest.outputs.sha256 }}
@@ -137,7 +147,27 @@ jobs:
           PY
           python3 scripts/check_release_metadata.py
 
+      - name: Create release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME:-v${{ steps.version.outputs.version }}}"
+          APP_DISPLAY_NAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["display_name"])')
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "$APP_DISPLAY_NAME ${{ steps.version.outputs.version }}" \
+              --generate-notes
+          fi
+          gh release upload "$TAG" \
+            "build/${{ steps.digest.outputs.filename }}" \
+            build/manifest.plist \
+            build/checksums.txt \
+            docs/website/source.json \
+            --clobber
+
       - name: Commit refreshed feed
+        if: steps.version.outputs.publish == 'true'
         run: |
           if git diff --quiet docs/website/source.json docs/website/data/releases.json; then
             echo "feed unchanged"
@@ -148,3 +178,15 @@ jobs:
           git add docs/website/source.json docs/website/data/releases.json
           git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
           git push
+
+      - name: Remove the signing identity
+        if: always()
+        run: |
+          # Runs even after a failure: a leftover keychain on a runner holds the
+          # private key until the machine is recycled.
+          security delete-keychain "${RUNNER_TEMP:-/tmp}/signing.keychain-db" >/dev/null 2>&1 || true
+          # PROVISIONING_PROFILE_UUID is exported by the setup step; it is absent
+          # only when setup never ran, in which case there is nothing to remove.
+          if [[ -n "${PROVISIONING_PROFILE_UUID:-}" ]]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROVISIONING_PROFILE_UUID}.mobileprovision" || true
+          fi

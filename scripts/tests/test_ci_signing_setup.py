@@ -30,6 +30,9 @@ PROFILE_NAME = "KagiStore Ad Hoc"
 
 SECURITY_STUB = """#!/usr/bin/env bash
 set -euo pipefail
+if [[ -n "${STUB_LOG:-}" ]]; then
+  printf '%s\\n' "$*" >> "$STUB_LOG"
+fi
 case "$1" in
   cms)
     # -D -i <profile>: print the plist embedded in the profile.
@@ -159,6 +162,44 @@ class SigningSetupTests(unittest.TestCase):
         # The keychain lives in the script's temporary directory, which the
         # cleanup trap removes together with the decoded secrets.
         self.assertEqual(list(self.root.glob("kagistore-signing*")), [])
+
+    def test_deletes_the_keychain_by_default(self):
+        log = self.root / "security.log"
+        result = self.run_script(STUB_LOG=str(log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("delete-keychain", log.read_text())
+
+    def test_keep_keychain_leaves_it_for_the_build(self):
+        log = self.root / "security.log"
+        environment = {"STUB_LOG": str(log)}
+        result = subprocess.run(
+            [
+                "bash",
+                str(SCRIPT),
+                "--dry-run",
+                "--keep-keychain",
+                "--profile-directory",
+                str(self.profile_directory),
+            ],
+            capture_output=True,
+            text=True,
+            env={
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "HOME": str(self.root),
+                "KAGISTORE_SIGNING_TEST_MODE": "1",
+                "APPLE_TEAM_ID": TEAM,
+                "APPLE_CERT_P12_BASE64": base64.b64encode(b"fake-p12").decode(),
+                "APPLE_CERT_PASSWORD": "cert-password",
+                "APPLE_PROFILE_BASE64": base64.b64encode(make_profile()).decode(),
+                **environment,
+            },
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(
+            "delete-keychain",
+            log.read_text() if log.exists() else "",
+            "the keychain must survive the setup step when --keep-keychain is set")
 
     def test_can_remove_the_installed_profile_on_exit(self):
         result = subprocess.run(

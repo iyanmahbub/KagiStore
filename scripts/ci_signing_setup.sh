@@ -20,8 +20,9 @@
 #                              a random one is generated when unset)
 #   GITHUB_ENV                 when set, derived values are exported to later steps
 #
-# The keychain is deleted on exit. The profile is left in place, because the
-# export step needs it; pass --remove-profile-on-exit to clean it up as well.
+# The keychain is deleted on exit unless --keep-keychain is passed; CI keeps it
+# for the build and export steps and deletes it in a final cleanup step. The
+# profile is left in place for the same reason, and removed by that cleanup step.
 #
 # Nothing secret is printed: values are length-checked and hashed, never echoed.
 
@@ -34,6 +35,7 @@ KEYCHAIN_PATH=""
 PROFILE_DIRECTORY="${HOME}/Library/MobileDevice/Provisioning Profiles"
 REMOVE_PROFILE_ON_EXIT="no"
 DRY_RUN="no"
+KEEP_KEYCHAIN="no"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -41,6 +43,7 @@ while [[ $# -gt 0 ]]; do
     --profile-directory) PROFILE_DIRECTORY="$2"; shift 2 ;;
     --remove-profile-on-exit) REMOVE_PROFILE_ON_EXIT="yes"; shift ;;
     --dry-run) DRY_RUN="yes"; shift ;;
+    --keep-keychain) KEEP_KEYCHAIN="yes"; shift ;;
     -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci_signing_setup: unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -96,7 +99,9 @@ INSTALLED_PROFILE=""
 
 cleanup() {
   local status=$?
-  security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+  if [[ "$KEEP_KEYCHAIN" != "yes" ]]; then
+    security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+  fi
   if [[ -n "$INSTALLED_PROFILE" && "$REMOVE_PROFILE_ON_EXIT" == "yes" ]]; then
     rm -f "$INSTALLED_PROFILE" 2>/dev/null || true
   fi
