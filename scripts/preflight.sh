@@ -21,6 +21,9 @@ python3 scripts/check_signer_handoff.py
 # What a Mac runner will build: one bundle identifier, one App Group, extension
 # entitlements that match the app's, and a shared container with no credentials in it.
 python3 scripts/check_bringup.py
+# The site as an artifact: every local link and asset resolves, the sitemap lists
+# the pages that exist, and any digest in the site data is a digest.
+python3 scripts/check_pages_artifacts.py
 python3 -m unittest discover -s scripts/tests -v
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the

@@ -1,18 +1,47 @@
 name: Pages
 
+# The site lives in docs/website and is deployed to GitHub Pages.
+#
+# Two ways in:
+#   * a push to a release branch that touches the site, its data or this file;
+#   * `workflow_dispatch`, which deploys whatever ref you name — a feature
+#     branch, a tag, or a commit — so a branch can be previewed or a known-good
+#     site restored without merging anything.
+#
+# Validation runs before upload. It can be overridden deliberately, because a
+# check can be wrong: `override_validation` exists for that, and it demands a
+# written reason so the run's own record says what happened and why.
+
 on:
   push:
     branches: [dev, main, master]
     paths:
       - "docs/website/**"
+      - "scripts/check_pages_artifacts.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy. Leave empty to deploy the ref this run was started from."
+        required: false
+        type: string
+      override_validation:
+        description: "Skip the validation gate. Only when a check is wrong; the failure stays in the run's record."
+        required: false
+        default: false
+        type: boolean
+      override_reason:
+        description: "Why validation is being skipped. Required when override_validation is true."
+        required: false
+        type: string
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# One Pages deployment at a time, from any branch. A second run cancels the
+# first so the site never ends up on an older artifact than the last request.
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -23,22 +52,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
+      - name: Refuse an override without a reason
+        if: ${{ inputs.override_validation && inputs.override_reason == '' }}
+        run: |
+          echo "::error title=Missing reason::override_validation was set without override_reason."
+          exit 1
       - name: Check repository rules
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_repo.py
       - name: Check the committed pages match the builder
+        if: ${{ !inputs.override_validation }}
         run: python3 docs/website/build.py --check
       - name: Check website
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_website.py
       - name: Check release metadata
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_release_metadata.py
       - name: Check shared site data
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_site_data.py
+      # The artifact check is the one that looks at what will actually be served:
+      # links, assets, sitemap coverage and digest shape.
+      - name: Check the built site as an artifact
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/check_pages_artifacts.py
+      - name: Record the override
+        if: ${{ inputs.override_validation }}
+        run: |
+          echo "::warning title=Validation skipped::Deploying ${{ inputs.ref || github.ref }} without the gate. Reason: ${{ inputs.override_reason }}"
 
   deploy:
     name: Deploy to GitHub Pages
@@ -49,6 +96,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
