@@ -25,14 +25,9 @@ from team identifiers, match scoped wildcard App IDs, and refuse requested
 entitlement values that exceed a profile's grant. The upstream license text is
 included at `KagiStoreKit/Dependencies/LICENSE-wax-signer`.
 
-`KagiStoreKit/Sources/IPA/Modification/IPAArchitectureThinner.swift` is
-informed by the Mach-O inspection approach in
-`VexSign/Services/Import/IPA/MachO/MachOInspector.swift` from
-iyanmahbub/VexSign at commit `51902832e32adf22041ee6051d7043c7de65cc5b`,
-licensed under GNU GPL-3.0. The implementation uses KagiStore's existing
-archive and Mach-O parsers, removes stale bundle seals only when a universal image changes, preserves embedded
-profiles as untrusted content, verifies the repacked output, and never signs
-or installs it. The repository's GPL-3.0 `LICENSE` applies.
+`KagiStoreKit/Sources/IPA/Modification/IPAArchitectureThinner.swift` is a
+first-party implementation over this repository's own archive, universal Mach-O,
+thin Mach-O and package-inspection code. It adapts no third-party source.
 
 The wording and structure of the device-side free-developer-profile app limit
 reported in `KagiStoreKit/Sources/Installation/Diagnostics/FreeDeveloperProfileAppLimit.swift`

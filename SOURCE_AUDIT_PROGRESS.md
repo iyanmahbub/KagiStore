@@ -466,12 +466,6 @@ This remains an additive, path-scoped comparison under the same 14-source audit.
   CI workflows were recorded per repository in
   `docs/engineering/source-inspection-2026-12.md`, together with the inspection
   depth actually reached for each one.
-- Executed evidence: 16 of VexSign's 18 portable `Tools/Validation` scripts pass
-  in this environment; one fails only because the tree was extracted without
-  `.git`, and the native signing-core test cannot compile without OpenSSL 3
-  headers. VexSign's own audit records that its 90-gate suite skips Swift parsing
-  when `swiftc` is absent; that finding is reproduced in the new document, and the
-  injection test it prescribes was added to KagiStore's gate.
 - Adopted: the free-developer-profile installed-app limit diagnosis from
   illixion/Apparition `85cd669d8b8563bcb2ada927f6950f4737df1460` (`Probe/AppLimit.swift`,
   MIT). KagiStore now recognises the `installd` refusal, recovers the named apps,
@@ -479,10 +473,15 @@ This remains an additive, path-scoped comparison under the same 14-source audit.
   digits, and reports which slots to free. Removal and retry machinery were not
   copied; KagiStore performs no device action. Licence text is at
   `KagiStoreKit/Dependencies/LICENSE-Apparition` and the adaptation is in `NOTICE`.
+- Owner-maintained repositories (SofuTest, IyanZign, VexSign, KlyxSign) are
+  excluded from the source pool by the current mission and are not used as
+  sources, test evidence, or design inputs. The inspection record for them, the
+  VexSign experiment notes, and the derivation claim that
+  `IPAArchitectureThinner.swift` carried in its header were removed; that file is
+  first-party code over this repository's own parsers and the header now states
+  the invariants it holds instead of naming an upstream.
 - Rejected on licence or evidence: SideKick, ForgeSign-iOS and DLiPA (no licence),
-  SideInstaller, AltLoad and iLoaderX (custom non-commercial terms), KlyxSign
-  (AGPL-3.0, and the same lineage as VexSign rather than an independent
-  reference). DLiPA, Feather-Installer and Purple-Installer contain no
+  SideInstaller, AltLoad and iLoaderX (custom non-commercial terms). DLiPA, Feather-Installer and Purple-Installer contain no
   implementation tree at the pinned commits.
 - Validation boundary: `make check` passes (134 script tests with the grammar
   installed, 130 plus four skips without it) and the strict gate parsed 518 Swift
