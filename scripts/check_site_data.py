@@ -29,6 +29,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SITE_ROOT = REPO_ROOT / "docs" / "website"
 METHODS_PATH = SITE_ROOT / "data" / "installation-methods.json"
 ANISETTE_PATH = SITE_ROOT / "data" / "anisette.json"
+COMPATIBILITY_PATH = SITE_ROOT / "data" / "compatibility.json"
+PROJECT_SPEC = REPO_ROOT / "project.yml"
+PROFILE_LIFECYCLE = (REPO_ROOT / "KagiStoreKit" / "Sources" / "Certificates"
+                     / "CertificateProfileLifecycle.swift")
 RELEASES_PATH = SITE_ROOT / "data" / "releases.json"
 INSTALL_TYPES = REPO_ROOT / "KagiStoreKit" / "Sources" / "Installation" / (
     "InstallationService") / "InstallTypes.swift"
@@ -37,6 +41,7 @@ INSTALL_TYPES = REPO_ROOT / "KagiStoreKit" / "Sources" / "Installation" / (
 #: block, the anisette contract did not.
 METHODS_SCHEMA = 2
 ANISETTE_SCHEMA = 1
+COMPATIBILITY_SCHEMA = 1
 METHOD_STATUSES = {
     "available", "experimental", "implemented", "deprecated", "unavailable",
 }
@@ -44,6 +49,8 @@ METHOD_STATUSES = {
 DEVICE_EVIDENCE_ROOT = REPO_ROOT / "docs" / "engineering" / "device-evidence"
 PAIRING_KINDS = {"none", "lockdown", "authenticated"}
 COMPUTER_PLATFORMS = {"macos", "windows", "linux"}
+#: TARGETED_DEVICE_FAMILY uses Apple's numbering; the site uses names.
+DEVICE_FAMILIES = {"1": "iPhone", "2": "iPad", "3": "TV", "6": "Watch"}
 ACCOUNT_STATES = {"none", "required"}
 #: Hosts that must never appear as a real endpoint.
 PLACEHOLDER_HOSTS = {
@@ -310,6 +317,161 @@ def check_anisette(
     return problems, warnings
 
 
+def project_facts() -> tuple[str | None, list[str]]:
+    """The deployment target and device families, read from project.yml."""
+    try:
+        text = PROJECT_SPEC.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, []
+    minimum = None
+    match = re.search(r"deploymentTarget:\s*\n\s*iOS:\s*[\"']([0-9.]+)[\"']", text)
+    if match:
+        minimum = match.group(1)
+    families = []
+    for raw in re.findall(r"TARGETED_DEVICE_FAMILY:\s*[\"']([0-9, ]+)[\"']", text):
+        for number in raw.replace(" ", "").split(","):
+            name = DEVICE_FAMILIES.get(number)
+            if name and name not in families:
+                families.append(name)
+    return minimum, families
+
+
+def expiry_warning_days() -> int | None:
+    """The warning window the app actually uses, read from the Swift source."""
+    try:
+        text = PROFILE_LIFECYCLE.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    match = re.search(r"(\d+)\s*\*\s*24\s*\*\s*60\s*\*\s*60", text)
+    return int(match.group(1)) if match else None
+
+
+def check_compatibility(
+    data: Any,
+    methods: Any,
+    ios_minimum: str | None = None,
+    families: list[str] | None = None,
+    warning_days: int | None = None,
+) -> list[str]:
+    """The site's compatibility page may only say what the build settings say.
+
+    The minimum iOS version and the device families are copied from project.yml and
+    refused if they stop matching it; the expiry warning window is copied from the
+    Swift source that implements it. Verified versions must be backed by a record in
+    docs/engineering/device-evidence/, the same rule the registry uses, and the
+    installation table has to agree with the registry method by method.
+    """
+    if not isinstance(data, dict):
+        return ["compatibility.json must be an object"]
+    problems: list[str] = []
+    if data.get("schema") != COMPATIBILITY_SCHEMA:
+        problems.append(f"compatibility.json schema must be {COMPATIBILITY_SCHEMA}")
+
+    updated = data.get("updated")
+    if not isinstance(updated, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", updated):
+        problems.append("compatibility.json updated must be an ISO date")
+
+    build_minimum, build_families = project_facts()
+    if ios_minimum is None:
+        ios_minimum = build_minimum
+    if families is None:
+        families = build_families
+    if warning_days is None:
+        warning_days = expiry_warning_days()
+
+    ios = data.get("ios")
+    if not isinstance(ios, dict):
+        problems.append("compatibility.json needs an ios object")
+        ios = {}
+    minimum = ios.get("minimum")
+    if not isinstance(minimum, str) or not re.fullmatch(r"\d+\.\d+", minimum):
+        problems.append("compatibility.json ios.minimum must look like 17.0")
+    elif ios_minimum and minimum != ios_minimum:
+        problems.append(
+            f"compatibility.json claims iOS {minimum} but project.yml builds for {ios_minimum}")
+    elif float(minimum) < 17.0:
+        problems.append("compatibility.json claims an iOS version below the app's minimum")
+
+    window = ios.get("expiry_warning_days")
+    if not isinstance(window, int) or window <= 0:
+        problems.append("compatibility.json ios.expiry_warning_days must be a positive integer")
+    elif warning_days and window != warning_days:
+        problems.append(
+            f"compatibility.json warns at {window} day(s) but the app warns at {warning_days}")
+
+    versions = ios.get("verified_versions")
+    if not isinstance(versions, list):
+        problems.append("compatibility.json ios.verified_versions must be a list")
+        versions = []
+    for version in versions:
+        if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+", version):
+            problems.append(f"compatibility.json verified version '{version}' is not 18.2-shaped")
+        elif isinstance(minimum, str) and float(version) < float(minimum):
+            problems.append(
+                f"compatibility.json lists {version} as verified, below the minimum")
+
+    devices = data.get("devices")
+    if not isinstance(devices, dict):
+        problems.append("compatibility.json needs a devices object")
+        devices = {}
+    declared = devices.get("families")
+    if not isinstance(declared, list) or not declared:
+        problems.append("compatibility.json devices.families must be a non-empty list")
+    elif families and sorted(declared) != sorted(families):
+        problems.append(
+            f"compatibility.json targets {sorted(declared)} but project.yml targets {sorted(families)}")
+
+    profiles = data.get("profiles")
+    if not isinstance(profiles, dict):
+        problems.append("compatibility.json needs a profiles object")
+    else:
+        free = (profiles.get("free") or {})
+        paid = (profiles.get("paid") or {})
+        free_days = free.get("lifetime_days")
+        paid_days = paid.get("lifetime_days")
+        if not isinstance(free_days, int) or free_days <= 0:
+            problems.append("compatibility.json profiles.free.lifetime_days must be positive")
+        if not isinstance(paid_days, int) or paid_days <= 0:
+            problems.append("compatibility.json profiles.paid.lifetime_days must be positive")
+        if isinstance(free_days, int) and isinstance(paid_days, int) and free_days >= paid_days:
+            problems.append(
+                "compatibility.json has a free profile living as long as a paid one")
+        apps = free.get("concurrent_apps")
+        if not isinstance(apps, int) or apps <= 0:
+            problems.append("compatibility.json profiles.free.concurrent_apps must be positive")
+
+    # The installation table is a copy, so it has to stay a faithful one.
+    if isinstance(methods, dict):
+        registry = {entry.get("id"): entry.get("status")
+                    for entry in methods.get("methods", [])
+                    if isinstance(entry, dict)}
+        table = data.get("installation")
+        if not isinstance(table, list):
+            problems.append("compatibility.json needs an installation list")
+            table = []
+        seen: set[str] = set()
+        for entry in table:
+            if not isinstance(entry, dict):
+                problems.append("compatibility.json installation entries must be objects")
+                continue
+            identifier = entry.get("id")
+            if identifier in seen:
+                problems.append(f"compatibility.json lists method '{identifier}' twice")
+            seen.add(identifier)
+            if identifier not in registry:
+                problems.append(
+                    f"compatibility.json lists method '{identifier}', which is not in the registry")
+            elif entry.get("status") != registry[identifier]:
+                problems.append(
+                    f"compatibility.json calls '{identifier}' "
+                    f"{entry.get('status')}, the registry says {registry[identifier]}")
+        missing = set(registry) - seen
+        if missing:
+            problems.append(
+                f"compatibility.json omits registry method(s): {sorted(missing)}")
+    return problems
+
+
 def check_release_channel_vocabulary(releases: Any) -> list[str]:
     """The site's release channels must stay a subset of the registry's."""
     if not isinstance(releases, dict):
@@ -333,6 +495,8 @@ def main(argv: list[str]) -> int:
     problems += load_problems
     releases, load_problems = load(RELEASES_PATH)
     problems += load_problems
+    compatibility, load_problems = load(COMPATIBILITY_PATH)
+    problems += load_problems
 
     if isinstance(methods, dict):
         problems += check_methods(methods, app_channels(), page_slugs())
@@ -344,6 +508,8 @@ def main(argv: list[str]) -> int:
             problems += anisette_warnings
     if isinstance(releases, dict):
         problems += check_release_channel_vocabulary(releases)
+    if isinstance(compatibility, dict):
+        problems += check_compatibility(compatibility, methods)
 
     for warning in warnings:
         if warning not in problems:

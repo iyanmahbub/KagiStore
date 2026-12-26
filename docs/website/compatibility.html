@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore compatibility — iOS versions, devices, signature lifetimes</title>
+<meta name="description" content="The minimum iOS version, supported device families, signature lifetimes and every installation method with its actual status.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore compatibility — iOS versions, devices, signature lifetimes">
+<meta property="og:description" content="The minimum iOS version, supported device families, signature lifetimes and every installation method with its actual status.">
+<meta property="og:image" content="assets/banner.png">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/compatibility.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="compatibility.html" aria-current="page">Compatibility</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Compatibility</p>
+  <h1>What KagiStore runs on, and what has actually been checked</h1>
+  <p class="lead">
+    The minimum version and the device families come from the build settings, not
+    from this page. The verification line comes from what is on record, which at
+    the moment is nothing.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>The build</h2>
+    <dl class="method-facts">
+      <dt>Minimum iOS</dt><dd>17.0</dd>
+      <dt>Devices</dt><dd>iPhone and iPad</dd>
+      <dt>Profile expiry warning</dt><dd>7 days before expiry</dd>
+      <dt>Verified iOS versions</dt><dd>No recorded run. Nothing in this build has been marked verified on an iOS version, so the page lists none.</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Signature lifetimes</h2>
+    <p>
+      A free Apple ID signs an app for 7 days and can hold
+      3 apps at once under one profile. A paid membership
+      signs for 365 days. KagiStore does not change either
+      number, and no route on this site pretends to.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Installation methods</h2>
+    <p class="fineprint">
+      Each row links to the method's prerequisites and steps. A method marked
+      unavailable is shown on purpose: you can plan around a gap that is named.
+    </p>
+    <table class="method-table">
+      <thead><tr><th>Method</th><th>Status</th></tr></thead>
+      <tbody>
+<tr><td><a href="install.html#method-development-build">Xcode development build</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-testflight">TestFlight</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-adhoc-ota">Ad Hoc package over OTA</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-local-ota-server">On-device local OTA handoff</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-export-ipa">Export a signed IPA</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-ipsw-sign-install">Import, sign and install a local IPA</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-pairing-file-import">Computer-generated pairing file</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-refresh-installed">Refresh an installed app</a></td><td><span class="badge ok">Available</span></td></tr>
+<tr><td><a href="install.html#method-direct-device-install">Direct on-device installation</a></td><td><span class="badge off">Not in this build</span></td></tr>
+<tr><td><a href="install.html#method-livecontainer-host">Install the LiveContainer host</a></td><td><span class="badge off">Not in this build</span></td></tr>
+<tr><td><a href="install.html#method-livecontainer-ipa-handoff">Hand an IPA to LiveContainer</a></td><td><span class="badge off">Not in this build</span></td></tr>
+<tr><td><a href="install.html#method-jit-enable">Enable JIT for a running app</a></td><td><span class="badge off">Not in this build</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

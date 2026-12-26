@@ -30,6 +30,7 @@ NAV = [
     ("index", "Overview"),
     ("download", "Download"),
     ("install", "Install"),
+    ("compatibility", "Compatibility"),
     ("releases", "Releases"),
     ("docs", "Docs"),
     ("sources", "Sources"),
@@ -46,6 +47,7 @@ FOOTER_GROUPS = [
         "Get started",
         [
             ("install", "Installation"),
+            ("compatibility", "Compatibility"),
             ("docs", "Documentation"),
             ("sources", "Source guides"),
             ("faq", "FAQ"),
@@ -1233,6 +1235,99 @@ def installation_methods() -> list[dict]:
     return methods if isinstance(methods, list) else []
 
 
+COMPATIBILITY_PATH = SITE_ROOT / "data" / "compatibility.json"
+
+
+def compatibility_data() -> dict:
+    """What the build settings say the app runs on, and what has been checked."""
+    try:
+        return json.loads(COMPATIBILITY_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def compatibility_body() -> str:
+    """The compatibility page, rendered from the data the gate already checks."""
+    data = compatibility_data()
+    ios = data.get("ios") or {}
+    devices = data.get("devices") or {}
+    profiles = data.get("profiles") or {}
+    free = profiles.get("free") or {}
+    paid = profiles.get("paid") or {}
+    methods = {entry.get("id"): entry for entry in installation_methods()}
+    table_status = {entry.get("id"): entry.get("status")
+                    for entry in data.get("installation") or []}
+
+    rows = []
+    for identifier, status in table_status.items():
+        entry = methods.get(identifier) or {}
+        tone, label = STATUS_LABELS.get(status, ("off", "Unknown"))
+        rows.append(
+            f'<tr><td><a href="install.html#method-{identifier}">'
+            f'{entry.get("name", identifier)}</a></td>'
+            f'<td><span class="badge {tone}">{label}</span></td></tr>')
+    table = "\n".join(line.rstrip() for line in rows)
+
+    versions = ios.get("verified_versions") or []
+    verified = (
+        "No recorded run. Nothing in this build has been marked verified on an iOS "
+        "version, so the page lists none."
+        if not versions else ", ".join(versions))
+    families = " and ".join(devices.get("families") or [])
+
+    return f"""
+<section class="page-head">
+  <p class="eyebrow">Compatibility</p>
+  <h1>What KagiStore runs on, and what has actually been checked</h1>
+  <p class="lead">
+    The minimum version and the device families come from the build settings, not
+    from this page. The verification line comes from what is on record, which at
+    the moment is nothing.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>The build</h2>
+    <dl class="method-facts">
+      <dt>Minimum iOS</dt><dd>{ios.get("minimum", "")}</dd>
+      <dt>Devices</dt><dd>{families}</dd>
+      <dt>Profile expiry warning</dt><dd>{ios.get("expiry_warning_days", "")} days before expiry</dd>
+      <dt>Verified iOS versions</dt><dd>{verified}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Signature lifetimes</h2>
+    <p>
+      A free Apple ID signs an app for {free.get("lifetime_days", "")} days and can hold
+      {free.get("concurrent_apps", "")} apps at once under one profile. A paid membership
+      signs for {paid.get("lifetime_days", "")} days. KagiStore does not change either
+      number, and no route on this site pretends to.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Installation methods</h2>
+    <p class="fineprint">
+      Each row links to the method's prerequisites and steps. A method marked
+      unavailable is shown on purpose: you can plan around a gap that is named.
+    </p>
+    <table class="method-table">
+      <thead><tr><th>Method</th><th>Status</th></tr></thead>
+      <tbody>
+{table}
+      </tbody>
+    </table>
+  </div>
+</section>
+"""
+
+
 STATUS_LABELS = {
     "available": ("ok", "Available"),
     "experimental": ("warn", "Experimental"),
@@ -1410,6 +1505,13 @@ PAGES = [
         "Step-by-step installation routes for KagiStore with the prerequisites for "
         "each one stated up front.",
         INSTALL,
+    ),
+    Page(
+        "compatibility",
+        "KagiStore compatibility — iOS versions, devices, signature lifetimes",
+        "The minimum iOS version, supported device families, signature lifetimes "
+        "and every installation method with its actual status.",
+        compatibility_body(),
     ),
     Page(
         "releases",

@@ -587,3 +587,35 @@ tr:last-child td { border-bottom: 0; }
 .method-reason:empty { display: none; }
 
 .badge.off { background: var(--surface-2); color: var(--muted); }
+
+/* Compatibility table: one row per installation method, status beside it. */
+.method-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1.25rem;
+  font-size: 0.95rem;
+}
+
+.method-table th,
+.method-table td {
+  text-align: left;
+  padding: 0.7rem 0.25rem;
+  border-bottom: 1px solid var(--hairline, rgba(0, 0, 0, 0.08));
+}
+
+.method-table th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #6e6e73);
+}
+
+.method-table td:last-child {
+  width: 9rem;
+}
+
+@media (max-width: 640px) {
+  .method-table { font-size: 0.9rem; }
+  .method-table td:last-child { width: 7rem; }
+}

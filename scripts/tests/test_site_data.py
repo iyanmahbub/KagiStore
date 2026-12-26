@@ -24,6 +24,8 @@ checker = _load("check_site_data", "scripts/check_site_data.py")
 
 METHODS = json.loads(
     (REPO_ROOT / "docs" / "website" / "data" / "installation-methods.json").read_text())
+COMPATIBILITY = json.loads(
+    (REPO_ROOT / "docs" / "website" / "data" / "compatibility.json").read_text())
 ANISETTE = json.loads(
     (REPO_ROOT / "docs" / "website" / "data" / "anisette.json").read_text())
 CHANNELS = checker.app_channels()
@@ -344,3 +346,80 @@ class AnisetteRulesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CompatibilityTests(unittest.TestCase):
+    """The compatibility page may only repeat what the build settings say."""
+
+    def check(self, body=None, **overrides):
+        return checker.check_compatibility(
+            body if body is not None else copy.deepcopy(COMPATIBILITY),
+            METHODS, ios_minimum="17.0", families=["iPhone", "iPad"], warning_days=7,
+            **overrides)
+
+    def test_the_committed_compatibility_file_is_valid(self):
+        self.assertEqual(checker.check_compatibility(COMPATIBILITY, METHODS), [])
+
+    def test_it_agrees_with_project_yml(self):
+        minimum, families = checker.project_facts()
+        self.assertEqual(minimum, COMPATIBILITY["ios"]["minimum"])
+        self.assertEqual(sorted(families), sorted(COMPATIBILITY["devices"]["families"]))
+
+    def test_it_agrees_with_the_expiry_window_in_swift(self):
+        self.assertEqual(
+            checker.expiry_warning_days(), COMPATIBILITY["ios"]["expiry_warning_days"])
+
+    def test_a_minimum_that_disagrees_with_the_build_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["ios"]["minimum"] = "16.0"
+        self.assertTrue(any("project.yml builds for" in problem
+                            for problem in self.check(body)))
+
+    def test_a_device_family_the_build_does_not_target_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["devices"]["families"] = ["iPhone"]
+        self.assertTrue(any("project.yml targets" in problem for problem in self.check(body)))
+
+    def test_an_expiry_window_that_disagrees_with_the_app_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["ios"]["expiry_warning_days"] = 30
+        self.assertTrue(any("the app warns at" in problem for problem in self.check(body)))
+
+    def test_a_verified_version_below_the_minimum_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["ios"]["verified_versions"] = ["16.4"]
+        self.assertTrue(any("below the minimum" in problem for problem in self.check(body)))
+
+    def test_a_free_profile_outliving_a_paid_one_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["profiles"]["free"]["lifetime_days"] = 400
+        self.assertTrue(any("as long as a paid one" in problem for problem in self.check(body)))
+
+    def test_a_method_the_registry_does_not_have_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["installation"].append({"id": "teleport-install", "status": "available"})
+        self.assertTrue(any("not in the registry" in problem for problem in self.check(body)))
+
+    def test_a_method_status_the_registry_contradicts_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        for entry in body["installation"]:
+            if entry["id"] == "jit-enable":
+                entry["status"] = "available"
+        self.assertTrue(any("the registry says unavailable" in problem for problem in self.check(body)))
+
+    def test_omitting_a_registry_method_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["installation"] = [entry for entry in body["installation"]
+                                if entry["id"] != "testflight"]
+        self.assertTrue(any("omits registry method" in problem for problem in self.check(body)))
+
+    def test_the_table_covers_the_registry_exactly(self):
+        self.assertEqual(
+            sorted(entry["id"] for entry in COMPATIBILITY["installation"]),
+            sorted(entry["id"] for entry in METHODS["methods"]))
+
+    def test_no_ios_version_is_claimed_as_verified_without_a_record(self):
+        records = [path for path in
+                   (REPO_ROOT / "docs" / "engineering" / "device-evidence").glob("*.md")
+                   if path.name != "README.md"]
+        if not records:
+            self.assertEqual(COMPATIBILITY["ios"]["verified_versions"], [])
