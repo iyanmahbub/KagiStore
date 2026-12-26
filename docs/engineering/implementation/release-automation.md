@@ -34,6 +34,39 @@ How a signed package becomes a download on the website, end to end.
   artifact stops claiming to be verified. A whole release is withdrawn by reverting the
   commit that published it — the generated pages and metadata are both in the repository.
 
+## Preflight and rehearsal
+
+```bash
+python3 scripts/check_release_automation.py                 # wiring, in the repository
+python3 scripts/check_release_automation.py --remote        # also asks GitHub
+python3 scripts/check_release_automation.py --dry-run --ipa build/KagiStore.ipa --tag v1.0.0
+```
+
+The preflight refuses a wiring that cannot work: a missing workflow, a `release` trigger
+narrowed to another action, a missing `repository_dispatch`, a token permission the job needs,
+an asset lookup that does not refuse an ambiguous release, a publisher call without
+`--from-archive`/`--tag`/`--channel`/`--url`, a site build that never runs, a deploy placed
+before the commit, a missing manual entry point, or a publisher without `--remove-url`. It is
+part of `scripts/preflight.sh`, so it runs with the rest of the repository gate.
+
+`--dry-run` is the rehearsal: it measures a package, prints the exact entry it would write,
+copies the website, publishes into the copy, builds it and proves the copy is current — and
+changes nothing in the repository. The workflow exposes the same rehearsal as
+`workflow_dispatch` inputs (`tag`, `dry_run`, `asset_path`), where every writing step and the
+deployment are guarded by `if: ${{ !inputs.dry_run }}`.
+
+## Live state, as measured
+
+`--remote` on this branch reports two blockers, and both are real:
+
+| Finding | Consequence |
+| --- | --- |
+| `publish-release.yml` is not on the default branch (`dev`) | A `release` event only runs workflows from the default branch, so nothing fires until this branch lands there |
+| This token cannot read repository Actions permissions (HTTP 403) | Workflow runs, secrets and dispatches cannot be verified from here |
+
+Notes it also reports: default branch is `dev`; Pages `build_type` is `workflow`, which is
+consistent with deploying an artifact from a job rather than from a branch source.
+
 ## What has and has not been verified
 
 | Step | Status |
@@ -41,5 +74,7 @@ How a signed package becomes a download on the website, end to end.
 | Measurement, recording, refusal, rollback, idempotence | **executed** — 22 tests in `scripts/tests/test_publish_release.py` |
 | Site rebuild after publishing, with the real `build.py` | **executed** — 10 pipeline tests in `scripts/tests/test_release_pipeline.py`, against a copied website tree |
 | Workflow wiring (triggers, dispatch, deploy, no second writer) | **asserted** by those tests over the workflow files |
-| A real GitHub Actions run | **not executed** — no runner here, and no signed archive exists to publish |
+| Wiring preflight | **executed** — 22 tests break each check in a copy and assert the complaint |
+| Rehearsal (`--dry-run`) | **executed** — measures, prints the entry, builds and validates a site copy, leaves the repository untouched |
+| A real GitHub Actions run | **not executed** — the workflow is not on the default branch, the token cannot read Actions, and no signed archive exists |
 | Pages deployment | **not executed** |

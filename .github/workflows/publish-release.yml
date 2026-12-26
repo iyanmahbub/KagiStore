@@ -27,6 +27,16 @@ on:
         description: Release tag to republish (for example v1.0.0)
         required: true
         type: string
+      dry_run:
+        description: Rehearse only — measure, print the entry, validate a site copy, change nothing
+        required: false
+        default: false
+        type: boolean
+      asset_path:
+        description: Repository-relative path to a controlled test package, instead of a release asset
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -70,6 +80,7 @@ jobs:
 
       - name: Find the package asset
         id: asset
+        if: ${{ !inputs.asset_path }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
@@ -88,7 +99,19 @@ jobs:
           fi
           echo "name=${IPAS[0]}" >> "$GITHUB_OUTPUT"
 
+      - name: Use the supplied test package
+        id: test_asset
+        if: ${{ inputs.asset_path }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "${{ inputs.asset_path }}" ]]; then
+            echo "::error title=No test package::inputs.asset_path names a file that is not in the checkout."
+            exit 1
+          fi
+          echo "name=$(basename "${{ inputs.asset_path }}")" >> "$GITHUB_OUTPUT"
+
       - name: Download the package
+        if: ${{ !inputs.asset_path }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.tag.outputs.tag }}
@@ -102,12 +125,16 @@ jobs:
       - name: Measure and record the release
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-          NAME: ${{ steps.asset.outputs.name }}
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
         run: |
           set -euo pipefail
           # The package is the authority for version and build; the tag must agree.
           # An unsigned, mismatched or misidentified archive is refused here, and a
           # refusal writes nothing, so the last known-good release stays published.
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            echo "::notice title=Rehearsal::Measuring only; the record step is skipped."
+            exit 0
+          fi
           python3 scripts/publish_release.py \
             --ipa "build/${NAME}" \
             --from-archive \
@@ -116,7 +143,24 @@ jobs:
             --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${NAME}"
           python3 scripts/check_release_metadata.py
 
+      - name: Rehearse without publishing
+        if: ${{ inputs.dry_run }}
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+        run: |
+          set -euo pipefail
+          # The same measurement, the same published entry, the same site build — in a
+          # copy. A rehearsal that fails here would fail on publish, and nothing has
+          # changed yet, which is the point of rehearsing.
+          python3 scripts/check_release_automation.py --dry-run \
+            --ipa "build/${NAME}" \
+            --tag "$TAG" \
+            --channel adhoc
+          echo "::notice title=Rehearsal complete::No metadata was committed and nothing was deployed."
+
       - name: Rebuild the site
+        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           python3 docs/website/build.py
@@ -125,6 +169,7 @@ jobs:
 
       - name: Commit the refreshed release data
         id: commit
+        if: ${{ !inputs.dry_run }}
         run: |
           set -euo pipefail
           if git diff --quiet -- docs/website; then
@@ -142,8 +187,11 @@ jobs:
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: ${{ !inputs.dry_run }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: ${{ !inputs.dry_run }}
         with:
           path: docs/website
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: ${{ !inputs.dry_run }}

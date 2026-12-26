@@ -9,7 +9,7 @@ Exact commands and results, kept current. Dates are when the run happened.
 | `python3 scripts/swift_syntax.py --strict` | 559 files parsed, no errors |
 | `python3 scripts/check_repo.py` | `check_repo: OK` |
 | `python3 scripts/rebrand.py --check` | OK |
-| `python3 -m unittest discover -s scripts/tests` | `Ran 359 tests … OK (skipped=4)` |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 390 tests … OK (skipped=4)` |
 | `make check` | `preflight: passed` |
 | `git diff --cached --check` | clean |
 
@@ -21,6 +21,10 @@ Exact commands and results, kept current. Dates are when the run happened.
   including the new `CertificateProviderTests`, `ProfileValidatorTests` and
   `SigningEligibilityGateTests` (33 tests across the three).
 - **SwiftPM target validation** — requires a Swift toolchain.
+- **Release automation preflight** — `scripts/check_release_automation.py` runs in
+  `scripts/preflight.sh`. Its `--remote` mode reports two blockers recorded in
+  `implementation/release-automation.md`: the publish workflow is not on the default branch,
+  and this token cannot read Actions.
 - **Website build/link checks** — run when the website is touched: `build.py`,
   `check_website.py`, `check_site_data.py` and `check_release_metadata.py` all pass with the
   iPhone-only install route registered. An actual install on a phone was not performed.

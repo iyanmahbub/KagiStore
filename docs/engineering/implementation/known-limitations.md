@@ -21,9 +21,10 @@ route honestly — including that no artifact is published yet.
 are executed by tests here; the workflow itself needs a GitHub runner and a signed asset,
 neither of which exists in this environment.
 
-**What would clear it.** One tagged release built with the repository's signing secrets, or a
-manually uploaded signed package on a release — then reading the workflow run and the
-deployed page.
+**What would clear it.** The publish workflow on the default branch (`dev`), a token that can
+read and dispatch Actions, and one signed package — then reading the run and the deployed
+page. `check_release_automation.py --remote` reports the first two as measured facts, not
+assumptions.
 
 ## 1. No authenticated device transport
 

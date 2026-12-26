@@ -8,6 +8,10 @@ python3 scripts/check_repo.py
 python3 scripts/check_website.py
 python3 scripts/check_site_data.py
 python3 scripts/generate_feed.py --check
+# The release automation's own wiring: triggers, permissions, publisher arguments,
+# site build, deployment order and a rollback path. Local only; `--remote` adds the
+# GitHub checks and is run by hand because it needs a token.
+python3 scripts/check_release_automation.py
 python3 -m unittest discover -s scripts/tests -v
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the
