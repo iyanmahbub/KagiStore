@@ -297,3 +297,19 @@ This is the current master-task register; the historical pins and path-scoped re
 | App Store version download/private account APIs | DEFER | DLiPA is README-only; KagiStore does not expose an unsupported purchase/download API | Apple authorization, terms and a supported API contract required | No source or integration evidence | pending |
 | LiveContainer runtime / private dyld hooks | DEFER | Existing guest-container descriptor only; ordinary installation remains separate | AGPL and private platform APIs; security/platform review required | No runtime integration or device test | pending |
 | Remote certificate upload/web signing | REJECT | Feather-Installer and Purple-Installer browser flows are reference-only for UX | Certificate/private key/password must remain in KagiStore secure boundaries | No endpoint called; no credentials copied | pending |
+
+## Pairing codecs (2026-12-26)
+
+`KagiStoreKit/Sources/Protocols/SipHash.swift` and `TLV8.swift` were written from
+published format descriptions — SipHash-2-4 as specified by Aumasson and Bernstein,
+TLV8 as the type-length-value framing Apple's pairing messages use — and from the
+behavioural audits in `source-audits/`. No code, identifier or expression was taken
+from BariStore, SideInstaller, AltLoad or iLoaderX.
+
+The SipHash vectors committed in `KagiStoreTests/ProtocolsTests/PairingCodecTests.swift`
+were produced by an independent implementation (`siphash24`, PyPI) under the
+specification's reference key `000102…0f`, and agree with the values published with
+the reference code. They check the algorithm, not the Swift: there is no Swift
+toolchain in the environment where these files were written, so the tests have never
+been executed. `scripts/swift_syntax.py --strict` parses both files along with the
+rest of the tree; parsing is not compilation and is not reported as such.
