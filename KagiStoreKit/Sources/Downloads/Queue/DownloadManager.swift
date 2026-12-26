@@ -333,6 +333,23 @@ public actor DownloadManager {
         }) {
             return duplicate.request.id
         }
+        // Refuse before a single byte moves. The row is still created so the
+        // reason is visible where the user started the download, but it lands
+        // in `.failed` rather than `.queued`: an unverified package is never
+        // reported as a completed one.
+        switch DownloadIntegrityPolicy.standard.verdict(for: request) {
+        case .refused(let refusal):
+            jobs[request.id] = Job(
+                request: request, state: .failed(refusal.detail), task: nil,
+                generation: UUID(), attempts: 1, resumeValidator: nil,
+                canResumePartial: false, persistedPartialSize: nil)
+            if !order.contains(request.id) {
+                order.append(request.id)
+            }
+            return request.id
+        case .admitted:
+            break
+        }
         jobs[request.id] = Job(
             request: request, state: .queued, task: nil, generation: UUID(),
             attempts: 1, resumeValidator: nil, canResumePartial: false,
