@@ -5,7 +5,11 @@
 - Licence: **"AltLoad License", Version 6.0, November 2026, © 2026 mirazbakis** —
   sections include *What you may do*, *Distribution*, **"Reusing code"**,
   *No commercial use*, *Name and identity*, *Protecting users*, *Third-party
-  components* [OBS headings]. Custom, restrictive.
+  components* [OBS headings]. Custom, restrictive. The earlier review in this
+  repository read it as permitting portions only for a non-commercial project that
+  is not the software or a substantially similar app, with notices and prescribed
+  credit [OBS in `docs/engineering/source-provenance-index.md`]. KagiStore relies on
+  none of that permission.
 - Size: 119 Swift files, 25 Rust files, 1 Python file [OBS]
 
 **Reuse boundary.** Same as the other restrictive sources: structure, documented

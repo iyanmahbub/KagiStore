@@ -16,6 +16,17 @@ licensed under the MIT License. The license text is included at
 parser and URL validation are separate adaptations; the upstream
 `ASDecrypt`/`ASDeobfuscator` implementations are not copied.
 
+The OPACK codec in `KagiStoreKit/Sources/Devices/Pairing/OPACK.swift` is
+adapted from an MIT-licensed Python implementation of the same format, whose
+verbatim license text and copyright line are included at
+`KagiStoreKit/Dependencies/LICENSE-BariStore` and whose upstream project,
+commit and source file are recorded in
+`docs/engineering/source-provenance-index.md`. The adaptation is a translation
+into Swift with a typed value model; the deltas are recorded in the file's header
+(integers are unsigned so a negative cannot be mis-encoded, dictionary keys must
+be strings, and dictionary encoding is key-ordered so equal values produce equal
+bytes). No other file from that project is reproduced here.
+
 The prefix-aware provisioning-profile matching rule in
 `KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` is
 adapted from `Sources/CredentialKit/ProfileFitness.swift` in

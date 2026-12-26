@@ -5,6 +5,11 @@
 - Licence: **"SideInstaller License", © 2026 FrizzleM** — a custom licence with
   sections *Definitions*, *Grant of Rights*, *Restrictions*, *Attribution*,
   *Termination*, *Disclaimer of Warranty and Liability* [OBS]. Not an OSI licence.
+  An earlier path-scoped review in this repository read it as permitting personal,
+  educational, non-commercial use *with attribution and marked changes*, and
+  prohibiting commercial use and redistribution of official releases [OBS in
+  `docs/engineering/source-provenance-index.md`]. That is a reading, not advice:
+  KagiStore takes nothing from this project either way.
 - Size: 110 Swift files, 226 Rust files, 4 Python files [OBS]
 - Ships: `ios-app/`, `rust-core/`, `ios-live-activity/`, `ios-tests/`,
   `SideInstallerDNS.mobileconfig`, `frizzlem.json` (a source feed), `project.yml`,
