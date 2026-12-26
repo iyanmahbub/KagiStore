@@ -1940,6 +1940,28 @@ VALIDATION_LABELS = {
 }
 
 
+STAGE_LABELS = {
+    "first": "First installation",
+    "subsequent": "After KagiStore is installed",
+}
+
+
+def handoff_summary(method: dict) -> str:
+    """What crossing a package to another app actually means for this route."""
+    handoff = method.get("handoff") or {}
+    interface = handoff.get("interface") or "none"
+    sends = bool(handoff.get("sendsPackage"))
+    returns = bool(handoff.get("returnsPackage"))
+    if not sends and not returns:
+        return f"No package changes hands ({interface})."
+    direction = []
+    if sends:
+        direction.append("sends the package out")
+    if returns:
+        direction.append("takes a package back")
+    return f"{' and '.join(direction).capitalize()} through {interface}."
+
+
 def method_card(method: dict) -> str:
     tone, label = STATUS_LABELS.get(method.get("status", ""), ("off", "Unknown"))
     identifier = method.get("id", "")
@@ -1976,6 +1998,10 @@ def method_card(method: dict) -> str:
       data-method-pairing="{pairing}"
       data-method-account="{method.get("account", "none")}"
       data-method-channel="{method.get("channel") or ""}"
+      data-method-stage="{method.get("stage", "")}"
+      data-handoff-interface="{(method.get("handoff") or {}).get("interface", "")}"
+      data-handoff-sends="{"true" if (method.get("handoff") or {}).get("sendsPackage") else "false"}"
+      data-handoff-returns="{"true" if (method.get("handoff") or {}).get("returnsPackage") else "false"}"
       data-method-ios="{method.get("ios", {}).get("minimum", "")}">
       <header class="method-head">
         <h3>{method.get("name", identifier)}</h3>
@@ -1987,6 +2013,8 @@ def method_card(method: dict) -> str:
         <dt>Pairing</dt><dd>{pairing}</dd>
         <dt>Delivery</dt><dd>{method.get("channel") or "not a delivery method"}</dd>
         <dt>Since iOS</dt><dd>{method.get("ios", {}).get("minimum", "")}</dd>
+        <dt>Stage</dt><dd>{STAGE_LABELS.get(method.get("stage", ""), "Not stated")}</dd>
+        <dt>Hands over</dt><dd>{handoff_summary(method)}</dd>
       </dl>
       <h4>You need</h4>
       <ul class="method-requires">{rows}</ul>
@@ -2059,18 +2087,48 @@ def methods_section() -> str:
       </div>
     </section>
     """
-    cards = "".join(method_card(method) for method in methods)
+    first = [method for method in methods if method.get("stage") == "first"]
+    subsequent = [method for method in methods if method.get("stage") != "first"]
+    groups = []
+    if first:
+        groups.append(f"""
+        <h3 class="method-group-title" id="methods-first">First installation</h3>
+        <p class="lead">
+          These routes can put KagiStore on an iPhone that does not have it. Every one of
+          them needs a signature: an Apple ID and a computer once, or a signing app already
+          on the device. There is no route that needs neither, and this page does not
+          pretend otherwise.
+        </p>
+        <div class="method-grid">{"".join(method_card(method) for method in first)}</div>
+        """)
+    if subsequent:
+        groups.append(f"""
+        <h3 class="method-group-title" id="methods-subsequent">After KagiStore is installed</h3>
+        <p class="lead">
+          These routes run inside KagiStore itself: signing another package, exporting it,
+          refreshing it, or handing it to a container. They are useful once the app is
+          there, and none of them can install it the first time.
+        </p>
+        <div class="method-grid">{"".join(method_card(method) for method in subsequent)}</div>
+        """)
+    body = "".join(groups)
     markup = f"""
     <section class="section alt" id="methods">
       <div class="shell">
 {methods_selector()}
-        <h2 class="section-title">Every method, with what it needs</h2>
+        <h2 class="section-title">Every method, grouped by when it works</h2>
         <p class="lead">
-          One registry drives this page, the selector above and the app. A method
-          marked <em>not in this build</em> has no implementation behind it and is
-          listed so nobody plans around it.
+          One registry drives this page, the selector above and the app. A method marked
+          <em>not in this build</em> has no implementation behind it and is listed so
+          nobody plans around it.
         </p>
-        <div class="method-grid">{cards}</div>
+        <p class="fineprint" data-verification-cue>
+          Every package this site lists is published with a SHA-256 and a size measured
+          from the bytes served, and the release data refuses an entry without them. A
+          package handed to another app, or accepted for installation, is not evidence
+          that anything was installed: only the Home Screen knows that.
+        </p>
+{body}
       </div>
     </section>
     """
