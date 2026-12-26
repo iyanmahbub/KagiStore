@@ -4,7 +4,7 @@ Last reconciled against the current KagiStore source tree: 2026-12-18. This is a
 
 ## License and provenance
 
-- The selected-14 repository pins, root licenses, source links, reviewed-path boundaries, and nested-license caveats are maintained in [`source-provenance-index.md`](source-provenance-index.md). That register is the authority for attribution and reuse status.
+- The selected-14 repository pins, root licenses, source links, reviewed-path boundaries, and nested-license caveats are maintained in [`source-provenance.md`](sources/source-provenance.md). That register is the authority for attribution and reuse status.
 - The selected set includes GPL-3.0 sources, MIT BariStore, and source-available/custom-restricted SideInstaller, iLoaderX, and AltLoad. Treat their nested/vendored dependencies separately. Do not copy custom/source-available code without permission; do not introduce code from unlicensed or incompatible sources. A source's root license does not clear its dependencies.
 - KagiStore is GPL-3.0. Preserve applicable notices for any permitted future adaptation. The redirect and source-document-boundary work in this continuation is first-party code; no upstream code, test, asset, or dependency was copied.
 
@@ -26,4 +26,13 @@ Last reconciled against the current KagiStore source tree: 2026-12-18. This is a
 
 ## Open work (not completion claims)
 
-The machine-readable inventory remains `IN_PROGRESS_NOT_EXHAUSTIVE`: source URL/redirect/trust and persistence flows still need end-to-end testing; exact publication and App Management need Apple-platform UI/recovery coverage; IPA tooling needs field-to-engine coverage; durable extraction needs real process-kill/Apple-filesystem validation; signing and device pairing require call-graph and supported-device acceptance; and the selected-14 repository/test/license audit is not exhaustive. Keep each gap explicit in `master-feature-inventory.json` and `SOURCE_AUDIT_PROGRESS.md` rather than inferring completion from code presence.
+The inventory is now `docs/engineering/implementation/implementation-status.md`, which is
+derived from call sites rather than from the existence of a type, and states its own
+gaps. Known open risks: source URL/redirect/trust and persistence flows need end-to-end
+testing; publication and App Management need Apple-platform UI and recovery coverage; IPA
+tooling needs field-to-engine coverage; durable extraction needs real process-kill and
+Apple-filesystem validation; signing and device pairing need supported-device acceptance;
+and 22 of the 26 named source repositories are not pinned (see
+`sources/source-register.md`). The previous machine-readable inventory and the progress log
+it referred to were removed in the documentation consolidation because they described a
+tree that no longer exists.

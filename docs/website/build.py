@@ -883,7 +883,7 @@ DOCS = """
         provisioning profile that covers the bundle — requests outside the
         profile are refused, not widened.
       </p>
-      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/signing" rel="noopener">Signing notes</a></p>
+      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/engineering" rel="noopener">Signing notes</a></p>
     </article>
     <article class="card">
       <h2>Installation</h2>

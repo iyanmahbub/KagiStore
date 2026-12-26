@@ -18,7 +18,7 @@
     ]
   },
   "provenance": {
-    "source": "upstream reference recorded in docs/engineering/source-feature-map.md",
+    "source": "upstream reference recorded in docs/engineering/sources/source-feature-comparison.md",
     "commit": "2fd0900a4e363a0556179a7af061876d6e8e6f2f",
     "license": "MIT",
     "note": "The validation rules and provisioning-state semantics were reviewed in the anisette module at the pinned commit. The contract and the app implementation are KagiStore's own; no code was copied."

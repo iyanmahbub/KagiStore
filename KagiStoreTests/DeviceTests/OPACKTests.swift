@@ -9,7 +9,7 @@ import XCTest
 
 /// OPACK encoding and decoding, checked against bytes produced by the MIT-licensed
 /// Python implementation this port was adapted from (recorded, with its commit and
-/// file, in `docs/engineering/source-provenance-index.md`). Using its output as the
+/// file, in `docs/engineering/sources/source-provenance.md`). Using its output as the
 /// fixture is deliberate: the port is supposed to reproduce those bytes exactly, so
 /// the fixture is the specification rather than a restatement of my own code.
 ///

@@ -1,0 +1,31 @@
+# Validation status
+
+Exact commands and results, kept current. Dates are when the run happened.
+
+## Run at commit `d6fbdea` (and repeated for each unit after it)
+
+| Command | Result |
+| --- | --- |
+| `python3 scripts/swift_syntax.py --strict` | 553 files parsed, no errors |
+| `python3 scripts/check_repo.py` | `check_repo: OK` |
+| `python3 scripts/rebrand.py --check` | OK |
+| `python3 -m unittest discover -s scripts/tests` | `Ran 336 tests … OK (skipped=4)` |
+| `make check` | `preflight: passed` |
+| `git diff --cached --check` | clean |
+
+## Not run, and why
+
+- **Swift compilation** — no `swift`, `swiftc` or `xcodebuild` in this environment.
+  Grammar parsing is not compilation and is never reported as such.
+- **XCTest** — same reason. Every Swift test in this repository is written but unexecuted.
+- **SwiftPM target validation** — requires a Swift toolchain.
+- **Website build/link checks** — run when the website is touched; not part of the code
+  units above.
+- **Any device interaction** — no device, no transport implementation, and no permitted
+  session mechanism.
+
+## What a green run here would mean
+
+Only that the repository's own invariants hold: no banned identifiers, no unknown
+subsystems, consistent headers, and files that a Swift parser accepts. It does not mean the
+app builds, and it does not mean any feature works.

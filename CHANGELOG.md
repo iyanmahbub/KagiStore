@@ -26,7 +26,7 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keychain, authorizes it for codesign, requires an identity belonging to the
   configured team, decodes and installs the provisioning profile by UUID, exports
   the derived values, and removes the keychain and decoded secrets on exit.
-- `docs/engineering/source-feature-map.md`: source → licence → commit →
+- `docs/engineering/sources/source-feature-comparison.md`: source → licence → commit →
   adaptation → destination → tests → gap, for every upstream repository this
   project drew on, plus the candidates that were examined and declined.
 

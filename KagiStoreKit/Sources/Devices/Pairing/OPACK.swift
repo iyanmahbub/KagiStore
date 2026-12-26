@@ -10,7 +10,7 @@
 //  licence text and its copyright line are kept beside the other bundled
 //  dependencies under KagiStoreKit/Dependencies, NOTICE records what was adapted,
 //  and the upstream project, commit and source file are recorded in
-//  docs/engineering/source-provenance-index.md.
+//  docs/engineering/sources/source-provenance.md.
 //
 //  Differences from the original, all deliberate:
 //    * Typed values instead of Python objects.
