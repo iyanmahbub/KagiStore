@@ -470,6 +470,19 @@ enum BundleSigningSupport {
                 throw StoreError.signingFailed(
                     "A code bundle directory cannot be a symbolic link: \(url.lastPathComponent)")
             }
+            // A `.bundle` whose directory carries no Info.plist is a resource
+            // directory, not nested code. The platform signer seals it with the
+            // bundle that contains it and signs any Mach-O inside it as a loose
+            // image of that bundle, so requiring metadata here rejected valid
+            // packages. Every other code suffix still requires its Info.plist:
+            // an app, extension, framework, XPC service or test bundle without
+            // one is genuinely malformed.
+            if url.pathExtension == "bundle",
+                !manager.fileExists(
+                    atPath: url.appendingPathComponent("Info.plist").path)
+            {
+                continue
+            }
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(rootPath + "/") else { continue }
             let depth = path.dropFirst(rootPath.count + 1)

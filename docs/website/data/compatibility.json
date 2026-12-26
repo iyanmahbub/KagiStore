@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "updated": "2026-12-26",
+  "ios": {
+    "minimum": "17.0",
+    "expiry_warning_days": 7,
+    "verified_versions": [],
+    "note": "The deployment target in project.yml is the only place the minimum is set; this file copies it so the site cannot drift, and scripts/check_site_data.py refuses a mismatch. No iOS version is listed as verified, because no device run has been recorded."
+  },
+  "devices": {
+    "families": [
+      "iPhone",
+      "iPad"
+    ],
+    "note": "Taken from TARGETED_DEVICE_FAMILY in project.yml. A device still has to run iOS 17 or later and accept the signature of whatever installs the package."
+  },
+  "profiles": {
+    "free": {
+      "lifetime_days": 7,
+      "concurrent_apps": 3
+    },
+    "paid": {
+      "lifetime_days": 365
+    }
+  },
+  "installation": [
+    {"id": "development-build", "status": "available"},
+    {"id": "testflight", "status": "available"},
+    {"id": "adhoc-ota", "status": "available"},
+    {"id": "local-ota-server", "status": "available"},
+    {"id": "export-ipa", "status": "available"},
+    {"id": "ipsw-sign-install", "status": "available"},
+    {"id": "pairing-file-import", "status": "available"},
+    {"id": "on-device-signer-handoff", "status": "available"},
+    {"id": "refresh-installed", "status": "available"},
+    {"id": "direct-device-install", "status": "unavailable"},
+    {"id": "livecontainer-host", "status": "unavailable"},
+    {"id": "livecontainer-ipa-handoff", "status": "unavailable"},
+    {"id": "jit-enable", "status": "unavailable"}
+  ],
+  "notes": [
+    "This file answers one question: what does the software actually run on, and what has been checked on that hardware. The first half is enforced against the build settings; the second half is empty on purpose.",
+    "The installation table is a copy of the registry's statuses, and the gate refuses a copy that disagrees. It exists so the compatibility page can be rendered from one file without inventing a second opinion."
+  ]
+}

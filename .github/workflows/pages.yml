@@ -2,9 +2,9 @@ name: Pages
 
 on:
   push:
-    branches: [main, master]
+    branches: [dev, main, master]
     paths:
-      - "website/**"
+      - "docs/website/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -31,8 +31,14 @@ jobs:
           node-version: "24"
       - name: Check repository rules
         run: python3 scripts/check_repo.py
+      - name: Check the committed pages match the builder
+        run: python3 docs/website/build.py --check
       - name: Check website
         run: python3 scripts/check_website.py
+      - name: Check release metadata
+        run: python3 scripts/check_release_metadata.py
+      - name: Check shared site data
+        run: python3 scripts/check_site_data.py
 
   deploy:
     name: Deploy to GitHub Pages
@@ -46,6 +52,6 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: website
+          path: docs/website
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -174,7 +174,7 @@ struct GitHubInstallSheet: View {
             channel: .export,
             entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: custom.installEdits,
             injections: custom.injections,
             injectionOptions: custom.injectionOptions,

@@ -101,9 +101,16 @@ struct AppleIDSignInSheet: View {
             anisetteRow
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
+                    if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                        Text(remedy)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             PrimaryButton(
@@ -166,9 +173,16 @@ struct AppleIDSignInSheet: View {
             .foregroundStyle(.secondary)
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
+                    if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                        Text(remedy)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             PrimaryButton(

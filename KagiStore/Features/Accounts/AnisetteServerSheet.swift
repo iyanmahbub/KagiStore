@@ -103,6 +103,9 @@ struct AnisetteServerSheet: View {
                 if let errorMessage {
                     Section {
                         Text(errorMessage).font(.footnote).foregroundStyle(Theme.danger)
+                        if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                            Text(remedy).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Section {

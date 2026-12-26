@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apple Account — GrandSlam, SRP-6a and two-factor sign-in</title>
+<meta name="description" content="How KagiStore signs in to Apple with SRP-6a and GrandSlam, keeps the password off the wire, and keeps anisette separate from identity.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apple Account — GrandSlam, SRP-6a and two-factor sign-in">
+<meta property="og:description" content="How KagiStore signs in to Apple with SRP-6a and GrandSlam, keeps the password off the wire, and keeps anisette separate from identity.">
+<meta property="og:image" content="assets/banner.png">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/account.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="compatibility.html">Compatibility</a>
+      <a href="devices.html">Devices</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Apple Account</p>
+  <h1>Signing in to Apple, without handing anyone the password</h1>
+  <p class="lead">
+    KagiStore authenticates with Apple's own endpoints using GrandSlam and SRP-6a.
+    The password is used to compute a proof and is not sent, stored or logged.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>How the sign-in runs</h2>
+    <ol class="method-steps">
+      <li><strong>Device identity first.</strong> Anisette headers are prepared before
+        any credential is touched, because GrandSlam refuses a request that arrives
+        without them.</li>
+      <li><strong>SRP-6a.</strong> The password is turned into a verifier and a client
+        proof; Apple returns a salt and its own proof. The shared secret is derived
+        from those, and the password itself never crosses the wire.</li>
+      <li><strong>Two-factor.</strong> If the account has it enabled, the challenge is
+        raised as its own state, with its own code entry, its own expiry and its own
+        error type. A rejected code is a rejected code, not a failed sign-in.</li>
+      <li><strong>Session.</strong> The tokens that come back are held in the Keychain
+        in a vault type that exists for nothing else. Signing out clears it.</li>
+    </ol>
+    <p class="fineprint">
+      Source: <code>Accounts/AppleID/</code> — the GrandSlam protocol, the SRP
+      exchange, the 2FA challenge, the response envelope and the session vault are
+      separate types, so a failure names the step that failed.
+    </p>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Anisette is not the account</h2>
+    <p>
+      Anisette provides device-identity headers. It has nothing to do with who you
+      are: the service that mints those headers never sees your Apple ID, and a
+      successful anisette exchange is not a sign-in. KagiStore keeps the two apart in
+      code and in its failure messages.
+    </p>
+    <p>
+      No anisette service is shipped with this build. If you configure one, it is
+      validated first — HTTPS only, no embedded credentials, no placeholder host — and
+      an identity is kept per (server, client information) pair, because one server's
+      identity is not another's.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What can go wrong</h2>
+    <dl class="method-facts">
+      <dt>Wrong password</dt><dd>Apple's own refusal, surfaced as an authentication error.</dd>
+      <dt>Wrong or expired code</dt><dd>A two-factor error, kept separate from the sign-in.</dd>
+      <dt>No anisette response</dt><dd>Reported before the credential is sent, not after.</dd>
+      <dt>Expired session</dt><dd>Tokens are cleared; the next action asks for a sign-in.</dd>
+      <dt>Rate limiting</dt><dd>Reported as Apple's answer, with no retry storm behind it.</dd>
+    </dl>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          <li><a href="devices.html">Device connection</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Reference</h2>
+          <ul>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

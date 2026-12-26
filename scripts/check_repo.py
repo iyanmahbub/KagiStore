@@ -213,16 +213,17 @@ def iter_files() -> list[Path]:
 
 #: Files the repository must always contain.
 REQUIRED_LAYOUT = [
-    "website/index.html",
-    "website/install.html",
-    "website/source.json",
-    "website/assets/styles.css",
+    "docs/website/index.html",
+    "docs/website/install.html",
+    "docs/website/source.json",
+    "docs/website/assets/styles.css",
     "KagiStoreKit/Package.swift",
     "project.yml",
     "README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/publish-release.yml",
     ".github/workflows/unsigned-ipa.yml",
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
@@ -385,8 +386,8 @@ def check_layout() -> list[str]:
     for path in REPO_ROOT.rglob(INSTRUCTION_FILE_NAME):
         if ".git" not in path.parts:
             problems.append(f"instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
-    if (REPO_ROOT / "website").is_dir() is False:
-        problems.append("website/ must exist at the repository root")
+    if (REPO_ROOT / "docs" / "website").is_dir() is False:
+        problems.append("docs/website/ must exist")
     # The package layout is flat: subsystems under Sources/, suites
     # under Tests/. A re-created target-name wrapper is the overlap
     # this layout exists to prevent.
@@ -409,13 +410,13 @@ def check_layout() -> list[str]:
                 ".github/workflows/ (" + ", ".join(loose) + ")")
         workflows = github / "workflows"
         if workflows.is_dir():
-            allowed = {"ci.yml", "pages.yml", "release.yml", "unsigned-ipa.yml"}
+            allowed = {"ci.yml", "pages.yml", "release.yml", "publish-release.yml", "unsigned-ipa.yml"}
             extra = sorted(p.name for p in workflows.iterdir()
                            if p.name not in allowed)
             if extra:
                 problems.append(
                     ".github/workflows/ may hold only ci.yml, pages.yml, "
-                    "release.yml, unsigned-ipa.yml (found: "
+                    "publish-release.yml, unsigned-ipa.yml (found: "
                     + ", ".join(extra) + ")")
     for flat in ("KagiStoreKit/Sources", "KagiStoreKit/Tests"):
         root = REPO_ROOT / flat
@@ -462,6 +463,32 @@ def is_retired_identifier(token: str) -> bool:
     normalized = token.lower()
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     return (len(normalized), digest) in FORBIDDEN_TOKEN_HASHES
+
+
+CMS_OID_LITERAL = "1.2.840." + "113549.1.7.2"
+CMS_OID_OWNER = Path("KagiStoreKit/Sources/Shared/Utilities/DER.swift")
+
+
+def check_cms_object_identifiers() -> list[Violation]:
+    """The CMS SignedData identifier is spelled once, in one constant.
+
+    Profile parsing, profile verification and CMS signing all decide whether a blob is
+    signed data by comparing against `CMSObjectIdentifier.signedData`. A literal
+    repeated in any of them is how the three drift apart, and a drifted comparison
+    either rejects a valid profile or accepts an invalid one.
+    """
+    violations: list[Violation] = []
+    for path in sorted((REPO_ROOT / "KagiStoreKit" / "Sources").rglob("*.swift")):
+        relative = path.relative_to(REPO_ROOT)
+        if relative == CMS_OID_OWNER:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if CMS_OID_LITERAL in line:
+                violations.append(Violation(
+                    str(relative), number,
+                    "spells the CMS SignedData identifier instead of using "
+                    "CMSObjectIdentifier.signedData"))
+    return violations
 
 
 def check_tokens() -> list[Violation]:
@@ -769,7 +796,7 @@ def main() -> int:
                   + check_imports() + check_composition_root()
                   + check_secret_logging() + check_embedded_secrets()
                   + check_boundaries() + check_stale_names()
-                  + check_collisions())
+                  + check_collisions() + check_cms_object_identifiers())
 
     commit_problems = check_current_commit()
     for problem in problems:

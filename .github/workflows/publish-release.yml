@@ -1,0 +1,226 @@
+name: Publish release asset to the website
+
+# The repository is the source of truth for releases. When a signed package is
+# published as a release asset — by the Release workflow, by a maintainer through
+# the GitHub UI, or by any workflow holding a token that can create releases —
+# this workflow measures it, records it, rebuilds the site and deploys it.
+#
+# Three entry points, one job:
+#   * `release: published` covers assets published by a human or a PAT.
+#   * `repository_dispatch: release-published` covers the Release workflow: a run
+#     started by GITHUB_TOKEN cannot trigger another workflow's `release` event,
+#     but a repository dispatch is the documented exception.
+#   * `workflow_dispatch` republishes a tag by hand, which is also how a
+#     withdrawn artifact is restored after a rollback.
+#
+# Nothing here edits JSON by hand and nothing uploads an IPA. The asset is the
+# input; `scripts/publish_release.py` is the only writer of release metadata.
+
+on:
+  release:
+    types: [published]
+  repository_dispatch:
+    types: [release-published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to republish (for example v1.0.0)
+        required: true
+        type: string
+      dry_run:
+        description: Rehearse only — measure, print the entry, validate a site copy, change nothing
+        required: false
+        default: false
+        type: boolean
+      asset_path:
+        description: Repository-relative path to a controlled test package, instead of a release asset
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish-release-${{ github.event.release.tag_name || github.event.client_payload.tag || github.event.inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Measure and record
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Resolve the release tag
+        id: tag
+        env:
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${EVENT_TAG:-${DISPATCH_TAG:-${INPUT_TAG:-}}}"
+          if [[ -z "$TAG" ]]; then
+            echo "::error title=No release tag::This run has no release to publish."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Find the package asset
+        id: asset
+        if: ${{ !inputs.asset_path }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json assets --jq '.assets[].name' > /tmp/assets.txt
+          mapfile -t IPAS < <(grep -i '\.ipa$' /tmp/assets.txt || true)
+          if [[ ${#IPAS[@]} -eq 0 ]]; then
+            echo "::error title=No package::Release $TAG carries no .ipa asset, so there is nothing to publish."
+            exit 1
+          fi
+          if [[ ${#IPAS[@]} -gt 1 ]]; then
+            printf '%s\n' "${IPAS[@]}"
+            echo "::error title=Ambiguous package::Release $TAG carries more than one .ipa asset. Publish one package per release so the download URL is unambiguous."
+            exit 1
+          fi
+          echo "name=${IPAS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Use the supplied test package
+        id: test_asset
+        if: ${{ inputs.asset_path }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "${{ inputs.asset_path }}" ]]; then
+            echo "::error title=No test package::inputs.asset_path names a file that is not in the checkout."
+            exit 1
+          fi
+          echo "name=$(basename "${{ inputs.asset_path }}")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the package
+        if: ${{ !inputs.asset_path }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          NAME: ${{ steps.asset.outputs.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          gh release download "$TAG" --pattern "$NAME" --dir build
+          ls -l "build/$NAME"
+
+      - name: Verify the asset carries this project's identities
+        env:
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+          APP_BUNDLE_ID: app.kagistore.ios
+        run: |
+          set -euo pipefail
+          # The publisher measures the archive itself; this refuses an asset that is not
+          # this project's app before any of that work is recorded.
+          APP_PLIST=$(unzip -Z1 "build/${NAME}" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -n 1)
+          [[ -n "$APP_PLIST" ]] || { echo "::error title=Wrong package::the asset has no app Info.plist."; exit 1; }
+          APP_ID=$(unzip -p "build/${NAME}" "$APP_PLIST" | plutil -extract CFBundleIdentifier raw -o - -)
+          if [[ "$APP_ID" != "$APP_BUNDLE_ID" ]]; then
+            echo "::error title=Wrong package::the asset is $APP_ID, not $APP_BUNDLE_ID."
+            exit 1
+          fi
+          echo "identity: $APP_ID"
+
+      - name: Measure and record the release
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+        run: |
+          set -euo pipefail
+          # The package is the authority for version and build; the tag must agree.
+          # An unsigned, mismatched or misidentified archive is refused here, and a
+          # refusal writes nothing, so the last known-good release stays published.
+          if [[ "${{ inputs.dry_run }}" == "true" ]]; then
+            echo "::notice title=Rehearsal::Measuring only; the record step is skipped."
+            exit 0
+          fi
+          python3 scripts/publish_release.py \
+            --ipa "build/${NAME}" \
+            --from-archive \
+            --tag "$TAG" \
+            --channel adhoc \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${NAME}"
+          python3 scripts/check_release_metadata.py
+
+      - name: Rehearse without publishing
+        if: ${{ inputs.dry_run }}
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+        run: |
+          set -euo pipefail
+          # The same measurement, the same published entry, the same site build — in a
+          # copy. A rehearsal that fails here would fail on publish, and nothing has
+          # changed yet, which is the point of rehearsing.
+          python3 scripts/check_release_automation.py --dry-run \
+            --ipa "build/${NAME}" \
+            --tag "$TAG" \
+            --channel adhoc
+          echo "::notice title=Rehearsal complete::No metadata was committed and nothing was deployed."
+
+      - name: Rebuild the site
+        if: ${{ !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          python3 docs/website/build.py
+          python3 scripts/check_website.py
+          python3 scripts/check_site_data.py
+
+      - name: Commit the refreshed release data
+        id: commit
+        if: ${{ !inputs.dry_run }}
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- docs/website; then
+            # Idempotent: a re-run of the same release event changes no byte, so it
+            # commits nothing and the deployed site is already correct.
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Already published::This release is already recorded as it stands."
+            exit 0
+          fi
+          git config user.name "kagistore-release"
+          git config user.email "release@kagistore.invalid"
+          git add docs/website
+          git commit -m "chore(release): publish ${{ steps.tag.outputs.tag }} to the website"
+          # Named explicitly so the push cannot land on a detached head or another branch,
+          # and a moved branch rejects it rather than being overwritten.
+          git push origin "HEAD:${DEFAULT_BRANCH}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy the website
+    needs: publish
+    # A rehearsal measures and stops: no commit means nothing new to deploy, and the
+    # environment below stays untouched.
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/website
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

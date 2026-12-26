@@ -43,10 +43,10 @@ class FixtureTree(unittest.TestCase):
 class LayoutTests(FixtureTree):
     def test_clean_layout_passes(self) -> None:
         for required in check_repo.REQUIRED_LAYOUT if hasattr(check_repo, "REQUIRED_LAYOUT") else [
-            "website/index.html",
-            "website/install.html",
-            "website/source.json",
-            "website/assets/styles.css",
+            "docs/website/index.html",
+            "docs/website/install.html",
+            "docs/website/source.json",
+            "docs/website/assets/styles.css",
             "KagiStoreKit/Package.swift",
             "project.yml",
             "README.md",
@@ -57,6 +57,9 @@ class LayoutTests(FixtureTree):
             self.write(required, "placeholder")
         for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
             (self.root / required_dir).mkdir(parents=True, exist_ok=True)
+        # The real docs/ tree holds the site beside its own README, engineering
+        # and signing records, so its layout rule sees more than one entry.
+        self.write("docs/README.md", "placeholder")
         # The single-sub-folder rule needs a realistic tree: a second
         # feature module beside Store, and more than one entry inside
         # Store itself (the real tree has both).
@@ -459,3 +462,24 @@ class RealRepositoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CMSObjectIdentifierTests(unittest.TestCase):
+    """The SignedData identifier is spelled once, in its constant."""
+
+    def test_the_literal_appears_only_in_its_own_constant(self) -> None:
+        for path in (REPO_ROOT / "KagiStoreKit" / "Sources").rglob("*.swift"):
+            if path.name == "DER.swift":
+                continue
+            self.assertNotIn(
+                "1.2.840.113549.1.7.2", path.read_text(encoding="utf-8"),
+                f"{path} spells the CMS SignedData identifier instead of the constant")
+
+    def test_the_three_cms_files_use_the_constant(self) -> None:
+        for relative in (
+            "KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift",
+            "KagiStoreKit/Sources/Provisioning/Profiles/CMS/ProfileCMSVerifier.swift",
+            "KagiStoreKit/Sources/Signing/Preparation/CMSSigner.swift",
+        ):
+            self.assertIn("CMSObjectIdentifier.signedData",
+                          (REPO_ROOT / relative).read_text(encoding="utf-8"), relative)

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore support — issues, discussions and recovery</title>
+<meta name="description" content="Where to report a bug, ask a question or recover from a failed install.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore support — issues, discussions and recovery">
+<meta property="og:description" content="Where to report a bug, ask a question or recover from a failed install.">
+<meta property="og:image" content="assets/banner.png">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/support.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="compatibility.html">Compatibility</a>
+      <a href="devices.html">Devices</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html" aria-current="page">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Support</p>
+  <h1>Getting help</h1>
+  <p class="lead">
+    The project is small and the issue tracker is public. A report with the right
+    details gets solved fastest.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell grid two">
+    <article class="card">
+      <h3>Report a bug</h3>
+      <p>
+        Open an issue on the repository. Include the iOS version, the route you
+        used to install, the exact message you saw, and the release version from
+        the download page.
+      </p>
+      <p>
+        <a class="button primary" href="https://github.com/iyanmahbub/KagiStore/issues" rel="noopener">Open an issue</a>
+      </p>
+    </article>
+    <article class="card">
+      <h3>Ask a question</h3>
+      <p>
+        Installation questions usually belong in discussions, not the issue
+        tracker. If the FAQ below does not cover it, ask there with the steps you
+        followed.
+      </p>
+      <p>
+        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore/discussions" rel="noopener">Open discussions</a>
+      </p>
+    </article>
+    <article class="card">
+      <h3>Security</h3>
+      <p>
+        Report security problems privately using the repository's security
+        policy rather than a public issue.
+      </p>
+      <p>
+        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" rel="noopener">Security policy</a>
+      </p>
+    </article>
+    <article class="card">
+      <h3>Before you report</h3>
+      <ul class="checks">
+        <li>Check the <a href="faq.html">FAQ</a> for the profile and limit questions.</li>
+        <li>Verify the artifact's SHA-256 against the release metadata.</li>
+        <li>Note whether the failure was signing, delivery or install.</li>
+        <li>Remove serial numbers and credentials from anything you paste.</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Recovery</h2>
+    <ol class="steps">
+      <li>
+        <h3>The app disappeared from the home screen</h3>
+        <p>
+          The profile probably expired or was revoked. Reinstall the package with
+          a valid profile; the Library entry keeps the bundle identifier and
+          version so a refresh can be picked up again.
+        </p>
+      </li>
+      <li>
+        <h3>iOS says it cannot verify the app</h3>
+        <p>
+          The signing certificate is not trusted on this device, or the app was
+          altered after signing. Reinstall the original artifact, then trust the
+          developer profile if iOS asks.
+        </p>
+      </li>
+      <li>
+        <h3>The install prompt appears and nothing happens</h3>
+        <p>
+          That is an OTA handoff, not a completed install. Check the home screen,
+          then the profile's trust state; if nothing appeared, the signature or
+          the manifest did not match the package.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          <li><a href="devices.html">Device connection</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Reference</h2>
+          <ul>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

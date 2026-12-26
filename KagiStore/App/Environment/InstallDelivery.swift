@@ -131,6 +131,13 @@ enum LocalInstallDelivery {
             throw InstallFailure.channelUnavailable(
                 "The local install server is not available.")
         }
+        // iOS fetches the manifest over HTTPS and rejects an untrusted
+        // certificate. Asking the same question the device will answer turns a
+        // generic Safari network error into a fixable instruction.
+        let trust = LocalInstallTrust.evaluate()
+        guard trust.isTrusted else {
+            throw InstallFailure.channelUnavailable(trust.message)
+        }
         let packageData: Data
         do {
             packageData = try Data(contentsOf: url)

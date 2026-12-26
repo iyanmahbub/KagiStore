@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static-site validation for ``website``.
+"""Static-site validation for ``docs/website``.
 
 Checks that the distribution surface is complete and self-consistent:
 
@@ -7,7 +7,7 @@ Checks that the distribution surface is complete and self-consistent:
 2. Every local ``href``/``src`` resolves to a file inside the site root.
 3. ``source.json`` parses, carries the required keys, and points at the
    repository's release assets.
-4. No page links to a root-level ``website/`` path or to localhost.
+4. No page links outside the site root, to a retired ``website/`` path, or to localhost.
 5. JavaScript files are syntactically valid (via ``node --check`` when
    node is available).
 
@@ -25,12 +25,22 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SITE_ROOT = REPO_ROOT / "website"
+SITE_ROOT = REPO_ROOT / "docs" / "website"
 
 REQUIRED_FILES = [
     "index.html",
+    "download.html",
     "install.html",
+    "releases.html",
+    "docs.html",
+    "sources.html",
+    "faq.html",
+    "support.html",
+    "404.html",
+    "sitemap.xml",
+    "robots.txt",
     "source.json",
+    "data/releases.json",
     "assets/styles.css",
     "assets/site.js",
     "assets/favicon.png",
@@ -58,8 +68,111 @@ def check_required_files() -> list[str]:
     problems = []
     for relative in REQUIRED_FILES:
         if not (SITE_ROOT / relative).exists():
-            problems.append(f"missing: website/{relative}")
+            problems.append(f"missing: docs/website/{relative}")
     return problems
+
+
+#: Pages that must carry the full navigation, in the order the builder writes.
+NAV_SLUGS = [
+    "index", "download", "install", "releases", "docs", "sources", "faq", "support",
+]
+
+#: Documents that must describe the site's own release state.
+RELEASE_PAGES = ["releases.html"]
+
+
+def check_page_shells() -> list[str]:
+    """Every page must carry the shared document shell and navigation."""
+    problems: list[str] = []
+    for html_file in sorted(SITE_ROOT.glob("*.html")):
+        if html_file.name == "404.html":
+            continue
+        text = html_file.read_text(encoding="utf-8")
+        name = f"website/{html_file.name}"
+        for marker, label in (
+            ('<meta name="viewport"', "viewport meta"),
+            ('<meta name="description" content="', "description meta"),
+            ('<link rel="stylesheet" href="assets/styles.css">', "stylesheet link"),
+            ('<main id="main">', "main landmark"),
+            ('<a class="skip-link" href="#main">', "skip link"),
+            ('id="site-nav"', "navigation landmark"),
+        ):
+            if marker not in text:
+                problems.append(f"{name}: missing {label}")
+        for slug in NAV_SLUGS:
+            if f'href="{slug}.html"' not in text:
+                problems.append(f"{name}: navigation does not link to {slug}.html")
+        if text.count('aria-current="page"') != 1:
+            problems.append(f"{name}: expected exactly one aria-current page marker")
+        if "data-branding-text" not in text:
+            problems.append(f"{name}: no branded text hooks")
+    sitemap = (SITE_ROOT / "sitemap.xml").read_text(encoding="utf-8")
+    for page in sorted(SITE_ROOT.glob("*.html")):
+        if page.name == "404.html":
+            if f"/{page.name}<" in sitemap:
+                problems.append("website/sitemap.xml lists the 404 page")
+            continue
+        # The index is advertised as the site root, not as index.html.
+        listed = "/<" in sitemap if page.name == "index.html" else page.name in sitemap
+        if not listed:
+            problems.append(f"website/sitemap.xml does not list {page.name}")
+    for name in RELEASE_PAGES:
+        text = (SITE_ROOT / name).read_text(encoding="utf-8")
+        if "data-release-list" not in text:
+            problems.append(f"website/{name}: no release list hook")
+    return problems
+
+
+def _load_script(module_path: Path, name: str):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, module_path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    # Register before executing: dataclasses resolve their module through
+    # sys.modules, and the builder declares one.
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(name, None)
+        raise
+    return module
+
+
+def check_build_is_current() -> list[str]:
+    """The committed pages must match what ``docs/website/build.py`` produces."""
+    builder = _load_script(SITE_ROOT / "build.py", "kagistore_site_build")
+    if builder is None:
+        return ["docs/website/build.py could not be loaded"]
+    stale = []
+    for name, rendered in builder.generated_files().items():
+        target = SITE_ROOT / name
+        current = target.read_text(encoding="utf-8") if target.exists() else None
+        if current != rendered:
+            stale.append(name)
+    if stale:
+        return [
+            "generated page(s) out of date: " + ", ".join(sorted(stale))
+            + " — run python3 docs/website/build.py"
+        ]
+    return []
+
+
+def check_release_metadata() -> list[str]:
+    """Release metadata must be publishable before the site renders it."""
+    validator = _load_script(
+        REPO_ROOT / "scripts" / "check_release_metadata.py", "kagistore_release_metadata")
+    if validator is None:
+        return ["scripts/check_release_metadata.py could not be loaded"]
+    try:
+        data = validator.load()
+    except FileNotFoundError:
+        return ["data/releases.json is missing"]
+    except json.JSONDecodeError as error:
+        return [f"data/releases.json does not parse: {error}"]
+    return validator.check_metadata(data)
 
 
 def check_links() -> list[str]:
@@ -158,11 +271,14 @@ def check_no_inline_secrets() -> list[str]:
 
 def main() -> int:
     if not SITE_ROOT.is_dir():
-        print("check_website: website/ is missing")
+        print("check_website: docs/website/ is missing")
         return 1
 
     problems = (
         check_required_files()
+        + check_build_is_current()
+        + check_page_shells()
+        + check_release_metadata()
         + check_links()
         + check_source_feed()
         + check_javascript()

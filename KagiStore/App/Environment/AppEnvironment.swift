@@ -43,6 +43,10 @@ final class AppEnvironment: ObservableObject {
     let libraryManagementStore: LibraryManagementStore
     let downloadStore: DownloadStore
     let signingStore: SigningStore
+    /// The first-installation verdict, kept current from the stores above.
+    let firstInstallationStore: FirstInstallationStore
+    /// The import-to-signer handoff, for users who already have a signing app.
+    let signerHandoffStore: SignerHandoffStore
     let signingHistoryStore: SigningHistoryStore
     let settingsStore: SettingsStore
     let pairingStore: PairingStore
@@ -145,7 +149,11 @@ final class AppEnvironment: ObservableObject {
             configurationStore: configurationStore,
             signingPolicyStore: signingPolicyStore,
             initialPersistenceError: configurationLoadError)
-        self.pairingStore = PairingStore(vault: credentialVault)
+        self.pairingStore = PairingStore(
+            vault: credentialVault,
+            onSelectionChanged: { record in
+                InstallTargetResolver.applyPreferredDevice(record)
+            })
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
@@ -166,18 +174,27 @@ final class AppEnvironment: ObservableObject {
             log: log,
             novaDNSDynamicEnabled: { settingsStore.useNovaDNSDynamic })
         self.signingStore = SigningStore(vault: credentialVault, log: log)
+        self.firstInstallationStore = FirstInstallationStore(
+            signing: self.signingStore, pairing: self.pairingStore)
+        self.signerHandoffStore = SignerHandoffStore()
         self.signingHistoryStore = SigningHistoryStore(
             fileURL: Self.workspaceDirectory
                 .appendingPathComponent("signing-history.json"))
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
 
+        // The installation target follows the selected pairing record, with the
+        // legacy identifier as the fallback for devices that predate records.
+        let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
             downloadStore: downloadStore,
             packageOptionsStore: packageOptionsStore,
             workspaceDirectory: Self.workspaceDirectory,
             isEnabled: { settingsStore.automaticallySignPackages },
-            deviceUDID: { UserDefaults.standard.string(forKey: "deviceUDID") })
+            deviceUDID: {
+                InstallTargetResolver.deviceUDID(
+                    pairingRecords: pairingStoreForTargets.records)
+            })
 
         // The one existing queue serializes installs. Its journal stores
         // stable IDs and stage checkpoints, not credential-bearing requests;

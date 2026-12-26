@@ -6,7 +6,7 @@ SHELL := /bin/bash
 PYTHON ?= python3
 XCODEGEN ?= xcodegen
 
-.PHONY: all generate check hygiene website script-tests test build archive clean help format lint preflight quality
+.PHONY: all generate check hygiene swift-syntax website script-tests test build archive clean help format lint preflight quality
 
 all: quality
 
@@ -33,7 +33,13 @@ lint: ## Lint staged Swift changes
 hygiene: ## Repository hygiene rules (layout, markers, website location)
 	$(PYTHON) scripts/check_repo.py
 
-website: ## Validate the static site under website
+swift-syntax: ## Parse every Swift source with the tree-sitter Swift grammar
+	@$(PYTHON) scripts/swift_syntax.py --strict
+
+website: ## Build and validate the static site under docs/website
+	$(PYTHON) docs/website/build.py
+	$(PYTHON) scripts/check_release_metadata.py
+	$(PYTHON) scripts/check_site_data.py
 	$(PYTHON) scripts/check_website.py
 
 script-tests: ## Unit tests for the repository scripts

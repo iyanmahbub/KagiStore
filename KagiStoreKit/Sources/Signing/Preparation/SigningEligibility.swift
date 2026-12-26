@@ -40,6 +40,10 @@ enum SigningEligibility {
                     + unexpectedAssignments.sorted().joined(separator: ", "))
         }
         guard profile.isValid() else { throw StoreError.profileExpired }
+        // The certificate is examined before the profile is trusted: an identity whose key
+        // was never proved to match its certificate cannot produce a verifiable signature,
+        // whatever the profile says about it.
+        try Self.certificateGate(evidence: CertificateProvider.Evidence(identity: identity))
         guard revocationStatus?.isFreshVerifiedGood(for: identity.certificateDER) == true else {
             throw StoreError.preconditionFailed(
                 "a fresh, verified OCSP good response is required for this signing identity")
@@ -55,6 +59,10 @@ enum SigningEligibility {
             profile: profile, bundleIdentifier: mainIdentifier,
             requested: requestedEntitlements, increaseMemoryLimit: increaseMemoryLimit,
             appGroups: appGroups)
+        try Self.profileGate(
+            profile: profile, bundleIdentifier: mainIdentifier,
+            teamIdentifier: identity.teamIdentifier,
+            certificateDER: identity.certificateDER, deviceUDID: deviceUDID)
 
         for identifier in targets.dropFirst() {
             guard BundleIdentifierPolicy.isValid(identifier) else {
@@ -78,6 +86,51 @@ enum SigningEligibility {
                 profile: extensionProfile, bundleIdentifier: identifier,
                 requested: requestedEntitlements, increaseMemoryLimit: increaseMemoryLimit,
                 appGroups: appGroups)
+            // Nested bundles are authorized independently: a profile that covers the
+            // extension is not thereby a profile that may sign it.
+            try Self.profileGate(
+                profile: extensionProfile, bundleIdentifier: identifier,
+                teamIdentifier: identity.teamIdentifier,
+                certificateDER: identity.certificateDER, deviceUDID: deviceUDID)
+        }
+    }
+
+    // MARK: - Shared gates
+
+    /// Refuses a certificate that cannot sign, with every reason it cannot.
+    static func certificateGate(
+        evidence: CertificateProvider.Evidence, now: Date = Date()
+    ) throws {
+        let assessment = CertificateProvider.assess(evidence, now: now)
+        guard assessment.isUsable else {
+            throw StoreError.profileUnavailable(assessment.summary)
+        }
+    }
+
+    /// Refuses a profile whose own contents do not authorize this signature.
+    ///
+    /// `requiredForInstall` stays false on this path because signing is also used for
+    /// export and OTA handoff, where an App Store profile is a legitimate choice; the
+    /// install path passes `true` so a distribution profile is refused there.
+    static func profileGate(
+        profile: ProvisioningProfile,
+        bundleIdentifier: String,
+        teamIdentifier: String?,
+        certificateDER: Data?,
+        deviceUDID: String?,
+        requiredForInstall: Bool = false,
+        now: Date = Date()
+    ) throws {
+        let report = ProfileValidator.validate(
+            profile,
+            bundleIdentifier: bundleIdentifier,
+            teamIdentifier: teamIdentifier,
+            certificateDER: certificateDER,
+            deviceUDID: deviceUDID,
+            requiredForInstall: requiredForInstall,
+            now: now)
+        guard report.isUsable else {
+            throw StoreError.profileUnavailable(report.summary)
         }
     }
 

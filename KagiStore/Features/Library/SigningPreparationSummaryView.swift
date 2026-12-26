@@ -211,7 +211,7 @@ struct SigningPreparationSummaryView: View {
             identityTeam: identity?.teamIdentifier,
             identityCertificateDER: identity?.certificateDER,
             identityIsUsable: identityAssessment?.isUsable,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
+            deviceUDID: InstallTargetResolver.storedDeviceUDID())
         if assessments.isEmpty {
             Label("No imported profiles to compare with this bundle", systemImage: "minus.circle")
                 .font(.footnote)

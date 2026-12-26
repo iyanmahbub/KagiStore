@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate ``website/source.json`` — KagiStore's release feed.
+"""Generate ``docs/docs/website/source.json`` — KagiStore's release feed.
 
 The feed is the app's own update channel: one entry whose ``downloadURL``
 points at the latest GitHub release asset. Version and date are taken from
@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-FEED_PATH = REPO_ROOT / "website" / "source.json"
+FEED_PATH = REPO_ROOT / "docs" / "website" / "source.json"
 
 BRANDING = json.loads((REPO_ROOT / "config" / "branding.json").read_text(encoding="utf-8"))
 APP_NAME = BRANDING["display_name"]
@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         if not FEED_PATH.exists():
-            print("generate_feed: website/source.json is missing")
+            print("generate_feed: docs/website/source.json is missing")
             return 1
         try:
             current = json.loads(FEED_PATH.read_text(encoding="utf-8"))
@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None) -> int:
 
     FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
     FEED_PATH.write_text(rendered, encoding="utf-8")
-    print(f"generate_feed: wrote website/source.json ({version})")
+    print(f"generate_feed: wrote docs/website/source.json ({version})")
     return 0
 
 

@@ -83,10 +83,10 @@ class BrandingManifestTests(unittest.TestCase):
         accent = next(content for path, content in outputs.items() if "colorset" in str(path))
         self.assertIn('"filename": "icon-1024.png"', icon)
         self.assertIn('"red": "0.290"', accent)
-        branding = json.loads(outputs[rebrand.ROOT / "website" / "assets" / "branding.json"])
+        branding = json.loads(outputs[rebrand.ROOT / "docs" / "website" / "assets" / "branding.json"])
         self.assertEqual(branding["repositoryURL"], data["repository_url"])
         self.assertEqual(
-            outputs[rebrand.ROOT / "website" / "assets" / "app-icon.png"],
+            outputs[rebrand.ROOT / "docs" / "website" / "assets" / "app-icon.png"],
             (rebrand.ROOT / data["asset_catalog_path"] / "AppIcon.appiconset" / "icon-1024.png").read_bytes(),
         )
         self.assertEqual(outputs, rebrand.asset_outputs(data))

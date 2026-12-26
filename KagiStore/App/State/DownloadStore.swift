@@ -350,6 +350,12 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Starts a plain download with progress observation.
+    ///
+    /// Returns the integrity refusal when the transfer never started. The row
+    /// still appears — carrying the reason — because a tap that vanishes is
+    /// indistinguishable from a broken button, but the caller gets the refusal
+    /// so the surface the user tapped can explain it there.
+    @discardableResult
     func enqueueDownload(
         url: URL, title: String,
         expectedChecksum: String? = nil,
@@ -359,7 +365,7 @@ final class DownloadStore: ObservableObject {
         librarySourceProvenance: LibraryEntry.SourceProvenance? = nil,
         expectedBundleIdentifier: String? = nil,
         expectedVersion: String? = nil
-    ) async {
+    ) async -> DownloadIntegrityPolicy.Refusal? {
         let destination = reserveDownloadDestination(named: url.lastPathComponent)
         let request = DownloadRequest(
             url: url, destination: destination,
@@ -370,13 +376,28 @@ final class DownloadStore: ObservableObject {
             releaseChannel: releaseChannel,
             expectedBundleIdentifier: expectedBundleIdentifier,
             expectedVersion: expectedVersion)
+        // The queue refuses a digest-less source row on its own; asking here as
+        // well keeps the refusal attached to the surface that started it.
+        if case .refused(let refusal) = DownloadIntegrityPolicy.standard.verdict(for: request) {
+            reservedDownloadDestinations.remove(destination)
+            items.append(
+                Item(
+                    id: request.id, title: title, state: .failed(refusal.detail),
+                    installProgress: nil, isInstall: false, speed: nil, eta: nil,
+                    libraryOrigin: libraryOrigin,
+                    librarySourceProvenance: librarySourceProvenance,
+                    expectedBundleIdentifier: expectedBundleIdentifier,
+                    expectedVersion: expectedVersion,
+                    releaseChannel: releaseChannel))
+            return refusal
+        }
         let id = await manager.enqueue(request)
         if let existing = items.first(where: { $0.id == id }) {
             // The actor admitted an identical source/release request. Preserve
             // its original title/provenance and show one actionable row.
             reservedDownloadDestinations.remove(destination)
             await observe(id: id, title: existing.title)
-            return
+            return nil
         }
         items.append(
             Item(
@@ -388,6 +409,7 @@ final class DownloadStore: ObservableObject {
                 expectedVersion: expectedVersion,
                 releaseChannel: releaseChannel))
         await observe(id: id, title: title)
+        return nil
     }
 
     private func reserveDownloadDestination(named name: String) -> URL {
@@ -601,14 +623,16 @@ final class DownloadStore: ObservableObject {
                         signingPresetID: signingPresetID,
                         signingPresetName: signingPresetName,
                         signingPolicy: policy,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared))
                 } else {
                     request = InstallRequest(
                         source: .local(stagedInput),
                         channel: .export,
                         entitlementOverrides: entitlementOverrides,
                         workspaceDirectory: workspace,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared),
                         edits: edits,
                         injections: stagedInjections,
                         injectionOptions: injectionOptions,
@@ -795,6 +819,22 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Runs a full install through the environment's pipeline.
+    /// Records a deep-linked installation that never reached the queue.
+    ///
+    /// A rejected link used to disappear: the user followed a link, nothing
+    /// downloaded, and no row said why. The row states the reason and is
+    /// marked as an install that failed before any work started.
+    func noteRejectedInstall(title: String, message: String) {
+        items.insert(
+            Item(
+                id: UUID(), title: title.isEmpty ? "Install link" : title,
+                state: .failed(message),
+                installProgress: nil, isInstall: true,
+                speed: nil, eta: nil),
+            at: 0)
+        persistHistory()
+    }
+
     func startInstall(
         _ request: InstallRequest, title: String,
         retryAttempt: Int = 1,
@@ -804,6 +844,30 @@ final class DownloadStore: ObservableObject {
         guard let queue = installQueue else {
             let id = UUID()
             let message = "Installation services are not ready."
+            items.append(
+                Item(
+                    id: id, title: title,
+                    state: .failed(message),
+                    installProgress: nil, isInstall: true,
+                    signingBatchID: request.signingBatchID,
+                    signingBatchItemID: request.signingBatchItemID,
+                    speed: nil, eta: nil,
+                    deliveryChannel: request.channel,
+                    librarySourceProvenance: sourceProvenance))
+            recordSigningOutcome(
+                id: id, request: request, title: title,
+                result: nil, failureReason: message, cancelled: false)
+            persistHistory()
+            return
+        }
+        // Revalidate immediately before the request is queued: delivering an
+        // unavailable channel would fail only after the download and signing work
+        // had already run.
+        if case .failure(let targetError) = InstallTargetResolver.validate(
+            channel: request.channel, environment: .shared)
+        {
+            let id = UUID()
+            let message = targetError.errorDescription ?? "The delivery channel is unavailable."
             items.append(
                 Item(
                     id: id, title: title,
