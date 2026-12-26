@@ -12,6 +12,26 @@
 public enum InstallFailureExplainer {
     private static let table: [(keywords: [String], guidance: String)] = [
         (
+            ["no authenticated device-session transport", "direct device installation"],
+            "Direct device installation needs an authenticated device session, which this build does not ship. Export the signed package or use the OTA handoff instead."
+        ),
+        (
+            ["identifier but no pairing record", "no pairing record"],
+            "This device is known by an identifier only. Import its pairing record in Device Center to use a direct channel, or export the signed package."
+        ),
+        (
+            ["select a device before starting"],
+            "Choose the installation target in Device Center, then start the installation again."
+        ),
+        (
+            ["no longer available", "is no longer"],
+            "The selected device is no longer stored. Pick another device in Device Center, or import its pairing record again."
+        ),
+        (
+            ["lockdown record", "remote pairing host identity"],
+            "The stored credential is a lockdown record, not a RemotePairing host identity, so it cannot open a device session. Export the package or import a RemotePairing record."
+        ),
+        (
             ["application-identifier", "bundle identifier", "bundleidentifier"],
             "The profile's application identifier does not match this package. Choose a profile that covers the app's bundle identifier."
         ),
@@ -76,6 +96,26 @@ public enum InstallFailureExplainer {
             "The install was cancelled."
         ),
     ]
+
+    /// Guidance for a target-selection failure, which is typed rather than
+    /// parsed: the caller already knows why the installation was refused.
+    public static func guidance(for error: InstallTargetError) -> String {
+        switch error {
+        case .channelUnavailable(let channel, _):
+            if channel == .tunnel {
+                return "Direct device installation needs an authenticated device session, which this build does not ship. Export the signed package or use the OTA handoff instead."
+            }
+            return "That delivery channel cannot run right now. Choose one of the available channels in the installation target section."
+        case .noDeviceSelected:
+            return "Choose the installation target in Device Center, then start the installation again."
+        case .deviceUnknown:
+            return "The selected device is no longer stored. Pick another device in Device Center, or import its pairing record again."
+        case .pairingRequired:
+            return "This device is known by an identifier only. Import its pairing record in Device Center to use a direct channel, or export the signed package."
+        case .unsupportedPairingIdentity:
+            return "The stored credential is a lockdown record, not a RemotePairing host identity, so it cannot open a device session. Export the package or import a RemotePairing record."
+        }
+    }
 
     /// The guidance for `message`, or `nil` when nothing matches.
     ///
