@@ -194,3 +194,65 @@ final class DeviceRegistryTests: XCTestCase {
         XCTAssertEqual(restored, registry)
     }
 }
+
+extension DeviceRegistryTests {
+
+    private func vault(_ records: [PairingRecord]) -> PairingVault {
+        var vault = PairingVault()
+        for record in records { vault.upsert(record) }
+        return vault
+    }
+
+    func testSynchronisingLearnsARecordTheRegistryHasNeverSeen() {
+        var registry = DeviceRegistry()
+        let report = registry.synchronize(with: vault([record(tag: "a")]))
+        XCTAssertEqual(registry.devices.count, 1)
+        XCTAssertEqual(report.addedDevices.count, 1)
+        XCTAssertEqual(registry.devices[0].credentialState, .credentialHeld)
+    }
+
+    func testSynchronisingAttachesANewCredentialToAKnownDevice() {
+        var registry = DeviceRegistry()
+        registry.learn(record: record(tag: "a"))
+        let report = registry.synchronize(with: vault([record(tag: "a"), record(tag: "b")]))
+        XCTAssertEqual(registry.devices.count, 1)
+        XCTAssertEqual(report.addedCredentials, 1)
+        XCTAssertEqual(report.addedDevices, [])
+    }
+
+    func testSynchronisingNoticesACredentialTheVaultNoLongerHas() {
+        var registry = DeviceRegistry()
+        registry.learn(record: record(tag: "a"))
+        let report = registry.synchronize(with: vault([]))
+        XCTAssertEqual(registry.devices.count, 1)
+        XCTAssertEqual(registry.devices[0].credentialState, .credentialMissing)
+        XCTAssertEqual(report.droppedCredentials.count, 1)
+        XCTAssertEqual(report.devicesWithoutCredentials, [registry.devices[0].id])
+    }
+
+    func testSynchronisingTwiceOnUnchangedInputsReportsNothing() {
+        var registry = DeviceRegistry()
+        let current = vault([record(tag: "a")])
+        registry.synchronize(with: current)
+        let second = registry.synchronize(with: current)
+        XCTAssertTrue(second.isEmpty)
+    }
+
+    func testARestoredCredentialBecomesHeldAgain() {
+        var registry = DeviceRegistry()
+        registry.synchronize(with: vault([]))
+        registry.synchronize(with: vault([record(tag: "a")]))
+        XCTAssertEqual(registry.devices[0].credentialState, .credentialHeld)
+    }
+
+    func testSynchronisingLeavesCapabilitiesAndHistoryAlone() {
+        var registry = DeviceRegistry()
+        registry.synchronize(with: vault([record(tag: "a")]))
+        let id = registry.devices[0].id
+        registry.record(attempt: id, at: Date(timeIntervalSince1970: 1_800_000_000),
+                        succeeded: true, observed: DeviceRegistry.Capabilities(installs: true))
+        registry.synchronize(with: vault([record(tag: "a")]))
+        XCTAssertEqual(registry.devices[0].capabilities.installs, true)
+        XCTAssertEqual(registry.devices[0].hasEverConnected, true)
+    }
+}
