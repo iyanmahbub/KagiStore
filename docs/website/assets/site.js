@@ -349,6 +349,9 @@
     if (facts.account === "required" && answers.account !== "required") {
       return "needs a paid Apple Developer membership";
     }
+    if (facts.status !== "available" && facts.status !== "unavailable") {
+      return "is " + facts.status + ", so it is not counted as a method you can use yet";
+    }
     return "";
   }
 

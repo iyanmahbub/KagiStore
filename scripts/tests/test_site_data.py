@@ -46,13 +46,100 @@ def method(**overrides):
         "steps": ["Do the thing."],
         "recovery": "Undo and retry.",
         "doc": "install.html",
+        "validation": {
+            "implemented": True,
+            "unit_tested": False,
+            "device_verified": False,
+            "evidence": "",
+        },
     }
     body.update(overrides)
     return body
 
 
 def document(*methods):
-    return {"schema": 1, "methods": list(methods)}
+    return {"schema": 2, "methods": list(methods)}
+
+
+class ValidationClaimTests(unittest.TestCase):
+    """A claim about testing is only allowed if it points at the test."""
+
+    def check(self, **overrides):
+        return checker.check_methods(
+            document(method(**overrides)), CHANNELS, SLUGS)
+
+    def validation(self, **fields):
+        body = {"implemented": True, "unit_tested": False,
+                "device_verified": False, "evidence": ""}
+        body.update(fields)
+        return body
+
+    def test_a_missing_validation_block_is_refused(self):
+        body = method()
+        body.pop("validation")
+        problems = checker.check_methods(document(body), CHANNELS, SLUGS)
+        self.assertTrue(any("validation object" in problem for problem in problems))
+
+    def test_claiming_a_unit_test_without_a_file_is_refused(self):
+        problems = self.check(validation=self.validation(unit_tested=True))
+        self.assertTrue(any("without evidence" in problem for problem in problems))
+
+    def test_claiming_a_unit_test_with_a_missing_file_is_refused(self):
+        problems = self.check(validation=self.validation(
+            unit_tested=True, evidence="KagiStoreTests/Nope/Missing.swift"))
+        self.assertTrue(any("does not exist" in problem for problem in problems))
+
+    def test_claiming_a_unit_test_with_a_non_test_file_is_refused(self):
+        problems = self.check(validation=self.validation(
+            unit_tested=True, evidence="docs/website/build.py"))
+        self.assertTrue(any("is not a test file" in problem for problem in problems))
+
+    def test_claiming_a_unit_test_with_a_real_test_file_is_accepted(self):
+        problems = self.check(validation=self.validation(
+            unit_tested=True,
+            evidence="KagiStoreTests/DeviceTests/LoopbackServingTests.swift"))
+        self.assertEqual(problems, [])
+
+    def test_device_verification_needs_a_unit_test_first(self):
+        problems = self.check(validation=self.validation(
+            unit_tested=False, device_verified=True,
+            evidence="KagiStoreTests/DeviceTests/LoopbackServingTests.swift"))
+        self.assertTrue(any("without a unit test" in problem for problem in problems))
+
+    def test_device_verification_needs_a_record_under_the_evidence_directory(self):
+        problems = self.check(validation=self.validation(
+            unit_tested=True, device_verified=True,
+            evidence="KagiStoreTests/DeviceTests/LoopbackServingTests.swift"))
+        self.assertTrue(any("device-evidence" in problem for problem in problems))
+
+    def test_an_unavailable_method_may_not_claim_an_implementation(self):
+        body = method(status="unavailable", steps=[], proves="Nothing yet.",
+                      validation=self.validation(implemented=True))
+        problems = checker.check_methods(document(body), CHANNELS, SLUGS)
+        self.assertTrue(any("claims an implementation" in problem for problem in problems))
+
+    def test_an_available_method_may_not_deny_one(self):
+        problems = self.check(validation=self.validation(implemented=False))
+        self.assertTrue(any("claims no implementation" in problem for problem in problems))
+
+    def test_every_committed_method_names_test_evidence_if_it_claims_tests(self):
+        for entry in METHODS["methods"]:
+            validation = entry["validation"]
+            if not validation["unit_tested"]:
+                continue
+            self.assertTrue(validation["evidence"], entry["id"])
+            self.assertTrue(
+                (REPO_ROOT / validation["evidence"]).exists(), entry["id"])
+
+    def test_no_committed_method_claims_device_verification(self):
+        # The record directory is empty; pretending otherwise is the one thing
+        # this file exists to prevent.
+        records = list((REPO_ROOT / "docs" / "engineering" / "device-evidence")
+                       .glob("*.md"))
+        claimed = [entry["id"] for entry in METHODS["methods"]
+                   if entry["validation"]["device_verified"]]
+        if not [path for path in records if path.name != "README.md"]:
+            self.assertEqual(claimed, [])
 
 
 class CommittedDataTests(unittest.TestCase):

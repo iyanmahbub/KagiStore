@@ -33,8 +33,15 @@ RELEASES_PATH = SITE_ROOT / "data" / "releases.json"
 INSTALL_TYPES = REPO_ROOT / "KagiStoreKit" / "Sources" / "Installation" / (
     "InstallationService") / "InstallTypes.swift"
 
-SUPPORTED_SCHEMA = 1
-METHOD_STATUSES = {"available", "requires-device", "unavailable"}
+#: The two files version independently: the registry grew a validation
+#: block, the anisette contract did not.
+METHODS_SCHEMA = 2
+ANISETTE_SCHEMA = 1
+METHOD_STATUSES = {
+    "available", "experimental", "implemented", "deprecated", "unavailable",
+}
+#: Where a device-verification record has to live for the claim to count.
+DEVICE_EVIDENCE_ROOT = REPO_ROOT / "docs" / "engineering" / "device-evidence"
 PAIRING_KINDS = {"none", "lockdown", "authenticated"}
 COMPUTER_PLATFORMS = {"macos", "windows", "linux"}
 ACCOUNT_STATES = {"none", "required"}
@@ -84,8 +91,8 @@ def check_methods(data: Any, channels: set[str], slugs: set[str]) -> list[str]:
     problems: list[str] = []
     if not isinstance(data, dict):
         return ["installation-methods.json must be a JSON object"]
-    if data.get("schema") != SUPPORTED_SCHEMA:
-        problems.append(f"installation-methods.json schema must be {SUPPORTED_SCHEMA}")
+    if data.get("schema") != METHODS_SCHEMA:
+        problems.append(f"installation-methods.json schema must be {METHODS_SCHEMA}")
     methods = data.get("methods")
     if not isinstance(methods, list) or not methods:
         return problems + ["installation-methods.json needs a non-empty methods list"]
@@ -150,7 +157,7 @@ def check_methods(data: Any, channels: set[str], slugs: set[str]) -> list[str]:
         # An installable method must tell the reader how it proceeds; a method
         # that is admitted to be unavailable must say what is missing instead of
         # listing steps nobody can follow.
-        if status in {"available", "requires-device"}:
+        if status != "unavailable":
             if not steps:
                 problems.append(f"{where} is {status} but lists no steps")
         else:
@@ -160,12 +167,63 @@ def check_methods(data: Any, channels: set[str], slugs: set[str]) -> list[str]:
                 problems.append(
                     f"{where} is unavailable, so 'proves' must say so plainly")
 
+        problems.extend(check_validation(where, status, method.get("validation")))
+
         doc = method.get("doc") or ""
         target = doc.split("#", 1)[0]
         if target.endswith(".html"):
             slug = target[:-5]
             if slugs and slug not in slugs:
                 problems.append(f"{where} doc points at missing page {target}")
+    return problems
+
+
+def check_validation(where: str, status: Any, validation: Any) -> list[str]:
+    """Evidence is a claim about work that happened, so it has to point at work.
+
+    `unit_tested` is refused unless it names a test file that exists, and
+    `device_verified` is refused unless it names a record under
+    docs/engineering/device-evidence/ — a directory that is empty in this build,
+    which is why no method may currently claim device verification.
+    """
+    problems: list[str] = []
+    if not isinstance(validation, dict):
+        return [f"{where} needs a validation object"]
+    for field in ("implemented", "unit_tested", "device_verified"):
+        if not isinstance(validation.get(field), bool):
+            problems.append(f"{where} validation.{field} must be true or false")
+    evidence = validation.get("evidence", "")
+    if not isinstance(evidence, str):
+        return problems + [f"{where} validation.evidence must be a string"]
+
+    if validation.get("implemented") is False and status != "unavailable":
+        problems.append(f"{where} is {status} but claims no implementation")
+    if validation.get("implemented") is True and status == "unavailable":
+        problems.append(f"{where} is unavailable but claims an implementation")
+    if validation.get("device_verified") and not validation.get("unit_tested"):
+        problems.append(
+            f"{where} claims device verification without a unit test behind it")
+
+    if not evidence:
+        for field in ("unit_tested", "device_verified"):
+            if validation.get(field):
+                problems.append(f"{where} sets validation.{field} without evidence")
+        return problems
+
+    path = REPO_ROOT / evidence
+    if not path.exists():
+        problems.append(f"{where} evidence '{evidence}' does not exist")
+        return problems
+    if not re.search(r"(^test_|Tests?\.swift$|^test.*\.py$)", path.name):
+        problems.append(f"{where} evidence '{evidence}' is not a test file")
+
+    if validation.get("device_verified"):
+        try:
+            path.relative_to(DEVICE_EVIDENCE_ROOT)
+        except ValueError:
+            problems.append(
+                f"{where} claims device verification, so its evidence must live "
+                f"under {DEVICE_EVIDENCE_ROOT.relative_to(REPO_ROOT)}/")
     return problems
 
 
@@ -182,8 +240,8 @@ def check_anisette(
     warnings: list[str] = []
     if not isinstance(data, dict):
         return ["anisette.json must be a JSON object"], warnings
-    if data.get("schema") != SUPPORTED_SCHEMA:
-        problems.append(f"anisette.json schema must be {SUPPORTED_SCHEMA}")
+    if data.get("schema") != ANISETTE_SCHEMA:
+        problems.append(f"anisette.json schema must be {ANISETTE_SCHEMA}")
 
     policy = data.get("policy") or {}
     if policy.get("https_required") is not True:
@@ -298,7 +356,8 @@ def main(argv: list[str]) -> int:
         return 1
 
     count = len(methods.get("methods", [])) if isinstance(methods, dict) else 0
-    print(f"check_site_data: OK ({count} method(s), schema {SUPPORTED_SCHEMA})")
+    print(f"check_site_data: OK ({count} method(s), methods schema {METHODS_SCHEMA}, "
+          f"anisette schema {ANISETTE_SCHEMA})")
     return 0
 
 

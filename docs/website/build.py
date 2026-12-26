@@ -1235,8 +1235,18 @@ def installation_methods() -> list[dict]:
 
 STATUS_LABELS = {
     "available": ("ok", "Available"),
-    "requires-device": ("warn", "Needs a real device"),
+    "experimental": ("warn", "Experimental"),
+    "implemented": ("warn", "Implemented"),
+    "deprecated": ("off", "Deprecated"),
     "unavailable": ("off", "Not in this build"),
+}
+
+#: What each validation flag means in words. These are separate sentences on
+#: purpose: "the code exists" and "someone saw it work" are different claims.
+VALIDATION_LABELS = {
+    "implemented": "the path exists in this build",
+    "unit_tested": "an automated test covers it",
+    "device_verified": "a device run is on record",
 }
 
 
@@ -1249,6 +1259,22 @@ def method_card(method: dict) -> str:
     steps = method.get("steps") or []
     rows = "".join(f"<li>{item}</li>" for item in requires)
     step_markup = "".join(f"<li>{step}</li>" for step in steps)
+    validation = method.get("validation") or {}
+    held = [VALIDATION_LABELS[key] for key in ("implemented", "unit_tested", "device_verified")
+            if validation.get(key)]
+    missing = [VALIDATION_LABELS[key] for key in ("implemented", "unit_tested", "device_verified")
+               if not validation.get(key)]
+    evidence = validation.get("evidence") or ""
+    parts = []
+    if held:
+        parts.append("Established: " + ", ".join(held) + ".")
+    if missing:
+        parts.append("Not established: " + ", ".join(missing) + ".")
+    if evidence:
+        parts.append(f"Evidence: <code>{evidence}</code>.")
+    validation_block = (
+        f'<p class="method-validation" data-method-validation>{" ".join(parts)}</p>'
+        if parts else "")
     steps_block = (
         f'<ol class="method-steps">{step_markup}</ol>' if step_markup else
         '<p class="fineprint">No steps, because this method cannot run yet.</p>')
@@ -1275,6 +1301,7 @@ def method_card(method: dict) -> str:
       <h4>You need</h4>
       <ul class="method-requires">{rows}</ul>
       {steps_block}
+      {validation_block}
       <p class="method-proves"><strong>What it proves:</strong> {method.get("proves", "")}</p>
       <p class="fineprint"><strong>If it fails:</strong> {method.get("recovery", "")}</p>
     </article>
