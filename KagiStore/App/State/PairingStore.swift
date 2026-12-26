@@ -12,6 +12,13 @@ private struct StoredPairingVault: Codable, Sendable {
     let preferredUDID: String?
 }
 
+/// A stored record and the reasons it cannot be used, for the screen that lists it.
+struct PairingRecordAttention: Identifiable, Sendable {
+    let record: PairingRecord
+    let issues: [PairingKeySetAudit.Issue]
+    var id: String { record.id }
+}
+
 private struct PairingStoreLoadResult: Sendable {
     let records: [PairingRecord]
     let errorMessage: String?
@@ -113,6 +120,13 @@ final class PairingStore: ObservableObject {
     @Published private(set) var deviceChanges: DeviceRegistry.Reconciliation?
     /// Devices still listed although their last pairing credential is gone.
     @Published private(set) var deviceNotice: String?
+    /// What the key-set audit said about each record it examined, keyed by record.
+    ///
+    /// Only records whose original bytes were available are audited, which in practice
+    /// means the ones imported in this session: a restored record's stored payload is a
+    /// re-encoding, and reporting a re-encoding's shape as the device's would be a
+    /// diagnosis of the wrong bytes. An unaudited record is unknown, not bad.
+    @Published private(set) var recordAudits: [String: PairingKeySetAudit.Report] = [:]
     private var replacementTargetID: String?
 
     private let vault: CredentialVault
@@ -212,6 +226,9 @@ final class PairingStore: ObservableObject {
         do {
             let record = try PairingRecord.importPlist(data, origin: url.lastPathComponent)
             errorMessage = nil
+            if let report = try? PairingKeySetAudit.audit(data) {
+                recordAudits[record.id] = report
+            }
             if let existing = records.first(where: { $0.id == record.id }) {
                 guard existing.payload != record.payload else {
                     errorMessage = "This exact pairing credential is already stored."
@@ -284,6 +301,25 @@ final class PairingStore: ObservableObject {
         }
     }
 
+    /// A record whose key set cannot support an authenticated session.
+    ///
+    /// This is a statement about the bytes that were imported, not about the device and
+    /// not about whether a session could be opened — KagiStore has no transport here to
+    /// open one with. It exists so a record that could never work is not silently kept
+    /// looking identical to one that might.
+    func isUnusable(_ record: PairingRecord) -> Bool {
+        guard let report = recordAudits[record.id] else { return false }
+        return !report.isUsable
+    }
+
+    /// Records that were examined and found unusable, with the reasons to show.
+    var recordsNeedingAttention: [PairingRecordAttention] {
+        records.compactMap { record in
+            guard let report = recordAudits[record.id], !report.isUsable else { return nil }
+            return PairingRecordAttention(record: record, issues: report.issues)
+        }
+    }
+
     // MARK: - Device registry
 
     /// The credentials as a vault, for reconciliation. Derived, never stored twice.
@@ -297,6 +333,8 @@ final class PairingStore: ObservableObject {
     /// selection — because those are exactly the moments at which a device list can
     /// start describing devices that no longer have a credential behind them.
     func reconcileDevices() {
+        let live = Set(records.map(\.id))
+        recordAudits = recordAudits.filter { live.contains($0.key) }
         var registry = deviceRegistry
         let changes = registry.synchronize(with: pairingVault)
         let previousActive = deviceRegistry.activeID

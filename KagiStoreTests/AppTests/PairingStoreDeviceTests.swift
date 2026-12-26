@@ -46,10 +46,10 @@ final class PairingStoreDeviceTests: XCTestCase {
         return url
     }
 
-    private func makeStore() -> PairingStore {
+    private func makeStore(vault: InMemoryCredentialVault = InMemoryCredentialVault()) -> PairingStore {
         PairingStore(
             fileURL: directory.appendingPathComponent("pairing.json"),
-            vault: InMemoryCredentialVault())
+            vault: vault)
     }
 
     func testImportingARecordAddsTheDeviceItBelongsTo() throws {
@@ -115,5 +115,85 @@ final class PairingStoreDeviceTests: XCTestCase {
         XCTAssertTrue(store.deviceRegistry.connectable.contains { $0.id == device.id })
         XCTAssertTrue(device.capabilities.isUnobserved)
         XCTAssertNil(device.lastSuccessfulConnection)
+    }
+
+    // MARK: - Key-set audit at import
+
+    /// The same record with one key written twice. A reader keeps one of them
+    /// silently; the file still parses, which is why this must be noticed from the
+    /// text and not from the parsed dictionary.
+    private func duplicatedKeyFile(udid: String) throws -> URL {
+        let plist: [String: Any] = [
+            "DeviceID": udid,
+            "DeviceName": "Duplicate",
+            "HostID": "HOST-A",
+            "SystemBUID": "SYSTEM-A",
+            "DeviceCertificate": Data(repeating: 0x01, count: 32),
+            "HostCertificate": Data(repeating: 0x02, count: 32),
+            "HostPrivateKey": Data(repeating: 0x03, count: 32),
+            "RootCertificate": Data(repeating: 0x04, count: 32),
+            "RootPrivateKey": Data(repeating: 0x05, count: 32),
+        ]
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: plist, format: .xml, options: 0)
+        guard var text = String(data: data, encoding: .utf8),
+            let closing = text.range(of: "</dict>", options: .backwards)
+        else {
+            throw XCTSkip("the fixture could not be built as XML")
+        }
+        text.insert(contentsOf: "<key>HostID</key><string>HOST-B</string>", at: closing.lowerBound)
+        let url = directory.appendingPathComponent("\(udid).plist")
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    func testARecordWithADuplicatedKeyIsKeptButFlagged() throws {
+        let store = makeStore()
+        try store.importFrom(duplicatedKeyFile(udid: "DEVICE-DUP"))
+
+        XCTAssertEqual(store.records.count, 1, "an imported record is never silently dropped")
+        XCTAssertEqual(store.deviceRegistry.devices.count, 1, "the device is still known")
+        let flagged = try XCTUnwrap(store.recordsNeedingAttention.first)
+        XCTAssertEqual(flagged.record.deviceUDID, "DEVICE-DUP")
+        XCTAssertTrue(flagged.issues.contains(.duplicateKey("HostID")))
+        XCTAssertTrue(store.isUnusable(flagged.record))
+    }
+
+    func testACleanRecordIsNotFlagged() throws {
+        let store = makeStore()
+        try store.importFrom(recordFile(udid: "DEVICE-CLEAN", name: "Clean"))
+
+        XCTAssertTrue(store.recordsNeedingAttention.isEmpty)
+        let record = try XCTUnwrap(store.records.first)
+        XCTAssertFalse(store.isUnusable(record))
+    }
+
+    func testDeletingARecordForgetsWhatTheAuditSaid() throws {
+        let store = makeStore()
+        try store.importFrom(duplicatedKeyFile(udid: "DEVICE-DUP"))
+        let recordID = try XCTUnwrap(store.records.first).id
+
+        store.remove(id: recordID)
+
+        XCTAssertTrue(store.recordsNeedingAttention.isEmpty)
+        XCTAssertTrue(store.recordAudits.isEmpty)
+    }
+
+    func testARestoredRecordIsUnknownRatherThanUnusable() async throws {
+        let vault = InMemoryCredentialVault()
+        let first = makeStore(vault: vault)
+        try first.importFrom(recordFile(udid: "DEVICE-RESTORED", name: "Restored"))
+
+        // A relaunch restores records from the Keychain. Audits are not persisted,
+        // because the stored payload is a re-encoding and diagnosing a re-encoding
+        // would be diagnosing the wrong bytes.
+        let relaunched = makeStore(vault: vault)
+        await relaunched.reload()
+
+        XCTAssertEqual(relaunched.records.count, 1)
+        XCTAssertTrue(relaunched.recordAudits.isEmpty)
+        let record = try XCTUnwrap(relaunched.records.first)
+        XCTAssertFalse(relaunched.isUnusable(record))
+        XCTAssertTrue(relaunched.recordsNeedingAttention.isEmpty)
     }
 }

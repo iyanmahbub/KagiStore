@@ -53,6 +53,20 @@ struct DevicesView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.warning)
                 }
+                ForEach(pairingStore.recordsNeedingAttention) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("This pairing record cannot support a session", systemImage: "exclamationmark.triangle")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.warning)
+                        Text(entry.issues.map(\.description).joined(separator: " "))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text("The file was kept so nothing is lost. Re-import a record exported from the device to replace it.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
             } header: {
                 Text("Devices")
             } footer: {
