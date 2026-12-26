@@ -9,6 +9,20 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Installation target selection: `InstallTargetSelector` decides whether a
+  package can be delivered, to which device, by which channel, from current
+  capability facts. Direct device installation is reported as unavailable with
+  its reason and can never be selected; OTA handoff and export are reported with
+  what they require and what they do not prove. A validated target carries the
+  selected device's identifier into the request.
+- Device selection in the installation hub: pairing records are listed with
+  their trust (paired record versus identifier only), the selected device drives
+  every install path that previously read one stored identifier, and an
+  identifier without a pairing record is never promoted to a paired device.
+- `LegacyDeviceIdentifierMigration`: the single identifier older builds stored is
+  carried forward as an identifier-only device entry, idempotently, without
+  fabricating a pairing record or deleting the stored value.
+
 ### Fixed
 
 - Code-bundle discovery no longer rejects a package that ships a `.bundle`

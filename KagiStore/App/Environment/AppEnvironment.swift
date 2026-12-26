@@ -145,7 +145,11 @@ final class AppEnvironment: ObservableObject {
             configurationStore: configurationStore,
             signingPolicyStore: signingPolicyStore,
             initialPersistenceError: configurationLoadError)
-        self.pairingStore = PairingStore(vault: credentialVault)
+        self.pairingStore = PairingStore(
+            vault: credentialVault,
+            onSelectionChanged: { record in
+                InstallTargetResolver.applyPreferredDevice(record)
+            })
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
@@ -172,12 +176,18 @@ final class AppEnvironment: ObservableObject {
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
 
+        // The installation target follows the selected pairing record, with the
+        // legacy identifier as the fallback for devices that predate records.
+        let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
             downloadStore: downloadStore,
             packageOptionsStore: packageOptionsStore,
             workspaceDirectory: Self.workspaceDirectory,
             isEnabled: { settingsStore.automaticallySignPackages },
-            deviceUDID: { UserDefaults.standard.string(forKey: "deviceUDID") })
+            deviceUDID: {
+                InstallTargetResolver.deviceUDID(
+                    pairingRecords: pairingStoreForTargets.records)
+            })
 
         // The one existing queue serializes installs. Its journal stores
         // stable IDs and stage checkpoints, not credential-bearing requests;

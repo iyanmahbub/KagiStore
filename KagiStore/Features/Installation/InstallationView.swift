@@ -50,6 +50,8 @@ struct InstallationView: View {
                     Text("Activity overview")
                 }
 
+                InstallTargetSection()
+
                 Section("Continue") {
                     NavigationLink {
                         DownloadsView(showsDoneButton: false)

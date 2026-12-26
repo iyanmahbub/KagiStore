@@ -107,11 +107,20 @@ final class PairingStore: ObservableObject {
     private let vault: CredentialVault
     private let legacyFileURL: URL
     private let vaultKey = CertificateVaultKeys.pairingRecords
+    /// Called after the preferred record changes and has been persisted, so the
+    /// single-device identifier older builds used follows the current selection.
+    /// It runs only on a successful write; a failed write leaves it untouched.
+    private let onSelectionChanged: ((PairingRecord?) -> Void)?
     private var didLoad = false
     private var isLoading = false
 
-    init(fileURL: URL? = nil, vault: CredentialVault) {
+    init(
+        fileURL: URL? = nil,
+        vault: CredentialVault,
+        onSelectionChanged: ((PairingRecord?) -> Void)? = nil
+    ) {
         self.vault = vault
+        self.onSelectionChanged = onSelectionChanged
         self.legacyFileURL =
             fileURL
             ?? AppEnvironment.workspaceDirectory
@@ -159,6 +168,7 @@ final class PairingStore: ObservableObject {
             try vault.store(data, forKey: vaultKey)
             errorMessage = nil
             didLoad = true
+            onSelectionChanged?(records.first)
             return true
         } catch {
             errorMessage = "Pairing data could not be saved to the device Keychain."

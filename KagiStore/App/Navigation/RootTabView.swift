@@ -350,7 +350,7 @@ enum AppNavigation {
                 channel: environment.settingsStore.preferredChannel,
                 entitlementOverrides: custom.installEntitlementOverrides,
                 workspaceDirectory: AppEnvironment.workspaceDirectory,
-                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                deviceUDID: InstallTargetResolver.deviceUDID(environment: environment),
                 edits: custom.installEdits,
                 injections: custom.injections,
                 injectionOptions: custom.injectionOptions,

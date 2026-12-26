@@ -601,14 +601,16 @@ final class DownloadStore: ObservableObject {
                         signingPresetID: signingPresetID,
                         signingPresetName: signingPresetName,
                         signingPolicy: policy,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared))
                 } else {
                     request = InstallRequest(
                         source: .local(stagedInput),
                         channel: .export,
                         entitlementOverrides: entitlementOverrides,
                         workspaceDirectory: workspace,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared),
                         edits: edits,
                         injections: stagedInjections,
                         injectionOptions: injectionOptions,

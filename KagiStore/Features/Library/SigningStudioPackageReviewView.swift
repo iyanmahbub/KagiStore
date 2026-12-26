@@ -17,6 +17,7 @@ struct SigningStudioPackageReviewView: View {
     @EnvironmentObject private var downloadStore: DownloadStore
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @EnvironmentObject private var settingsStore: SettingsStore
+    @EnvironmentObject private var environment: AppEnvironment
     @State private var identityLabel = ""
     @State private var profileAssignments: [String: String] = [:]
     @State private var channel: InstallRequest.Channel = .export
@@ -30,7 +31,24 @@ struct SigningStudioPackageReviewView: View {
     }
 
     private var deviceUDID: String? {
-        UserDefaults.standard.string(forKey: "deviceUDID")
+        InstallTargetResolver.storedDeviceUDID()
+    }
+
+    /// What can actually be delivered after signing, recomputed from current
+    /// capability facts rather than assumed.
+    private var targetPlan: InstallTargetPlan {
+        InstallTargetResolver.plan(environment: environment)
+    }
+
+    /// Keeps the picker on a channel that can run. Only an unusable stored value
+    /// is corrected, and the unavailable rows stay listed with their reason, so
+    /// nothing is hidden or switched without explanation.
+    private func correctUnavailableChannel() {
+        guard
+            targetPlan.channels.first(where: { $0.channel == channel })?.isAvailable != true,
+            let available = targetPlan.availableChannels.first
+        else { return }
+        channel = available
     }
 
     private var selectedIdentityAssessment: SigningIdentityAssessment? {
@@ -402,13 +420,34 @@ struct SigningStudioPackageReviewView: View {
 
             Section("Delivery and package edits") {
                 Picker("After signing", selection: $channel) {
-                    Text("Export to Files").tag(InstallRequest.Channel.export)
-                    Text("OTA handoff").tag(InstallRequest.Channel.ota)
-                    Text("This device via tunnel").tag(InstallRequest.Channel.tunnel)
+                    ForEach(targetPlan.channels) { option in
+                        Text(
+                            option.isAvailable
+                                ? InstallTargetSelector.name(for: option.channel)
+                                : "\(InstallTargetSelector.name(for: option.channel)) — unavailable"
+                        )
+                        .tag(option.channel)
+                        .disabled(!option.isAvailable)
+                    }
                 }
-                Text("Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery uses the existing device-install path.")
+                .onAppear(perform: correctUnavailableChannel)
+                Text("Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery needs an authenticated device session, which this build does not ship.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let option = targetPlan.channels.first(where: { $0.channel == channel }),
+                    let unavailability = option.unavailability
+                {
+                    Text(unavailability)
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                }
+                ForEach(targetPlan.channels.filter { !$0.isAvailable }) { option in
+                    Label(
+                        "\(InstallTargetSelector.name(for: option.channel)): \(option.unavailability ?? "")",
+                        systemImage: "xmark.circle")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 NavigationLink("Review package edits and injections") {
                     PackageOptionsSheet()
                 }
@@ -931,7 +970,7 @@ struct SigningStudioPackageReviewView: View {
             profileAssignments: profileAssignments,
             channel: channel,
             workspaceDirectory: workspace,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
             injections: packageOptionsStore.injections,
             injectionOptions: packageOptionsStore.injectionOptions,

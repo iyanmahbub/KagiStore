@@ -902,7 +902,7 @@ struct CertificatesView: View {
         if profile.provisionsAllDevices {
             return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; fresh verified OCSP, exact app/extension assignment, and strict signing authorization are still checked when you sign."
         }
-        if let deviceUDID = UserDefaults.standard.string(forKey: "deviceUDID"), !deviceUDID.isEmpty {
+        if let deviceUDID = InstallTargetResolver.deviceUDID(environment: environment) {
             guard profile.isEligible(forDeviceUDID: deviceUDID) else {
                 return "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
             }
