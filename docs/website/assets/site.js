@@ -1,70 +1,265 @@
-// Site behavior: release badge, manifest-derived links, and copy buttons.
+// KagiStore site behaviour.
+//
+// Progressive enhancement only. Every page reads correctly without this file:
+// navigation is server-rendered, the release card ships a fallback sentence, and
+// the release list explains itself when scripting is off. This script hydrates
+// branded values, renders release metadata, and handles the small interactions a
+// static page needs.
 (function () {
   "use strict";
 
-  function setText(id, text) {
-    var node = document.getElementById(id);
-    if (node) { node.textContent = text; }
-  }
+  var RELEASE_DATA = "data/releases.json";
+  var VERIFIED = "verified";
+
+  /* ------------------------------------------------------------ branding */
 
   function applyBranding(branding) {
+    if (!branding) { return; }
     document.querySelectorAll("[data-branding-href]").forEach(function (node) {
-      var key = node.getAttribute("data-branding-href");
-      if (branding[key]) { node.setAttribute("href", branding[key]); }
+      var value = branding[node.getAttribute("data-branding-href")];
+      if (value) { node.setAttribute("href", value); }
     });
     document.querySelectorAll("[data-branding-text]").forEach(function (node) {
-      var key = node.getAttribute("data-branding-text");
-      if (branding[key]) { node.textContent = branding[key]; }
+      if (node.id && node.id !== "feed-url") { return; }
+      var value = branding[node.getAttribute("data-branding-text")];
+      if (value) { node.textContent = value; }
     });
-    var title = document.querySelector("title[data-branding-title]");
-    if (title) {
-      title.textContent = title.getAttribute("data-page-title") === "install"
-        ? branding.installLabel : branding.displayName + " — sideload apps from your own sources";
+    if (branding.websiteURL) {
+      var canonical = document.querySelector('link[rel="canonical"]');
+      if (!canonical && document.head) {
+        canonical = document.createElement("link");
+        canonical.rel = "canonical";
+        document.head.appendChild(canonical);
+      }
+      if (canonical) {
+        var page = location.pathname.split("/").pop() || "index.html";
+        canonical.href = branding.websiteURL.replace(/\/$/, "") + "/" + page;
+      }
     }
-    var description = document.querySelector('meta[name="description"][data-branding-description]');
-    if (description) { description.setAttribute("content", branding.displayName + " is an on-device app store for iOS."); }
-    var socialTitle = document.querySelector('meta[property="og:title"]');
-    if (socialTitle) { socialTitle.setAttribute("content", branding.displayName); }
-    setText("feed-url", branding.feedURL);
-    loadVersion(branding.releaseAPIURL);
+    if (branding.accentColorHex) {
+      document.documentElement.style.setProperty("--accent", branding.accentColorHex);
+    }
+    var year = document.getElementById("year");
+    if (year) { year.textContent = String(new Date().getFullYear()); }
   }
 
-  function loadVersion(releaseFeed) {
-    var target = document.getElementById("version-badge");
-    if (!target) { return; }
-    if (!releaseFeed) { target.textContent = "1.0.0"; return; }
-    fetch(releaseFeed, { headers: { Accept: "application/vnd.github+json" } })
+  function loadBranding() {
+    fetch("assets/branding.json", { cache: "no-cache" })
       .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (release) {
-        target.textContent = release && release.tag_name
-          ? release.tag_name.replace(/^v/, "") : "1.0.0";
-      })
-      .catch(function () { target.textContent = "1.0.0"; });
+      .then(applyBranding)
+      .catch(function () { /* static defaults stand in */ });
   }
 
-  function wireCopyButtons() {
-    document.querySelectorAll("[data-copy-target]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        var selector = button.getAttribute("data-copy-target");
-        var source = document.querySelector(selector);
-        if (!source || !navigator.clipboard) { return; }
-        navigator.clipboard.writeText(source.textContent.trim()).then(function () {
-          var original = button.textContent;
-          button.textContent = "Copied";
-          setTimeout(function () { button.textContent = original; }, 1500);
-        });
-      });
+  /* ---------------------------------------------------------- navigation */
+
+  function wireNav() {
+    var toggle = document.querySelector(".nav-toggle");
+    var nav = document.getElementById("site-nav");
+    if (!toggle || !nav) { return; }
+    toggle.addEventListener("click", function () {
+      var open = nav.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    nav.addEventListener("click", function (event) {
+      if (event.target.closest("a") && nav.classList.contains("is-open")) {
+        nav.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+      }
     });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    fetch("assets/branding.json")
-      .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (branding) {
-        if (branding) { applyBranding(branding); }
-        else { loadVersion(null); }
+  /* ------------------------------------------------------------ releases */
+
+  function text(value, fallback) {
+    return typeof value === "string" && value.length ? value : fallback;
+  }
+
+  function sortedReleases(data) {
+    var list = (data && Array.isArray(data.releases)) ? data.releases.slice() : [];
+    return list.sort(function (a, b) {
+      var da = Date.parse(a.date || "") || 0;
+      var db = Date.parse(b.date || "") || 0;
+      if (da !== db) { return db - da; }
+      return String(b.version || "").localeCompare(String(a.version || ""));
+    });
+  }
+
+  function isVerified(release) {
+    if (!release || release.status !== VERIFIED) { return false; }
+    var artifacts = Array.isArray(release.artifacts) ? release.artifacts : [];
+    return artifacts.length > 0 && artifacts.every(function (item) {
+      return item && item.verified === true && typeof item.url === "string" &&
+        typeof item.sha256 === "string" && item.sha256.length === 64;
+    });
+  }
+
+  function stateLabel(release) {
+    if (!release) { return "Not published"; }
+    return isVerified(release) ? "Verified" : "Unverified";
+  }
+
+  function fillReleaseCard(release) {
+    var card = document.querySelector("[data-release-card]");
+    if (!card) { return; }
+    card.hidden = false;
+    var version = card.querySelector('[data-release-field="version"]');
+    var state = card.querySelector('[data-release-field="state"]');
+    var summary = card.querySelector('[data-release-field="summary"]');
+    if (version) {
+      version.textContent = release
+        ? "Version " + text(release.version, "unknown") + " · build " + text(release.build, "?")
+        : "No release published";
+    }
+    if (state) {
+      state.textContent = stateLabel(release);
+      state.setAttribute("data-verified", isVerified(release) ? "true" : "false");
+    }
+    if (summary) {
+      summary.textContent = release
+        ? text(release.summary, "Release notes are available on the releases page.")
+        : "No release metadata is published yet. Build from source, or wait for a release entry.";
+    }
+  }
+
+  function artifactRow(artifact) {
+    var row = document.createElement("div");
+    row.className = "artifact";
+    var name = document.createElement("strong");
+    name.textContent = text(artifact.name, "artifact");
+    row.appendChild(name);
+
+    var badge = document.createElement("span");
+    var ok = artifact.verified === true;
+    badge.className = "badge " + (ok ? "ok" : "warn");
+    badge.textContent = ok ? "verified" : "unverified";
+    row.appendChild(badge);
+
+    if (typeof artifact.sha256 === "string" && artifact.sha256.length) {
+      var digest = document.createElement("code");
+      digest.textContent = "sha256 " + artifact.sha256;
+      row.appendChild(digest);
+    } else {
+      var missing = document.createElement("span");
+      missing.className = "release-meta";
+      missing.textContent = "no checksum published";
+      row.appendChild(missing);
+    }
+
+    if (typeof artifact.url === "string" && artifact.url) {
+      var link = document.createElement("a");
+      link.href = artifact.url;
+      link.rel = "noopener";
+      link.textContent = "Download";
+      row.appendChild(link);
+    } else {
+      var none = document.createElement("span");
+      none.className = "release-meta";
+      none.textContent = "not published";
+      row.appendChild(none);
+    }
+    return row;
+  }
+
+  function releaseEntry(release) {
+    var entry = document.createElement("article");
+    entry.className = "release-entry";
+
+    var header = document.createElement("header");
+    var heading = document.createElement("h2");
+    heading.textContent = "Version " + text(release.version, "unknown");
+    header.appendChild(heading);
+    var meta = document.createElement("span");
+    meta.className = "release-meta";
+    var parts = ["build " + text(release.build, "?")];
+    if (release.date) { parts.push(release.date); }
+    if (release.channel) { parts.push(text(release.channel, "source") + " channel"); }
+    meta.textContent = parts.join(" · ");
+    header.appendChild(meta);
+    var state = document.createElement("span");
+    state.className = "badge " + (isVerified(release) ? "ok" : "warn");
+    state.textContent = stateLabel(release);
+    header.appendChild(state);
+    entry.appendChild(header);
+
+    if (release.summary) {
+      var summary = document.createElement("p");
+      summary.textContent = release.summary;
+      entry.appendChild(summary);
+    }
+    if (Array.isArray(release.notes) && release.notes.length) {
+      var notes = document.createElement("ul");
+      release.notes.forEach(function (note) {
+        var item = document.createElement("li");
+        item.textContent = String(note);
+        notes.appendChild(item);
+      });
+      entry.appendChild(notes);
+    }
+    if (Array.isArray(release.artifacts)) {
+      release.artifacts.forEach(function (artifact) {
+        if (artifact) { entry.appendChild(artifactRow(artifact)); }
+      });
+    }
+    return entry;
+  }
+
+  function renderReleaseList(data) {
+    var host = document.querySelector("[data-release-list]");
+    if (!host) { return; }
+    var releases = sortedReleases(data);
+    host.textContent = "";
+    if (!releases.length) {
+      var empty = document.createElement("p");
+      empty.className = "notice";
+      empty.textContent =
+        "No release has been recorded yet. The repository's build instructions " +
+        "produce a package you can sign yourself.";
+      host.appendChild(empty);
+      fillReleaseCard(null);
+      return;
+    }
+    releases.forEach(function (release) { host.appendChild(releaseEntry(release)); });
+    fillReleaseCard(releases[0]);
+  }
+
+  function loadReleases() {
+    if (!document.querySelector("[data-release-list]") &&
+        !document.querySelector("[data-release-card]")) {
+      return;
+    }
+    fetch(RELEASE_DATA, { cache: "no-cache" })
+      .then(function (response) {
+        if (!response.ok) { throw new Error("metadata unavailable"); }
+        return response.json();
       })
-      .catch(function () { loadVersion(null); });
-    wireCopyButtons();
-  });
+      .then(renderReleaseList)
+      .catch(function () {
+        var card = document.querySelector("[data-release-card]");
+        if (card) { fillReleaseCard(null); }
+        var host = document.querySelector("[data-release-list]");
+        if (host) {
+          host.textContent = "";
+          var fallback = document.createElement("p");
+          fallback.className = "notice";
+          fallback.textContent =
+            "Release metadata could not be loaded. Use GitHub Releases for the " +
+            "authoritative list and asset checksums.";
+          host.appendChild(fallback);
+        }
+      });
+  }
+
+  /* --------------------------------------------------------------- boot */
+
+  function boot() {
+    wireNav();
+    loadBranding();
+    loadReleases();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();

@@ -1,171 +1,234 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-branding-title>KagiStore — sideload apps from your own sources</title>
-  <meta data-branding-description name="description" content="KagiStore is an on-device app store for iOS.">
-  <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="assets/styles.css">
-  <meta data-branding-description property="og:title" content="KagiStore">
-  <meta property="og:description" content="One store for every source you trust. Sign, install, and refresh on device.">
-  <meta property="og:image" content="assets/banner.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore — sources, signing and installation on your iPhone</title>
+<meta name="description" content="KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore — sources, signing and installation on your iPhone">
+<meta property="og:description" content="KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.">
+<meta property="og:image" content="assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
 </head>
 <body>
-  <div class="wrap">
-    <header class="site-header">
-      <a class="brand" href="index.html">
-        <img src="assets/app-icon.png" alt="KagiStore icon">
-        <span data-branding-text="displayName">KagiStore</span>
-      </a>
-      <nav class="nav">
-        <a href="index.html#features">Features</a>
-        <a href="install.html">Install</a>
-        <a href="source.json">Source feed</a>
-        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">GitHub</a>
-      </nav>
-    </header>
-
-    <section class="hero">
-      <img class="logo" src="assets/app-icon.png" alt="KagiStore">
-      <h1>One store for every source you trust.</h1>
-      <p class="lead">
-        <span data-branding-text="displayName">KagiStore</span> merges your favorite app feeds into a single catalog, signs
-        packages with certificates you control, and installs them from the
-        device itself — no computer, no subscription.
-      </p>
-      <div class="cta-row">
-        <a class="button primary" href="install.html" data-branding-text="installLabel">Install KagiStore</a>
-        <a class="button ghost" href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">View source</a>
-      </div>
-      <p class="lead" style="margin-top:18px;font-size:14px;">
-        Latest release: <strong id="version-badge">1.0.0</strong> · GPL-3.0
-      </p>
-    </section>
-
-    <section id="features">
-      <h2>Everything sideloading needs, in one app</h2>
-      <p class="sub">Built as a single cohesive toolkit — from feed to installed app.</p>
-      <div class="grid">
-        <div class="card">
-          <div class="icon">📚</div>
-          <h3>Merged sources</h3>
-          <p>Add any JSON source feed. KagiStore deduplicates by bundle
-             identifier, keeps the newest version, and shows every publisher
-             an app comes from.</p>
-        </div>
-        <div class="card">
-          <div class="icon">🔏</div>
-          <h3>Certificates you own</h3>
-          <p>Import a <code>.p12</code> and its provisioning profile for the
-             fully local path, or sign in through your own account relay.
-             Profiles are checked, matched, and embedded at install time.</p>
-        </div>
-        <div class="card">
-          <div class="icon">🧰</div>
-          <h3>Real code signing</h3>
-          <p>Code directories, requirement sets, entitlement rewriting, and
-             CMS signatures are built on device — verified with the same
-             fixed-point loop the platform expects.</p>
-        </div>
-        <div class="card">
-          <div class="icon">🔁</div>
-          <h3>Refresh engine</h3>
-          <p>Expiry windows, in-place profile renewal, and a wake schedule
-             keep installed apps alive without re-downloading anything.
-             Each app shows a readiness check that names the next step
-             before the clock runs out.</p>
-        </div>
-        <div class="card">
-          <div class="icon">📥</div>
-          <h3>Share sheet installs</h3>
-          <p>Share an <code>.ipa</code>, profile, certificate, or link from
-             any app straight into KagiStore. Files land in a staging
-             inbox, open the right screen, and are cleared once handled.</p>
-        </div>
-        <div class="card">
-          <div class="icon">📡</div>
-          <h3>Three install channels</h3>
-          <p>Structured tunnel stages, OTA <code>itms-services</code>
-             manifests, or plain file export — the same pipeline behind
-             every channel.</p>
-        </div>
-        <div class="card">
-          <div class="icon">🧪</div>
-          <h3>Developer tools</h3>
-          <p>Pairing records, JIT scripts, GPX location playback, and
-             shortcut actions round out the toolbox. Library entries open
-             an inspection panel — architectures, FairPlay encryption,
-             linked libraries, and profile coverage checks by team.</p>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>How it fits together</h2>
-      <p class="sub">Five tabs, one pipeline.</p>
-      <div class="shots">
-        <div class="shot"><b>Discover</b><span>Merged catalog, search, categories, source news</span></div>
-        <div class="shot"><b>Library</b><span>Installed apps, expiry health, one-tap updates</span></div>
-        <div class="shot"><b>Certificates</b><span>Identities, profiles, account sign-in</span></div>
-        <div class="shot"><b>Tools</b><span>Pairing, JIT, location simulation</span></div>
-        <div class="shot"><b>Settings</b><span>Appearance, refresh policy, loopback config</span></div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Get started</h2>
-      <p class="sub">Two minutes from zero to installed.</p>
-      <div class="steps">
-        <div class="step">
-          <div>
-            <h3>Install KagiStore</h3>
-            <p>Grab the signed IPA from the <a href="install.html">install page</a>
-               or via OTA, then open it on your device.</p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Add your sources</h3>
-            <p>Paste feed URLs in Discover → Sources, or import a whole list
-               as text or JSON.</p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Bring a certificate</h3>
-            <p>Import a <code>.p12</code> plus its profile in Certificates —
-               everything stays on device.</p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Install an app</h3>
-            <p>Pick a version, choose a channel, and watch the pipeline
-               validate, sign, package, and deliver.</p>
-          </div>
-        </div>
-      </div>
-      <p class="note" style="margin-top:18px;">
-        <strong>Prefer building it yourself?</strong>
-        Clone the repository and follow
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/README.md" data-branding-href="readmeURL">README.md</a> —
-        <code>make generate &amp;&amp; make build</code> is the whole story.
-      </p>
-    </section>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" aria-current="page">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
   </div>
+</header>
+<main id="main">
+<section class="hero">
+  <p class="eyebrow" data-branding-text="displayName">KagiStore</p>
+  <h1>Your sources, your certificates, <span class="grad">your device</span>.</h1>
+  <p class="lead">
+    KagiStore merges the app feeds you choose into one catalog, signs packages
+    with certificates you control, and installs on the iPhone itself. No
+    subscription, no account of ours in the middle.
+  </p>
+  <div class="cta-row">
+    <a class="button primary" href="download.html" data-branding-text="installLabel">Install KagiStore</a>
+    <a class="button ghost" href="install.html">Installation guide</a>
+  </div>
+  <p class="hero-fineprint">
+    Distribution is honest about what each path proves. Read
+    <a href="install.html#routes">which route fits your account</a> before you start.
+  </p>
+</section>
 
-  <footer class="site-footer">
-    <div class="wrap row">
-      <span>KagiStore is free software under the GPL-3.0.</span>
-      <span>
-        <a href="source.json">source.json</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">Repository</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" data-branding-href="securityURL">Security</a>
-      </span>
+<section class="section" id="what">
+  <div class="shell">
+    <h2>One app for the whole sideloading loop</h2>
+    <p class="section-lead">
+      Feed to installed app, on the device, with the security decisions left
+      where they belong: with you and with iOS.
+    </p>
+    <div class="grid three">
+      <article class="card">
+        <h3>Merged sources</h3>
+        <p>
+          Add any JSON source feed. KagiStore deduplicates by bundle identifier,
+          keeps the newest version, and shows every publisher an app comes from.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Certificates you own</h3>
+        <p>
+          Import a <code>.p12</code> and its provisioning profile. KagiStore keeps
+          credentials in the device-only keychain and never uploads them.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Three signing engines</h3>
+        <p>
+          Core, Standard and Native engines sign independently. Nothing switches
+          engines silently, and a fallback only happens before a run starts.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Library and refresh</h3>
+        <p>
+          Installed apps are tracked with their profile expiry, so a refresh can
+          happen before iOS stops trusting the app.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Package inspection</h3>
+        <p>
+          Before signing, inspect the manifest, the nested bundles and the
+          dependency graph, and see structural problems as findings.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Honest delivery</h3>
+        <p>
+          Export, OTA handoff and direct device installation are separate
+          channels with their own requirements. Unavailable ones say why.
+        </p>
+      </article>
     </div>
-  </footer>
+  </div>
+</section>
 
-  <script src="assets/site.js"></script>
+<section class="section alt" id="status">
+  <div class="shell">
+    <h2>Distribution status</h2>
+    <p class="section-lead">
+      This project publishes its own release metadata. Read the state of the
+      current build here rather than assuming a download is installable.
+    </p>
+    <aside class="release-card" data-release-card hidden>
+  <div class="release-card-head">
+    <span class="release-chip" data-release-field="version">Version pending</span>
+    <span class="release-state" data-release-field="state">Unverified</span>
+  </div>
+  <p class="release-note" data-release-field="summary">
+    Release metadata is loading. Nothing here is installable until a signed,
+    verified package is published.
+  </p>
+  <p class="release-links">
+    <a class="button ghost small" href="releases.html">Release history</a>
+  </p>
+</aside>
+    <div class="callout">
+      <h3>What &ldquo;verified&rdquo; means</h3>
+      <p>
+        A release is marked verified only when its package signature, its
+        provisioning profile and its distribution channel have been checked
+        against the artifact that was published. An IPA that fails those checks
+        is not offered as installable, whatever its filename says.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="principles">
+  <div class="shell">
+    <h2>Built to be inspectable</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>No borrowed trust</h3>
+        <p>
+          Storing a device identifier or a pairing record does not make a device
+          trusted. KagiStore separates what it knows from what it has
+          authenticated, and refuses the rest.
+        </p>
+      </article>
+      <article class="card">
+        <h3>No hidden signing</h3>
+        <p>
+          Entitlement grants come from the provisioning profile you select.
+          Requests the profile does not carry are refused rather than widened.
+        </p>
+      </article>
+      <article class="card">
+        <h3>No invented results</h3>
+        <p>
+          An OTA handoff that iOS accepted is recorded as a handoff, not as an
+          installed app. Export is recorded as a file, not as an installation.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Open source</h3>
+        <p>
+          The full implementation is in the public repository under GPL-3.0, with
+          the app's dependencies and licences listed in <code>NOTICE</code>.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
 </body>
 </html>

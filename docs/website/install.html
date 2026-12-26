@@ -1,131 +1,319 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-branding-title data-page-title="install">Install KagiStore</title>
-  <meta data-branding-description name="description" content="Install the app on your iPhone or iPad.">
-  <link rel="icon" type="image/png" href="assets/favicon.png">
-  <link rel="stylesheet" href="assets/styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install KagiStore — TestFlight, Ad Hoc and OTA</title>
+<meta name="description" content="Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Install KagiStore — TestFlight, Ad Hoc and OTA">
+<meta property="og:description" content="Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.">
+<meta property="og:image" content="assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
 </head>
 <body>
-  <div class="wrap">
-    <header class="site-header">
-      <a class="brand" href="index.html">
-        <img src="assets/app-icon.png" alt="KagiStore icon">
-        <span data-branding-text="displayName">KagiStore</span>
-      </a>
-      <nav class="nav">
-        <a href="index.html#features">Features</a>
-        <a href="install.html">Install</a>
-        <a href="source.json">Source feed</a>
-        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">GitHub</a>
-      </nav>
-    </header>
-
-    <section class="hero" style="padding-bottom:24px;">
-      <h1 style="font-size:clamp(30px,5vw,44px);" data-branding-text="installLabel">Install KagiStore</h1>
-      <p class="lead">
-        Pick the path that fits your setup. Every release is built from the
-        public repository and signed with the project certificate.
-      </p>
-    </section>
-
-    <section style="padding-top:8px;">
-      <h2>Direct install</h2>
-      <p class="sub">Fastest path if you already have a way to install IPAs.</p>
-      <div class="steps">
-        <div class="step">
-          <div>
-            <h3>Download the package</h3>
-            <p>
-              <a class="button primary" id="ipa-link"
-                 href="https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa" data-branding-href="ipaURL">
-                <span data-branding-text="downloadLabel">Download KagiStore.ipa</span>
-              </a>
-            </p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Open it with your installer</h3>
-            <p>Share the file to any on-device installer you already use, or
-               open it through the Files app.</p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Trust the profile</h3>
-            <p>After the first launch, trust the developer profile in
-               Settings → General → VPN &amp; Device Management if iOS asks.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>OTA install</h2>
-      <p class="sub">Works from Safari on the device itself.</p>
-      <div class="steps">
-        <div class="step">
-          <div>
-            <h3>Tap the OTA link</h3>
-            <p>
-              <a class="button primary"
-                 href="itms-services?action=download-manifest&url=https%3A%2F%2Fgithub.com%2Fiyanmahbub%2FKagiStore%2Freleases%2Flatest%2Fdownload%2Fmanifest.plist" data-branding-href="otaURL">
-                Install via OTA
-              </a>
-            </p>
-          </div>
-        </div>
-        <div class="step">
-          <div>
-            <h3>Confirm the prompt</h3>
-            <p>iOS downloads the manifest and hands the package to the system
-               installer. The manifest lives beside the IPA in every release.</p>
-          </div>
-        </div>
-      </div>
-      <p class="note" style="margin-top:16px;">
-        <strong>OTA requires the release manifest</strong> to be published with
-        the IPA. If the link does nothing, use the direct download above.
-      </p>
-    </section>
-
-    <section>
-      <h2>Add the update feed</h2>
-      <p class="sub">Once KagiStore is running, subscribe to its own feed to hear about new releases.</p>
-      <div class="code" id="feed-url">https://iyanmahbub.github.io/KagiStore/source.json</div>
-      <p style="margin-top:12px;">
-        <button class="button ghost" data-copy-target="#feed-url">Copy feed URL</button>
-        <span style="color:var(--muted);font-size:14px;">
-          or open KagiStore → Discover → Sources → Add
-        </span>
-      </p>
-    </section>
-
-    <section>
-      <h2>Build from source</h2>
-      <div class="code" data-branding-text="cloneCommand">git clone https://github.com/iyanmahbub/KagiStore.git
-cd KagiStore
-make generate &amp;&amp; make build</div>
-      <p class="sub" style="margin-top:12px;">
-        Full instructions, requirements, and signing notes live in
-        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/README.md" data-branding-href="readmeURL">README.md</a>.
-      </p>
-    </section>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html" aria-current="page">Install</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
   </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Installation</p>
+  <h1>Install KagiStore, step by step</h1>
+  <p class="lead">
+    Choose one route. Each one lists its prerequisites first, so you know whether
+    it can work for your account before you start.
+  </p>
+</section>
 
-  <footer class="site-footer">
-    <div class="wrap row">
-      <span>KagiStore is free software under the GPL-3.0.</span>
-      <span>
-        <a href="index.html">Home</a> ·
-        <a href="https://github.com/iyanmahbub/KagiStore" data-branding-href="repositoryURL">Repository</a>
-      </span>
+<section class="section" id="routes">
+  <div class="shell">
+    <h2>Which route fits you?</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>I have a Mac and a developer account</h3>
+        <p>
+          Build with your own team, or upload the build to TestFlight from App
+          Store Connect. This is the most durable route: the app keeps working
+          while the profile stays valid, and TestFlight builds are re-served by
+          Apple.
+        </p>
+        <p><a class="button small primary" href="#testflight">TestFlight route</a></p>
+      </article>
+      <article class="card">
+        <h3>I have a registered device</h3>
+        <p>
+          Ad Hoc distribution signs the app for your specific device. You need
+          your UDID registered in the team and an Ad Hoc profile that includes
+          it.
+        </p>
+        <p><a class="button small ghost" href="#adhoc">Ad Hoc route</a></p>
+      </article>
+      <article class="card">
+        <h3>I want to serve an IPA over HTTPS</h3>
+        <p>
+          OTA handoff works from Safari on the device, with a manifest and a
+          signed IPA the device will accept.
+        </p>
+        <p><a class="button small ghost" href="#ota">OTA route</a></p>
+      </article>
+      <article class="card">
+        <h3>I have neither</h3>
+        <p>
+          There is no route that installs an unsigned IPA on iOS. An Apple ID and
+          a signing identity are required by iOS itself, not by KagiStore.
+        </p>
+        <p><a class="button small ghost" href="faq.html#requirements">Read the FAQ</a></p>
+      </article>
     </div>
-  </footer>
+  </div>
+</section>
 
-  <script src="assets/site.js"></script>
+<section class="section alt" id="testflight">
+  <div class="shell">
+    <h2>TestFlight</h2>
+    <ol class="steps">
+      <li>
+        <h3>Create the app record</h3>
+        <p>
+          In App Store Connect, create an app with bundle identifier
+          <code>app.kagistore.ios</code>. A membership in the Apple Developer
+          Program is required; the free tier cannot use TestFlight.
+        </p>
+      </li>
+      <li>
+        <h3>Archive and upload</h3>
+        <p>
+          In Xcode, select the KagiStore scheme, choose <em>Any iOS Device</em>,
+          archive, then distribute through App Store Connect. The command line
+          equivalent runs <code>make archive</code> from the repository root.
+        </p>
+      </li>
+      <li>
+        <h3>Invite yourself</h3>
+        <p>
+          Under TestFlight in App Store Connect, add your Apple ID as an internal
+          tester. Internal testing is available immediately after the build
+          finishes processing.
+        </p>
+      </li>
+      <li>
+        <h3>Install from the TestFlight app</h3>
+        <p>
+          Open the TestFlight app on the iPhone, choose KagiStore, and tap
+          Install. TestFlight builds expire after 90 days, which is Apple's limit.
+        </p>
+      </li>
+    </ol>
+    <div class="callout">
+      <h3>Why this is the recommended first install</h3>
+      <p>
+        It needs no device UDID, no cable, and no third-party installer, and the
+        build is served by Apple. It is the only route here that survives a
+        device restart or a reinstalled OS without re-signing by hand.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="adhoc">
+  <div class="shell">
+    <h2>Ad Hoc</h2>
+    <ol class="steps">
+      <li>
+        <h3>Register the device</h3>
+        <p>
+          Add the iPhone's UDID in the developer portal. KagiStore's Device
+          Center shows the identifier it has stored, and can register a device
+          through the App Store Connect API when a key is configured there.
+        </p>
+      </li>
+      <li>
+        <h3>Create an Ad Hoc profile</h3>
+        <p>
+          The profile must include the device and the app's identifier. Import it
+          into KagiStore under Certificates so signing can check that it covers
+          the bundle.
+        </p>
+      </li>
+      <li>
+        <h3>Export and install</h3>
+        <p>
+          In Xcode, <em>Distribute App → Ad Hoc</em> produces an installable
+          <code>.ipa</code>. Install it with Apple Configurator, Xcode's devices
+          window, or the OTA route below.
+        </p>
+      </li>
+      <li>
+        <h3>Trust the profile</h3>
+        <p>
+          If iOS refuses the first launch, open Settings → General → VPN &amp;
+          Device Management, select the developer profile, and trust it. This
+          step is not needed for TestFlight.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section alt" id="ota">
+  <div class="shell">
+    <h2>OTA handoff</h2>
+    <ol class="steps">
+      <li>
+        <h3>Serve the package over HTTPS</h3>
+        <p>
+          Host the signed <code>.ipa</code> and a manifest plist on an HTTPS
+          origin with a certificate iOS trusts. Plain HTTP will not work, and a
+          self-signed certificate on the host will not work either.
+        </p>
+      </li>
+      <li>
+        <h3>Point the manifest at the package</h3>
+        <p>
+          The manifest's <code>software-package</code> URL is the IPA, and its
+          <code>bundle-identifier</code> and <code>bundle-version</code> must
+          match the signed app.
+        </p>
+      </li>
+      <li>
+        <h3>Open the install link on the device</h3>
+        <p>
+          An <code>itms-services://?action=download-manifest&amp;url=&hellip;</code>
+          link in Safari starts the install. iOS then decides whether the
+          signature and profile allow it.
+        </p>
+      </li>
+      <li>
+        <h3>Check the result, not the prompt</h3>
+        <p>
+          iOS accepting the request means it started. Whether the app appears on
+          the home screen, and whether it launches, is the result. KagiStore
+          records a handoff as a handoff for exactly this reason.
+        </p>
+      </li>
+    </ol>
+    <div class="callout">
+      <h3>Inside KagiStore</h3>
+      <p>
+        Once KagiStore is running, its own OTA channel serves a signed package
+        from a loopback listener and hands the link to iOS. That channel needs a
+        signed package first — it is a delivery method, not a signing bypass.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="after">
+  <div class="shell">
+    <h2>After the first launch</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Add your certificate</h3>
+        <p>
+          Import a <code>.p12</code> and the matching provisioning profile under
+          Certificates. KagiStore checks that the profile covers the identities
+          you intend to sign before it will start a run.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Add a source</h3>
+        <p>
+          Open Apps → Sources and add the feed URL. The
+          <a href="sources.html">sources guide</a> shows the JSON shape and a
+          working example.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Keep it alive</h3>
+        <p>
+          Free Apple IDs issue seven-day profiles; paid memberships last a year.
+          The Library shows the remaining days and refreshes before expiry.
+        </p>
+      </article>
+      <article class="card">
+        <h3>If something fails</h3>
+        <p>
+          The <a href="faq.html">FAQ</a> covers trust prompts, free-profile app
+          limits and expired profiles. The download page explains how to verify
+          an artifact before installing it.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
 </body>
 </html>

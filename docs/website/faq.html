@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore FAQ — signing, profiles and distribution</title>
+<meta name="description" content="Answers to the first questions about iOS signing, provisioning profile lifetimes, free-account limits and distribution availability.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore FAQ — signing, profiles and distribution">
+<meta property="og:description" content="Answers to the first questions about iOS signing, provisioning profile lifetimes, free-account limits and distribution availability.">
+<meta property="og:image" content="assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html" aria-current="page">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">FAQ</p>
+  <h1>Questions that come up first</h1>
+  <p class="lead">Short answers, with the constraint stated rather than hidden.</p>
+</section>
+
+<section class="section">
+  <div class="shell faq">
+    <details>
+      <summary>Why can't I just download an IPA and install it?</summary>
+      <p>
+        iOS only installs a package whose signature chains to a certificate the
+        device trusts and whose provisioning profile covers the app and the
+        device. An unsigned or wrongly signed IPA is rejected by the system, not
+        by KagiStore. That is why every route on this site starts with a signing
+        identity and a profile.
+      </p>
+    </details>
+    <details id="requirements">
+      <summary>Do I need a paid Apple Developer account?</summary>
+      <p>
+        Not for a development build on your own device: a free Apple ID can sign
+        an app for seven days, with limits on how many apps a free profile can
+        install at once. TestFlight requires a paid membership. Ad Hoc profiles
+        also require one, because device registration and Ad Hoc distribution are
+        membership features.
+      </p>
+    </details>
+    <details>
+      <summary>Is alternative distribution available in Bangladesh?</summary>
+      <p>
+        No. The alternative distribution options Apple introduced for the EU under
+        the Digital Markets Act apply to distribution in the EU, and alternative
+        marketplaces are not available in Bangladesh. Outside the EU, an iPhone
+        installs apps through the App Store, TestFlight, or a signed package
+        delivered by one of the routes on the installation page.
+      </p>
+    </details>
+    <details>
+      <summary>Why does the app stop working after a few days?</summary>
+      <p>
+        A provisioning profile has a lifetime. Free Apple IDs issue seven-day
+        profiles; paid memberships issue profiles that last up to a year.
+        KagiStore's Library shows the remaining days and can refresh before
+        expiry, which means re-signing with a valid profile.
+      </p>
+    </details>
+    <details>
+      <summary>What is the free-profile app limit?</summary>
+      <p>
+        iOS refuses to install more than a small number of apps signed by the same
+        free developer profile, including the sideloading tool itself. The system
+        names the apps holding the slots in its refusal message; KagiStore repeats
+        that list so you know which app to remove.
+      </p>
+    </details>
+    <details>
+      <summary>Why is direct device installation unavailable?</summary>
+      <p>
+        Installing straight to a device from the phone needs an authenticated
+        device session. No such transport ships in the current build, and
+        KagiStore will not pretend a stored pairing record is one. OTA handoff and
+        signed export are the working alternatives, and the installation target
+        section says the same thing inside the app.
+      </p>
+    </details>
+    <details>
+      <summary>Does KagiStore upload my certificate or my Apple ID?</summary>
+      <p>
+        There is no KagiStore server. Credentials are kept in the device-only
+        keychain, and the app talks to Apple's own endpoints when you sign in or
+        register a device. Pairing records and private keys are never included in
+        feeds, exports or logs.
+      </p>
+    </details>
+    <details>
+      <summary>What does &ldquo;verified&rdquo; mean on a release?</summary>
+      <p>
+        That the published artifact's signature, provisioning profile and
+        distribution channel were checked against the file itself. A release that
+        has not been through that check is listed as unverified and is not
+        offered as installable.
+      </p>
+    </details>
+    <details>
+      <summary>How do I remove a trusted profile?</summary>
+      <p>
+        Settings → General → VPN &amp; Device Management shows developer profiles.
+        Removing one revokes the apps signed by it; they stop launching until they
+        are signed again with a profile the device trusts.
+      </p>
+    </details>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>
