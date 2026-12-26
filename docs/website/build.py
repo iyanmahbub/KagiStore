@@ -56,6 +56,16 @@ FOOTER_GROUPS = [
         ],
     ),
     (
+        "Reference",
+        [
+            ("account", "Apple Account"),
+            ("certificates", "Certificates"),
+            ("signing", "Signing"),
+            ("livecontainer", "LiveContainer"),
+            ("jit", "JIT"),
+        ],
+    ),
+    (
         "Project",
         [
             ("support", "Support"),
@@ -145,7 +155,18 @@ def head(page: Page) -> str:
 """
 
 
+#: Reference pages that live under Docs rather than in the primary navigation.
+REFERENCE_SLUGS = {"account", "certificates", "signing", "livecontainer", "jit"}
+
+
 def nav_links(active: str) -> str:
+    """Exactly one link is marked as current, for nav pages and reference pages alike.
+
+    The reference pages belong to the Docs section, so they mark Docs rather than
+    inventing a nav entry of their own — one marker, and a truthful one.
+    """
+    if active in REFERENCE_SLUGS:
+        active = "docs"
     lines = []
     for slug, label in NAV:
         current = ' aria-current="page"' if slug == active else ""
@@ -824,6 +845,22 @@ DOCS = """
     Short, factual notes on the parts that decide whether an install succeeds.
     The authoritative sources stay the repository's own documents.
   </p>
+
+
+<section class="section">
+  <div class="shell">
+    <h2>Reference pages</h2>
+    <ul class="checklist">
+      <li><a href="account.html">Apple Account</a> — GrandSlam, SRP-6a, two-factor, sessions.</li>
+      <li><a href="certificates.html">Certificates</a> — profiles, matching, entitlements, expiry.</li>
+      <li><a href="signing.html">Signing</a> — the three engines and what verification covers.</li>
+      <li><a href="livecontainer.html">LiveContainer</a> — status and what an integration would need.</li>
+      <li><a href="jit.html">JIT</a> — mechanism, prerequisites, and why it is unavailable here.</li>
+      <li><a href="devices.html">Device connection</a> — pairing records versus sessions.</li>
+      <li><a href="compatibility.html">Compatibility</a> — versions, devices, signature lifetimes.</li>
+    </ul>
+  </div>
+</section>
 </section>
 
 <section class="section">
@@ -1431,6 +1468,367 @@ DEVICES = """
 </section>
 """
 
+
+ACCOUNT = """
+<section class="page-head">
+  <p class="eyebrow">Apple Account</p>
+  <h1>Signing in to Apple, without handing anyone the password</h1>
+  <p class="lead">
+    KagiStore authenticates with Apple's own endpoints using GrandSlam and SRP-6a.
+    The password is used to compute a proof and is not sent, stored or logged.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>How the sign-in runs</h2>
+    <ol class="method-steps">
+      <li><strong>Device identity first.</strong> Anisette headers are prepared before
+        any credential is touched, because GrandSlam refuses a request that arrives
+        without them.</li>
+      <li><strong>SRP-6a.</strong> The password is turned into a verifier and a client
+        proof; Apple returns a salt and its own proof. The shared secret is derived
+        from those, and the password itself never crosses the wire.</li>
+      <li><strong>Two-factor.</strong> If the account has it enabled, the challenge is
+        raised as its own state, with its own code entry, its own expiry and its own
+        error type. A rejected code is a rejected code, not a failed sign-in.</li>
+      <li><strong>Session.</strong> The tokens that come back are held in the Keychain
+        in a vault type that exists for nothing else. Signing out clears it.</li>
+    </ol>
+    <p class="fineprint">
+      Source: <code>Accounts/AppleID/</code> — the GrandSlam protocol, the SRP
+      exchange, the 2FA challenge, the response envelope and the session vault are
+      separate types, so a failure names the step that failed.
+    </p>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Anisette is not the account</h2>
+    <p>
+      Anisette provides device-identity headers. It has nothing to do with who you
+      are: the service that mints those headers never sees your Apple ID, and a
+      successful anisette exchange is not a sign-in. KagiStore keeps the two apart in
+      code and in its failure messages.
+    </p>
+    <p>
+      No anisette service is shipped with this build. If you configure one, it is
+      validated first — HTTPS only, no embedded credentials, no placeholder host — and
+      an identity is kept per (server, client information) pair, because one server's
+      identity is not another's.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What can go wrong</h2>
+    <dl class="method-facts">
+      <dt>Wrong password</dt><dd>Apple's own refusal, surfaced as an authentication error.</dd>
+      <dt>Wrong or expired code</dt><dd>A two-factor error, kept separate from the sign-in.</dd>
+      <dt>No anisette response</dt><dd>Reported before the credential is sent, not after.</dd>
+      <dt>Expired session</dt><dd>Tokens are cleared; the next action asks for a sign-in.</dd>
+      <dt>Rate limiting</dt><dd>Reported as Apple's answer, with no retry storm behind it.</dd>
+    </dl>
+  </div>
+</section>
+"""
+
+
+CERTIFICATES = """
+<section class="page-head">
+  <p class="eyebrow">Certificates</p>
+  <h1>What a certificate proves, and what a profile allows</h1>
+  <p class="lead">
+    A certificate says who signed. A provisioning profile says what may be signed,
+    for which identifier, on which devices, with which entitlements. KagiStore
+    treats the second as the authority.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>The two objects</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Certificate</h3>
+        <p>
+          An identity with a private key: who is signing. Imported from a
+          <code>.p12</code> or a keychain export, inspected for its team identifier and
+          validity, and stored where the key never leaves the Keychain.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Provisioning profile</h3>
+        <p>
+          A signed statement of what the certificate is allowed to sign: the
+          application identifier, the team, the devices, the entitlements and the
+          expiry. Parsed, not trusted at face value.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Matching, before signing</h2>
+    <ul class="checklist">
+      <li>The profile's application identifier must cover the bundle identifier being
+        signed — wildcards match by their prefix rules, not by string equality.</li>
+      <li>The profile's team must be the certificate's team. A profile from one team
+        with a certificate from another is rejected before anything is written.</li>
+      <li>Every entitlement requested must be granted by the profile. KagiStore never
+        adds a grant the profile does not carry and never strips one the app needs
+        without saying so.</li>
+      <li>Extensions and nested bundles are matched to their own identifiers, because
+        one profile does not cover a bundle it never names.</li>
+      <li>Expiry is tracked, and a profile inside seven days of expiry is flagged —
+        the same window the app warns at.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Known limits</h2>
+    <dl class="method-facts">
+      <dt>Revocation</dt><dd>Reported from the data available locally. A revoked
+        certificate cannot be confirmed as revoked without asking Apple, and KagiStore
+        does not claim otherwise.</dd>
+      <dt>Paid versus free</dt><dd>The profile says which it is. A free profile expires
+        in days and holds a limited number of apps; KagiStore shows the refusal the
+        device gives rather than predicting it.</dd>
+      <dt>Wildcard profiles</dt><dd>Cover a family of identifiers, not every
+        entitlement. A wildcard profile cannot grant what it does not list.</dd>
+    </dl>
+    <p class="fineprint">
+      Source: <code>Certificates/</code> — <code>Import</code>, <code>Identity</code>,
+      <code>Validation</code>, <code>Revocation</code> and
+      <code>CertificateProfileLifecycle</code>.
+    </p>
+  </div>
+</section>
+"""
+
+
+SIGNING = """
+<section class="page-head">
+  <p class="eyebrow">Signing</p>
+  <h1>Three engines, one contract, no silent switching</h1>
+  <p class="lead">
+    Core, Standard and Native sign the same package in different ways. They share one
+    set of contracts, and the choice between them is made before signing starts, on
+    evidence, and it is stated.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>The three engines</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Core</h3>
+        <p>
+          Native first. Before any work begins it checks whether the native path can
+          run; only if a capability is genuinely missing does it fall back to Standard,
+          and the reason for the fallback is carried into the result.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Standard</h3>
+        <p>
+          The portable pipeline: rewrite the bundle, build the CodeDirectory, sign the
+          nested bundles inside out, attach the CMS signature and verify the result.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Native</h3>
+        <p>
+          Signing through the platform's own machinery where it exists, so the
+          signature is produced by the same code Apple's tools use rather than by an
+          imitation of it.
+        </p>
+      </article>
+      <article class="card">
+        <h3>The rule between them</h3>
+        <p>
+          A fallback may happen only before execution, never after a signature has been
+          attempted. Once signing has run, an error is an error: the engine does not
+          quietly try another route and report success from the second attempt.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Stages</h2>
+    <ol class="method-steps">
+      <li><strong>Prepare.</strong> Inspect the package, build the bundle graph, find
+        the nested code that must be signed first.</li>
+      <li><strong>Match.</strong> Choose the certificate and the profile; refuse a
+        mismatch before writing anything.</li>
+      <li><strong>Sign.</strong> Frameworks and extensions inside out, each with its
+        own identifier and its own entitlements.</li>
+      <li><strong>Verify.</strong> The written signature is read back and checked —
+        CodeDirectory identifiers, CMS, the certificate binding — before the output is
+        moved into place.</li>
+      <li><strong>Commit.</strong> The staged package replaces the output atomically.
+        On any failure the original package is left exactly as it was.</li>
+    </ol>
+    <p class="fineprint">
+      Source: <code>Signing/Engines/{Core,Standard,Native}</code> behind
+      <code>Signing/Contracts</code>, with <code>Preparation</code>,
+      <code>Orchestration</code>, <code>Verification</code> and
+      <code>Diagnostics</code> shared by all three.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What a signature is not</h2>
+    <div class="callout">
+      <p>
+        A signed package is not an installed one. Signing ends with a verified file;
+        whether a device accepts it depends on the device's trust in the certificate
+        and on the profile covering that device. Those are separate steps, and the
+        installation page describes the ones that exist in this build.
+      </p>
+    </div>
+  </div>
+</section>
+"""
+
+
+LIVECONTAINER = """
+<section class="page-head">
+  <p class="eyebrow">LiveContainer</p>
+  <h1>Not in this build, and the registry says so</h1>
+  <p class="lead">
+    LiveContainer runs apps inside its own container. KagiStore has no integration
+    with it: no host, no import hand-off, no claim that an app is running there.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What the registry records</h2>
+    <dl class="method-facts">
+      <dt><code>livecontainer-host</code></dt>
+      <dd>Not in this build. Nothing yet: KagiStore has no LiveContainer host
+        integration. It would need a signed LiveContainer build and a signing identity
+        that covers its bundle identifier.</dd>
+      <dt><code>livecontainer-ipa-handoff</code></dt>
+      <dd>Not in this build. Nothing yet: this build does not open LiveContainer's URL
+        scheme or verify its import result.</dd>
+    </dl>
+    <p class="fineprint">
+      These rows are the same ones the installation page renders and the same ones
+      <code>scripts/check_site_data.py</code> validates. A row cannot say "available"
+      while the code behind it does not exist.
+    </p>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>What an integration would take</h2>
+    <p>
+      From what the audited projects show — read for behaviour, not copied — three
+      separate things are needed, and none of them is a signing change:
+    </p>
+    <ol class="method-steps">
+      <li>A way to list what LiveContainer already holds, which in the audited sources
+        means reading its container through a device service, not its database file.</li>
+      <li>A hand-off that LiveContainer accepts and whose result can be checked, rather
+        than a URL opened and assumed to have worked.</li>
+      <li>An authenticated device transport, because every route above runs through one.
+        This build has none.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What it would not mean</h2>
+    <div class="callout">
+      <p>
+        LiveContainer does not lift Apple's limits. It does not let a free account
+        install more than its profile allows, and an app inside it is not an app
+        installed on the system. No page on this site will claim either.
+      </p>
+    </div>
+  </div>
+</section>
+"""
+
+
+JIT = """
+<section class="page-head">
+  <p class="eyebrow">JIT</p>
+  <h1>Just-in-time compilation needs a session this build does not have</h1>
+  <p class="lead">
+    JIT is enabled by holding a process under a debugger. Without an authenticated
+    device transport there is no process to hold, so KagiStore reports JIT as
+    unavailable rather than offering a switch that cannot work.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What the registry records</h2>
+    <p>
+      The <code>jit-enable</code> method is listed as unavailable with this reason:
+      "Nothing yet: without a transport, KagiStore cannot attach to a process and does
+      not report JIT as enabled." Its stated prerequisites are an authenticated device
+      transport and a debug-enabled signed app.
+    </p>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>What the audited sources describe</h2>
+    <p class="fineprint">
+      Behaviour only, from two independent projects, neither of which was built or run
+      here. Treated as documentation, not as evidence.
+    </p>
+    <ol class="method-steps">
+      <li><strong>A debug-enabled signature.</strong> The app must carry
+        <code>get-task-allow</code>, which a development profile grants and a
+        distribution profile does not.</li>
+      <li><strong>An attachable process.</strong> The app is launched, or found, and
+        held by <code>debugserver</code>. Being attached once is enough for apps that
+        only need to map executable memory.</li>
+      <li><strong>Page-level checks.</strong> On devices that verify each executable
+        page, the app stops and asks the debugger to prepare memory; the answer is
+        scripted.</li>
+      <li><strong>Newer iOS.</strong> The debug surface itself may need a developer disk
+        image installed first, which the audited sources describe as a cryptex on
+        current versions.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Why this is not implemented here</h2>
+    <p>
+      Every step above is a conversation with a running device. Writing the state
+      machine without the conversation would produce code that compiles, reports
+      "JIT enabled", and is wrong — which is the exact failure this project keeps
+      refusing to ship. What can be built without hardware is a capability check that
+      answers honestly, and that is what the app does today: it says no.
+    </p>
+  </div>
+</section>
+"""
+
+
 STATUS_LABELS = {
 
 
@@ -1611,6 +2009,41 @@ PAGES = [
         "Step-by-step installation routes for KagiStore with the prerequisites for "
         "each one stated up front.",
         INSTALL,
+    ),
+    Page(
+        "account",
+        "Apple Account — GrandSlam, SRP-6a and two-factor sign-in",
+        "How KagiStore signs in to Apple with SRP-6a and GrandSlam, keeps the "
+        "password off the wire, and keeps anisette separate from identity.",
+        ACCOUNT,
+    ),
+    Page(
+        "certificates",
+        "Certificates and provisioning profiles — matching, entitlements, expiry",
+        "What a certificate proves, what a profile allows, and how KagiStore "
+        "refuses a mismatch before it writes anything.",
+        CERTIFICATES,
+    ),
+    Page(
+        "signing",
+        "Signing — Core, Standard and Native engines",
+        "Three engines behind one contract: preparation, matching, signing, "
+        "verification and an atomic commit, with no silent switching.",
+        SIGNING,
+    ),
+    Page(
+        "livecontainer",
+        "LiveContainer — integration status and prerequisites",
+        "KagiStore has no LiveContainer integration in this build; here is what "
+        "the registry records and what an integration would require.",
+        LIVECONTAINER,
+    ),
+    Page(
+        "jit",
+        "JIT — requirements, mechanism and current availability",
+        "What JIT needs, what the audited projects document, and why this build "
+        "reports it as unavailable instead of faking a switch.",
+        JIT,
     ),
     Page(
         "devices",
