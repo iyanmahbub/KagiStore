@@ -275,12 +275,13 @@ public enum CodeSignatureBuilder {
         derEntitlements: Int? = nil,
         cms: Int?
     ) -> Int {
-        var size =
-            12 + 8
-            * memberCount(
-                entitlements: entitlements,
-                derEntitlements: derEntitlements,
-                cms: cms)
+        // Superblob header, then one (type, offset) pair per member.
+        let members = memberCount(
+            entitlements: entitlements,
+            derEntitlements: derEntitlements,
+            cms: cms)
+        let indexBytes = 8 * members
+        var size = 12 + indexBytes
         size += padded(codeDirectory)
         size += padded(requirements)
         if let entitlements { size += padded(entitlements) }

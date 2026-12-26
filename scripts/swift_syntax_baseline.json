@@ -1,0 +1,7 @@
+{
+  "why": "Constructs that are valid Swift but that the tree-sitter-swift grammar (0.7.x) cannot derive. Each entry must state the construct; an entry that stops failing is reported as stale so this list cannot outlive the grammar gap.",
+  "files": {
+    "KagiStoreKit/Sources/SystemServices/Networking/SSRFProtectedHTTPClient.swift": "unit tuple (()) passed as an enum payload in a single-line switch case",
+    "KagiStoreKit/Tests/SystemServices/SSRFProtectedHTTPClientTests.swift": "comparison on an awaited property access in an if condition"
+  }
+}

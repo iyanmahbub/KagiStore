@@ -35,3 +35,22 @@ New first-party Swift files use the standard header below. The repository brandi
 ## Checks
 
 Run `make check` and `make test` when the local toolchain supports them. Include unavailable platform checks in the pull request summary rather than treating them as successful.
+
+### Swift syntax gate
+
+`make check` parses every Swift source with the `tree-sitter-swift` grammar,
+which needs no Xcode. Install the optional grammar once to enable it:
+
+```sh
+pip install tree-sitter tree-sitter-swift
+make swift-syntax        # --strict: a missing grammar is a failure
+```
+
+The gate reports syntax errors and the same top-level type declared twice in one
+module. Both are compile errors that no other check detects without a toolchain.
+A construct that is valid Swift but that the grammar cannot derive goes in
+`scripts/swift_syntax_baseline.json` with a written reason; the entry is reported
+as stale as soon as the file parses again, so the list cannot outlive the gap.
+
+The gate is a syntax check, not a type check: a clean run does not mean the
+sources compile, and it never replaces `make test`.

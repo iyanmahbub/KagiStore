@@ -17,3 +17,6 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Static website, install guides, and loopback configuration under
   `website/`, served by GitHub Pages.
 - CI, release, and Pages workflows plus repository validation scripts.
+- `scripts/swift_syntax.py`: a grammar-based gate that parses every Swift source
+  and rejects syntax errors and duplicated top-level types in one module without
+  requiring Xcode, with a reasoned, self-expiring baseline for grammar gaps.

@@ -8,6 +8,11 @@ python3 scripts/check_repo.py
 python3 scripts/check_website.py
 python3 scripts/generate_feed.py --check
 python3 -m unittest discover -s scripts/tests -v
+# Optional Swift grammar gate: parses every source so a broken edit fails here
+# instead of only on a machine with Xcode. Skips with a notice when the
+# grammar is not installed; `scripts/swift_syntax.py --strict` requires it.
+python3 scripts/swift_syntax.py
+python3 scripts/swift_syntax.py
 
 git diff --check
 for script in scripts/*.sh; do
