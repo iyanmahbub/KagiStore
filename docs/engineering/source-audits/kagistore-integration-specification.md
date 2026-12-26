@@ -42,7 +42,8 @@ Every capability below carries three independent marks, never collapsed:
 | TLS-PSK tunnel | **missing, blocked by platform** | — |
 | Userspace TCP + RSD service map | **missing** | — |
 | `installation_proxy` / AFC / `misagent` | **missing** | — |
-| Multi-device model, install ledger | **missing** | — |
+| Multi-device model | implemented, tests written, **unexecuted** | `Devices/Registry/DeviceRegistry.swift` |
+| Install ledger | **missing** | — |
 | LiveContainer integration, JIT | **missing** | — |
 
 ## 3. Build order
@@ -76,9 +77,12 @@ finished here.
    → transferring → installing → verifying → completed | failed | cancelled`, with
    the rule that a finished transfer is not an installation and a service reply is
    not a completion. Pure; testable with the mock channel from 7.
-9. **Multi-device model** — records keyed by identity (not UDID string), pairing
-   record association, transport, trust, capability set, last successful connection,
-   active selection. Pure model + migration from the current single-device field.
+9. **Multi-device model** — *done* as a value type beside `PairingVault`, keyed by
+   transport plus identity so one phone can be known as both a lockdown record and a
+   RemotePairing identity. It deliberately has no `.trusted` state and no inferred
+   capabilities: a saved record is not a session, and a capability is only recorded
+   when a session observed it. Wiring it into Device Center is the remaining step and
+   needs the app to compile.
 10. **Install ledger and slot accounting** — what went where under which identity;
     a three-app budget that warns and never deletes. Pure.
 11. **UI integration** — Device Center, install progress, diagnostics. Needs the app
