@@ -91,7 +91,8 @@ class Server:
         self.server.server_close()
 
 
-class BootstrapTests(unittest.TestCase):
+class Case(unittest.TestCase):
+    """Shared server-and-tempdir scaffolding."""
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -122,6 +123,8 @@ class BootstrapTests(unittest.TestCase):
 
     # ------------------------------------------------------------ happy path
 
+
+class BootstrapTests(Case):
     def test_a_verified_package_is_downloaded_and_checked(self):
         metadata = self.serve()
         result = bootstrap.run(metadata, self.root / "out")
@@ -251,3 +254,163 @@ class DigestTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class BrokenServer:
+    """Serves one route badly on purpose, to exercise the refusal paths."""
+
+    def __init__(self, package: bytes, mode: str):
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802 - http.server API
+                if mode == "slow":
+                    threading.Event().wait(1.5)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(package)))
+                self.end_headers()
+                if mode == "truncated":
+                    self.wfile.write(package[: len(package) // 2])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    return
+                if mode == "slow-after-headers":
+                    try:
+                        self.wfile.write(package[: 16])
+                        self.wfile.flush()
+                        threading.Event().wait(1.5)
+                    except OSError:
+                        pass
+                    return
+                self.wfile.write(package)
+
+            def log_message(self, *args):
+                return
+
+        self.server = socketserver.TCPServer(("127.0.0.1", 0), Handler)
+        self.server.allow_reuse_address = True
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        outer.mode = mode
+
+    @property
+    def base(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+class DownloadHardeningTests(Case):
+    """What happens when the network, the disk or the publication misbehave."""
+
+    def metadata_for(self, url: str, *, digest: str | None = None,
+                     size: int | None = None) -> str:
+        body = release()
+        body["artifacts"][0]["url"] = url
+        body["artifacts"][0]["sha256"] = digest or PACKAGE_DIGEST
+        if size is not None:
+            body["artifacts"][0]["size"] = size
+        static = Server({"/releases.json": (
+            200, json.dumps({"schema": 1, "releases": [body]}).encode())})
+        self.servers.append(static)
+        return f"{static.base}/releases.json"
+
+    def broken(self, mode: str, package: bytes = PACKAGE_BYTES) -> BrokenServer:
+        server = BrokenServer(package, mode)
+        self.addCleanup(server.close)
+        return server
+
+    def partials(self, directory: Path) -> list[Path]:
+        return list(directory.glob("*.partial")) + list(directory.glob(".kagistore-*"))
+
+    def test_a_failed_verification_keeps_the_good_package_already_there(self):
+        # First a good run, so a verified package sits at the destination.
+        target = self.root / "out" / "KagiStore.ipa"
+        good = self.serve()
+        bootstrap.run(good, target)
+        before = target.read_bytes()
+
+        # Then a bad one: the server serves other bytes, the metadata keeps the
+        # original digest, so verification must fail.
+        bad = self.metadata_for(f"{self.broken('ok', b'different bytes' * 100).base}/x.ipa")
+        with self.assertRaises(bootstrap.BootstrapError):
+            bootstrap.run(bad, target)
+        self.assertEqual(target.read_bytes(), before)
+        self.assertEqual(self.partials(target.parent), [])
+
+    def test_an_interrupted_transfer_is_refused_and_cleaned_up(self):
+        server = self.broken("truncated")
+        metadata = self.metadata_for(f"{server.base}/KagiStore.ipa")
+        with self.assertRaises(bootstrap.BootstrapError) as caught:
+            bootstrap.run(metadata, self.root / "out")
+        self.assertIn("stopped after", str(caught.exception))
+        self.assertFalse((self.root / "out" / "KagiStore.ipa").exists())
+        self.assertEqual(self.partials(self.root / "out"), [])
+
+    def test_a_server_that_stalls_after_the_headers_times_out(self):
+        server = self.broken("slow-after-headers")
+        metadata = self.metadata_for(f"{server.base}/KagiStore.ipa")
+        original = bootstrap.DOWNLOAD_TIMEOUT
+        bootstrap.DOWNLOAD_TIMEOUT = 0.3
+        try:
+            with self.assertRaises(bootstrap.BootstrapError):
+                bootstrap.run(metadata, self.root / "out")
+        finally:
+            bootstrap.DOWNLOAD_TIMEOUT = original
+        self.assertEqual(self.partials(self.root / "out"), [])
+
+    def test_a_missing_package_is_reported_with_its_status(self):
+        self.serve()  # a server that answers 404 for paths it was not given
+        metadata = self.metadata_for(f"{self.servers[-1].base}/absent.ipa")
+        with self.assertRaises(bootstrap.BootstrapError) as caught:
+            bootstrap.run(metadata, self.root / "out")
+        self.assertIn("404", str(caught.exception))
+
+    def test_an_unreachable_package_host_is_reported(self):
+        probe = socketserver.TCPServer(("127.0.0.1", 0), socketserver.BaseRequestHandler)
+        closed_port = probe.server_address[1]
+        probe.server_close()
+        metadata = self.metadata_for(f"http://127.0.0.1:{closed_port}/KagiStore.ipa")
+        with self.assertRaises(bootstrap.BootstrapError) as caught:
+            bootstrap.run(metadata, self.root / "out")
+        self.assertIn("cannot reach", str(caught.exception))
+
+    def test_an_oversized_package_is_refused_before_it_fills_the_disk(self):
+        server = self.broken("ok", b"x" * 4096)
+        metadata = self.metadata_for(f"{server.base}/KagiStore.ipa")
+        original = bootstrap.MAXIMUM_PACKAGE_BYTES
+        bootstrap.MAXIMUM_PACKAGE_BYTES = 1024
+        try:
+            with self.assertRaises(bootstrap.BootstrapError) as caught:
+                bootstrap.run(metadata, self.root / "out")
+        finally:
+            bootstrap.MAXIMUM_PACKAGE_BYTES = original
+        self.assertIn("larger than any KagiStore build", str(caught.exception))
+        self.assertEqual(self.partials(self.root / "out"), [])
+
+    def test_a_package_name_that_would_escape_the_destination_is_refused(self):
+        server = self.broken("ok")
+        metadata = self.metadata_for(f"{server.base}/..ipa")
+        with self.assertRaises(bootstrap.BootstrapError) as caught:
+            bootstrap.run(metadata, self.root / "out")
+        self.assertIn("package name", str(caught.exception))
+
+    def test_a_destination_that_is_a_directory_is_refused(self):
+        target = self.root / "out" / "KagiStore.ipa"
+        target.mkdir(parents=True)
+        with self.assertRaises(bootstrap.BootstrapError) as caught:
+            bootstrap.run(self.serve(), target)
+        self.assertIn("is a directory", str(caught.exception))
+
+    def test_a_missing_destination_directory_is_created(self):
+        target = self.root / "nested" / "deeper" / "KagiStore.ipa"
+        result = bootstrap.run(self.serve(), target)
+        self.assertEqual(Path(result["package"]), target)
+        self.assertTrue(target.exists())
+        self.assertEqual(self.partials(target.parent), [])
+
+    def test_a_successful_run_leaves_no_temporary_files_behind(self):
+        result = bootstrap.run(self.serve(), self.root / "out")
+        self.assertEqual(self.partials(Path(result["package"]).parent), [])

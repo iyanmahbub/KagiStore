@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -37,6 +38,9 @@ from typing import Any
 
 MAXIMUM_METADATA_BYTES = 256 * 1024
 MAXIMUM_PACKAGE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
+
+#: Seconds to wait for the connection, and between reads.
+DOWNLOAD_TIMEOUT = 60
 DIGEST_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -143,30 +147,74 @@ def verified_package(release: dict[str, Any]) -> dict[str, Any]:
     return artifact
 
 
+SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:ipa|tipa)$", re.IGNORECASE)
+
+
+def safe_package_name(name: str) -> str:
+    """A downloaded artifact may only land under a name we would have written."""
+    if not name or name in {".", ".."} or "/" in name or "\\" in name:
+        raise BootstrapError(f"refusing to use '{name}' as a package name")
+    if not SAFE_NAME.match(name):
+        raise BootstrapError(f"refusing to use '{name}' as a package name")
+    return name
+
+
 def download(url: str, destination_directory: Path, name: str) -> Path:
-    """Streams to a temp file in the destination, never beyond the cap."""
-    destination_directory.mkdir(parents=True, exist_ok=True)
+    """Streams to a temp file beside the destination, never beyond the cap.
+
+    The verified-but-unproven file keeps the temporary name on purpose: the
+    destination is only replaced after its digest and size have been checked, so a
+    bad download cannot destroy a good package that already sits there.
+    """
+    safe_package_name(name)
+    try:
+        destination_directory.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise BootstrapError(f"cannot create {destination_directory}: {error}") from error
     handle, temporary_path = tempfile.mkstemp(
         dir=destination_directory, prefix=".kagistore-", suffix=".partial")
     os.close(handle)
     temporary = Path(temporary_path)
     written = 0
     try:
-        with urllib.request.urlopen(url, timeout=60) as response, temporary.open("wb") as sink:
-            while True:
-                chunk = response.read(1024 * 256)
-                if not chunk:
-                    break
-                written += len(chunk)
-                if written > MAXIMUM_PACKAGE_BYTES:
-                    raise BootstrapError("the package is larger than any KagiStore build")
-                sink.write(chunk)
+        try:
+            response = urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT)
+        except urllib.error.HTTPError as error:
+            raise BootstrapError(
+                f"the package URL answered {error.code}; nothing was downloaded") from error
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError,
+                OSError) as error:
+            reason = getattr(error, "reason", error)
+            raise BootstrapError(f"cannot reach the package URL: {reason}") from error
+        with response, temporary.open("wb") as sink:
+            declared = response.headers.get("Content-Length")
+            try:
+                while True:
+                    chunk = response.read(1024 * 256)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > MAXIMUM_PACKAGE_BYTES:
+                        raise BootstrapError(
+                            "the package is larger than any KagiStore build")
+                    sink.write(chunk)
+            except (http.client.HTTPException, TimeoutError, OSError) as error:
+                raise BootstrapError(
+                    f"the transfer stopped after {written} byte(s): {error}") from error
         if written == 0:
             raise BootstrapError("the package download was empty")
-        final = destination_directory / name
-        os.replace(temporary, final)
-        return final
-    except Exception:
+        if declared is not None:
+            try:
+                expected = int(declared)
+            except ValueError:
+                expected = -1
+            if expected >= 0 and expected != written:
+                raise BootstrapError(
+                    f"the transfer stopped after {written} of {expected} byte(s)")
+        if not temporary.stat().st_size == written:
+            raise BootstrapError("the temporary file is not the size that was received")
+        return temporary
+    except BaseException:
         temporary.unlink(missing_ok=True)
         raise
 
@@ -196,21 +244,31 @@ def run(
     else:
         directory = output
 
-    package = download(artifact["url"], directory, name) if fetch is None else fetch(
+    safe_package_name(name)
+    final = directory / name
+    if final.is_dir():
+        raise BootstrapError(f"{final} is a directory, so the package cannot go there")
+
+    staged = download(artifact["url"], directory, name) if fetch is None else fetch(
         artifact["url"], directory, name)
 
-    digest = sha256_of(package)
+    digest = sha256_of(staged)
     if digest.lower() != artifact["sha256"].lower():
-        package.unlink(missing_ok=True)
+        staged.unlink(missing_ok=True)
         raise BootstrapError(
             "the downloaded package does not match the published SHA-256; it was deleted")
     size = artifact.get("size")
     if isinstance(size, int) and size > 0:
-        actual = package.stat().st_size
+        actual = staged.stat().st_size
         if actual != size:
-            package.unlink(missing_ok=True)
+            staged.unlink(missing_ok=True)
             raise BootstrapError(
                 f"the downloaded package is {actual} bytes, not the published {size}")
+
+    # Only a package whose digest and length match the publication may take the
+    # destination's name, and it takes it in one step.
+    os.replace(staged, final)
+    package = final
 
     return {
         "package": str(package),
