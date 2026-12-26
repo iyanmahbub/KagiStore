@@ -6,6 +6,7 @@ cd "$ROOT"
 scripts/rebrand.sh --check
 python3 scripts/check_repo.py
 python3 scripts/check_website.py
+python3 scripts/check_site_data.py
 python3 scripts/generate_feed.py --check
 python3 -m unittest discover -s scripts/tests -v
 # Optional Swift grammar gate: parses every source so a broken edit fails here

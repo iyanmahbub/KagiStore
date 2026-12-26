@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "checked_at": 1798273304,
+  "updated": "2026-12-26",
+  "servers_disclosure": "none-shipped",
+  "policy": {
+    "https_required": true,
+    "maximum_age_seconds": 86400,
+    "maximum_future_skew_seconds": 300,
+    "maximum_servers": 32,
+    "default_selection": "user",
+    "allow_lan_http": true,
+    "notes": [
+      "KagiStore ships no anisette endpoint. A server is something the user configures (an address they trust, or a machine on their own network), so nothing here can go stale or be mistaken for a service KagiStore operates.",
+      "Anisette servers relay Apple's ADI: they receive a keychain identifier and provisioning blobs, never the Apple ID or password. A configured server is never replaced silently; changing it is an explicit action.",
+      "An identity is provisioned under one (server, client info) pair. Failover may ask another server for headers, but a new identity requires a new sign-in.",
+      "HTTPS is required for any remote server. Plain HTTP is accepted only for an explicit local-network host, which is what a self-hosted server on the same LAN uses."
+    ]
+  },
+  "provenance": {
+    "source": "upstream reference recorded in docs/engineering/source-feature-map.md",
+    "commit": "2fd0900a4e363a0556179a7af061876d6e8e6f2f",
+    "license": "MIT",
+    "note": "The validation rules and provisioning-state semantics were reviewed in the anisette module at the pinned commit. The contract and the app implementation are KagiStore's own; no code was copied."
+  },
+  "servers": []
+}

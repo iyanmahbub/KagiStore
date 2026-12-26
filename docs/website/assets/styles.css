@@ -501,3 +501,89 @@ tr:last-child td { border-bottom: 0; }
   transform: none;
   box-shadow: none;
 }
+
+/* ---------------------------------------------------- installation methods */
+
+.method-selector {
+  padding: 1.4rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
+  margin-bottom: 2rem;
+}
+
+.method-selector h2 { margin: 0 0 0.4rem; font-size: 1.25rem; }
+
+.selector-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.selector-controls label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+
+.selector-controls select {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.6rem;
+}
+
+.selector-summary { margin: 0.9rem 0 0; font-weight: 560; }
+
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.1rem;
+}
+
+.method-card {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  padding: 1.15rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.method-card[data-available="false"] { opacity: 0.62; }
+
+.method-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.method-head h3 { margin: 0; font-size: 1.05rem; }
+.method-card h4 { margin: 0.4rem 0 0; font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
+.method-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.15rem 0.7rem;
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.method-facts dt { color: var(--muted); }
+.method-facts dd { margin: 0; }
+
+.method-requires, .method-steps { margin: 0; padding-left: 1.1rem; font-size: 0.9rem; }
+.method-requires li, .method-steps li { margin-bottom: 0.2rem; }
+
+.method-proves { margin: 0; font-size: 0.9rem; color: var(--text-2); }
+.method-reason { margin: 0; font-size: 0.85rem; color: var(--warn); }
+.method-reason:empty { display: none; }
+
+.badge.off { background: var(--surface-2); color: var(--muted); }

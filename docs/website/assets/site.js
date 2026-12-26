@@ -305,10 +305,112 @@
       });
   }
 
+  /* ------------------------------------------------- installation methods */
+
+  /* The cards are rendered from data/installation-methods.json at build time.
+     The selector only reads the facts the reader supplies; it never guesses a
+     method's availability from the iOS version alone. */
+  function methodFacts(card) {
+    return {
+      status: card.getAttribute("data-method-status") || "",
+      ios: card.getAttribute("data-method-ios") || "",
+      computer: (card.getAttribute("data-method-computer") || "").split(/\s+/).filter(Boolean),
+      pairing: card.getAttribute("data-method-pairing") || "none",
+      account: card.getAttribute("data-method-account") || "none",
+      name: (card.querySelector("h3") || {}).textContent || "This method"
+    };
+  }
+
+  function whyItDoesNotFit(facts, answers) {
+    if (facts.ios) {
+      var needed = parseFloat(facts.ios);
+      var have = parseFloat(answers.ios);
+      if (!isNaN(needed) && !isNaN(have) && needed > have) {
+        return "needs iOS " + facts.ios + " or later";
+      }
+    }
+    if (facts.computer.length && answers.computer === "none") {
+      return "needs a computer (" + facts.computer.join(", ") + ")";
+    }
+    if (facts.computer.length && answers.computer !== "none" &&
+        facts.computer.indexOf(answers.computer) === -1) {
+      return "needs " + facts.computer.join(" or ") + ", not " + answers.computer;
+    }
+    if (!facts.computer.length && answers.computer !== "none") {
+      // Runs on the device itself; a computer neither helps nor blocks it.
+      return "";
+    }
+    if (facts.pairing === "lockdown" && answers.pairing !== "lockdown") {
+      return "needs a pairing file imported first";
+    }
+    if (facts.pairing === "authenticated") {
+      return "needs an authenticated device session, which this build does not have";
+    }
+    if (facts.account === "required" && answers.account !== "required") {
+      return "needs a paid Apple Developer membership";
+    }
+    return "";
+  }
+
+  function wireMethodSelector() {
+    var host = document.querySelector("[data-method-selector]");
+    if (!host) { return; }
+    var cards = Array.prototype.slice.call(document.querySelectorAll("[data-method-card]"));
+    if (!cards.length) { return; }
+    var summary = host.querySelector("[data-selector-summary]");
+    var fields = {
+      ios: host.querySelector("[data-selector-ios]"),
+      computer: host.querySelector("[data-selector-computer]"),
+      pairing: host.querySelector("[data-selector-pairing]"),
+      account: host.querySelector("[data-selector-account]")
+    };
+
+    function apply() {
+      var answers = {
+        ios: fields.ios ? fields.ios.value : "17",
+        computer: fields.computer ? fields.computer.value : "none",
+        pairing: fields.pairing ? fields.pairing.value : "none",
+        account: fields.account ? fields.account.value : "none"
+      };
+      var usable = 0;
+      cards.forEach(function (card) {
+        var facts = methodFacts(card);
+        var reason = facts.status === "unavailable" ? "" : whyItDoesNotFit(facts, answers);
+        card.setAttribute("data-available", reason ? "false" : "true");
+        var note = card.querySelector("[data-method-reason]");
+        if (!note) {
+          note = document.createElement("p");
+          note.className = "method-reason";
+          note.setAttribute("data-method-reason", "");
+          card.appendChild(note);
+        }
+        if (facts.status === "unavailable") {
+          note.textContent = "Not available in this build.";
+        } else if (reason) {
+          note.textContent = "Not for your setup: " + reason + ".";
+        } else {
+          note.textContent = "";
+        }
+        if (facts.status !== "unavailable" && !reason) { usable += 1; }
+      });
+      if (summary) {
+        summary.textContent = usable === 1
+          ? "1 method matches what you have."
+          : usable + " methods match what you have.";
+      }
+    }
+
+    Object.keys(fields).forEach(function (key) {
+      if (fields[key]) { fields[key].addEventListener("change", apply); }
+    });
+    apply();
+  }
+
   /* --------------------------------------------------------------- boot */
 
   function boot() {
     wireNav();
+    wireMethodSelector();
     loadBranding();
     loadReleases();
   }

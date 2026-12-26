@@ -542,6 +542,7 @@ INSTALL = """
 
 <section class="section alt" id="testflight">
   <div class="shell">
+__METHODS_SECTION__
     <h2>TestFlight</h2>
     <ol class="steps">
       <li>
@@ -1211,6 +1212,146 @@ NOT_FOUND = """
 """
 
 
+METHODS_PATH = SITE_ROOT / "data" / "installation-methods.json"
+
+
+def installation_methods() -> list[dict]:
+    """The single registry the install page, the selector and the app share."""
+    try:
+        data = json.loads(METHODS_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    methods = data.get("methods")
+    return methods if isinstance(methods, list) else []
+
+
+STATUS_LABELS = {
+    "available": ("ok", "Available"),
+    "requires-device": ("warn", "Needs a real device"),
+    "unavailable": ("off", "Not in this build"),
+}
+
+
+def method_card(method: dict) -> str:
+    tone, label = STATUS_LABELS.get(method.get("status", ""), ("off", "Unknown"))
+    identifier = method.get("id", "")
+    platforms = ", ".join(method.get("computer") or []) or "on the device itself"
+    pairing = method.get("pairing", "none")
+    requires = method.get("requires") or []
+    steps = method.get("steps") or []
+    rows = "".join(f"<li>{item}</li>" for item in requires)
+    step_markup = "".join(f"<li>{step}</li>" for step in steps)
+    steps_block = (
+        f'<ol class="method-steps">{step_markup}</ol>' if step_markup else
+        '<p class="fineprint">No steps, because this method cannot run yet.</p>')
+    markup = f"""
+    <article class="method-card" id="method-{identifier}"
+      data-method-card
+      data-method-status="{method.get("status", "")}"
+      data-method-computer="{" ".join(method.get("computer") or [])}"
+      data-method-pairing="{pairing}"
+      data-method-account="{method.get("account", "none")}"
+      data-method-channel="{method.get("channel") or ""}"
+      data-method-ios="{method.get("ios", {}).get("minimum", "")}">
+      <header class="method-head">
+        <h3>{method.get("name", identifier)}</h3>
+        <span class="badge {tone}">{label}</span>
+      </header>
+      <p>{method.get("summary", "")}</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>{platforms}</dd>
+        <dt>Pairing</dt><dd>{pairing}</dd>
+        <dt>Delivery</dt><dd>{method.get("channel") or "not a delivery method"}</dd>
+        <dt>Since iOS</dt><dd>{method.get("ios", {}).get("minimum", "")}</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires">{rows}</ul>
+      {steps_block}
+      <p class="method-proves"><strong>What it proves:</strong> {method.get("proves", "")}</p>
+      <p class="fineprint"><strong>If it fails:</strong> {method.get("recovery", "")}</p>
+    </article>
+    """
+    # Generated pages are committed, so they must be free of trailing whitespace.
+    return "\n".join(line.rstrip() for line in markup.splitlines()) + "\n"
+
+
+def methods_selector() -> str:
+    return """
+    <div class="method-selector" data-method-selector>
+      <h2>Which method fits you?</h2>
+      <p class="lead">
+        Answer what you have. The list below narrows to the methods that can run
+        on your setup, and says why the others do not.
+      </p>
+      <div class="selector-controls">
+        <label>
+          <span>Your iOS version</span>
+          <select data-selector-ios>
+            <option value="17">iOS 17</option>
+            <option value="18">iOS 18</option>
+            <option value="26">iOS 26 or later</option>
+          </select>
+        </label>
+        <label>
+          <span>Computer</span>
+          <select data-selector-computer>
+            <option value="none">No computer</option>
+            <option value="macos">Mac</option>
+            <option value="windows">Windows</option>
+            <option value="linux">Linux</option>
+          </select>
+        </label>
+        <label>
+          <span>Pairing</span>
+          <select data-selector-pairing>
+            <option value="none">Not paired</option>
+            <option value="lockdown">Pairing file imported</option>
+          </select>
+        </label>
+        <label>
+          <span>Paid Apple Developer membership</span>
+          <select data-selector-account>
+            <option value="none">No</option>
+            <option value="required">Yes</option>
+          </select>
+        </label>
+      </div>
+      <p class="selector-summary" data-selector-summary role="status"></p>
+    </div>
+    """
+
+
+def methods_section() -> str:
+    methods = installation_methods()
+    if not methods:
+        return """
+    <section class="section" id="methods">
+      <div class="shell">
+        <p class="notice">
+          The installation registry could not be loaded, so no method is listed.
+          Nothing here is installable without one.
+        </p>
+      </div>
+    </section>
+    """
+    cards = "".join(method_card(method) for method in methods)
+    markup = f"""
+    <section class="section alt" id="methods">
+      <div class="shell">
+{methods_selector()}
+        <h2 class="section-title">Every method, with what it needs</h2>
+        <p class="lead">
+          One registry drives this page, the selector above and the app. A method
+          marked <em>not in this build</em> has no implementation behind it and is
+          listed so nobody plans around it.
+        </p>
+        <div class="method-grid">{cards}</div>
+      </div>
+    </section>
+    """
+    return "\n".join(line.rstrip() for line in markup.splitlines()) + "\n"
+
+
 PAGES = [
     Page(
         "index",
@@ -1282,6 +1423,8 @@ def render(page: Page) -> str:
     body = page.body
     if page.shows_release_card:
         body = body.replace("__RELEASE_CARD__", release_card())
+    if "__METHODS_SECTION__" in body:
+        body = body.replace("__METHODS_SECTION__", methods_section())
     return head(page) + body.lstrip("\n") + footer()
 
 

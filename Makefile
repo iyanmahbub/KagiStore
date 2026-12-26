@@ -39,6 +39,7 @@ swift-syntax: ## Parse every Swift source with the tree-sitter Swift grammar
 website: ## Build and validate the static site under docs/website
 	$(PYTHON) docs/website/build.py
 	$(PYTHON) scripts/check_release_metadata.py
+	$(PYTHON) scripts/check_site_data.py
 	$(PYTHON) scripts/check_website.py
 
 script-tests: ## Unit tests for the repository scripts
