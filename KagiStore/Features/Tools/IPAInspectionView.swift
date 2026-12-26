@@ -198,6 +198,7 @@ struct IPAInspectionView: View {
 
             ForEach(reports, id: \.packageSHA256) { report in
                 reportSection(report)
+                BundleDependencySection(report: report)
                 if let manifest = manifestsByDigest[report.packageSHA256] {
                     packageAnalysisSection(report, manifest: manifest)
                 } else if !isInspecting {
