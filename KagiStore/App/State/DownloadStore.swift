@@ -822,6 +822,30 @@ final class DownloadStore: ObservableObject {
             persistHistory()
             return
         }
+        // Revalidate immediately before the request is queued: delivering an
+        // unavailable channel would fail only after the download and signing work
+        // had already run.
+        if case .failure(let targetError) = InstallTargetResolver.validate(
+            channel: request.channel, environment: .shared)
+        {
+            let id = UUID()
+            let message = targetError.errorDescription ?? "The delivery channel is unavailable."
+            items.append(
+                Item(
+                    id: id, title: title,
+                    state: .failed(message),
+                    installProgress: nil, isInstall: true,
+                    signingBatchID: request.signingBatchID,
+                    signingBatchItemID: request.signingBatchItemID,
+                    speed: nil, eta: nil,
+                    deliveryChannel: request.channel,
+                    librarySourceProvenance: sourceProvenance))
+            recordSigningOutcome(
+                id: id, request: request, title: title,
+                result: nil, failureReason: message, cancelled: false)
+            persistHistory()
+            return
+        }
         let jobID = await queue.submit(
             request, title: title,
             idempotencyKey: idempotencyKey)

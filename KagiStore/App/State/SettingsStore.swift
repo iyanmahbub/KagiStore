@@ -85,8 +85,8 @@ final class SettingsStore: ObservableObject {
     }
 
     var preferredChannel: InstallRequest.Channel {
-        get { InstallRequest.Channel(rawValue: configuration.preferredChannel.rawValue) ?? .tunnel }
-        set { configuration.preferredChannel = StoreConfiguration.InstallChannel(rawValue: newValue.rawValue) ?? .tunnel }
+        get { InstallRequest.Channel(rawValue: configuration.preferredChannel.rawValue) ?? .ota }
+        set { configuration.preferredChannel = StoreConfiguration.InstallChannel(rawValue: newValue.rawValue) ?? .ota }
     }
 
     var allowsCellularDownloads: Bool {

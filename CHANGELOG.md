@@ -9,6 +9,10 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Every installation is revalidated against the target selector immediately
+  before it is queued, so an undeliverable channel fails with its reason instead
+  of after the download and signing work has run.
+
 - Installation target selection: `InstallTargetSelector` decides whether a
   package can be delivered, to which device, by which channel, from current
   capability facts. Direct device installation is reported as unavailable with
@@ -22,6 +26,13 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `LegacyDeviceIdentifierMigration`: the single identifier older builds stored is
   carried forward as an identifier-only device entry, idempotently, without
   fabricating a pairing record or deleting the stored value.
+
+### Changed
+
+- The shipped default delivery channel is OTA handoff rather than direct device
+  installation, which this build cannot perform. Stored preferences are
+  untouched: a configuration that still names the tunnel keeps it and is refused
+  with the transport reason when an installation starts.
 
 ### Fixed
 
