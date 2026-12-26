@@ -344,20 +344,10 @@ enum AppNavigation {
     ) async {
         switch action {
         case .installRemote(let url):
-            let custom = environment.packageOptionsStore
-            let request = InstallRequest(
-                source: .remote(url),
-                channel: environment.settingsStore.preferredChannel,
-                entitlementOverrides: custom.installEntitlementOverrides,
-                workspaceDirectory: AppEnvironment.workspaceDirectory,
-                deviceUDID: InstallTargetResolver.deviceUDID(environment: environment),
-                edits: custom.installEdits,
-                injections: custom.injections,
-                injectionOptions: custom.injectionOptions,
-                appGroups: custom.installAppGroups)
-            await environment.downloadStore.startInstall(
-                request,
-                title: url.lastPathComponent)
+            // A link can name a package or an OTA manifest; the coordinator
+            // classifies it, reads a manifest's declaration and refuses what
+            // the installer could not act on.
+            await RemoteInstallCoordinator.start(link: url, environment: environment)
         case .addSource(let url):
             await environment.sourceStore.addSource(url: url)
         case .refresh:

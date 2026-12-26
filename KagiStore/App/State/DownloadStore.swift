@@ -797,6 +797,22 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Runs a full install through the environment's pipeline.
+    /// Records a deep-linked installation that never reached the queue.
+    ///
+    /// A rejected link used to disappear: the user followed a link, nothing
+    /// downloaded, and no row said why. The row states the reason and is
+    /// marked as an install that failed before any work started.
+    func noteRejectedInstall(title: String, message: String) {
+        items.insert(
+            Item(
+                id: UUID(), title: title.isEmpty ? "Install link" : title,
+                state: .failed(message),
+                installProgress: nil, isInstall: true,
+                speed: nil, eta: nil),
+            at: 0)
+        persistHistory()
+    }
+
     func startInstall(
         _ request: InstallRequest, title: String,
         retryAttempt: Int = 1,
