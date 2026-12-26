@@ -149,6 +149,32 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertIn('link.setAttribute("href", "releases.html")', script)
 
 
+class GeneratedExtrasTests(unittest.TestCase):
+    def test_sitemap_lists_every_page_but_the_404(self):
+        sitemap = build.render_sitemap()
+        for page in build.PAGES:
+            expected = build.canonical_url(page.slug)
+            if page.slug == "404" or not expected:
+                self.assertNotIn(f"<loc>{expected}</loc>", sitemap, page.slug)
+            else:
+                self.assertIn(f"<loc>{expected}</loc>", sitemap, page.slug)
+
+    def test_sitemap_urls_are_absolute(self):
+        for location in re.findall(r"<loc>([^<]+)</loc>", build.render_sitemap()):
+            self.assertTrue(location.startswith("https://"), location)
+
+    def test_robots_points_at_the_sitemap(self):
+        robots = build.render_robots()
+        self.assertIn("User-agent: *", robots)
+        self.assertIn("Sitemap: https://", robots)
+        self.assertTrue(robots.strip().endswith("sitemap.xml"))
+
+    def test_generated_files_are_committed_and_current(self):
+        for name, rendered in build.generated_files().items():
+            committed = (SITE_ROOT / name).read_text(encoding="utf-8")
+            self.assertEqual(committed, rendered, name)
+
+
 class FreshnessTests(unittest.TestCase):
     def test_committed_pages_are_current(self):
         for page in build.PAGES:

@@ -1273,24 +1273,59 @@ def render(page: Page) -> str:
     return head(page) + body.lstrip("\n") + footer()
 
 
-def build(check: bool) -> int:
-    stale: list[str] = []
+#: Files that are generated beside the pages and checked the same way.
+def render_sitemap() -> str:
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
     for page in PAGES:
-        target = SITE_ROOT / f"{page.slug}.html"
-        rendered = render(page)
+        if page.slug == "404":
+            continue
+        address = canonical_url(page.slug)
+        if not address:
+            continue
+        lines.append("  <url>")
+        lines.append(f"    <loc>{address}</loc>")
+        lines.append("  </url>")
+    lines.append("</urlset>")
+    return "\n".join(lines) + "\n"
+
+
+def render_robots() -> str:
+    website = (BRANDING.get("websiteURL") or "").rstrip("/")
+    lines = ["User-agent: *", "Allow: /"]
+    if website:
+        lines += ["", f"Sitemap: {website}/sitemap.xml"]
+    return "\n".join(lines) + "\n"
+
+
+def generated_files() -> dict[str, str]:
+    """Everything the builder owns, keyed by path relative to the site root."""
+    files = {f"{page.slug}.html": render(page) for page in PAGES}
+    files["sitemap.xml"] = render_sitemap()
+    files["robots.txt"] = render_robots()
+    return files
+
+
+def build(check: bool) -> int:
+    files = generated_files()
+    stale: list[str] = []
+    for name, rendered in files.items():
+        target = SITE_ROOT / name
         if check:
             current = target.read_text(encoding="utf-8") if target.exists() else None
             if current != rendered:
-                stale.append(target.name)
-            continue
-        target.write_text(rendered, encoding="utf-8")
-        print(f"build: wrote {target.relative_to(SITE_ROOT)}")
+                stale.append(name)
+        else:
+            target.write_text(rendered, encoding="utf-8")
+            print(f"build: wrote {name}")
     if check:
         if stale:
-            print("build: stale page(s): " + ", ".join(sorted(stale)), file=sys.stderr)
+            print("build: stale file(s): " + ", ".join(sorted(stale)), file=sys.stderr)
             print("build: run python3 docs/website/build.py", file=sys.stderr)
             return 1
-        print(f"build: {len(PAGES)} page(s) current")
+        print(f"build: {len(files)} file(s) current")
     return 0
 
 

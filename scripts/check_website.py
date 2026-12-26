@@ -37,6 +37,8 @@ REQUIRED_FILES = [
     "faq.html",
     "support.html",
     "404.html",
+    "sitemap.xml",
+    "robots.txt",
     "source.json",
     "data/releases.json",
     "assets/styles.css",
@@ -104,6 +106,16 @@ def check_page_shells() -> list[str]:
             problems.append(f"{name}: expected exactly one aria-current page marker")
         if "data-branding-text" not in text:
             problems.append(f"{name}: no branded text hooks")
+    sitemap = (SITE_ROOT / "sitemap.xml").read_text(encoding="utf-8")
+    for page in sorted(SITE_ROOT.glob("*.html")):
+        if page.name == "404.html":
+            if f"/{page.name}<" in sitemap:
+                problems.append("website/sitemap.xml lists the 404 page")
+            continue
+        # The index is advertised as the site root, not as index.html.
+        listed = "/<" in sitemap if page.name == "index.html" else page.name in sitemap
+        if not listed:
+            problems.append(f"website/sitemap.xml does not list {page.name}")
     for name in RELEASE_PAGES:
         text = (SITE_ROOT / name).read_text(encoding="utf-8")
         if "data-release-list" not in text:
@@ -135,12 +147,11 @@ def check_build_is_current() -> list[str]:
     if builder is None:
         return ["docs/website/build.py could not be loaded"]
     stale = []
-    for page in builder.PAGES:
-        target = SITE_ROOT / f"{page.slug}.html"
-        rendered = builder.render(page)
+    for name, rendered in builder.generated_files().items():
+        target = SITE_ROOT / name
         current = target.read_text(encoding="utf-8") if target.exists() else None
         if current != rendered:
-            stale.append(target.name)
+            stale.append(name)
     if stale:
         return [
             "generated page(s) out of date: " + ", ".join(sorted(stale))
