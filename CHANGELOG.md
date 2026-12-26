@@ -17,6 +17,12 @@ and releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Static website, install guides, and loopback configuration under
   `website/`, served by GitHub Pages.
 - CI, release, and Pages workflows plus repository validation scripts.
+- Package manifest viewer: a per-bundle reading of the recorded manifest
+  (identifier, version, build, minimum iOS, executable presence, architectures,
+  embedded-profile state, entitlement keys, containment) with explicit
+  `Not declared` and `Malformed` states, declared configuration (URL schemes,
+  background modes, file sharing, localizations, privacy keys), device-family
+  names, and export of both the inspection report and the bundle manifest.
 - `BundleDependencyGraph`: the package's nested-bundle tree (application, app
   extensions, nested apps, frameworks, dynamic libraries) derived from an
   inspection report, with findings for duplicate bundle identifiers, extensions
