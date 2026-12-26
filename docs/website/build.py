@@ -31,6 +31,7 @@ NAV = [
     ("download", "Download"),
     ("install", "Install"),
     ("compatibility", "Compatibility"),
+    ("devices", "Devices"),
     ("releases", "Releases"),
     ("docs", "Docs"),
     ("sources", "Sources"),
@@ -48,6 +49,7 @@ FOOTER_GROUPS = [
         [
             ("install", "Installation"),
             ("compatibility", "Compatibility"),
+            ("devices", "Device connection"),
             ("docs", "Documentation"),
             ("sources", "Source guides"),
             ("faq", "FAQ"),
@@ -1328,7 +1330,111 @@ def compatibility_body() -> str:
 """
 
 
+
+DEVICES = """
+<section class="page-head">
+  <p class="eyebrow">Device connection</p>
+  <h1>A pairing record is a credential. It is not a connection.</h1>
+  <p class="lead">
+    KagiStore can hold the pairing material a device produced. This build has no
+    authenticated device transport, so it cannot turn that material into a session,
+    and nothing on this site pretends otherwise.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What this build does</h2>
+    <ul class="checklist">
+      <li>Imports a pairing record from Files, in either of the two shapes iOS
+        produces: a classic lockdown plist, or a RemotePairing host identity.</li>
+      <li>Keeps the imported payload byte for byte, and reads only what it needs for
+        the label: the device or host identifier, the name, the format.</li>
+      <li>Refuses a record larger than one megabyte before parsing it, a record that
+        is not a property list, a record missing a required field, and a record whose
+        fields are the wrong type.</li>
+      <li>Stores records in the device-only Keychain, and exports one only when you
+        ask it to.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>What it does not do</h2>
+    <div class="callout">
+      <p>
+        There is no authenticated device session in this build. Importing a record,
+        finding a Bonjour advertisement, or seeing a VPN interface appear are three
+        different events, and none of them is a connection. Without a session there is
+        no installation over the wire, no application service, no profile service and
+        no JIT.
+      </p>
+    </div>
+    <dl class="method-facts">
+      <dt>Pairing record imported</dt><dd>A credential you hold. Not a trusted device.</dd>
+      <dt>Device advertised on the network</dt><dd>Something exists there. Nothing has verified who.</dd>
+      <dt>VPN interface present</dt><dd>An interface. Not a tunnel to the device.</dd>
+      <dt>Authenticated session</dt><dd>Not available in this build.</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Three things called pairing</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Classic lockdown pairing</h3>
+        <p>
+          A computer talks to the device, the device shows a trust prompt, and the
+          result is a property list holding keys both sides now share. It is the older
+          of the two protocols and the one most pairing files in circulation come from.
+        </p>
+      </article>
+      <article class="card">
+        <h3>RemotePairing</h3>
+        <p>
+          The device pairs with a host over the network and records that host's
+          identity rather than a full lockdown record. A host identity is not a device
+          identifier, which is why the import keeps the two apart.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Direct Connection</h3>
+        <p>
+          A session opened from the device side, which needs an authenticated transport
+          before anything else can happen. Listed as unavailable, with its prerequisite
+          named, rather than offered as a switch that would fail quietly.
+        </p>
+      </article>
+      <article class="card">
+        <h3>RSD and tunnel</h3>
+        <p>
+          The service-discovery and transport layer a modern session runs over. Not
+          implemented here. The registry says so where the methods are listed, and the
+          app refuses with that reason instead of reporting a connection it does not have.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Methods that need a session</h2>
+    <p class="fineprint">
+      Full prerequisites for each method are on the installation page.
+    </p>
+    <p><a class="button" href="install.html">Installation methods</a></p>
+  </div>
+</section>
+"""
+
 STATUS_LABELS = {
+
+
+
     "available": ("ok", "Available"),
     "experimental": ("warn", "Experimental"),
     "implemented": ("warn", "Implemented"),
@@ -1505,6 +1611,13 @@ PAGES = [
         "Step-by-step installation routes for KagiStore with the prerequisites for "
         "each one stated up front.",
         INSTALL,
+    ),
+    Page(
+        "devices",
+        "Device connection — pairing records, lockdown, RemotePairing, tunnels",
+        "What a pairing record proves, what it does not, and which device "
+        "capabilities this build actually has.",
+        DEVICES,
     ),
     Page(
         "compatibility",

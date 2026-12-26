@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device connection — pairing records, lockdown, RemotePairing, tunnels</title>
+<meta name="description" content="What a pairing record proves, what it does not, and which device capabilities this build actually has.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Device connection — pairing records, lockdown, RemotePairing, tunnels">
+<meta property="og:description" content="What a pairing record proves, what it does not, and which device capabilities this build actually has.">
+<meta property="og:image" content="assets/banner.png">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/devices.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="stylesheet" href="assets/styles.css">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html">Overview</a>
+      <a href="download.html">Download</a>
+      <a href="install.html">Install</a>
+      <a href="compatibility.html">Compatibility</a>
+      <a href="devices.html" aria-current="page">Devices</a>
+      <a href="releases.html">Releases</a>
+      <a href="docs.html">Docs</a>
+      <a href="sources.html">Sources</a>
+      <a href="faq.html">FAQ</a>
+      <a href="support.html">Support</a>
+      <a class="nav-cta" href="download.html">Download</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Device connection</p>
+  <h1>A pairing record is a credential. It is not a connection.</h1>
+  <p class="lead">
+    KagiStore can hold the pairing material a device produced. This build has no
+    authenticated device transport, so it cannot turn that material into a session,
+    and nothing on this site pretends otherwise.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>What this build does</h2>
+    <ul class="checklist">
+      <li>Imports a pairing record from Files, in either of the two shapes iOS
+        produces: a classic lockdown plist, or a RemotePairing host identity.</li>
+      <li>Keeps the imported payload byte for byte, and reads only what it needs for
+        the label: the device or host identifier, the name, the format.</li>
+      <li>Refuses a record larger than one megabyte before parsing it, a record that
+        is not a property list, a record missing a required field, and a record whose
+        fields are the wrong type.</li>
+      <li>Stores records in the device-only Keychain, and exports one only when you
+        ask it to.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>What it does not do</h2>
+    <div class="callout">
+      <p>
+        There is no authenticated device session in this build. Importing a record,
+        finding a Bonjour advertisement, or seeing a VPN interface appear are three
+        different events, and none of them is a connection. Without a session there is
+        no installation over the wire, no application service, no profile service and
+        no JIT.
+      </p>
+    </div>
+    <dl class="method-facts">
+      <dt>Pairing record imported</dt><dd>A credential you hold. Not a trusted device.</dd>
+      <dt>Device advertised on the network</dt><dd>Something exists there. Nothing has verified who.</dd>
+      <dt>VPN interface present</dt><dd>An interface. Not a tunnel to the device.</dd>
+      <dt>Authenticated session</dt><dd>Not available in this build.</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Three things called pairing</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Classic lockdown pairing</h3>
+        <p>
+          A computer talks to the device, the device shows a trust prompt, and the
+          result is a property list holding keys both sides now share. It is the older
+          of the two protocols and the one most pairing files in circulation come from.
+        </p>
+      </article>
+      <article class="card">
+        <h3>RemotePairing</h3>
+        <p>
+          The device pairs with a host over the network and records that host's
+          identity rather than a full lockdown record. A host identity is not a device
+          identifier, which is why the import keeps the two apart.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Direct Connection</h3>
+        <p>
+          A session opened from the device side, which needs an authenticated transport
+          before anything else can happen. Listed as unavailable, with its prerequisite
+          named, rather than offered as a switch that would fail quietly.
+        </p>
+      </article>
+      <article class="card">
+        <h3>RSD and tunnel</h3>
+        <p>
+          The service-discovery and transport layer a modern session runs over. Not
+          implemented here. The registry says so where the methods are listed, and the
+          app refuses with that reason instead of reporting a connection it does not have.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt">
+  <div class="shell">
+    <h2>Methods that need a session</h2>
+    <p class="fineprint">
+      Full prerequisites for each method are on the installation page.
+    </p>
+    <p><a class="button" href="install.html">Installation methods</a></p>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="download.html">Download</a></li>
+          <li><a href="releases.html">Releases</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Get started</h2>
+          <ul>
+          <li><a href="install.html">Installation</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          <li><a href="devices.html">Device connection</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="sources.html">Source guides</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+  </div>
+</footer>
+</body>
+</html>

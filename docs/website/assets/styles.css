@@ -619,3 +619,41 @@ tr:last-child td { border-bottom: 0; }
   .method-table { font-size: 0.9rem; }
   .method-table td:last-child { width: 7rem; }
 }
+
+/* Device page: a plain list of what exists, and a two-column card grid. */
+.checklist {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.checklist li {
+  position: relative;
+  padding-left: 1.6rem;
+  line-height: 1.55;
+}
+
+.checklist li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.grid.two {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 720px) {
+  .grid.two { grid-template-columns: minmax(0, 1fr); }
+}
