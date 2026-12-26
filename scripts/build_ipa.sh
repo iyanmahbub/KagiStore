@@ -141,9 +141,12 @@ report_failure() {
   echo "build_ipa: $stage failed with status $status. Nothing was published." >&2
   if [[ -f "$log" ]]; then
     echo "build_ipa: last lines of $log" >&2
-    tail -n 40 "$log" >&2 || true
+    # Diagnostics must not change the exit status this function ends with, so errexit is
+    # suspended once here instead of every command being suffixed with `|| true`.
+    set +e
+    tail -n 40 "$log" >&2
     local errors
-    errors="$(grep -E "error:|error " "$log" | head -n 20 || true)"
+    errors="$(grep -E "error:|error " "$log" | head -n 20)"
     if [[ -n "$errors" ]]; then
       echo "build_ipa: errors reported by xcodebuild" >&2
       printf '%s\n' "$errors" >&2
@@ -153,7 +156,9 @@ report_failure() {
 }
 
 echo "==> Archiving ($CONFIGURATION, method $EXPORT_METHOD)"
-set +e
+# errexit stays on for the whole run: the status is captured explicitly so a failed
+# archive is reported and stops the script, and nothing swallows it.
+ARCHIVE_STATUS=0
 run_xcodebuild "$ARCHIVE_LOG" archive \
   -project KagiStore.xcodeproj \
   -scheme KagiStore \
@@ -163,9 +168,7 @@ run_xcodebuild "$ARCHIVE_LOG" archive \
   -allowProvisioningUpdates \
   SKIP_INSTALL=NO \
   BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
-  "${SIGNING_ARGUMENTS[@]}"
-ARCHIVE_STATUS=$?
-set -e
+  "${SIGNING_ARGUMENTS[@]}" || ARCHIVE_STATUS=$?
 if [[ "$ARCHIVE_STATUS" -ne 0 ]]; then
   report_failure "archive" "$ARCHIVE_STATUS" "$ARCHIVE_LOG"
 fi
@@ -200,14 +203,12 @@ with open(path, "wb") as handle:
 PY
 fi
 
-set +e
+EXPORT_STATUS=0
 run_xcodebuild "$EXPORT_LOG" -exportArchive \
   -archivePath "$ARCHIVE" \
   -exportOptionsPlist build/ExportOptions.plist \
   -exportPath "$EXPORT_DIR" \
-  -allowProvisioningUpdates
-EXPORT_STATUS=$?
-set -e
+  -allowProvisioningUpdates || EXPORT_STATUS=$?
 if [[ "$EXPORT_STATUS" -ne 0 ]]; then
   report_failure "export" "$EXPORT_STATUS" "$EXPORT_LOG"
 fi
@@ -226,7 +227,12 @@ cp "$IPA" "build/$IPA_FILENAME"
 # this project's artifact. Refuse it here rather than publish it.
 if command -v codesign >/dev/null 2>&1; then
   echo "==> Verifying the package signature"
-  SIGNATURE_INFO="$(codesign -dvvv "build/$IPA_FILENAME" 2>&1 || true)"
+  SIGNATURE_INFO=""
+  if ! SIGNATURE_INFO="$(codesign -dvvv "build/$IPA_FILENAME" 2>&1)"; then
+    # codesign exits non-zero when it cannot describe a package. The empty capture fails
+    # the check below, so an unreadable signature still stops the script.
+    SIGNATURE_INFO=""
+  fi
   if [[ -z "$SIGNATURE_INFO" ]] || ! grep -qi "Authority=" <<<"$SIGNATURE_INFO"; then
     rm -f "build/$IPA_FILENAME"
     fail "the exported package is not signed. Nothing was published."
@@ -235,7 +241,7 @@ if command -v codesign >/dev/null 2>&1; then
     rm -f "build/$IPA_FILENAME"
     fail "the exported package is not signed by team $TEAM_ID. Nothing was published."
   fi
-  grep -E "Authority=|TeamIdentifier=" <<<"$SIGNATURE_INFO" | sed 's/^/   /' || true
+  printf '%s\n' "$SIGNATURE_INFO" | grep -E "Authority=|TeamIdentifier=" | sed 's/^/   /'
 else
   rm -f "build/$IPA_FILENAME"
   fail "codesign is unavailable, so the package signature cannot be verified. Nothing was published."

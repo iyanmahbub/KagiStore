@@ -213,6 +213,49 @@ def check_project_alignment(data: Any) -> list[str]:
     return problems
 
 
+
+METHODS_PATH = REPO_ROOT / "docs" / "website" / "data" / "installation-methods.json"
+
+
+def check_installation_routing(data: dict) -> list[str]:
+    """The release document has to say which routes may install it, and that a digest is required.
+
+    A release page that lists a download without a measured SHA-256 is a promise nobody
+    checked; a release page that lists a route which cannot perform a first installation
+    sends the reader to a wall.
+    """
+    problems: list[str] = []
+    block = data.get("installation")
+    if not isinstance(block, dict):
+        problems.append("the document carries no installation routing block")
+        return problems
+    if block.get("requiresSha256") is not True:
+        problems.append("installation routing must require a measured SHA-256")
+    try:
+        methods = json.loads(METHODS_PATH.read_text(encoding="utf-8"))["methods"]
+    except (OSError, json.JSONDecodeError, KeyError):
+        problems.append("installation routing cannot be checked: the method registry is unreadable")
+        return problems
+    by_id = {method["id"]: method for method in methods}
+    first = block.get("firstInstall")
+    if not isinstance(first, list) or not first:
+        problems.append("installation routing must name at least one first-installation route")
+        first = []
+    for identifier in first:
+        method = by_id.get(identifier)
+        if method is None:
+            problems.append(f"installation routing names unknown route {identifier!r}")
+        elif method.get("stage") != "first":
+            problems.append(f"installation routing lists {identifier!r}, which is not a first installation")
+    for identifier in block.get("handoff") or []:
+        method = by_id.get(identifier)
+        if method is None:
+            problems.append(f"installation handoff names unknown route {identifier!r}")
+        elif not (method.get("handoff") or {}).get("sendsPackage"):
+            problems.append(f"installation handoff lists {identifier!r}, which cannot send a package")
+    return problems
+
+
 def check_metadata(data: Any) -> list[str]:
     problems: list[str] = []
     if not isinstance(data, dict):
@@ -260,7 +303,10 @@ def main() -> int:
         print(f"check_release_metadata: invalid JSON: {error}", file=sys.stderr)
         return 1
 
-    problems = check_metadata(data) + check_project_alignment(data)
+    # The routing block is a property of the published document, not of every synthetic
+    # document the shape tests build, so it is checked here rather than in `check_metadata`.
+    problems = (check_metadata(data) + check_project_alignment(data)
+                + check_installation_routing(data))
     if problems:
         print("check_release_metadata: FAILED", file=sys.stderr)
         for problem in problems:

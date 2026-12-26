@@ -79,6 +79,39 @@ jobs:
             --build "${GITHUB_RUN_NUMBER:-1}" \
             "${MANIFEST_ARGUMENTS[@]}"
 
+      - name: Verify the package carries this project's identities
+        env:
+          APP_BUNDLE_ID: app.kagistore.ios
+          SHARE_BUNDLE_ID: app.kagistore.ios.share
+          WIDGETS_BUNDLE_ID: app.kagistore.ios.widgets
+        run: |
+          set -euo pipefail
+          IPA_FILENAME=$(python3 -c 'import json; print(json.load(open("config/branding.json"))["ipa_filename"])')
+          IPA="build/$IPA_FILENAME"
+          # A package whose identifier is not this project's is not this project's
+          # artifact, and an extension signed under someone else's identifier cannot be
+          # installed alongside the app. Refuse before anything is checksummed or uploaded.
+          APP_PLIST=$(unzip -Z1 "$IPA" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -n 1)
+          [[ -n "$APP_PLIST" ]] || { echo "::error::the package has no app Info.plist"; exit 1; }
+          APP_ID=$(unzip -p "$IPA" "$APP_PLIST" | plutil -extract CFBundleIdentifier raw -o - -)
+          if [[ "$APP_ID" != "$APP_BUNDLE_ID" ]]; then
+            echo "::error::the package is $APP_ID, not $APP_BUNDLE_ID"
+            exit 1
+          fi
+          SEEN_SHARE=false
+          SEEN_WIDGETS=false
+          for entry in $(unzip -Z1 "$IPA" | grep -E '^Payload/[^/]+\.app/PlugIns/[^/]+\.appex/Info\.plist$' || :); do
+            ID=$(unzip -p "$IPA" "$entry" | plutil -extract CFBundleIdentifier raw -o - -)
+            case "$ID" in
+              "$SHARE_BUNDLE_ID") SEEN_SHARE=true ;;
+              "$WIDGETS_BUNDLE_ID") SEEN_WIDGETS=true ;;
+              *) echo "::error::unexpected extension identifier $ID in $entry"; exit 1 ;;
+            esac
+          done
+          [[ "$SEEN_SHARE" == true ]] || { echo "::error::the share extension is missing from the package"; exit 1; }
+          [[ "$SEEN_WIDGETS" == true ]] || { echo "::error::the widget extension is missing from the package"; exit 1; }
+          echo "identities: $APP_ID, $SHARE_BUNDLE_ID, $WIDGETS_BUNDLE_ID"
+
       - name: Compute checksum and size
         id: digest
         run: |
@@ -136,6 +169,8 @@ jobs:
 
       - name: Commit refreshed feed
         if: steps.version.outputs.publish == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if git diff --quiet docs/website/source.json docs/website/data/releases.json; then
             echo "feed unchanged"
@@ -145,7 +180,10 @@ jobs:
           git config user.email "release@kagistore.invalid"
           git add docs/website/source.json docs/website/data/releases.json
           git commit -m "chore(feed): publish ${{ steps.version.outputs.version }} release entry"
-          git push
+          # The tag checkout leaves this run detached, and a bare `git push` from that
+          # state has no branch to push to. Name the destination explicitly; a branch that
+          # has moved on rejects the push instead of being overwritten.
+          git push origin "HEAD:${DEFAULT_BRANCH}"
 
       - name: Ask the publish workflow to deploy the site
         if: steps.version.outputs.publish == 'true'

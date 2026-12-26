@@ -25,5 +25,18 @@
       ],
       "artifacts": []
     }
-  ]
+  ],
+  "installation": {
+    "firstInstall": [
+      "development-build",
+      "testflight",
+      "adhoc-ota",
+      "on-device-signer-handoff"
+    ],
+    "handoff": [
+      "on-device-signer-handoff"
+    ],
+    "requiresSha256": true,
+    "notes": "A published artifact is only listed once its SHA-256 and size are measured from the bytes served. A handoff receipt is not an installation."
+  }
 }

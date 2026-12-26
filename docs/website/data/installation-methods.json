@@ -40,6 +40,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "xcode",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -75,6 +81,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "app-store-connect",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -113,6 +125,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "ota-link",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -146,6 +164,12 @@
         "unit_tested": true,
         "device_verified": false,
         "evidence": "KagiStoreTests/DeviceTests/LoopbackServingTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "local-ota",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -178,6 +202,12 @@
         "unit_tested": true,
         "device_verified": false,
         "evidence": "scripts/tests/test_build_ipa.py"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -210,6 +240,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -246,6 +282,12 @@
         "unit_tested": true,
         "device_verified": false,
         "evidence": "KagiStoreTests/AppTests/PairingStoreRecoveryTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "pairing-import",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -273,6 +315,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "device-transport",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -305,6 +353,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "livecontainer",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -333,6 +387,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "livecontainer",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -363,6 +423,12 @@
         "unit_tested": false,
         "device_verified": false,
         "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "jit",
+        "sendsPackage": false,
+        "returnsPackage": false
       }
     },
     {
@@ -395,6 +461,12 @@
         "unit_tested": true,
         "device_verified": false,
         "evidence": "KagiStoreTests/InstallationTests/InstalledAppReconciliationTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
       }
     },
     {
@@ -428,6 +500,12 @@
         "unit_tested": true,
         "device_verified": false,
         "evidence": "scripts/tests/test_publish_release.py"
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "share-sheet",
+        "sendsPackage": true,
+        "returnsPackage": true
       }
     }
   ]

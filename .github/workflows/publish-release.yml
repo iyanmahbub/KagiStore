@@ -119,6 +119,23 @@ jobs:
           gh release download "$TAG" --pattern "$NAME" --dir build
           ls -l "build/$NAME"
 
+      - name: Verify the asset carries this project's identities
+        env:
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+          APP_BUNDLE_ID: app.kagistore.ios
+        run: |
+          set -euo pipefail
+          # The publisher measures the archive itself; this refuses an asset that is not
+          # this project's app before any of that work is recorded.
+          APP_PLIST=$(unzip -Z1 "build/${NAME}" | grep -E '^Payload/[^/]+\.app/Info\.plist$' | head -n 1)
+          [[ -n "$APP_PLIST" ]] || { echo "::error title=Wrong package::the asset has no app Info.plist."; exit 1; }
+          APP_ID=$(unzip -p "build/${NAME}" "$APP_PLIST" | plutil -extract CFBundleIdentifier raw -o - -)
+          if [[ "$APP_ID" != "$APP_BUNDLE_ID" ]]; then
+            echo "::error title=Wrong package::the asset is $APP_ID, not $APP_BUNDLE_ID."
+            exit 1
+          fi
+          echo "identity: $APP_ID"
+
       - name: Measure and record the release
         env:
           TAG: ${{ steps.tag.outputs.tag }}
@@ -167,6 +184,8 @@ jobs:
       - name: Commit the refreshed release data
         id: commit
         if: ${{ !inputs.dry_run }}
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if git diff --quiet -- docs/website; then
@@ -180,7 +199,9 @@ jobs:
           git config user.email "release@kagistore.invalid"
           git add docs/website
           git commit -m "chore(release): publish ${{ steps.tag.outputs.tag }} to the website"
-          git push
+          # Named explicitly so the push cannot land on a detached head or another branch,
+          # and a moved branch rejects it rather than being overwritten.
+          git push origin "HEAD:${DEFAULT_BRANCH}"
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
   deploy:

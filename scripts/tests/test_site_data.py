@@ -48,6 +48,10 @@ def method(**overrides):
         "steps": ["Do the thing."],
         "recovery": "Undo and retry.",
         "doc": "install.html",
+        # Every route declares its stage and how a package crosses to another app; the
+        # site, the app and the handoff read the same two facts.
+        "stage": "first",
+        "handoff": {"interface": "xcode", "sendsPackage": False, "returnsPackage": False},
         "validation": {
             "implemented": True,
             "unit_tested": False,
@@ -423,3 +427,38 @@ class CompatibilityTests(unittest.TestCase):
                    if path.name != "README.md"]
         if not records:
             self.assertEqual(COMPATIBILITY["ios"]["verified_versions"], [])
+
+
+class StageAndHandoffTests(unittest.TestCase):
+    """A route says whether it can install KagiStore first, and how a package crosses."""
+
+    def problems(self, **overrides):
+        body = method(**overrides)
+        return checker.check_methods(document(body), CHANNELS, SLUGS)
+
+    def test_a_first_installation_needs_no_already_installed_note(self) -> None:
+        self.assertFalse(any("already installed" in p for p in self.problems()))
+
+    def test_a_subsequent_route_must_say_kagiStore_is_installed(self) -> None:
+        found = self.problems(stage="subsequent")
+        self.assertTrue(any("never says KagiStore has to be installed" in p for p in found))
+
+    def test_an_unknown_stage_is_refused(self) -> None:
+        found = self.problems(stage="maybe")
+        self.assertTrue(any("stage must be one of" in p for p in found))
+
+    def test_an_unknown_handoff_interface_is_refused(self) -> None:
+        found = self.problems(handoff={"interface": "telepathy", "sendsPackage": False,
+                                       "returnsPackage": False})
+        self.assertTrue(any("is not a known route" in p for p in found))
+
+    def test_a_route_cannot_receive_a_package_over_an_interface_that_cannot(self) -> None:
+        found = self.problems(handoff={"interface": "xcode", "sendsPackage": False,
+                                       "returnsPackage": True})
+        self.assertTrue(any("cannot" in p and "receives a package" in p for p in found))
+
+    def test_a_missing_handoff_block_is_refused(self) -> None:
+        body = method()
+        del body["handoff"]
+        found = checker.check_methods(document(body), CHANNELS, SLUGS)
+        self.assertTrue(any("must declare handoff routing" in p for p in found))

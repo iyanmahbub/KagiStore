@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -257,3 +258,33 @@ class ChecksumToolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstallationRoutingTests(unittest.TestCase):
+    """The published release document has to route installation, and require a digest."""
+
+    def test_a_missing_routing_block_is_refused(self) -> None:
+        found = metadata.check_installation_routing({})
+        self.assertEqual(found, ["the document carries no installation routing block"])
+
+    def test_routing_must_require_a_measured_sha256(self) -> None:
+        found = metadata.check_installation_routing(
+            {"installation": {"firstInstall": ["development-build"], "handoff": [],
+                              "requiresSha256": False}})
+        self.assertTrue(any("must require a measured SHA-256" in p for p in found))
+
+    def test_routing_cannot_list_a_maintenance_route_as_a_first_installation(self) -> None:
+        found = metadata.check_installation_routing(
+            {"installation": {"firstInstall": ["refresh-installed"], "handoff": [],
+                              "requiresSha256": True}})
+        self.assertTrue(any("not a first installation" in p for p in found))
+
+    def test_routing_handoff_must_name_a_route_that_can_send(self) -> None:
+        found = metadata.check_installation_routing(
+            {"installation": {"firstInstall": ["development-build"],
+                              "handoff": ["development-build"], "requiresSha256": True}})
+        self.assertTrue(any("cannot send a package" in p for p in found))
+
+    def test_the_repository_routing_block_passes(self) -> None:
+        data = json.loads((REPO_ROOT / "docs" / "website" / "data" / "releases.json").read_text())
+        self.assertEqual(metadata.check_installation_routing(data), [])

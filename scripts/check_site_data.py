@@ -52,6 +52,13 @@ COMPUTER_PLATFORMS = {"macos", "windows", "linux"}
 #: TARGETED_DEVICE_FAMILY uses Apple's numbering; the site uses names.
 DEVICE_FAMILIES = {"1": "iPhone", "2": "iPad", "3": "TV", "6": "Watch"}
 ACCOUNT_STATES = {"none", "required"}
+STAGES = {"first", "subsequent"}
+HANDOFF_INTERFACES = {
+    "xcode", "app-store-connect", "ota-link", "local-ota", "share-sheet", "files",
+    "device-transport", "pairing-import", "livecontainer", "jit",
+}
+SENDING_INTERFACES = {"share-sheet", "files", "local-ota", "livecontainer", "device-transport"}
+RETURNING_INTERFACES = {"files", "share-sheet"}
 #: Hosts that must never appear as a real endpoint.
 PLACEHOLDER_HOSTS = {
     "example.com", "example.org", "example.net", "localhost", "127.0.0.1",
@@ -127,6 +134,34 @@ def check_methods(data: Any, channels: set[str], slugs: set[str]) -> list[str]:
         status = method.get("status")
         if status not in METHOD_STATUSES:
             problems.append(f"{where} status must be one of {sorted(METHOD_STATUSES)}")
+
+        # Every route declares whether it can install KagiStore for the first time and how
+        # a package crosses to another app, because the site, the app and the handoff all
+        # read the same two facts.
+        stage = method.get("stage")
+        if stage not in STAGES:
+            problems.append(f"{where} stage must be one of {sorted(STAGES)}, found {stage!r}")
+        if stage == "subsequent" and "already installed" not in " ".join(
+                str(item).lower() for item in method.get("requires") or []):
+            problems.append(
+                f"{where} is a subsequent-installation route but never says KagiStore has to "
+                "be installed")
+        handoff = method.get("handoff")
+        if not isinstance(handoff, dict):
+            problems.append(f"{where} must declare handoff routing")
+        else:
+            interface = handoff.get("interface")
+            if interface not in HANDOFF_INTERFACES:
+                problems.append(f"{where} handoff interface {interface!r} is not a known route")
+            sends = handoff.get("sendsPackage")
+            returns = handoff.get("returnsPackage")
+            if not isinstance(sends, bool) or not isinstance(returns, bool):
+                problems.append(f"{where} handoff must say whether it sends and returns a package")
+            else:
+                if sends and interface not in SENDING_INTERFACES:
+                    problems.append(f"{where} sends a package over {interface!r}, which cannot")
+                if returns and interface not in RETURNING_INTERFACES:
+                    problems.append(f"{where} receives a package over {interface!r}, which cannot")
 
         channel = method.get("channel")
         if channel is not None:

@@ -465,6 +465,32 @@ def is_retired_identifier(token: str) -> bool:
     return (len(normalized), digest) in FORBIDDEN_TOKEN_HASHES
 
 
+CMS_OID_LITERAL = "1.2.840." + "113549.1.7.2"
+CMS_OID_OWNER = Path("KagiStoreKit/Sources/Shared/Utilities/DER.swift")
+
+
+def check_cms_object_identifiers() -> list[Violation]:
+    """The CMS SignedData identifier is spelled once, in one constant.
+
+    Profile parsing, profile verification and CMS signing all decide whether a blob is
+    signed data by comparing against `CMSObjectIdentifier.signedData`. A literal
+    repeated in any of them is how the three drift apart, and a drifted comparison
+    either rejects a valid profile or accepts an invalid one.
+    """
+    violations: list[Violation] = []
+    for path in sorted((REPO_ROOT / "KagiStoreKit" / "Sources").rglob("*.swift")):
+        relative = path.relative_to(REPO_ROOT)
+        if relative == CMS_OID_OWNER:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if CMS_OID_LITERAL in line:
+                violations.append(Violation(
+                    str(relative), number,
+                    "spells the CMS SignedData identifier instead of using "
+                    "CMSObjectIdentifier.signedData"))
+    return violations
+
+
 def check_tokens() -> list[Violation]:
     violations: list[Violation] = []
     for path in iter_files():
@@ -770,7 +796,7 @@ def main() -> int:
                   + check_imports() + check_composition_root()
                   + check_secret_logging() + check_embedded_secrets()
                   + check_boundaries() + check_stale_names()
-                  + check_collisions())
+                  + check_collisions() + check_cms_object_identifiers())
 
     commit_problems = check_current_commit()
     for problem in problems:
