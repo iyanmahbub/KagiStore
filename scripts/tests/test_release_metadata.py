@@ -186,9 +186,41 @@ class SecretTests(unittest.TestCase):
             self.assertTrue(problems, note)
 
 
+class ProjectAlignmentTests(unittest.TestCase):
+    def test_project_versions_are_read_from_project_yml(self):
+        versions = metadata.project_versions()
+        self.assertRegex(versions.get("version", ""), r"^\d+(\.\d+)*$")
+        self.assertRegex(versions.get("build", ""), r"^\d+$")
+
+    def test_missing_project_file_yields_no_versions(self):
+        self.assertEqual(
+            metadata.project_versions(Path("/nonexistent/project.yml")), {})
+
+    def test_release_must_match_the_marketing_version(self):
+        problems = metadata.check_project_alignment(document(release(version="0.9.0")))
+        self.assertTrue(any("MARKETING_VERSION" in p for p in problems))
+
+    def test_release_must_match_the_project_build(self):
+        problems = metadata.check_project_alignment(document(release(build="99")))
+        self.assertTrue(any("CURRENT_PROJECT_VERSION" in p for p in problems))
+
+    def test_the_newest_release_is_the_one_compared(self):
+        older = release(version="0.1.0", build="2", date="2026-01-01")
+        newest = release(version="1.0.0", build="1", date="2026-12-26")
+        self.assertEqual(
+            metadata.check_project_alignment(document(older, newest)), [])
+
+    def test_empty_metadata_is_not_alignment_checked(self):
+        self.assertEqual(metadata.check_project_alignment(document()), [])
+
+
 class CommittedMetadataTests(unittest.TestCase):
     def test_repository_metadata_is_valid(self):
         self.assertEqual(metadata.check_metadata(metadata.load()), [])
+
+    def test_repository_metadata_matches_the_build_version(self):
+        self.assertEqual(
+            metadata.check_project_alignment(metadata.load()), [])
 
 
 class ChecksumToolTests(unittest.TestCase):

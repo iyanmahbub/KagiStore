@@ -162,6 +162,57 @@ def check_release(release: dict[str, Any], index: int) -> list[str]:
     return problems
 
 
+def project_versions(project_path: Path | None = None) -> dict[str, str]:
+    """``MARKETING_VERSION`` / ``CURRENT_PROJECT_VERSION`` from ``project.yml``.
+
+    Parsed with a line scan rather than a YAML dependency: the values are single
+    scalar assignments in the settings block.
+    """
+    path = project_path or (REPO_ROOT / "project.yml")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        for key, label in (
+            ("MARKETING_VERSION:", "version"),
+            ("CURRENT_PROJECT_VERSION:", "build"),
+        ):
+            if stripped.startswith(key) and label not in found:
+                found[label] = stripped[len(key):].strip().strip('"').strip("'")
+    return found
+
+
+def check_project_alignment(data: Any) -> list[str]:
+    """The newest published release must be the version the app builds as.
+
+    Otherwised the site advertises a version that no build produces, or a build
+    ships that no release entry describes.
+    """
+    if not isinstance(data, dict):
+        return []
+    releases = [item for item in data.get("releases", []) if isinstance(item, dict)]
+    if not releases:
+        return []
+    expected = project_versions()
+    if not expected:
+        return []
+    problems: list[str] = []
+    newest = max(releases, key=lambda item: str(item.get("date", "")))
+    version, build = expected.get("version"), expected.get("build")
+    if version and str(newest.get("version")) != version:
+        problems.append(
+            f"newest release version {newest.get('version')!r} does not match "
+            f"project.yml MARKETING_VERSION {version!r}")
+    if build and str(newest.get("build")) != build:
+        problems.append(
+            f"newest release build {newest.get('build')!r} does not match "
+            f"project.yml CURRENT_PROJECT_VERSION {build!r}")
+    return problems
+
+
 def check_metadata(data: Any) -> list[str]:
     problems: list[str] = []
     if not isinstance(data, dict):
@@ -209,7 +260,7 @@ def main() -> int:
         print(f"check_release_metadata: invalid JSON: {error}", file=sys.stderr)
         return 1
 
-    problems = check_metadata(data)
+    problems = check_metadata(data) + check_project_alignment(data)
     if problems:
         print("check_release_metadata: FAILED", file=sys.stderr)
         for problem in problems:
