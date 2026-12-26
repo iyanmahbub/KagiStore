@@ -748,6 +748,10 @@ RELEASES = """
     }
   ]
 }</code></pre>
+    <p class="fineprint">
+      The file itself is published at
+      <a href="data/releases.json"><code>data/releases.json</code></a>.
+    </p>
     <ul class="checks">
       <li><strong>status</strong> is <code>verified</code> only when the artifact was checked.</li>
       <li><strong>verified</strong> on an artifact requires a <code>url</code> and a full SHA-256.</li>
@@ -818,6 +822,19 @@ DOCS = """
         Nothing is uploaded to a KagiStore service, because there is none.
       </p>
       <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" rel="noopener">Security policy</a></p>
+    </article>
+    <article class="card">
+      <h2>Installing and releasing</h2>
+      <p>
+        The maintainer-facing record covers the four installation routes with
+        their prerequisites, the secrets the release workflow needs, and how a
+        published artifact earns a <code>verified</code> status.
+      </p>
+      <p>
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/first-install.md" rel="noopener">First installation</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/release-workflow.md" rel="noopener">Release workflow</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/distribution-eligibility.md" rel="noopener">Eligibility</a>
+      </p>
     </article>
     <article class="card">
       <h2>Building</h2>

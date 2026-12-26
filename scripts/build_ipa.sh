@@ -9,7 +9,13 @@
 #
 # Usage:
 #   ./scripts/build_ipa.sh [--configuration Release] \
+#                          [--version 1.0.0] [--build 1] \
+#                          [--package-url https://example.com/KagiStore.ipa] \
 #                          [--manifest-url https://example.com/manifests/app.plist]
+#
+# The OTA manifest names --package-url as its software-package asset; iOS
+# downloads the IPA from that URL. --manifest-url is only the OTA manifest's own
+# location, kept for reference in the build log.
 
 set -euo pipefail
 
@@ -18,6 +24,9 @@ cd "$REPO_ROOT"
 
 CONFIGURATION="Release"
 MANIFEST_URL=""
+PACKAGE_URL=""
+VERSION="1.0.0"
+BUILD_NUMBER="1"
 BRANDING_VALUES="$(python3 -c 'import json; from pathlib import Path; print(json.dumps(json.loads(Path("config/branding.json").read_text(encoding="utf-8"))))')"
 APP_DISPLAY_NAME="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["display_name"])' "$BRANDING_VALUES")"
 APP_BUNDLE_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bundle_identifier"])' "$BRANDING_VALUES")"
@@ -27,6 +36,9 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --configuration) CONFIGURATION="$2"; shift 2 ;;
     --manifest-url)  MANIFEST_URL="$2"; shift 2 ;;
+    --package-url)   PACKAGE_URL="$2"; shift 2 ;;
+    --version)       VERSION="$2"; shift 2 ;;
+    --build)         BUILD_NUMBER="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -90,24 +102,21 @@ fi
 cp "$IPA" "build/$IPA_FILENAME"
 echo "==> build/$IPA_FILENAME ready"
 
-if [[ -n "$MANIFEST_URL" ]]; then
+if [[ -n "$MANIFEST_URL" && -z "$PACKAGE_URL" ]]; then
+  echo "build_ipa: --manifest-url needs --package-url (the IPA the manifest points at)." >&2
+  exit 2
+fi
+
+if [[ -n "$PACKAGE_URL" ]]; then
   echo "==> Writing OTA manifest"
-  python3 - "$MANIFEST_URL" "$APP_BUNDLE_ID" "$APP_DISPLAY_NAME" > build/manifest.plist <<'PY'
-import plistlib, sys
-url, bundle_id, display_name = sys.argv[1:]
-plistlib.dump({
-    "items": [{
-        "assets": [{"kind": "software-package", "url": url}],
-        "metadata": {
-            "bundle-identifier": bundle_id,
-            "bundle-version": "1.0.0",
-            "kind": "software",
-            "title": display_name,
-        },
-    }],
-}, sys.stdout.buffer, fmt=plistlib.FMT_XML)
-PY
-  echo "==> build/manifest.plist ready"
+  python3 scripts/ota_manifest.py \
+    --package-url "$PACKAGE_URL" \
+    --bundle-identifier "$APP_BUNDLE_ID" \
+    --title "$APP_DISPLAY_NAME" \
+    --version "$VERSION" \
+    --build "$BUILD_NUMBER" \
+    -o build/manifest.plist
+  echo "==> build/manifest.plist points at $PACKAGE_URL"
 fi
 
 echo "build_ipa: done"
