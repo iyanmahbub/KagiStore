@@ -92,6 +92,8 @@ final class SigningStore: ObservableObject {
     var allowPipelineFallback = false
     /// Why the last routed attempt chose what it chose, or why it refused.
     @Published private(set) var pipelineDiagnostics: [String] = []
+    /// The next step for the most recent failure, when one can be named.
+    @Published private(set) var lastRemedy: String?
 
     /// The signers the router may select between, in the order it ranks them.
     private let pipelineSigners: [any CodeSigner]
@@ -156,12 +158,17 @@ final class SigningStore: ObservableObject {
         } catch {
             pipelineDiagnostics.append(error.localizedDescription)
             lastError = error.localizedDescription
+            lastRemedy = SigningFailureRemedy.guidance(for: error.localizedDescription)
+            if let lastRemedy {
+                pipelineDiagnostics.append("next step: " + lastRemedy)
+            }
             return nil
         }
     }
 
     func clearPipelineDiagnostics() {
         pipelineDiagnostics.removeAll()
+        lastRemedy = nil
     }
 
     // MARK: - Loading

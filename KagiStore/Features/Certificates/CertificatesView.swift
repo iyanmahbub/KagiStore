@@ -154,7 +154,13 @@ struct CertificatesView: View {
             ) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(signingStore.lastError ?? "")
+                // The engine's own wording stays verbatim; a remedy is added only
+                // when one can be named for the cause it describes.
+                if let remedy = SigningFailureRemedy.guidance(for: signingStore.lastError ?? "") {
+                    Text("\(signingStore.lastError ?? "")\n\n\(remedy)")
+                } else {
+                    Text(signingStore.lastError ?? "")
+                }
             }
             .confirmationDialog(
                 "Remove this signing identity?",
