@@ -84,6 +84,12 @@
       </article>
 
       <article class="card download-card">
+        <h3>Fetch and verify a package</h3>
+        <p class="fineprint">
+          Once a release is published, the bootstrap script fetches its package and
+          refuses anything the metadata does not call verified:
+        </p>
+        <pre class="code"><code>python3 scripts/bootstrap.py   --metadata https://iyanmahbub.github.io/KagiStore/data/releases.json   --output ./KagiStore.ipa</code></pre>
         <h3>Build it yourself</h3>
         <p>
           The most predictable route when you have a Mac: clone, generate the

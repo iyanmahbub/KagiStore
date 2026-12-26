@@ -78,3 +78,28 @@ runtime fallback stays disabled.
 | `verified` release status | Requires installing the published artifact on a device and confirming signature, profile and digest. | That install, then a metadata edit reviewed by `check_release_metadata.py`. |
 | Entitlement widening | Deliberately not implemented: profile grants only, fail closed. | Nothing — this is the policy. |
 | Signed-artifact cache (SwiftIPA candidate) | Correct invalidation needs device evidence. | Device testing that a cached package still installs after profile/certificate changes. |
+
+## 7. The four-repository inspection (this mission)
+
+Downloaded as tarballs from `codeload` at the pinned commits, extracted, and read;
+licences read from the files themselves, not badges.
+
+| Repository | Commit inspected | Licence | What is actually there | Decision |
+|---|---|---|---|---|
+| `barismd/BariStore` | `2fd0900a4e363a0556179a7af061876d6e8e6f2f` | MIT (`LICENSE`, verified) | Python, not Swift: an on-device HTTP app (`baristore/app.py`), an a-Shell bootstrap (`baristore/ashell.py`), GrandSlam (`apple/gsa.py`), anisette v3 (`apple/anisette.py`), developer portal (`apple/portal.py`), pairing (`pairing/identity.py`, `mdns.py`, `tlv8.py`, `siphash.py`, `opack.py`), device services (`device/`), signing (`sign/`), plus a docs site (`docs/`) | Reusable in principle (MIT). Its anisette module was read for the *contract*: feed schema 1, `checked_at` window, HTTPS-only servers, per-(server, client-info) identity, failover semantics. The contract was reimplemented in KagiStore's own data + validator, not copied. The pairing stack (opack/tlv8/siphash/mDNS) is the most valuable remaining piece and needs a device to validate, so it is not ported yet. |
+| `FrizzleM/SideInstaller` | `1ee5ae6ee0964a79d7427559a81465ff8bdf9a2f` | Custom "SideInstaller License" (restrictive) | 110 Swift files: account queue, pairing controller, Lockdown transport, LiveContainer install, JIT helpers, keep-alive | Read for architecture only. The licence does not permit reuse, so no code, algorithm or file was adapted. |
+| `mirazbakis/AltLoad` | `1282eb48d5342766f497f9b61b69d51ae79f2507` | Custom "AltLoad License v6.0" (restrictive) | 119 Swift files plus a Rust core: GrandSlam/SRP-6a, anisette v3, portal, AFC/misagent/installation proxy, RSD/tunnel, WireGuard loopback | Read for architecture only; no reuse permitted. Confirms the transport surface KagiStore's `tunnel` channel would need (lockdown service, RSD handshake, AFC/misagent/installation_proxy) — none of which exists in this build, which is why the channel still reports unavailable. |
+| `iamgasgass/iLoaderX` | `51e0aa8337bc26f3119b8a021b49a824a249a6f4` | Same custom SideInstaller-family licence | 122 Swift files, near-identical to SideInstaller plus "Direct Connection" and multi-device import | Read for the difference only. Inherited functionality is not independent evidence and nothing was reused. |
+
+Consequences recorded honestly:
+
+* **Nothing from the three custom-licensed repositories is in KagiStore.** They
+  are architecture and failure-mode references only.
+* **The one implementation carried over in substance is a contract, not code:**
+  anisette endpoint validation and the "one identity per (server, client info)"
+  rule, reimplemented in `docs/website/data/anisette.json` and
+  `scripts/check_site_data.py`.
+* **KagiStore still ships no anisette endpoint, no pairing stack, no device
+  transport, no LiveContainer integration and no JIT.** Those are stated as
+  unavailable in `installation-methods.json` and in the app, with the missing
+  dependency named, rather than imitated.
