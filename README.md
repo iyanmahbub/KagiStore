@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="website/assets/banner.png" alt="KagiStore" width="100%" />
+  <img src="docs/website/assets/banner.png" alt="KagiStore" width="100%" />
 
   <h3>Your Apps. Your Sources. Your Signing.</h3>
   <p>
@@ -42,38 +42,49 @@
 
 **KagiStore** is an on-device iOS storefront designed to bring app discovery, source management, package handling, code signing, and installation into one cohesive experience.
 
-Browse apps from trusted repositories, import your own IPA packages, manage signing credentials, and install supported applications directly from your iPhone or iPad. Whether you prefer installing without a computer or building the application yourself, KagiStore gives you a unified environment for managing your sideloading workflow.
+Browse apps from trusted repositories, import your own IPA packages, manage signing credentials, and drive the install pipeline from your iPhone or iPad: export a signed package, hand it to iOS over an OTA manifest, or install directly when a device transport is authenticated. What iOS will accept is decided by your certificate and provisioning profile, so KagiStore keeps those decisions visible instead of hiding them.
 
 ---
 
 ## Demo
 
-<!-- Demo placeholder: replace with a verified GitHub-uploaded asset URL, or use the local asset path once website/assets/demo.mp4 or demo.gif exists.
-<video src="website/assets/demo.mp4" controls width="100%"></video>
+<!-- Demo placeholder: replace with a verified GitHub-uploaded asset URL, or use the local asset path once docs/website/assets/demo.mp4 or demo.gif exists.
+<video src="docs/website/assets/demo.mp4" controls width="100%"></video>
 -->
 
 ---
 
 ## Installation
 
-> **No computer required.** Install KagiStore directly on your iPhone or iPad through the official website, or download the IPA and use a compatible installer.
+There is no app store listing and no prebuilt package published yet, so the
+repository does not offer a download link. Which route works for you depends on
+your Apple account:
+
+| Route | You need | Result |
+| :--- | :--- | :--- |
+| **Development build** | A Mac, Xcode, and any Apple ID | Runs on your device. Seven-day profile on a free account, one year on a paid one. |
+| **TestFlight** | Apple Developer Program membership, a Mac | Apple serves the build to invited testers. 90 days per build. |
+| **Ad Hoc** | Membership, the device UDID registered in your team | A package signed for that device, delivered over HTTPS or a cable. |
+| **Build from source** | A Mac, Xcode, an Apple ID added to Xcode | `make generate` then `make build`; archive with `make archive`. |
+
+iOS installs only packages whose signature chains to a trusted certificate and
+whose provisioning profile covers the app and, for Ad Hoc or development, the
+device. No route here bypasses that, and KagiStore does not claim to.
+
+- Step-by-step routes and recovery: [docs/installation/first-install.md](docs/installation/first-install.md)
+- Release workflow, signing secrets and how a release becomes *verified*: [docs/installation/release-workflow.md](docs/installation/release-workflow.md)
+- Availability in Bangladesh and why EU alternative distribution does not apply: [docs/installation/distribution-eligibility.md](docs/installation/distribution-eligibility.md)
 
 <p align="center">
   <a href="https://iyanmahbub.github.io/KagiStore/install.html">
-    <img src="https://img.shields.io/badge/INSTALL%20NOW-Official%20Website-4A5CF2?style=for-the-badge&logo=safari&logoColor=white" alt="Install from website" />
+    <img src="https://img.shields.io/badge/READ%20THE-Installation%20Guide-4A5CF2?style=for-the-badge&logo=safari&logoColor=white" alt="Read the installation guide" />
   </a>
-  <a href="https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa">
-    <img src="https://img.shields.io/badge/DOWNLOAD-Signed%20IPA-238636?style=for-the-badge&logo=apple&logoColor=white" alt="Download signed IPA" />
+  <a href="https://github.com/iyanmahbub/KagiStore/releases">
+    <img src="https://img.shields.io/badge/CHECK-Releases-59606d?style=for-the-badge&logo=github&logoColor=white" alt="Check releases" />
   </a>
 </p>
 
-| Method | Steps |
-| :--- | :--- |
-| **Option 1 — OTA Installation** | Open the official installation page in Safari → Tap **Install via OTA** → Confirm the iOS installation prompt → Wait for KagiStore to install. |
-| **Option 2 — Direct IPA Installation** | Download the latest KagiStore IPA → Open or share it with a compatible on-device installer → Complete the installation using the installer’s supported workflow. |
-| **Option 3 — Computer-Assisted Installation** | Use a compatible computer-based sideloading tool to install the released IPA. |
-
-<sub>*If iOS requests developer trust, go to **Settings → General → VPN & Device Management** and trust the relevant profile.*</sub>
+<sub>*If iOS asks you to trust a developer, open **Settings → General → VPN & Device Management** and trust the profile you signed with.*</sub>
 
 ---
 
@@ -197,14 +208,15 @@ The app composes services in `AppEnvironment`. The package does not import UI fr
 
 Apple ID authentication requires a relay configured by the user. Signing and certificate secrets are stored in Keychain. Package extraction and file transfers validate paths and integrity before use.
 
-See the [security policy](SECURITY.md) and [project website](website/index.html) for more information.
+See the [security policy](SECURITY.md) and [project website](docs/website/index.html) for more information.
 
 ---
 
 ## Useful Links
 
 - [Official website](https://iyanmahbub.github.io/KagiStore/)
-- [Installation page](https://iyanmahbub.github.io/KagiStore/install.html)
+- [Installation guide](https://iyanmahbub.github.io/KagiStore/install.html)
+- [Release status](https://iyanmahbub.github.io/KagiStore/releases.html)
 - [Latest release](https://github.com/iyanmahbub/KagiStore/releases/latest)
 - [Source code](https://github.com/iyanmahbub/KagiStore)
 - [Security policy](SECURITY.md)
