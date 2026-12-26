@@ -108,6 +108,15 @@ private enum PairingStoreLoader {
 final class PairingStore: ObservableObject {
     @Published private(set) var records: [PairingRecord] = []
     @Published var errorMessage: String?
+
+    /// The next step for the current message, when one can be named.
+    ///
+    /// Computed rather than stored: `errorMessage` is written from a dozen
+    /// places, and a second piece of state that could drift away from it would
+    /// be worse than none at all.
+    var errorRemedy: String? {
+        errorMessage.flatMap(AccountFailureRemedy.guidance(for:))
+    }
     @Published private(set) var pendingReplacement: PairingRecord?
     /// What KagiStore knows about devices, derived from the credentials it holds.
     ///
