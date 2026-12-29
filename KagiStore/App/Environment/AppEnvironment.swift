@@ -363,7 +363,7 @@ final class AppEnvironment: ObservableObject {
 
         // The package is already installed when this process runs. Start at the
         // initialization checkpoint, or resume the last unfinished step.
-        var bootstrapCheckpoint: BootstrapState?
+        var bootstrapCheckpoint: BootstrapState? = nil
         do {
             let current = try bootstrapProgressStore.startIfNeeded(initialState: .initialize)
             bootstrapCheckpoint = current == .install
