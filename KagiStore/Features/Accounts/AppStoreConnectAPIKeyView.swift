@@ -539,8 +539,14 @@ struct AppStoreConnectAPIKeyView: View {
         defer { isCreatingProfile = false }
         do {
             let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            let requiredCertificateType: AppStoreConnectCertificateType =
+                selectedProfileType == .iOSDevelopment ? .iOSDevelopment : .iOSDistribution
             let selectedCertificates = remoteCertificates.filter {
                 selectedProfileCertificateIDs.contains($0.resourceID)
+                    && $0.certificateType == requiredCertificateType
+            }
+            guard !selectedCertificates.isEmpty else {
+                throw AppStoreConnectAPIError.invalidCertificate
             }
             let selectedDevices = remoteDevices.filter {
                 selectedProfileDeviceIDs.contains($0.id)
