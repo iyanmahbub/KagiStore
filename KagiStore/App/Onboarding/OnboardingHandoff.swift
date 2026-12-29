@@ -28,27 +28,24 @@ struct OnboardingHandoff: Equatable, Sendable {
         self.certificateName = certificateName
     }
 
-    var hasPairingRecord: Bool { pairingRecordName != nil }
+    var foundPairingRecordFile: Bool { pairingRecordName != nil }
 
-    var hasCertificate: Bool { certificateName != nil }
+    var foundCertificateFile: Bool { certificateName != nil }
 
-    /// Both halves are present: the installer finished its work and the app has
-    /// nothing left to set up.
-    var isReady: Bool { hasPairingRecord && hasCertificate }
+    var foundBothFiles: Bool { foundPairingRecordFile && foundCertificateFile }
 
     /// One sentence for the banner, or `nil` when there is nothing to report.
     var banner: String? {
-        switch (hasPairingRecord, hasCertificate) {
+        switch (foundPairingRecordFile, foundCertificateFile) {
         case (true, true):
-            return "The installer handed over a pairing record and a signing "
-                + "certificate. KagiStore is ready to install apps, and it did not "
-                + "revoke anything while importing them."
+            return "Found a pairing-record file and a certificate file. Neither has "
+                + "been validated or connected yet; import and inspect each before use."
         case (true, false):
-            return "The installer handed over a pairing record. Pairing is done; "
-                + "sign in or import a certificate to sign packages."
+            return "Found a pairing-record file. It has not been validated or used to "
+                + "authenticate a live session; import and inspect it before use."
         case (false, true):
-            return "A signing certificate was handed over. Pairing is the one step "
-                + "still to do."
+            return "Found a certificate file. It has not been validated or matched to "
+                + "a provisioning profile; import and inspect it before signing."
         case (false, false):
             return nil
         }
@@ -57,7 +54,8 @@ struct OnboardingHandoff: Equatable, Sendable {
     /// The screen a first launch should open on, given this handoff.
     func suggestedStep(for plan: OnboardingPathPlan) -> OnboardingPathPlan.Step {
         guard plan.isSupported else { return .finish }
-        if isReady { return .finish }
+        // File names are only hints. This scan does not parse the credential,
+        // validate a certificate chain, or establish an authenticated session.
         return plan.firstStep
     }
 
