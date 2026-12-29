@@ -7,25 +7,10 @@
 import Foundation
 
 /// A device-side service this build knows how to address.
-///
-/// The names are the services' own, because a caller that asks for "install" should
-/// know which channel carries it: `installation_proxy` installs applications,
-/// `misagent` installs provisioning profiles, AFC copies files. Treating them as one
-/// service is how a caller ends up reporting an installation that only copied bytes.
 public enum DeviceService: String, Codable, Sendable, CaseIterable {
     case installationProxy
     case misagent
     case afc
-
-    /// The link capability a session must have negotiated before this service may be
-    /// used at all.
-    public var requiredCapability: DeviceLinkCapabilities {
-        switch self {
-        case .installationProxy: .installPackage
-        case .misagent: .renewProvisioningProfile
-        case .afc: .installPackage
-        }
-    }
 }
 
 /// One application the device reported.
@@ -56,7 +41,7 @@ public struct DeviceServiceRequest: Equatable, Sendable {
 
     public let service: DeviceService
     public let operation: Operation
-    /// How long the caller is willing to wait. `nil` means the channel's own default.
+    /// How long the caller is willing to wait. `nil` means the channel's 30s default.
     public let timeout: TimeInterval?
 
     public init(service: DeviceService, operation: Operation, timeout: TimeInterval? = 30) {
@@ -64,13 +49,89 @@ public struct DeviceServiceRequest: Equatable, Sendable {
         self.operation = operation
         self.timeout = timeout
     }
+
+    /// Rejects service/operation mismatches and unbounded or unsafe payload metadata
+    /// before a request can reach a device channel.
+    public func validate() throws {
+        if let timeout,
+            (!timeout.isFinite || timeout < 0.1 || timeout > 120) {
+            throw DeviceServiceError.invalidRequest("timeout must be between 0.1 and 120 seconds")
+        }
+
+        switch (service, operation) {
+        case (.installationProxy, .installPackage(let identifier, let path)):
+            if let identifier, !Self.isValidBundleIdentifier(identifier) {
+                throw DeviceServiceError.invalidRequest("invalid install bundle identifier")
+            }
+            try Self.validateDevicePath(path)
+        case (.installationProxy, .listApplications):
+            break
+        case (.installationProxy, .removeApplication(let identifier)):
+            guard Self.isValidBundleIdentifier(identifier) else {
+                throw DeviceServiceError.invalidRequest("invalid removal bundle identifier")
+            }
+        case (.misagent, .installProfile(let bytes)):
+            guard !bytes.isEmpty, bytes.count <= 4 * 1024 * 1024 else {
+                throw DeviceServiceError.invalidRequest("provisioning profile payload is empty or too large")
+            }
+        case (.afc, .copyFile(let path, let bytes)):
+            try Self.validateDevicePath(path)
+            guard !bytes.isEmpty, bytes.count <= 64 * 1024 * 1024 else {
+                throw DeviceServiceError.invalidRequest("file transfer payload is empty or too large")
+            }
+        default:
+            throw DeviceServiceError.invalidRequest("operation does not belong to the selected device service")
+        }
+    }
+
+    /// The capability required for this exact operation, not merely its service.
+    public var requiredCapability: DeviceLinkCapabilities {
+        switch operation {
+        case .installPackage: .installPackage
+        case .listApplications: .listInstalledApps
+        case .removeApplication: .removeApplication
+        case .installProfile: .renewProvisioningProfile
+        case .copyFile: .fileTransfer
+        }
+    }
+
+    static func isValidBundleIdentifier(_ value: String) -> Bool {
+        guard value.utf8.count <= 255 else { return false }
+        let components = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count >= 2 else { return false }
+        return components.allSatisfy { component in
+            guard let first = component.first, let last = component.last,
+                first.isASCIIAlphaNumeric, last.isASCIIAlphaNumeric
+            else { return false }
+            return component.allSatisfy { $0.isASCIIAlphaNumeric || $0 == "-" }
+        }
+    }
+
+    static func validateDevicePath(_ path: String) throws {
+        guard path.hasPrefix("/"), path.utf8.count <= 4096,
+            !path.contains("\\"),
+            !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else {
+            throw DeviceServiceError.invalidRequest("device path must be a bounded absolute POSIX path")
+        }
+        let components = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard components.count > 1,
+            components.dropFirst().allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+        else {
+            throw DeviceServiceError.invalidRequest("device path contains an empty or traversal component")
+        }
+    }
+}
+
+private extension Character {
+    var isASCIIAlphaNumeric: Bool {
+        isASCII && (isLetter || isNumber)
+    }
 }
 
 /// What the device said. Every case is an answer, never an assumption.
 public struct DeviceServiceResponse: Equatable, Sendable {
     public enum Payload: Equatable, Sendable {
-        /// The service reported the application installed, with the identifier it
-        /// installed.
         case installed(bundleIdentifier: String)
         case applications([DeviceApplication])
         case removed(bundleIdentifier: String)
@@ -79,8 +140,7 @@ public struct DeviceServiceResponse: Equatable, Sendable {
     }
 
     public let payload: Payload
-    /// The device's own words, when it gave any. Shown to the user, never parsed for
-    /// success.
+    /// The device's own words, when it gave any. Shown to the user, never parsed for success.
     public let deviceMessage: String?
 
     public init(payload: Payload, deviceMessage: String? = nil) {
@@ -91,25 +151,16 @@ public struct DeviceServiceResponse: Equatable, Sendable {
 
 /// Why a service call could not be made or did not complete.
 public enum DeviceServiceError: Error, Equatable, Sendable {
-    /// No authenticated session: the link is not ready, or nothing verified it.
     case notAuthenticated
-    /// The device is known, but no usable credential is held for it.
     case credentialMissing
-    /// The pairing record failed its key-set audit.
     case credentialUnusable([PairingKeySetAudit.Issue])
-    /// The session did not negotiate the capability the request needs.
     case capabilityNotNegotiated(DeviceLinkCapabilities)
-    /// The request names a service this build does not implement.
     case serviceUnavailable(DeviceService)
-    /// The device answered something this build cannot interpret.
+    case invalidRequest(String)
     case malformedResponse(String)
-    /// The device refused, with its own explanation.
     case deviceRefused(String)
-    /// The caller's deadline passed.
     case timedOut(seconds: TimeInterval)
-    /// The caller cancelled.
     case cancelled
-    /// The transport failed in a way that is not the device's fault.
     case transportFailure(String)
 
     public var description: String {
@@ -120,42 +171,34 @@ public enum DeviceServiceError: Error, Equatable, Sendable {
             return "No usable pairing credential is held for this device."
         case .credentialUnusable(let issues):
             return "The pairing record cannot be used: "
-                + issues.map(\.description).joined(separator: "; ") + "."
+                + issues.map(\\.description).joined(separator: "; ") + "."
         case .capabilityNotNegotiated(let capabilities):
             return "The session did not negotiate capability 0x"
                 + String(capabilities.rawValue, radix: 16) + "."
         case .serviceUnavailable(let service):
-            return "This build has no \(service.rawValue) service."
+            return "This build has no \\(service.rawValue) service."
+        case .invalidRequest(let reason):
+            return "The device request is invalid: \\(reason)."
         case .malformedResponse(let detail):
-            return "The device's answer could not be read: \(detail)."
+            return "The device's answer could not be read: \\(detail)."
         case .deviceRefused(let message):
-            return "The device refused: \(message)"
+            return "The device refused: \\(message)"
         case .timedOut(let seconds):
-            return "The device did not answer within \(Int(seconds))s."
+            return "The device did not answer within \\(Int(seconds))s."
         case .cancelled:
             return "The operation was cancelled."
         case .transportFailure(let detail):
-            return "The transport failed: \(detail)."
+            return "The transport failed: \\(detail)."
         }
     }
 }
 
 /// A channel that can carry service calls to one device.
-///
-/// Implementations may be real transports or test doubles; nothing above this line
-/// may care which. A channel is only obtainable from a `DeviceSessionAuthorization`,
-/// so a caller cannot address a device it has not been authorised for.
 public protocol DeviceServiceChannel: Sendable {
     func send(_ request: DeviceServiceRequest) async throws -> DeviceServiceResponse
 }
 
 /// Proof that a session with one specific device has been authorised.
-///
-/// This is the boundary the rest of the app relies on: it can only be produced by
-/// `grant`, which refuses unless the link reports a verified session, the registry
-/// holds a credential for that device, and the pairing record passes its key-set
-/// audit. Possession of the value is the authorisation — there is deliberately no
-/// initialiser that skips the checks.
 public struct DeviceSessionAuthorization: Sendable, Equatable {
     public let device: DeviceRegistry.Device
     public let capabilities: DeviceLinkCapabilities
@@ -169,17 +212,6 @@ public struct DeviceSessionAuthorization: Sendable, Equatable {
         self.authorizedAt = authorizedAt
     }
 
-    /// Authorises service calls for one device.
-    ///
-    /// - Parameters:
-    ///   - device: the registry entry the caller intends to address.
-    ///   - linkState: the transport's own state. Only `.ready` authorises anything.
-    ///   - capabilities: what the session negotiated. Empty means "listed nothing",
-    ///     which authorises nothing.
-    ///   - keySetAudit: the audit of the record the caller is about to use. A record
-    ///     that failed its audit cannot be used even by a ready link, because a ready
-    ///     link with a broken credential is a link whose credential is broken.
-    ///   - now: injectable for tests.
     public static func grant(
         device: DeviceRegistry.Device,
         linkState: DeviceLinkState,
@@ -187,18 +219,15 @@ public struct DeviceSessionAuthorization: Sendable, Equatable {
         keySetAudit: PairingKeySetAudit.Report,
         now: Date = Date()
     ) throws -> DeviceSessionAuthorization {
-        guard case .ready(let verifiedIdentity) = linkState else {
-            throw DeviceServiceError.notAuthenticated
-        }
-        // The link's verified identity and the registry entry must agree; otherwise
-        // authorisation for one device would authorise calls to another.
-        guard verifiedIdentity == device.identifier else {
+        guard case .ready(let verifiedIdentity) = linkState,
+            verifiedIdentity == device.identifier
+        else {
             throw DeviceServiceError.notAuthenticated
         }
         guard device.credentialState == .credentialHeld else {
             throw DeviceServiceError.credentialMissing
         }
-        let fatal = keySetAudit.issues.filter(\.isFatal)
+        let fatal = keySetAudit.issues.filter(\\.isFatal)
         guard fatal.isEmpty else {
             throw DeviceServiceError.credentialUnusable(fatal)
         }
@@ -209,9 +238,10 @@ public struct DeviceSessionAuthorization: Sendable, Equatable {
             device: device, capabilities: capabilities, authorizedAt: now)
     }
 
-    /// The capability a request needs, or a typed refusal.
+    /// Validates the complete request before checking its operation-specific capability.
     public func checkAuthorization(for request: DeviceServiceRequest) throws {
-        let needed = request.service.requiredCapability
+        try request.validate()
+        let needed = request.requiredCapability
         guard capabilities.contains(needed) else {
             throw DeviceServiceError.capabilityNotNegotiated(needed)
         }
