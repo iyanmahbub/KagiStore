@@ -72,7 +72,7 @@ def completed_fraction(steps: list[str], step: str) -> float:
 
 
 class OnboardingPathMirrorTests(unittest.TestCase):
-    def test_ios_27_and_later_pair_from_the_phone(self) -> None:
+    def test_ios_27_and_later_exposes_pairing_fallbacks(self) -> None:
         self.assertEqual(path_for((27, 0)), "selfPairing")
         self.assertEqual(path_for((28, 3)), "selfPairing")
 
