@@ -140,6 +140,8 @@ struct PairingView: View {
 
                 nearbyServicesSection
 
+                LoopbackVPNSection()
+
                 savedRecordsSection
             }
         }
