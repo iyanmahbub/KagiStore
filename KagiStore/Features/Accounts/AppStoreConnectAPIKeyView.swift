@@ -13,6 +13,7 @@ import KagiStoreKit
 /// device Keychain after a real, authorized API request succeeds.
 struct AppStoreConnectAPIKeyView: View {
     let vault: CredentialVault
+    @EnvironmentObject private var signingStore: SigningStore
 
     @State private var issuerID = ""
     @State private var keyID = ""
@@ -31,6 +32,7 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var identifierStatus: String?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
+    @State private var showingDiscardDistributionRequest = false
 
     var body: some View {
         Form {
@@ -119,6 +121,54 @@ struct AppStoreConnectAPIKeyView: View {
             } footer: {
                 Text("App ID registration and enabling the App Groups capability use Apple's documented API. The public API does not create or assign individual App Group identifiers; complete that separate step in Certificates, Identifiers & Profiles. This action does not create a provisioning profile or authorize an entitlement by itself.")
             }
+            Section {
+                if let session = signingStore.nativeAppleSession,
+                    let team = signingStore.nativeAppleTeamIdentifier(for: session) {
+                    Text("Selected Developer Program team: \(team)")
+                        .font(.footnote.monospaced())
+                        .textSelection(.enabled)
+                    Button {
+                        Task {
+                            let issued = await signingStore.issueDistributionCertificateWithAppStoreConnect()
+                            identifierStatus = issued
+                                ? "Ready: Apple issued and KagiStore imported the distribution certificate."
+                                : (signingStore.lastError ?? "The distribution certificate could not be issued.")
+                        }
+                    } label: {
+                        if signingStore.isIssuingDistributionCertificate {
+                            ProgressView("Issuing distribution certificate…")
+                        } else {
+                            Text(signingStore.pendingDistributionCertificateRequest?.submissionAttempted == true
+                                ? "Check distribution certificate status"
+                                : "Issue Apple Distribution certificate")
+                        }
+                    }
+                    .disabled(!canUseSavedAPIKey || signingStore.isIssuingDistributionCertificate)
+                    if let pending = signingStore.pendingDistributionCertificateRequest {
+                        Text(pending.submissionAttempted
+                            ? "The CSR may already have reached Apple. Retry checks certificate inventory only; it will not submit a duplicate request."
+                            : "A distribution CSR is saved locally.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Discard pending distribution request", role: .destructive) {
+                            showingDiscardDistributionRequest = true
+                        }
+                    }
+                } else {
+                    Text("Sign in with an Apple Account and verify a Developer Program team before creating a distribution certificate.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let status {
+                    Text(status)
+                        .font(.footnote)
+                        .foregroundStyle(status.hasPrefix("Ready") ? Theme.success : Theme.warning)
+                }
+            } header: {
+                Text("Distribution certificate")
+            } footer: {
+                Text("Uses a device-only RSA private key and Apple's App Store Connect certificate endpoint. A free Personal Team cannot issue an Apple Distribution certificate. Ambiguous submissions are reconciled from Apple's certificate inventory without duplicate CSR submission.")
+            }
         }
         .navigationTitle("App Store Connect API")
         .navigationBarTitleDisplayMode(.inline)
@@ -128,6 +178,18 @@ struct AppStoreConnectAPIKeyView: View {
             case .success(let url): importKey(from: url)
             case .failure(let error): status = "The .p8 file could not be imported: \(error.localizedDescription)"
             }
+        }
+        .confirmationDialog(
+            "Discard the pending distribution certificate request?",
+            isPresented: $showingDiscardDistributionRequest,
+            titleVisibility: .visible
+        ) {
+            Button("Discard request and private key", role: .destructive) {
+                signingStore.discardPendingDistributionCertificateRequest()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The pending CSR metadata and its device-only Keychain private key will be deleted. Do this only after confirming Apple did not issue a certificate for it.")
         }
         .confirmationDialog(
             "Remove the App Store Connect API key from this device?",
