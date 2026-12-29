@@ -13,9 +13,11 @@ import KagiStoreKit
 struct TweaksView: View {
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @State private var showingPackageOptions = false
+    @State private var showingRecovery = false
 
     var body: some View {
         List {
+            PersistentTweakVaultSection()
             Section {
                 Label {
                     VStack(alignment: .leading, spacing: 4) {
@@ -46,6 +48,18 @@ struct TweaksView: View {
 
             Section {
                 Button {
+                    showingRecovery = true
+                } label: {
+                    Label("Recover tweaks from a package", systemImage: "arrow.down.doc")
+                }
+            } footer: {
+                Text(
+                    "A signed IPA that already ships a tweak, framework or extension can hand those payloads back, so a re-signed build keeps the behaviour it had."
+                )
+            }
+
+            Section {
+                Button {
                     showingPackageOptions = true
                 } label: {
                     Label(
@@ -54,7 +68,7 @@ struct TweaksView: View {
                 }
             } footer: {
                 Text(
-                    "The same Package Options used by Store installs holds selected thin .dylibs, dynamic frameworks, and .deb payloads. Compatibility is checked before signing but cannot be guaranteed; file access is session-scoped, so reselect payloads after relaunch."
+                    "The Per-app Tweak Vault stores .dylib and .deb payloads across launches, assigns them to an exact bundle identifier, and verifies their SHA-256 digest before signing. Dynamic frameworks remain available through the existing session-scoped import workflow."
                 )
             }
         }
@@ -62,6 +76,11 @@ struct TweaksView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingPackageOptions) {
             PackageOptionsSheet()
+            .kagiEnvironment()
+        }
+        .sheet(isPresented: $showingRecovery) {
+            TweakRecoverySheet()
+            .kagiEnvironment()
         }
     }
 }

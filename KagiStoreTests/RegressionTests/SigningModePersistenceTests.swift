@@ -31,12 +31,12 @@ final class SigningModePersistenceTests: XCTestCase {
         XCTAssertEqual(decoded.appearance, .dark)
     }
 
-    func testLegacyAutomaticValueMigratesToCoreWithoutAddingASelection() throws {
+    func testLegacyAutomaticValueMigratesToAuto() throws {
         let legacy = Data(#"{"signingMode":"automatic","allowSigningFallback":true}"#.utf8)
         let decoded = try JSONDecoder().decode(StoreConfiguration.self, from: legacy)
-        XCTAssertEqual(decoded.signingMode, .core)
+        XCTAssertEqual(decoded.signingMode, .auto)
         XCTAssertTrue(decoded.allowSigningFallback)
-        XCTAssertEqual(SigningBackendSelection.allCases, [.core, .standard, .native])
+        XCTAssertEqual(SigningBackendSelection.allCases, [.auto, .core, .standard, .native])
         let encoded = try JSONEncoder().encode(decoded)
         XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("\"automatic\""))
     }

@@ -105,7 +105,9 @@ final class ConfigurationTests: XCTestCase {
         let configuration = StoreConfiguration.default
         XCTAssertEqual(configuration.appearance, .system)
         XCTAssertEqual(configuration.refreshPolicy, .automatic)
-        XCTAssertEqual(configuration.preferredChannel, .tunnel)
+        // OTA handoff is the channel this build can actually deliver with; a
+        // default pointing at an unimplemented transport blocked first installs.
+        XCTAssertEqual(configuration.preferredChannel, .ota)
         XCTAssertFalse(configuration.allowsCellularDownloads)
         XCTAssertTrue(configuration.verifiesDownloads)
         XCTAssertNil(configuration.anisetteServerURL)

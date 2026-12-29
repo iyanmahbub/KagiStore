@@ -26,298 +26,13 @@ struct SigningModeView: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker(
-                    "Mode",
-                    selection: Binding(
-                        get: { settingsStore.configuration.signingMode },
-                        set: { settingsStore.setSigningMode($0) })) {
-                    ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
-                        Text(selection.displayName).tag(selection)
-                    }
-                }
-                .pickerStyle(.inline)
-            } header: {
-                Text("Signing backend")
-            } footer: {
-                Text(
-                    "Core runs Native first and may use Standard only when capability fallback is explicitly enabled before signing. Standard and Native can also be selected directly. Runtime signing, authorization, and verification failures are never retried with another engine."
-                )
-            }
-
-            Section {
-                Toggle(
-                    "Allow capability fallback before signing",
-                    isOn: Binding(
-                        get: { settingsStore.configuration.allowSigningFallback },
-                        set: { settingsStore.setSigningFallbackAllowed($0) }))
-                Text(
-                    "This only resolves unsupported capability requests before signing begins. "
-                        + "Authorization, execution, and verification failures are terminal.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Failure policy")
-            }
-
-            Section {
-                Button {
-                    presetName = ""
-                    showingSavePreset = true
-                } label: {
-                    Label("Save current mode as preset", systemImage: "plus")
-                }
-                ForEach(settingsStore.configuration.signingPresets) { preset in
-                    HStack {
-                        Button {
-                            do {
-                                try settingsStore.applySigningPreset(preset.id)
-                                presetError = nil
-                            } catch {
-                                presetError = error.localizedDescription
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(preset.name)
-                                    .foregroundStyle(.primary)
-                                Text(
-                                    preset.isApplicable
-                                        ? "\(preset.selection.displayName) · capability fallback \(preset.allowFallback ? "on" : "off")"
-                                        : "Unavailable or verification policy is invalid")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!preset.isApplicable)
-                        Spacer(minLength: 4)
-                        Menu {
-                            Button("Delete preset", role: .destructive) {
-                                do {
-                                    try settingsStore.deleteSigningPreset(preset.id)
-                                    presetError = nil
-                                } catch {
-                                    presetError = error.localizedDescription
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        .accessibilityLabel("Preset actions")
-                    }
-                }
-                if settingsStore.configuration.signingPresets.isEmpty {
-                    Text("Presets store backend selection and pre-signing capability fallback policy. Runtime failures remain terminal; signature and profile verification are mandatory.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Saved presets")
-            }
-
-            Section {
-                Button {
-                    showingIPAImporter = true
-                } label: {
-                    Label("Choose IPA files to review and sign", systemImage: "doc.badge.plus")
-                }
-                .disabled(isPreparingBatch)
-                if isPreparingBatch {
-                    ProgressView("Inspecting selected packages…")
-                }
-                if let batchPreparationNotice {
-                    Text(batchPreparationNotice)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                }
-                NavigationLink("Review batch package options") {
-                    PackageOptionsSheet()
-                }
-                if let notice = downloadStore.signingBatchNotice {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(downloadStore.signingBatchSummaries) { batch in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(batch.statusText)
-                            .font(.subheadline.weight(.medium))
-                        Text("\(batch.failed) failed · \(batch.cancelled) cancelled")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if batch.failed > 0 {
-                            Button("Retry failed packages only") {
-                                downloadStore.retryFailedSigningBatch(batch.id)
-                            }
-                            .font(.caption)
-                        }
-                    }
-                }
-                ForEach(downloadStore.items.filter { $0.signingBatchID != nil }.suffix(40)) { item in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(item.title)
-                                .lineLimit(1)
-                            Text(batchItemStatus(item))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let progress = item.installProgress, item.state.isActive {
-                                ProgressView(value: progress.fraction)
-                                Text("\(Int(progress.fraction * 100))% · \(progress.detail ?? progress.stage.displayName)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                        }
-                        Spacer(minLength: 4)
-                        if item.state.isActive {
-                            Button(role: .destructive) {
-                                downloadStore.cancel(id: item.id)
-                            } label: {
-                                Image(systemName: "xmark.circle")
-                            }
-                            .accessibilityLabel("Cancel signing job")
-                        } else if item.canRetry {
-                            Button("Retry") { downloadStore.retry(id: item.id) }
-                        }
-                    }
-                }
-            } header: {
-                Text("Batch signing queue")
-            } footer: {
-                Text("Packages are signed serially through the existing Standard/Native selector and exported individually. One failure does not stop the remaining queue. A partial batch is never labeled successful.")
-            }
-
-            Section {
-                if let notice = downloadStore.signingHistoryNotice {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(downloadStore.signingHistory.prefix(40)) { record in
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(record.displayName ?? record.packageName)
-                                .font(.subheadline.weight(.medium))
-                            Text(historySubtitle(record))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let failure = record.failureReason {
-                                Text(failure)
-                                    .font(.caption)
-                                    .foregroundStyle(.red)
-                            }
-                            if let recovery = record.recoverySuggestion {
-                                Text(recovery)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            if let backendNote = record.backendNote {
-                                Text(backendNote)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            DisclosureGroup("Inspect signing report") {
-                                LabeledContent("Outcome", value: record.outcome.rawValue.capitalized)
-                                LabeledContent("Selected backend", value: record.backendName ?? "Not recorded")
-                                LabeledContent("Executed backend", value: record.executedBackendName ?? "Not recorded")
-                                LabeledContent("Signing identity", value: record.certificateName ?? "Not recorded")
-                                if let fingerprint = record.certificateFingerprint {
-                                    LabeledContent("Certificate SHA-256", value: fingerprint)
-                                        .textSelection(.enabled)
-                                }
-                                LabeledContent("Main profile UUID", value: record.profileUUID ?? "Not recorded")
-                                if let assignments = record.profileAssignments, !assignments.isEmpty {
-                                    Text("Main and nested app profile assignments")
-                                        .font(.caption.weight(.semibold))
-                                    ForEach(assignments) { assignment in
-                                        LabeledContent {
-                                            Text(assignment.profileUUID)
-                                        } label: {
-                                            Text(assignment.bundleIdentifier)
-                                        }
-                                        .font(.caption)
-                                    }
-                                }
-                                if let inventory = record.appBundleInventory, !inventory.isEmpty {
-                                    LabeledContent("App bundle inventory", value: inventory.joined(separator: ", "))
-                                }
-                                if let count = record.signedImageCount {
-                                    LabeledContent("Signed Mach-O images", value: "\(count)")
-                                }
-                                if let digest = record.inputPackageSHA256 {
-                                    LabeledContent("Input package SHA-256", value: digest)
-                                        .textSelection(.enabled)
-                                }
-                                if let digest = record.deliveryArtifactSHA256 {
-                                    LabeledContent("Output artifact SHA-256", value: digest)
-                                        .textSelection(.enabled)
-                                }
-                                LabeledContent("CodeDirectory page verification", value: verificationLabel(record.codeDirectoryVerification))
-                                LabeledContent("CMS signature verification", value: verificationLabel(record.cmsVerification))
-                                LabeledContent("CodeResources seal verification", value: verificationLabel(record.resourceSealVerification))
-                                LabeledContent("Entitlement authorization", value: verificationLabel(record.entitlementAuthorizationVerification))
-                                if let keys = record.requestedEntitlementKeys, !keys.isEmpty {
-                                    LabeledContent("Requested entitlement keys", value: keys.joined(separator: ", "))
-                                }
-                                if let stage = record.failureStage {
-                                    LabeledContent("Failure stage", value: stage)
-                                }
-                                if let failure = record.failureReason {
-                                    LabeledContent("Failure detail", value: failure)
-                                }
-                                if let recovery = record.recoverySuggestion {
-                                    LabeledContent("Recovery", value: recovery)
-                                }
-                                if record.stagedArtifactRecovery == .retainedForRecovery {
-                                    Text("A staged artifact was retained after cleanup failed. Its path is intentionally not persisted in history; inspect the live failure notice before closing it.")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.warning)
-                                }
-                                if let warnings = record.backendNote {
-                                    LabeledContent("Warnings / backend details", value: warnings)
-                                }
-                                if let delivery = record.deliveryStatus {
-                                    LabeledContent("Delivery status", value: delivery.displayName)
-                                }
-                            }
-                            .font(.caption)
-                        }
-                        Spacer(minLength: 4)
-                        Button(role: .destructive) {
-                            downloadStore.deleteSigningHistoryRecord(record.id)
-                        } label: {
-                            Image(systemName: "trash")
-                        }
-                        .labelStyle(.iconOnly)
-                        .accessibilityLabel("Delete signing history entry")
-                    }
-                }
-                if !downloadStore.signingHistory.isEmpty
-                    || downloadStore.signingHistoryNotice != nil
-                {
-                    Button("Clear signing history", role: .destructive) {
-                        showingClearHistoryConfirmation = true
-                    }
-                }
-            } header: {
-                Text("Signing history")
-            } footer: {
-                Text("History contains public metadata only; private keys, passwords, P12 files, and profile contents are never saved here.")
-            }
-
-            Section {
-                Label(
-                    settingsStore.configuration.signingMode.displayName,
-                    systemImage: "signature")
-                Text("The selected mode is shared with install signing. Presets are stored in app configuration; signing credentials are never included.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Current selection")
-            }
+            modeSection
+            failurePolicySection
+            presetsSection
+            batchSection
+            historySection
+            SigningLiveLogView()
+            selectionSection
         }
         .fileImporter(
             isPresented: $showingIPAImporter,
@@ -336,6 +51,7 @@ struct SigningModeView: View {
             BatchSigningReviewView(
                 packages: preparedBatchPackages,
                 preparationWarnings: batchPreparationNotice?.components(separatedBy: "\n") ?? [])
+            .kagiEnvironment()
         }
         .alert("Batch preparation", isPresented: $showingBatchPreparationNotice) {
             Button("OK", role: .cancel) { showingBatchPreparationNotice = false }
@@ -380,6 +96,328 @@ struct SigningModeView: View {
         }
         .navigationTitle("Signing Mode")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Sections
+
+    // Each section is its own view: the whole form in one expression was
+    // more than the type checker would take in reasonable time.
+
+    @ViewBuilder
+    private var modeSection: some View {
+        Section {
+            Picker(
+                "Mode",
+                selection: Binding(
+                    get: { settingsStore.configuration.signingMode },
+                    set: { settingsStore.setSigningMode($0) })) {
+                ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selection.displayName)
+                        Text(selection.summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(selection)
+                }
+            }
+            .pickerStyle(.inline)
+        } header: {
+            Text("Signing backend")
+        } footer: {
+            Text(
+                "Auto is the default: it chooses Core, Native or Standard for each package and names the choice in the signing log before anything is written. Core runs Native first and may use Standard only when capability fallback is enabled explicitly; Standard and Native can also be selected directly. A backend that has started is never replaced mid-run."
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var failurePolicySection: some View {
+        Section {
+            Toggle(
+                "Allow capability fallback before signing",
+                isOn: Binding(
+                    get: { settingsStore.configuration.allowSigningFallback },
+                    set: { settingsStore.setSigningFallbackAllowed($0) }))
+            Text(
+                "This only resolves unsupported capability requests before signing begins. "
+                    + "Authorization, execution, and verification failures are terminal.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Failure policy")
+        }
+    }
+
+    @ViewBuilder
+    private var presetsSection: some View {
+        Section {
+            Button {
+                presetName = ""
+                showingSavePreset = true
+            } label: {
+                Label("Save current mode as preset", systemImage: "plus")
+            }
+            ForEach(settingsStore.configuration.signingPresets) { preset in
+                HStack {
+                    Button {
+                        do {
+                            try settingsStore.applySigningPreset(preset.id)
+                            presetError = nil
+                        } catch {
+                            presetError = error.localizedDescription
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(preset.name)
+                                .foregroundStyle(.primary)
+                            Text(
+                                preset.isApplicable
+                                    ? "\(preset.selection.displayName) · capability fallback \(preset.allowFallback ? "on" : "off")"
+                                    : "Unavailable or verification policy is invalid")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!preset.isApplicable)
+                    Spacer(minLength: 4)
+                    Menu {
+                        Button("Delete preset", role: .destructive) {
+                            do {
+                                try settingsStore.deleteSigningPreset(preset.id)
+                                presetError = nil
+                            } catch {
+                                presetError = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("Preset actions")
+                }
+            }
+            if settingsStore.configuration.signingPresets.isEmpty {
+                Text("Presets store backend selection and pre-signing capability fallback policy. Runtime failures remain terminal; signature and profile verification are mandatory.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Saved presets")
+        }
+    }
+
+    @ViewBuilder
+    private var batchSection: some View {
+        Section {
+            Button {
+                showingIPAImporter = true
+            } label: {
+                Label("Choose IPA files to review and sign", systemImage: "doc.badge.plus")
+            }
+            .disabled(isPreparingBatch)
+            if isPreparingBatch {
+                ProgressView("Inspecting selected packages…")
+            }
+            if let batchPreparationNotice {
+                Text(batchPreparationNotice)
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+            }
+            NavigationLink("Review batch package options") {
+                PackageOptionsSheet()
+            }
+            if let notice = downloadStore.signingBatchNotice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(downloadStore.signingBatchSummaries) { batch in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(batch.statusText)
+                        .font(.subheadline.weight(.medium))
+                    Text("\(batch.failed) failed · \(batch.cancelled) cancelled")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if batch.failed > 0 {
+                        Button("Retry failed packages only") {
+                            downloadStore.retryFailedSigningBatch(batch.id)
+                        }
+                        .font(.caption)
+                    }
+                }
+            }
+            ForEach(downloadStore.items.filter { $0.signingBatchID != nil }.suffix(40)) { item in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title)
+                            .lineLimit(1)
+                        Text(batchItemStatus(item))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if let progress = item.installProgress, item.state.isActive {
+                            ProgressView(value: progress.fraction)
+                            Text("\(Int(progress.fraction * 100))% · \(progress.detail ?? progress.stage.displayName)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if item.state.isActive {
+                        Button(role: .destructive) {
+                            downloadStore.cancel(id: item.id)
+                        } label: {
+                            Image(systemName: "xmark.circle")
+                        }
+                        .accessibilityLabel("Cancel signing job")
+                    } else if item.canRetry {
+                        Button("Retry") { downloadStore.retry(id: item.id) }
+                    }
+                }
+            }
+        } header: {
+            Text("Batch signing queue")
+        } footer: {
+            Text("Packages are signed serially through the existing Standard/Native selector and exported individually. One failure does not stop the remaining queue. A partial batch is never labeled successful.")
+        }
+    }
+
+    @ViewBuilder
+    private var historySection: some View {
+        Section {
+            if let notice = downloadStore.signingHistoryNotice {
+                Text(notice)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(downloadStore.signingHistory.prefix(40)) { record in
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.displayName ?? record.packageName)
+                            .font(.subheadline.weight(.medium))
+                        Text(historySubtitle(record))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if let failure = record.failureReason {
+                            Text(failure)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+                        if let recovery = record.recoverySuggestion {
+                            Text(recovery)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if let backendNote = record.backendNote {
+                            Text(backendNote)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        DisclosureGroup("Inspect signing report") {
+                            LabeledContent("Outcome", value: record.outcome.rawValue.capitalized)
+                            LabeledContent("Selected backend", value: record.backendName ?? "Not recorded")
+                            LabeledContent("Executed backend", value: record.executedBackendName ?? "Not recorded")
+                            LabeledContent("Signing identity", value: record.certificateName ?? "Not recorded")
+                            if let fingerprint = record.certificateFingerprint {
+                                LabeledContent("Certificate SHA-256", value: fingerprint)
+                                    .textSelection(.enabled)
+                            }
+                            LabeledContent("Main profile UUID", value: record.profileUUID ?? "Not recorded")
+                            if let assignments = record.profileAssignments, !assignments.isEmpty {
+                                Text("Main and nested app profile assignments")
+                                    .font(.caption.weight(.semibold))
+                                ForEach(assignments) { assignment in
+                                    LabeledContent {
+                                        Text(assignment.profileUUID)
+                                    } label: {
+                                        Text(assignment.bundleIdentifier)
+                                    }
+                                    .font(.caption)
+                                }
+                            }
+                            if let inventory = record.appBundleInventory, !inventory.isEmpty {
+                                LabeledContent("App bundle inventory", value: inventory.joined(separator: ", "))
+                            }
+                            if let count = record.signedImageCount {
+                                LabeledContent("Signed Mach-O images", value: "\(count)")
+                            }
+                            if let digest = record.inputPackageSHA256 {
+                                LabeledContent("Input package SHA-256", value: digest)
+                                    .textSelection(.enabled)
+                            }
+                            if let digest = record.deliveryArtifactSHA256 {
+                                LabeledContent("Output artifact SHA-256", value: digest)
+                                    .textSelection(.enabled)
+                            }
+                            LabeledContent("CodeDirectory page verification", value: verificationLabel(record.codeDirectoryVerification))
+                            LabeledContent("CMS signature verification", value: verificationLabel(record.cmsVerification))
+                            LabeledContent("CodeResources seal verification", value: verificationLabel(record.resourceSealVerification))
+                            LabeledContent("Entitlement authorization", value: verificationLabel(record.entitlementAuthorizationVerification))
+                            if let keys = record.requestedEntitlementKeys, !keys.isEmpty {
+                                LabeledContent("Requested entitlement keys", value: keys.joined(separator: ", "))
+                            }
+                            if let stage = record.failureStage {
+                                LabeledContent("Failure stage", value: stage)
+                            }
+                            if let failure = record.failureReason {
+                                LabeledContent("Failure detail", value: failure)
+                            }
+                            if let recovery = record.recoverySuggestion {
+                                LabeledContent("Recovery", value: recovery)
+                            }
+                            if record.stagedArtifactRecovery == .retainedForRecovery {
+                                Text("A staged artifact was retained after cleanup failed. Its path is intentionally not persisted in history; inspect the live failure notice before closing it.")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.warning)
+                            }
+                            if let warnings = record.backendNote {
+                                LabeledContent("Warnings / backend details", value: warnings)
+                            }
+                            if let delivery = record.deliveryStatus {
+                                LabeledContent("Delivery status", value: delivery.displayName)
+                            }
+                        }
+                        .font(.caption)
+                    }
+                    Spacer(minLength: 4)
+                    Button(role: .destructive) {
+                        downloadStore.deleteSigningHistoryRecord(record.id)
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .labelStyle(.iconOnly)
+                    .accessibilityLabel("Delete signing history entry")
+                }
+            }
+            if !downloadStore.signingHistory.isEmpty
+                || downloadStore.signingHistoryNotice != nil
+            {
+                Button("Clear signing history", role: .destructive) {
+                    showingClearHistoryConfirmation = true
+                }
+            }
+        } header: {
+            Text("Signing history")
+        } footer: {
+            Text("History contains public metadata only; private keys, passwords, P12 files, and profile contents are never saved here.")
+        }
+    }
+
+    @ViewBuilder
+    private var selectionSection: some View {
+        Section {
+            Label(
+                settingsStore.configuration.signingMode.displayName,
+                systemImage: "signature")
+            Text("The selected mode is shared with install signing. Presets are stored in app configuration; signing credentials are never included.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Current selection")
+        }
     }
 
     private func inspectBatchPackages(_ urls: [URL]) {

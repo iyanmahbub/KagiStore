@@ -1,0 +1,129 @@
+//
+//  AppDiagnosticLoggerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import XCTest
+
+@testable import KagiStoreKit
+
+/// The diagnostic screen is only as trustworthy as this ring: bounded, never
+/// duplicated, redacted before storage, and readable again after a relaunch.
+final class AppDiagnosticLoggerTests: XCTestCase {
+    func testClassificationPutsAnErrorInItsOwnBucketAndItsSubsystem() {
+        let record = DiagnosticRecord(
+            date: .now, level: .error, category: "portal", message: "resultCode 1100")
+        XCTAssertTrue(record.buckets.contains(.errors))
+        XCTAssertTrue(record.buckets.contains(.appleIDPortal))
+        XCTAssertFalse(record.buckets.contains(.signing))
+    }
+
+    func testSubsystemBucketsFollowTheWritersCategory() {
+        let cases: [(String, DiagnosticCategory)] = [
+            ("signing", .signing),
+            ("certificate", .signing),
+            ("ocsp", .signing),
+            ("portal", .appleIDPortal),
+            ("anisette", .appleIDPortal),
+            ("imports", .imports),
+            ("library", .imports),
+            ("network", .network),
+            ("download", .network),
+        ]
+        for (category, expected) in cases {
+            let record = DiagnosticRecord(
+                date: .now, level: .info, category: category, message: "x")
+            XCTAssertTrue(
+                record.buckets.contains(expected), "\(category) should land in \(expected)")
+        }
+    }
+
+    func testAllMatchesEverythingAndAHiddenLineStaysHidden() {
+        let record = DiagnosticRecord(date: .now, level: .info, category: "signing", message: "x")
+        XCTAssertTrue(record.matches(.all))
+        XCTAssertTrue(record.matches(.signing))
+        XCTAssertFalse(record.matches(.imports))
+    }
+
+    func testRingDropsTheOldestLinesAtCapacity() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        for index in 0..<70 {
+            await logger.record(.info, "runtime", "line \(index)")
+        }
+        let snapshot = await logger.snapshot()
+        XCTAssertEqual(snapshot.count, 64)
+        XCTAssertEqual(snapshot.first?.message, "line 6")
+        XCTAssertEqual(snapshot.last?.message, "line 69")
+    }
+
+    func testIngestIsIdempotent() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let entries = [
+            StoreLog.Entry(date: date, level: .notice, category: "portal", message: "1100"),
+            StoreLog.Entry(date: date.addingTimeInterval(1), level: .info, category: "signing", message: "signed"),
+        ]
+        let first = await logger.ingest(entries)
+        let second = await logger.ingest(entries)
+        XCTAssertEqual(first, 2)
+        XCTAssertEqual(second, 0)
+        let count = await logger.snapshot().count
+        XCTAssertEqual(count, 2)
+    }
+
+    func testExportIsFilterableAndNeverSilentlyEmpty() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        await logger.record(.info, "signing", "signed Mail")
+        await logger.record(.error, "imports", "package rejected")
+        let all = await logger.exportText()
+        XCTAssertTrue(all.contains("signed Mail"))
+        XCTAssertTrue(all.contains("package rejected"))
+        let imports = await logger.exportText(matching: .imports)
+        XCTAssertTrue(imports.contains("package rejected"))
+        XCTAssertFalse(imports.contains("signed Mail"))
+        let empty = AppDiagnosticLogger(capacity: 64)
+        let emptyText = await empty.exportText()
+        XCTAssertTrue(emptyText.contains("no matching lines"))
+    }
+
+    func testCountsCoverEveryFilter() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        await logger.record(.error, "portal", "refused")
+        let counts = await logger.counts()
+        XCTAssertEqual(counts[.all], 1)
+        XCTAssertEqual(counts[.errors], 1)
+        XCTAssertEqual(counts[.appleIDPortal], 1)
+        XCTAssertEqual(counts[.imports], 0)
+        XCTAssertNotNil(counts[.network])
+    }
+
+    func testSecretsAreRedactedBeforeStorage() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        let record = await logger.record(
+            .info, "apple", "signed in as person@example.com with token abcdef0123456789")
+        XCTAssertFalse(record.message.contains("person@example.com"))
+    }
+
+    func testRelaunchReadsTheLinesThePreviousLaunchWrote() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("diagnostics-\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("diagnostic-log.jsonl")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let first = AppDiagnosticLogger(capacity: 64, storageURL: file)
+        await first.record(.notice, "portal", "session expired")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        let second = AppDiagnosticLogger(capacity: 64)
+        await second.configure(storageURL: file)
+        let restored = await second.snapshot()
+        XCTAssertEqual(restored.map(\.message), ["session expired"])
+
+        await second.clear()
+        let third = AppDiagnosticLogger(capacity: 64)
+        await third.configure(storageURL: file)
+        let afterClear = await third.snapshot()
+        XCTAssertTrue(afterClear.isEmpty)
+    }
+}

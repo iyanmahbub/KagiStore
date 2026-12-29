@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore sources — feed format and publishing</title>
+<meta name="description" content="How to add a source feed to KagiStore, the JSON shape it reads, and what is validated before an app enters your catalog.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore sources — feed format and publishing">
+<meta property="og:description" content="How to add a source feed to KagiStore, the JSON shape it reads, and what is validated before an app enters your catalog.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/sources.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KagiStore sources — feed format and publishing">
+<meta name="twitter:description" content="How to add a source feed to KagiStore, the JSON shape it reads, and what is validated before an app enters your catalog.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/sources.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Discover section" data-section="discover">
+  <div class="shell section-nav-inner">
+        <a href="apps.html">Apps</a>
+        <a href="games.html">Games</a>
+        <a href="collections.html">Collections</a>
+        <a href="sources.html" aria-current="page">Sources</a>
+        <a href="releases.html">Releases</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Sources</p>
+  <h1>Sources and feeds</h1>
+  <p class="lead">
+    A source is a JSON document that lists apps and their releases. KagiStore
+    reads it, verifies the URLs, and merges it into your catalog.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Add a source</h2>
+    <ol class="steps">
+      <li>
+        <h3>Copy the feed URL</h3>
+        <p>
+          The project's own feed is
+          <code id="feed-url-inline" data-branding-text="feedURL">source.json</code>.
+        </p>
+      </li>
+      <li>
+        <h3>Open Apps → Sources</h3>
+        <p>
+          Paste the URL and save. KagiStore fetches the feed over HTTPS,
+          validates it, and reports what it found before adding anything to the
+          catalog.
+        </p>
+      </li>
+      <li>
+        <h3>Refresh</h3>
+        <p>
+          Sources refresh on the schedule you choose. A manual refresh is always
+          available from the same screen.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section alt" id="format">
+  <div class="shell">
+    <h2>Feed format</h2>
+    <p class="section-lead">
+      KagiStore reads its own shape and the widely used community feed shape.
+      Both are plain JSON over HTTPS.
+    </p>
+    <div class="grid two">
+      <article class="card">
+        <h3>KagiStore native</h3>
+        <pre class="code"><code>{
+  "name": "My source",
+  "identifier": "com.example.feed",
+  "apps": [
+    {
+      "name": "Example",
+      "bundleIdentifier": "com.example.app",
+      "developerName": "Example",
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "1",
+          "downloadURL": "https://example.com/Example.ipa",
+          "sizeInBytes": 1234567
+        }
+      ]
+    }
+  ],
+  "news": []
+}</code></pre>
+      </article>
+      <article class="card">
+        <h3>What is validated</h3>
+        <ul class="checks">
+          <li>Every app URL must be HTTPS.</li>
+          <li>A feed must parse to a known shape; unknown shapes are rejected.</li>
+          <li>Duplicate bundle identifiers are merged, keeping the newest version.</li>
+          <li>Publisher attribution is kept with each app, and never guessed.</li>
+          <li>Nothing is downloaded until you choose to install it.</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="links">
+  <div class="shell">
+    <h2>Links, injected files and copies</h2>
+    <p class="section-lead">
+      Three things a feed cannot express, and how each of them is done without a computer.
+    </p>
+    <div class="grid three">
+      <article class="card">
+        <h3>Add a source from a link</h3>
+        <p>
+          An app or a page can hand KagiStore a feed without asking you to type it:
+          <code>kagistore://source?url=&lt;encoded feed address&gt;</code>. The
+          <a href="index.html">front page</a> uses the same link for its
+          <em>Add KagiStore Source</em> button, and the
+          <a href="links.html">link builder</a> writes one for any feed.
+        </p>
+        <p class="hint">
+          The link carries the address, nothing else. KagiStore still fetches the
+          feed over HTTPS and still shows you what it found before adding it.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Tweak injection</h3>
+        <p>
+          A package you sign can carry extra payloads: <code>.dylib</code>,
+          <code>.framework</code>, <code>.bundle</code>, <code>.deb</code> and
+          <code>.appex</code>. Extension bundles go into <code>PlugIns</code>, and
+          everything else is placed where the loader will find it.
+        </p>
+        <p class="hint">
+          One payload is capped at 64 MiB and a build accepts at most 200 of them,
+          so a mistake is refused instead of filling the device.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Cloning an app</h3>
+        <p>
+          A clone is a copy with its own bundle identifier suffix and display name,
+          so two copies can live side by side with separate data. Cloning a batch
+          applies one suffix rule to every app you select.
+        </p>
+        <p class="hint">
+          The copy is signed with your certificate and installed like any other
+          package. It is not a second purchase or a second account.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="own">
+  <div class="shell">
+    <h2>Publishing your own feed</h2>
+    <p>
+      Any static HTTPS host works. Write the JSON, serve it with
+      <code>application/json</code>, and keep the package URLs on the same
+      origin or on a host that sends permissive CORS headers if you want
+      progress reporting to be accurate. Sign your packages before publishing
+      them: a feed that points at an unsigned IPA will install nothing.
+    </p>
+    <p class="fineprint">
+      Do not put credentials, provisioning profiles or private keys in a feed.
+      They are public documents.
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Discover</p>
+    <a class="button primary" href="releases.html">Next: Releases</a>
+    <a class="button ghost" href="apps.html">Apps</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

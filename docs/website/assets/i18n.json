@@ -1,0 +1,741 @@
+{
+  "default": "en",
+  "note": "Section labels are translated where a translation is certain; a language without a label falls back to English rather than to a guess, and the note in the footer says so. Page text stays in English.",
+  "keys": [
+    "overview",
+    "discover",
+    "install",
+    "developer",
+    "manage",
+    "tools",
+    "download",
+    "loopback",
+    "shortcuts",
+    "help",
+    "terms",
+    "trust",
+    "trustLink",
+    "heroTitle",
+    "heroLead",
+    "ctaInstall",
+    "ctaWizard",
+    "ctaDownload",
+    "chipBackends",
+    "chipNoPc",
+    "chipIos",
+    "chipVault",
+    "featuresTitle",
+    "featuresLead",
+    "bentoBackendsTitle",
+    "installTitle",
+    "step1Title",
+    "step2Title",
+    "step3Title",
+    "step4Title",
+    "connectivityTitle",
+    "toolsTitle",
+    "faqTitle"
+  ],
+  "languages": [
+    {
+      "code": "en",
+      "english": "English",
+      "name": "English",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Overview",
+        "discover": "Discover",
+        "install": "Install",
+        "developer": "Signing & Developer",
+        "manage": "Manage",
+        "tools": "Tools & Help",
+        "download": "Download"
+      }
+    },
+    {
+      "code": "bn",
+      "english": "Bengali",
+      "name": "বাংলা",
+      "dir": "ltr",
+      "strings": {
+        "overview": "সংক্ষিপ্ত বিবরণ",
+        "discover": "আবিষ্কার",
+        "install": "ইনস্টল",
+        "developer": "সাইনিং ও ডেভেলপার",
+        "manage": "পরিচালনা",
+        "tools": "সরঞ্জাম ও সহায়তা",
+        "download": "ডাউনলোড",
+        "loopback": "লুপব্যাক",
+        "shortcuts": "শর্টকাট",
+        "help": "সহায়তা",
+        "terms": "শর্তাবলি",
+        "trust": "সরাসরি Apple প্রমাণীকরণ · কোনো বাহ্যিক সার্ভার নেই",
+        "trustLink": "এটি কীভাবে কাজ করে",
+        "heroLead": "আপনার বেছে নেওয়া সূত্রগুলো এক ক্যাটালগে মিলিত হয়, আপনার নিজের সার্টিফিকেট দিয়ে প্যাকেজ সাইন হয়, আর ইনস্টল হয় ফোনেই — কোনো সাবস্ক্রিপশন নেই, মাঝখানে আমাদের কোনো অ্যাকাউন্ট নেই, iOS 27-এ কম্পিউটারও লাগে না।",
+        "ctaInstall": "চার ধাপে ইনস্টল করুন",
+        "ctaWizard": "উইজার্ডে বেছে নিন",
+        "ctaDownload": "প্যাকেজ ডাউনলোড",
+        "chipBackends": "৪টি সাইনিং ব্যাকএন্ড",
+        "chipNoPc": "iOS 27-এ ০টি কম্পিউটার",
+        "chipIos": "iOS ১৭.৪ ও পরবর্তী",
+        "chipVault": "অন-ডিভাইস AES-256 ভল্ট",
+        "featuresTitle": "সাইডলোডিংয়ের পুরো চক্র, একটি অ্যাপে",
+        "featuresLead": "সূত্র থেকে ইনস্টল করা অ্যাপ পর্যন্ত, সবকিছু ফোনেই — নিরাপত্তার সিদ্ধান্ত যেখানে থাকা উচিত, সেখানেই: আপনার কাছে ও iOS-এর কাছে। প্রতিটি কার্ড বলে এই বিল্ডটি কী করে; যেখানে সীমাবদ্ধতা আছে, কার্ডটি সেই সীমাবদ্ধতার নামও দেয়।",
+        "bentoBackendsTitle": "চারটি সাইনিং ব্যাকএন্ড",
+        "installTitle": "চার ধাপে ইনস্টল করুন",
+        "step1Title": "শেল ও লুপব্যাক ক্লায়েন্ট ইনস্টল করুন",
+        "step2Title": "ডেভেলপার মোড চালু করুন",
+        "step3Title": "বুটস্ট্র্যাপার চালান, তারপর সাইন ইন করুন",
+        "step4Title": "ডেভেলপারকে বিশ্বাস করুন, তারপর অ্যাপটি খুলুন",
+        "connectivityTitle": "লুপব্যাক ব্রিজ কী বহন করে",
+        "toolsTitle": "বাকি কাজের জন্য তিনটি টুল",
+        "faqTitle": "এরর কোডগুলোর অর্থ"
+      }
+    },
+    {
+      "code": "ar",
+      "english": "Arabic",
+      "name": "العربية",
+      "dir": "rtl",
+      "strings": {
+        "overview": "نظرة عامة",
+        "discover": "اكتشف",
+        "install": "التثبيت",
+        "developer": "التوقيع والتطوير",
+        "manage": "الإدارة",
+        "tools": "الأدوات والمساعدة",
+        "download": "تنزيل"
+      }
+    },
+    {
+      "code": "es",
+      "english": "Spanish",
+      "name": "Español",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Descripción general",
+        "discover": "Descubrir",
+        "install": "Instalar",
+        "developer": "Firma y desarrollo",
+        "manage": "Gestionar",
+        "tools": "Herramientas y ayuda",
+        "download": "Descargar"
+      }
+    },
+    {
+      "code": "fr",
+      "english": "French",
+      "name": "Français",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Présentation",
+        "discover": "Découvrir",
+        "install": "Installer",
+        "developer": "Signature et développement",
+        "manage": "Gérer",
+        "tools": "Outils et aide",
+        "download": "Télécharger"
+      }
+    },
+    {
+      "code": "de",
+      "english": "German",
+      "name": "Deutsch",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Überblick",
+        "discover": "Entdecken",
+        "install": "Installieren",
+        "developer": "Signieren und entwickeln",
+        "manage": "Verwalten",
+        "tools": "Werkzeuge und Hilfe",
+        "download": "Laden"
+      }
+    },
+    {
+      "code": "hi",
+      "english": "Hindi",
+      "name": "हिन्दी",
+      "dir": "ltr",
+      "strings": {
+        "overview": "अवलोकन",
+        "discover": "खोजें",
+        "install": "इंस्टॉल",
+        "developer": "साइनिंग और डेवलपर",
+        "manage": "प्रबंधन",
+        "tools": "टूल और सहायता",
+        "download": "डाउनलोड"
+      }
+    },
+    {
+      "code": "ru",
+      "english": "Russian",
+      "name": "Русский",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Обзор",
+        "discover": "Обнаружить",
+        "install": "Установка",
+        "developer": "Подпись и разработка",
+        "manage": "Управление",
+        "tools": "Инструменты и помощь",
+        "download": "Скачать"
+      }
+    },
+    {
+      "code": "zh",
+      "english": "Chinese (Simplified)",
+      "name": "简体中文",
+      "dir": "ltr",
+      "strings": {
+        "overview": "概览",
+        "discover": "发现",
+        "install": "安装",
+        "developer": "签名与开发",
+        "manage": "管理",
+        "tools": "工具与帮助",
+        "download": "下载"
+      }
+    },
+    {
+      "code": "ja",
+      "english": "Japanese",
+      "name": "日本語",
+      "dir": "ltr",
+      "strings": {
+        "overview": "概要",
+        "discover": "見つける",
+        "install": "インストール",
+        "developer": "署名と開発",
+        "manage": "管理",
+        "tools": "ツールとヘルプ",
+        "download": "ダウンロード"
+      }
+    },
+    {
+      "code": "ko",
+      "english": "Korean",
+      "name": "한국어",
+      "dir": "ltr",
+      "strings": {
+        "overview": "개요",
+        "discover": "둘러보기",
+        "install": "설치",
+        "developer": "서명 및 개발",
+        "manage": "관리",
+        "tools": "도구 및 도움말",
+        "download": "다운로드"
+      }
+    },
+    {
+      "code": "tr",
+      "english": "Turkish",
+      "name": "Türkçe",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Genel bakış",
+        "discover": "Keşfet",
+        "install": "Yükle",
+        "developer": "İmzalama ve geliştirme",
+        "manage": "Yönet",
+        "tools": "Araçlar ve yardım",
+        "download": "İndir"
+      }
+    },
+    {
+      "code": "pt",
+      "english": "Portuguese",
+      "name": "Português",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Visão geral",
+        "discover": "Descobrir",
+        "install": "Instalar",
+        "developer": "Assinatura e desenvolvimento",
+        "manage": "Gerenciar",
+        "tools": "Ferramentas e ajuda",
+        "download": "Baixar"
+      }
+    },
+    {
+      "code": "it",
+      "english": "Italian",
+      "name": "Italiano",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Panoramica",
+        "discover": "Scopri",
+        "install": "Installa",
+        "developer": "Firma e sviluppo",
+        "manage": "Gestisci",
+        "tools": "Strumenti e aiuto",
+        "download": "Scarica"
+      }
+    },
+    {
+      "code": "nl",
+      "english": "Dutch",
+      "name": "Nederlands",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Overzicht",
+        "discover": "Ontdekken",
+        "install": "Installeren",
+        "developer": "Ondertekenen en ontwikkelen",
+        "manage": "Beheren",
+        "tools": "Hulpmiddelen en hulp",
+        "download": "Downloaden"
+      }
+    },
+    {
+      "code": "pl",
+      "english": "Polish",
+      "name": "Polski",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Przegląd",
+        "discover": "Odkrywaj",
+        "install": "Zainstaluj",
+        "developer": "Podpisywanie i tworzenie",
+        "manage": "Zarządzaj",
+        "tools": "Narzędzia i pomoc",
+        "download": "Pobierz"
+      }
+    },
+    {
+      "code": "uk",
+      "english": "Ukrainian",
+      "name": "Українська",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Огляд",
+        "discover": "Знайти",
+        "install": "Встановлення",
+        "developer": "Підпис і розробка",
+        "manage": "Керування",
+        "tools": "Інструменти й довідка",
+        "download": "Завантажити"
+      }
+    },
+    {
+      "code": "fa",
+      "english": "Persian",
+      "name": "فارسی",
+      "dir": "rtl",
+      "strings": {
+        "overview": "نمای کلی",
+        "discover": "کشف",
+        "install": "نصب",
+        "developer": "امضا و توسعه",
+        "manage": "مدیریت",
+        "tools": "ابزارها و راهنما",
+        "download": "دانلود"
+      }
+    },
+    {
+      "code": "ur",
+      "english": "Urdu",
+      "name": "اردو",
+      "dir": "rtl",
+      "strings": {
+        "overview": "جائزہ",
+        "discover": "دریافت",
+        "install": "انسٹال",
+        "developer": "دستخط اور ڈویلپر",
+        "manage": "انتظام",
+        "tools": "ٹولز اور مدد",
+        "download": "ڈاؤن لوڈ"
+      }
+    },
+    {
+      "code": "he",
+      "english": "Hebrew",
+      "name": "עברית",
+      "dir": "rtl",
+      "strings": {
+        "overview": "סקירה",
+        "discover": "גילוי",
+        "install": "התקנה",
+        "developer": "חתימה ופיתוח",
+        "manage": "ניהול",
+        "tools": "כלים ועזרה",
+        "download": "הורדה"
+      }
+    },
+    {
+      "code": "id",
+      "english": "Indonesian",
+      "name": "Bahasa Indonesia",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Ringkasan",
+        "discover": "Jelajahi",
+        "install": "Pasang",
+        "developer": "Penandatanganan & Pengembang",
+        "manage": "Kelola",
+        "tools": "Alat & Bantuan",
+        "download": "Unduh"
+      }
+    },
+    {
+      "code": "vi",
+      "english": "Vietnamese",
+      "name": "Tiếng Việt",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Tổng quan",
+        "discover": "Khám phá",
+        "install": "Cài đặt",
+        "developer": "Ký và phát triển",
+        "manage": "Quản lý",
+        "tools": "Công cụ & Trợ giúp",
+        "download": "Tải xuống"
+      }
+    },
+    {
+      "code": "th",
+      "english": "Thai",
+      "name": "ไทย",
+      "dir": "ltr",
+      "strings": {
+        "overview": "ภาพรวม",
+        "discover": "ค้นพบ",
+        "install": "ติดตั้ง",
+        "developer": "การลงนามและนักพัฒนา",
+        "manage": "จัดการ",
+        "tools": "เครื่องมือและความช่วยเหลือ",
+        "download": "ดาวน์โหลด"
+      }
+    },
+    {
+      "code": "ms",
+      "english": "Malay",
+      "name": "Bahasa Melayu",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Gambaran keseluruhan",
+        "discover": "Terokai",
+        "install": "Pasang",
+        "developer": "Tandatangan & Pembangun",
+        "manage": "Urus",
+        "tools": "Alat & Bantuan",
+        "download": "Muat turun"
+      }
+    },
+    {
+      "code": "fil",
+      "english": "Filipino",
+      "name": "Filipino",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Pangkalahatang-ideya",
+        "discover": "Tumuklas",
+        "install": "I-install",
+        "developer": "Pag-sign at Developer",
+        "manage": "Pamahalaan",
+        "tools": "Mga Tool at Tulong",
+        "download": "I-download"
+      }
+    },
+    {
+      "code": "sv",
+      "english": "Swedish",
+      "name": "Svenska",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Översikt",
+        "discover": "Upptäck",
+        "install": "Installera",
+        "developer": "Signering och utveckling",
+        "manage": "Hantera",
+        "tools": "Verktyg och hjälp",
+        "download": "Ladda ner"
+      }
+    },
+    {
+      "code": "da",
+      "english": "Danish",
+      "name": "Dansk",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Oversigt",
+        "discover": "Opdag",
+        "install": "Installer",
+        "developer": "Signering og udvikling",
+        "manage": "Administrer",
+        "tools": "Værktøjer og hjælp",
+        "download": "Download"
+      }
+    },
+    {
+      "code": "nb",
+      "english": "Norwegian",
+      "name": "Norsk bokmål",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Oversikt",
+        "discover": "Oppdag",
+        "install": "Installer",
+        "developer": "Signering og utvikling",
+        "manage": "Administrer",
+        "tools": "Verktøy og hjelp",
+        "download": "Last ned"
+      }
+    },
+    {
+      "code": "fi",
+      "english": "Finnish",
+      "name": "Suomi",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Yleiskatsaus",
+        "discover": "Löydä",
+        "install": "Asenna",
+        "developer": "Allekirjoitus ja kehitys",
+        "manage": "Hallitse",
+        "tools": "Työkalut ja ohje",
+        "download": "Lataa"
+      }
+    },
+    {
+      "code": "cs",
+      "english": "Czech",
+      "name": "Čeština",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Přehled",
+        "discover": "Objevovat",
+        "install": "Instalace",
+        "developer": "Podepisování a vývoj",
+        "manage": "Správa",
+        "tools": "Nástroje a nápověda",
+        "download": "Stáhnout"
+      }
+    },
+    {
+      "code": "sk",
+      "english": "Slovak",
+      "name": "Slovenčina",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Prehľad",
+        "discover": "Objavovať",
+        "install": "Inštalácia",
+        "developer": "Podpisovanie a vývoj",
+        "manage": "Správa",
+        "tools": "Nástroje a pomoc",
+        "download": "Stiahnuť"
+      }
+    },
+    {
+      "code": "hu",
+      "english": "Hungarian",
+      "name": "Magyar",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Áttekintés",
+        "discover": "Felfedezés",
+        "install": "Telepítés",
+        "developer": "Aláírás és fejlesztés",
+        "manage": "Kezelés",
+        "tools": "Eszközök és súgó",
+        "download": "Letöltés"
+      }
+    },
+    {
+      "code": "ro",
+      "english": "Romanian",
+      "name": "Română",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Prezentare generală",
+        "discover": "Descoperă",
+        "install": "Instalare",
+        "developer": "Semnare și dezvoltare",
+        "manage": "Gestionare",
+        "tools": "Instrumente și ajutor",
+        "download": "Descarcă"
+      }
+    },
+    {
+      "code": "el",
+      "english": "Greek",
+      "name": "Ελληνικά",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Επισκόπηση",
+        "discover": "Ανακάλυψη",
+        "install": "Εγκατάσταση",
+        "developer": "Υπογραφή και ανάπτυξη",
+        "manage": "Διαχείριση",
+        "tools": "Εργαλεία και βοήθεια",
+        "download": "Λήψη"
+      }
+    },
+    {
+      "code": "bg",
+      "english": "Bulgarian",
+      "name": "Български",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Преглед",
+        "discover": "Откриване",
+        "install": "Инсталиране",
+        "developer": "Подписване и разработка",
+        "manage": "Управление",
+        "tools": "Инструменти и помощ",
+        "download": "Изтегляне"
+      }
+    },
+    {
+      "code": "hr",
+      "english": "Croatian",
+      "name": "Hrvatski",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Pregled",
+        "discover": "Otkrij",
+        "install": "Instalacija",
+        "developer": "Potpisivanje i razvoj",
+        "manage": "Upravljanje",
+        "tools": "Alati i pomoć",
+        "download": "Preuzmi"
+      }
+    },
+    {
+      "code": "sr",
+      "english": "Serbian",
+      "name": "Српски",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Преглед",
+        "discover": "Откриј",
+        "install": "Инсталација",
+        "developer": "Потписивање и развој",
+        "manage": "Управљање",
+        "tools": "Алати и помоћ",
+        "download": "Преузми"
+      }
+    },
+    {
+      "code": "sl",
+      "english": "Slovenian",
+      "name": "Slovenščina",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Pregled",
+        "discover": "Odkrij",
+        "install": "Namestitev",
+        "developer": "Podpisovanje in razvoj",
+        "manage": "Upravljanje",
+        "tools": "Orodja in pomoč",
+        "download": "Prenesi"
+      }
+    },
+    {
+      "code": "lt",
+      "english": "Lithuanian",
+      "name": "Lietuvių",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Apžvalga",
+        "discover": "Atrasti",
+        "install": "Įdiegimas",
+        "developer": "Pasirašymas ir kūrimas",
+        "manage": "Tvarkyti",
+        "tools": "Įrankiai ir pagalba",
+        "download": "Atsisiųsti"
+      }
+    },
+    {
+      "code": "lv",
+      "english": "Latvian",
+      "name": "Latviešu",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Pārskats",
+        "discover": "Atklāt",
+        "install": "Instalēšana",
+        "developer": "Parakstīšana un izstrāde",
+        "manage": "Pārvaldīt",
+        "tools": "Rīki un palīdzība",
+        "download": "Lejupielādēt"
+      }
+    },
+    {
+      "code": "et",
+      "english": "Estonian",
+      "name": "Eesti",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Ülevaade",
+        "discover": "Avasta",
+        "install": "Installimine",
+        "developer": "Allkirjastamine ja arendus",
+        "manage": "Halda",
+        "tools": "Tööriistad ja abi",
+        "download": "Laadi alla"
+      }
+    },
+    {
+      "code": "ca",
+      "english": "Catalan",
+      "name": "Català",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Vista general",
+        "discover": "Descobreix",
+        "install": "Instal·la",
+        "developer": "Signatura i desenvolupament",
+        "manage": "Gestiona",
+        "tools": "Eines i ajuda",
+        "download": "Baixa"
+      }
+    },
+    {
+      "code": "ta",
+      "english": "Tamil",
+      "name": "தமிழ்",
+      "dir": "ltr",
+      "strings": {
+        "overview": "கண்ணோட்டம்",
+        "discover": "கண்டறி",
+        "install": "நிறுவு",
+        "developer": "கையொப்பம் மற்றும் உருவாக்கம்",
+        "manage": "நிர்வகி",
+        "tools": "கருவிகள் மற்றும் உதவி",
+        "download": "பதிவிறக்கு"
+      }
+    },
+    {
+      "code": "te",
+      "english": "Telugu",
+      "name": "తెలుగు",
+      "dir": "ltr",
+      "strings": {
+        "overview": "అవలోకనం",
+        "discover": "కనుగొనండి",
+        "install": "ఇన్‌స్టాల్",
+        "developer": "సంతకం మరియు డెవలపర్",
+        "manage": "నిర్వహించండి",
+        "tools": "సాధనాలు మరియు సహాయం",
+        "download": "డౌన్‌లోడ్"
+      }
+    },
+    {
+      "code": "sw",
+      "english": "Swahili",
+      "name": "Kiswahili",
+      "dir": "ltr",
+      "strings": {
+        "overview": "Muhtasari",
+        "discover": "Gundua",
+        "install": "Sakinisha",
+        "developer": "Kutia sahihi na Msanidi",
+        "manage": "Dhibiti",
+        "tools": "Zana na Msaada",
+        "download": "Pakua"
+      }
+    }
+  ]
+}

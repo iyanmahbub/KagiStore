@@ -1,0 +1,174 @@
+//
+//  RemotePairingQUICDatagramTransport.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+
+import Foundation
+#if canImport(Network)
+@preconcurrency import Network
+
+/// Adapts a Network.framework connection that has already been configured as
+/// a QUIC DATAGRAM flow. The connection must not be a QUIC stream or TCP stream.
+public final class RemotePairingQUICDatagramTransport:
+    RemotePairingCDTunnelPacketTransport, @unchecked Sendable {
+
+    public enum TransportError: Error, Equatable, Sendable {
+        case invalidDatagramLimit
+        case alreadyStarted
+        case notReady
+        case connectionClosed
+        case emptyDatagram
+        case datagramTooLarge
+    }
+
+    private enum State {
+        case idle
+        case connecting
+        case ready
+        case closed
+        case failed
+    }
+
+    private let connection: NWConnection
+    private let queue: DispatchQueue
+    private let maximumDatagramSize: Int
+    private let lock = NSLock()
+    private var state: State = .idle
+    private var readyContinuation: CheckedContinuation<Void, Error>?
+
+    /// Inject a connection configured by the caller for QUIC DATAGRAM semantics.
+    /// Authentication, ALPN and endpoint selection remain the caller's
+    /// responsibility; this adapter never silently substitutes a byte stream.
+    public init(
+        connection: NWConnection,
+        maximumDatagramSize: Int,
+        queue: DispatchQueue = DispatchQueue(
+            label: "app.kagistore.remote-pairing.quic-datagrams",
+            qos: .userInitiated
+        )
+    ) throws {
+        guard (1_280...65_507).contains(maximumDatagramSize) else {
+            throw TransportError.invalidDatagramLimit
+        }
+        self.connection = connection
+        self.maximumDatagramSize = maximumDatagramSize
+        self.queue = queue
+    }
+
+    public func connect() async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            guard state == .idle else {
+                lock.unlock()
+                continuation.resume(throwing: TransportError.alreadyStarted)
+                return
+            }
+            state = .connecting
+            readyContinuation = continuation
+            lock.unlock()
+
+            connection.stateUpdateHandler = { [weak self] newState in
+                self?.handle(newState)
+            }
+            connection.start(queue: queue)
+        }
+    }
+
+    public func sendPacket(_ packet: Data) async throws {
+        guard !packet.isEmpty else { throw TransportError.emptyDatagram }
+        guard packet.count <= maximumDatagramSize else {
+            throw TransportError.datagramTooLarge
+        }
+        lock.lock()
+        let isReady = state == .ready
+        lock.unlock()
+        guard isReady else { throw TransportError.notReady }
+
+        try await withCheckedThrowingContinuation { continuation in
+            connection.send(
+                content: packet,
+                contentContext: .defaultMessage,
+                isComplete: true,
+                completion: .contentProcessed { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            )
+        }
+    }
+
+    public func receivePacket() async throws -> Data? {
+        lock.lock()
+        let isReady = state == .ready
+        lock.unlock()
+        guard isReady else { throw TransportError.notReady }
+
+        return try await withCheckedThrowingContinuation { continuation in
+            connection.receiveMessage { content, _, isComplete, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let content, !content.isEmpty {
+                    guard content.count <= self.maximumDatagramSize else {
+                        continuation.resume(throwing: TransportError.datagramTooLarge)
+                        return
+                    }
+                    continuation.resume(returning: content)
+                } else if isComplete {
+                    continuation.resume(returning: nil)
+                } else {
+                    continuation.resume(throwing: TransportError.emptyDatagram)
+                }
+            }
+        }
+    }
+
+    public func close() async {
+        lock.lock()
+        guard state != .closed else {
+            lock.unlock()
+            return
+        }
+        state = .closed
+        let continuation = readyContinuation
+        readyContinuation = nil
+        lock.unlock()
+        connection.cancel()
+        continuation?.resume(throwing: TransportError.connectionClosed)
+    }
+
+    private func handle(_ newState: NWConnection.State) {
+        lock.lock()
+        guard state == .connecting else {
+            lock.unlock()
+            return
+        }
+        switch newState {
+        case .ready:
+            state = .ready
+            let continuation = readyContinuation
+            readyContinuation = nil
+            lock.unlock()
+            continuation?.resume()
+        case .failed:
+            state = .failed
+            let continuation = readyContinuation
+            readyContinuation = nil
+            lock.unlock()
+            continuation?.resume(throwing: TransportError.connectionClosed)
+        case .cancelled:
+            state = .closed
+            let continuation = readyContinuation
+            readyContinuation = nil
+            lock.unlock()
+            continuation?.resume(throwing: TransportError.connectionClosed)
+        default:
+            lock.unlock()
+        }
+    }
+}
+#endif

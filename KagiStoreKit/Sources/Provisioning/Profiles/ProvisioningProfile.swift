@@ -190,9 +190,8 @@ public struct ProvisioningProfile: Sendable {
     /// Exact App IDs and both full (`PREFIX.*`) and scoped
     /// (`PREFIX.com.example.*`) wildcard patterns are interpreted relative
     /// to the profile's App ID prefix—not its TeamIdentifier. The
-    /// prefix-aware wildcard rule is adapted from `ProfileFitness.permits`
-    /// in dylldev/wax-signer (Apache-2.0); attribution and license copy are
-    /// recorded in the repository NOTICE and KagiStoreKit/Dependencies.
+    /// prefix-aware wildcard rule is evaluated against the App ID prefix
+    /// independently from the team identifier.
     public func covers(bundleIdentifier: String) -> Bool {
         guard let identifier = applicationIdentifier,
             let prefix = applicationIdentifierPrefix

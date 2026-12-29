@@ -29,6 +29,8 @@ private struct SigningStoreLoadSnapshot: Sendable {
     let nativeAppleSessions: [AppleIDNativeSession]
     let activeNativeAppleAccountIdentifier: String?
     let activeAccountID: String?
+    /// Per-app account choices, restored with the sessions they point at.
+    let perAppAccountIDs: [String: String]
     let warnings: [String]
 }
 
@@ -59,6 +61,42 @@ final class SigningStore: ObservableObject {
     /// The session operations run against, by Apple ID email.
     @Published private(set) var activeAccountID: String?
 
+    /// Which account signs which app. One default plus overrides, because a
+    /// person can hold two Apple IDs and swapping the global selection before
+    /// every refresh is how the wrong account ends up signing the wrong package.
+    @Published private(set) var perAppAccountIDs: [String: String] = [:]
+
+    /// The preference in force: the active account as default, with overrides.
+    var accountPreference: SigningAccountPreference {
+        SigningAccountPreference(
+            defaultAccountID: activeAccountID, perApp: perAppAccountIDs)
+    }
+
+    /// The account offered for an app, and where that choice came from.
+    func signingAccount(
+        forApp bundleIdentifier: String
+    ) -> (accountID: String?, source: SigningAccountPreference.Source) {
+        accountPreference.selection(
+            for: bundleIdentifier,
+            available: Set(accounts.map(\.appleIDEmail))
+        )
+    }
+
+    /// Pins an app to one account, or clears the pin when `appleID` is nil.
+    func setSigningAccount(_ appleID: String?, forApp bundleIdentifier: String) {
+        guard !bundleIdentifier.isEmpty else { return }
+        if let appleID, !appleID.isEmpty,
+            !accounts.contains(where: { $0.appleIDEmail == appleID })
+        {
+            lastError = "That account is not signed in on this device."
+            return
+        }
+        var preference = accountPreference
+        preference.setAccount(appleID, for: bundleIdentifier)
+        perAppAccountIDs = preference.perApp
+        persistAccounts()
+    }
+
     /// The session currently in effect, if any.
     var account: AccountSession? {
         accounts.first { $0.appleIDEmail == activeAccountID }
@@ -77,18 +115,116 @@ final class SigningStore: ObservableObject {
 
     private let vault: CredentialVault
     private let nativeAppleAuthorizer: GrandSlamNativeAppleAccountAuthorizer
+    /// The Developer Portal half of an Apple ID session: devices, App IDs, and
+    /// the seven-day development profile.
+    let developerPortal: AppleDeveloperPortalClient
     private var pendingNativeChallenge: NativeAppleTwoFactorChallenge?
     private let log: StoreLog
     private let profilesDirectory: URL
     private let identityIndexKey = "identities"
     private var didLoad = false
 
-    init(vault: CredentialVault, log: StoreLog = .shared) {
+    /// Whether a failed pipeline may be replaced by the next capable one.
+    ///
+    /// Off, and off is the runtime rule this project already keeps: once signing starts, a
+    /// failure is terminal, so a second pipeline cannot mask an authorization or
+    /// verification error with a signature nobody asked for. A caller that wants the
+    /// capability walk opts in per call.
+    var allowPipelineFallback = false
+    /// Why the last routed attempt chose what it chose, or why it refused.
+    @Published private(set) var pipelineDiagnostics: [String] = []
+    /// The next step for the most recent failure, when one can be named.
+    @Published private(set) var lastRemedy: String?
+    /// What the Developer Portal says this team holds, read with the signed-in
+    /// Apple ID session. Empty until the user asks for a refresh.
+    @Published private(set) var portalAppIDs: [AppleDeveloperPortalClient.AppID] = []
+    @Published private(set) var portalDevices: [AppleDeveloperPortalClient.Device] = []
+    @Published private(set) var portalUsageUpdatedAt: Date?
+    @Published private(set) var portalUsageError: String?
+    /// When Apple's portal asked KagiStore to pause, the deadline the countdown
+    /// reads. Cleared on the next accepted call.
+    @Published private(set) var serviceBusyUntil: Date?
+    @Published private(set) var isRefreshingPortalUsage = false
+    /// Set when the portal refused the Apple ID token (`resultCode` 1100) even
+    /// after the machine identity was regenerated. The UI answers it with a
+    /// pre-filled sign-in sheet, never with Apple's raw sentence.
+    @Published private(set) var expiredAppleAccountEmail: String?
+
+    /// The signers the router may select between, in the order it ranks them.
+    private let pipelineSigners: [any CodeSigner]
+
+    init(
+        vault: CredentialVault,
+        log: StoreLog = .shared,
+        signers: [any CodeSigner] = SigningStore.defaultPipelineSigners()
+    ) {
         self.vault = vault
+        self.pipelineSigners = signers
         self.nativeAppleAuthorizer = GrandSlamNativeAppleAccountAuthorizer(vault: vault)
+        self.developerPortal = AppleDeveloperPortalClient()
         self.log = log
         self.profilesDirectory = AppEnvironment.workspaceDirectory
             .appendingPathComponent("Profiles", isDirectory: true)
+    }
+
+    /// The signers this build ships, each constructed with the conservative settings the
+    /// selector already uses: no in-signer fallback unless a caller asks for it.
+    static func defaultPipelineSigners() -> [any CodeSigner] {
+        [CoreSigner(), StandardSigner(), NativeSigner()]
+    }
+
+    /// The pipelines that declare every required capability, best first.
+    func pipelineCandidates(requiring required: SigningCapabilities = .baseline)
+        -> [SigningPipelineIdentifier] {
+        CodeSignerPipelineAdapter.router(signers: pipelineSigners)
+            .candidates(requiring: required)
+            .map(\.backend)
+    }
+
+    /// Signs through the pipeline router and records what it decided.
+    ///
+    /// `allowFallback` defaults to the store's own setting, which is off; passing `true`
+    /// here is the only way a second pipeline is ever tried, and every failure along the way
+    /// is recorded so the choice can be explained rather than guessed at.
+    @discardableResult
+    func signThroughPipeline(
+        _ request: SigningRequest,
+        requiring required: SigningCapabilities = .baseline,
+        allowFallback: Bool? = nil
+    ) async -> SigningResult? {
+        let router = CodeSignerPipelineAdapter.router(signers: pipelineSigners)
+        let fallback = allowFallback ?? allowPipelineFallback
+        let capable = router.candidates(requiring: required).map(\.backend.rawValue)
+        guard !capable.isEmpty else {
+            let message = SigningPipelineRoutingError.noCapablePipeline(missing: required)
+                .localizedDescription
+            pipelineDiagnostics.append(message)
+            lastError = message
+            return nil
+        }
+        pipelineDiagnostics.append(
+            "capable pipelines: " + capable.joined(separator: ", ")
+                + (fallback ? " (fallback permitted)" : " (fallback disabled)"))
+        do {
+            let result = try await router.sign(
+                request, requiring: required, allowFallback: fallback)
+            pipelineDiagnostics.append(
+                "signed with " + (result.executedBackendName ?? result.executedBackendID ?? "?"))
+            return result
+        } catch {
+            pipelineDiagnostics.append(error.localizedDescription)
+            lastError = error.localizedDescription
+            lastRemedy = SigningFailureRemedy.guidance(for: error.localizedDescription)
+            if let lastRemedy {
+                pipelineDiagnostics.append("next step: " + lastRemedy)
+            }
+            return nil
+        }
+    }
+
+    func clearPipelineDiagnostics() {
+        pipelineDiagnostics.removeAll()
+        lastRemedy = nil
     }
 
     // MARK: - Loading
@@ -227,6 +363,14 @@ final class SigningStore: ObservableObject {
                 warnings.append("Saved account sessions could not be read.")
             }
 
+            var perAppAccountIDs: [String: String] = [:]
+            if let text = try? vault.readString(forKey: Self.perAppAccountKey),
+                let data = text.data(using: .utf8),
+                data.count <= 1_048_576,
+                let decoded = try? JSONDecoder().decode([String: String].self, from: data)
+            {
+                perAppAccountIDs = decoded
+            }
             let sessionVault = AppleIDSessionVault(vault: vault)
             let nativeSessions = sessionVault.loadAll()
             let storedNativeIdentifier = sessionVault.activeIdentifier()?.adsid
@@ -240,6 +384,7 @@ final class SigningStore: ObservableObject {
                 nativeAppleSessions: nativeSessions,
                 activeNativeAppleAccountIdentifier: activeNativeIdentifier,
                 activeAccountID: activeAccountID,
+                perAppAccountIDs: perAppAccountIDs,
                 warnings: warnings)
         }.value
 
@@ -250,6 +395,7 @@ final class SigningStore: ObservableObject {
         nativeAppleSessions = snapshot.nativeAppleSessions
         activeNativeAppleAccountIdentifier = snapshot.activeNativeAppleAccountIdentifier
         activeAccountID = snapshot.activeAccountID
+        perAppAccountIDs = snapshot.perAppAccountIDs
         if !snapshot.warnings.isEmpty {
             lastError =
                 "Some saved signing data could not be loaded. The app remains available; review or re-import the affected credentials."
@@ -788,6 +934,133 @@ final class SigningStore: ObservableObject {
             anisetteServerURL: SettingsStore.snapshot.anisetteServerURL)
     }
 
+    /// Reads the team's devices and App IDs from the Developer Portal with the
+    /// signed-in Apple ID session.
+    ///
+    /// This is the call that makes the ten-slot budget a fact rather than an
+    /// estimate: the portal lists the App IDs the team holds, and the App ID the
+    /// signer will reuse is one of them.
+    func refreshDeveloperPortalUsage(teamIdentifier: String) async {
+        guard !isRefreshingPortalUsage else { return }
+        let normalizedTeam = teamIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedTeam.isEmpty else {
+            portalUsageError = "Choose a team before reading its App IDs."
+            return
+        }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            let (appIDs, devices) = try await portalAction(session: session) { session, anisette in
+                let appIDs = try await self.developerPortal.appIDs(
+                    session: session, anisette: anisette, teamIdentifier: normalizedTeam)
+                let devices = try await self.developerPortal.devices(
+                    session: session, anisette: anisette, teamIdentifier: normalizedTeam)
+                return (appIDs, devices)
+            }
+            portalAppIDs = appIDs
+            portalDevices = devices
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            expiredAppleAccountEmail = nil
+            log.info(
+                "signing",
+                "portal usage: \(appIDs.count) App IDs, \(devices.count) devices")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+        } catch {
+            portalUsageError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+        }
+    }
+
+    /// Runs a portal action, regenerating the machine identity once if Apple says
+    /// the session expired, then classifying the second refusal as expiry.
+    ///
+    /// One retry and no more: an expired token stays expired no matter how many
+    /// identities behind it are fresh, and a retry loop against Apple's portal is
+    /// exactly the behaviour that gets an account rate-limited.
+    private func portalAction<T>(
+        session: AppleIDNativeSession,
+        _ operation: (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+    ) async throws -> T {
+        do {
+            let result = try await runPortalAction(session: session, operation)
+            serviceBusyUntil = nil
+            return result
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            if case .serviceBusy(let until) = failure {
+                serviceBusyUntil = until
+                lastError = failure.errorDescription
+            }
+            throw failure
+        }
+    }
+
+    private func runPortalAction<T>(
+        session: AppleIDNativeSession,
+        _ operation: (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+    ) async throws -> T {
+        let anisette = try await currentAnisetteBundle()
+        do {
+            return try await operation(session, anisette)
+        } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
+            log.notice(
+                "signing",
+                "portal refused the Apple ID token; retrying once with a regenerated machine identity")
+        }
+        let renewed = try await currentAnisetteBundle(regenerate: true)
+        do {
+            return try await operation(session, renewed)
+        } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
+            markAppleSessionExpired(session)
+            throw AppleDeveloperPortalClient.Failure.sessionExpired
+        }
+    }
+
+    /// Records that this Apple ID has to be signed in again, keeping the email so
+    /// the sign-in sheet opens on the right account.
+    private func markAppleSessionExpired(_ session: AppleIDNativeSession) {
+        expiredAppleAccountEmail = session.email
+        portalUsageError = AppleDeveloperPortalClient.Failure.sessionExpiredMessage
+        log.notice("signing", "Apple ID session expired; a new sign-in is required")
+    }
+
+    /// Revokes one certificate the signed-in Apple ID issued.
+    ///
+    /// Subject to the same session handling as every other portal call: one
+    /// retry with a regenerated machine identity, then the re-auth prompt.
+    func revokePortalCertificate(certificateID: String, teamIdentifier: String) async -> Bool {
+        guard let session = nativeAppleSession else {
+            lastError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        do {
+            let revoked = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.revokeCertificate(
+                    certificateID: certificateID,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            if revoked {
+                log.notice("signing", "revoked certificate \(certificateID) on the developer portal")
+            }
+            return revoked
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            lastError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     func signIn(email: String, password: String, code: String?) async {
         verificationCodeRequired = false
         guard nativeAppleReadiness.isReady else {
@@ -838,6 +1111,7 @@ final class SigningStore: ObservableObject {
                     lastError = "Apple Account was saved, but its local selection could not be saved: \(error.localizedDescription)"
                 }
                 verificationCodeRequired = false
+                expiredAppleAccountEmail = nil
             }
         } catch {
             lastError = error.localizedDescription
@@ -907,9 +1181,23 @@ final class SigningStore: ObservableObject {
         }
     }
 
-    private func currentAnisetteBundle() async throws -> AnisetteHeaderBundle {
+    /// Generates the machine identity for the current request.
+    ///
+    /// `regenerate` drops the stored provisioning record first, which is the one
+    /// silent renewal this app can perform: the Apple ID password is never
+    /// stored, so a refused token can only be replaced by the user. A fresh
+    /// identity is worth exactly one attempt because a stale record is the other
+    /// way the portal answers `1100`.
+    private func currentAnisetteBundle(regenerate: Bool = false) async throws -> AnisetteHeaderBundle {
+        let endpoint = SettingsStore.snapshot.anisetteServerURL
+        if regenerate,
+            let selected = endpoint,
+            let validated = AnisetteServerURL.validatedServerURL(selected.absoluteString)
+        {
+            AnisetteRecordVault.clear(serverURL: validated, vault: vault)
+        }
         let provider = ProvisionedAnisetteProvider(
-            serverURL: SettingsStore.snapshot.anisetteServerURL,
+            serverURL: endpoint,
             vault: vault)
         var headers = try await provider.headers()
         guard let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info"),
@@ -929,6 +1217,11 @@ final class SigningStore: ObservableObject {
         guard let active = activeAccountID else { return }
         accounts.removeAll { $0.appleIDEmail == active }
         activeAccountID = accounts.last?.appleIDEmail
+        // A pin that names a signed-out account would otherwise sit there
+        // refusing to resolve; drop it with the session.
+        var preference = accountPreference
+        preference.forgetAccount(active)
+        perAppAccountIDs = preference.perApp
         persistAccounts()
     }
 
@@ -969,6 +1262,13 @@ final class SigningStore: ObservableObject {
             } else {
                 try vault.delete(forKey: Self.activeAccountKey)
             }
+            if perAppAccountIDs.isEmpty {
+                try vault.delete(forKey: Self.perAppAccountKey)
+            } else if let encoded = try? JSONEncoder().encode(perAppAccountIDs),
+                let overrideText = String(data: encoded, encoding: .utf8)
+            {
+                try vault.store(string: overrideText, forKey: Self.perAppAccountKey)
+            }
         } catch {
             log.notice("signing", "Session persisted with an error: \(error.localizedDescription)")
         }
@@ -976,6 +1276,7 @@ final class SigningStore: ObservableObject {
 
     private static let accountKey = "apple-account"
     private static let activeAccountKey = "apple-account-active"
+    private static let perAppAccountKey = "apple-account-per-app"
 
     // MARK: - Pipeline material
 

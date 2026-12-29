@@ -168,6 +168,18 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertFalse(AppDetailNavigation.accepts(.today, target: .today, category: .games))
     }
 
+    func testAppDetailNavigationRequestKeepsBundleSourceAndTargetTogether() {
+        let sourceURL = URL(string: "https://example.com/source.json")
+        let request = AppDetailNavigationRequest(
+            bundleIdentifier: "org.example.app",
+            sourceURL: sourceURL,
+            tab: .games)
+
+        XCTAssertEqual(request.bundleIdentifier, "org.example.app")
+        XCTAssertEqual(request.sourceURL, sourceURL)
+        XCTAssertEqual(request.tab, .games)
+    }
+
     func testProfileOrbitMapping() {
         XCTAssertEqual(AppRoute.profile.profileTarget, .hub)
         XCTAssertEqual(AppRoute.certificates.profileTarget, .certificates)

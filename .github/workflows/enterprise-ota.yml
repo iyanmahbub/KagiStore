@@ -1,0 +1,234 @@
+name: Enterprise OTA
+
+# Signs the release package with the repository's enterprise certificates and
+# publishes the result as an over-the-air install.
+#
+# Four ways in:
+#   * after "Unsigned IPA" finishes, so a fresh build is signed without a person;
+#   * after a release is published, so the release asset and the site agree;
+#   * every twelve hours, which is what refreshes the OCSP status in
+#     docs/website/ota/certificates.json — a certificate can be revoked between
+#     releases, and a stale "Signed" badge is worse than no badge;
+#   * by hand, for a rehearsal.
+#
+# What it publishes: the signed package, one manifest per certificate, and the
+# certificate record the site renders. What it never publishes: a certificate, a
+# password, a private key or a provisioning profile. The script drops every field
+# it does not recognise before the record is written.
+#
+# With no secrets configured the run is still green: the script writes an empty,
+# valid certificates.json, which is what keeps the site building while the
+# certificates are still being prepared.
+
+on:
+  workflow_run:
+    workflows: ["Unsigned IPA"]
+    types: [completed]
+  release:
+    types: [published]
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why this run is being started. Recorded in the summary."
+        required: false
+        type: string
+      package_url:
+        description: "Optional package URL to sign instead of the latest artifacts."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+# One signing run at a time: two runs writing certificates.json would race, and
+# the second would publish a record the first did not verify.
+concurrency:
+  group: enterprise-ota
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Sign and publish
+    # A failed upstream build has nothing to sign; every other entry point runs.
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+      records: ${{ steps.sign.outputs.records }}
+    steps:
+      - name: Check out the branch this run publishes from
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A workflow_run run starts on the default branch; the signing record
+          # belongs with the code that produced it, so the head branch of the
+          # upstream build is checked out when there is one.
+          ref: ${{ github.event.workflow_run.head_branch || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Collect the package to sign
+        id: package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE_URL_INPUT: ${{ inputs.package_url }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          package=""
+          if [ -n "${PACKAGE_URL_INPUT:-}" ]; then
+            echo "::notice title=Manual package::Signing the package named on the dispatch form."
+            curl -fsSL --max-time 300 "$PACKAGE_URL_INPUT" -o build/KagiStore.ipa
+            package="build/KagiStore.ipa"
+          fi
+          if [ -z "$package" ] && [ -n "${RUN_ID:-}" ]; then
+            # The unsigned build uploads one artifact; its name is part of the
+            # contract between the two workflows.
+            if gh run download "$RUN_ID" -n KagiStore-unsigned-ipa -D build/artifact 2>/dev/null; then
+              candidate=$(find build/artifact -name '*.ipa' -type f | head -n 1)
+              if [ -n "$candidate" ]; then
+                cp "$candidate" build/KagiStore.ipa
+                package="build/KagiStore.ipa"
+              fi
+            fi
+          fi
+          if [ -z "$package" ]; then
+            latest=$(gh release view --json assets --jq '.assets[] | select(.name | endswith(".ipa")) | .name' 2>/dev/null | head -n 1 || true)
+            if [ -n "$latest" ]; then
+              gh release download --pattern "$latest" -D build >/dev/null 2>&1 || true
+            fi
+            candidate=$(find build -maxdepth 1 -name '*.ipa' -type f | head -n 1)
+            if [ -n "$candidate" ]; then package="$candidate"; fi
+          fi
+          if [ -n "$package" ]; then
+            size=$(wc -c <"$package" | tr -d ' ')
+            digest=$(sha256sum "$package" | cut -d' ' -f1)
+            echo "::notice title=Package::$(basename "$package") ($size bytes, sha256 ${digest:0:16}…)"
+            echo "package=$package" >> "$GITHUB_OUTPUT"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=No package::No package to sign on this run; only the certificate record will be refreshed."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make zsign available
+        id: zsign
+        run: |
+          set -euo pipefail
+          if command -v zsign >/dev/null 2>&1; then
+            echo "::notice title=zsign::Using the zsign already on this runner."
+            echo "path=$(command -v zsign)" >> "$GITHUB_OUTPUT"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A best-effort install: the pipeline reports honestly when this fails
+          # rather than hiding the failure behind a green run.
+          if sudo apt-get update -qq >/dev/null 2>&1 \
+            && sudo apt-get install -y -qq zsign >/dev/null 2>&1; then
+            echo "path=$(command -v zsign)" >> "$GITHUB_OUTPUT"
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning title=zsign unavailable::No zsign on this runner and the package is not installable here. The certificate record will still refresh; signing is skipped."
+          echo "available=false" >> "$GITHUB_OUTPUT"
+
+      - name: Sign, or refresh the record
+        id: sign
+        env:
+          ENTERPRISE_CERTS_JSON: ${{ secrets.ENTERPRISE_CERTS_JSON }}
+          ENTERPRISE_P12_BASE64: ${{ secrets.ENTERPRISE_P12_BASE64 }}
+          ENTERPRISE_P12_PASSWORD: ${{ secrets.ENTERPRISE_P12_PASSWORD }}
+          ENTERPRISE_PROVISION_BASE64: ${{ secrets.ENTERPRISE_PROVISION_BASE64 }}
+          ENTERPRISE_CERT_FEED_URL: ${{ vars.ENTERPRISE_CERT_FEED_URL }}
+          SITE_BASE_URL: ${{ vars.SITE_BASE_URL }}
+          ZSIGN: ${{ steps.zsign.outputs.path }}
+          PACKAGE_PATH: ${{ steps.package.outputs.package }}
+        run: |
+          set -euo pipefail
+          args=(--package "${PACKAGE_PATH:-build/KagiStore.ipa}")
+          if [ "${{ steps.zsign.outputs.available }}" != "true" ]; then
+            args=(--record-only)
+          fi
+          if [ "${{ steps.package.outputs.found }}" != "true" ]; then
+            args=(--record-only)
+          fi
+          python3 scripts/sign_enterprise_ota.py "${args[@]}"
+          records=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("docs/website/ota/certificates.json")
+          data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"certificates": []}
+          print(len(data.get("certificates", [])))
+          PY
+          )
+          echo "records=$records" >> "$GITHUB_OUTPUT"
+          echo "signed=${{ steps.zsign.outputs.available }}" >> "$GITHUB_OUTPUT"
+
+      - name: Summarise what this run published
+        run: |
+          {
+            echo "## Enterprise OTA"
+            echo ""
+            echo "- Certificates recorded: ${{ steps.sign.outputs.records }}"
+            echo "- Package signed in this run: ${{ steps.sign.outputs.signed }}"
+            echo "- Trigger: ${{ github.event_name }}"
+            echo ""
+            echo "A record without a signed package means the certificate was checked and"
+            echo "the package was not signed here; the site states that in the same words."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sync the site's feeds
+        if: ${{ steps.sign.outputs.records != '0' }}
+        env:
+          PACKAGE_PATH: ${{ steps.package.outputs.package }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PACKAGE_PATH:-}" ] && [ -f "${PACKAGE_PATH}" ]; then
+            python3 scripts/sync_website_data.py --package "$PACKAGE_PATH"
+          else
+            python3 scripts/sync_website_data.py
+          fi
+          python3 docs/website/build.py
+
+      - name: Upload the signed package
+        # A signed build is an artifact, not source: it is attached to a run and,
+        # when a release exists, to that release. The repository keeps the record
+        # and the manifest, never the binary.
+        if: ${{ steps.sign.outputs.signed == 'true' && steps.package.outputs.found == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KagiStore-signed-ota
+          path: |
+            docs/website/ota/packages/*.ipa
+            docs/website/ota/manifest-*.plist
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Commit the published record
+        if: ${{ steps.sign.outputs.records != '0' }}
+        run: |
+          set -euo pipefail
+          git config user.name "KagiStore signing pipeline"
+          git config user.email "signing@users.noreply.github.com"
+          git add docs/website/ota/certificates.json
+          git add "docs/website/ota/manifest-*.plist" || true
+          git add docs/website/source.json docs/website/app-repo.json
+          if git diff --cached --quiet; then
+            echo "::notice title=No change::The published record already matches this run."
+            exit 0
+          fi
+          git commit -m "chore(ota): refresh the signed certificate record"
+          git push origin "HEAD:${{ github.event.workflow_run.head_branch || github.ref_name }}"
+
+      - name: Deploy the site
+        if: ${{ steps.sign.outputs.records != '0' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run pages.yml --ref "${{ github.event.workflow_run.head_branch || github.ref_name }}"

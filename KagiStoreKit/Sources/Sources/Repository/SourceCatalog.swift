@@ -80,12 +80,69 @@ public struct SourceCatalog: Sendable {
     /// Alphabetical category slices built once with the catalog, not during
     /// SwiftUI body evaluation.
     private let entriesByCategory: [AppCategory: [Entry]]
+    private let developerEntriesByKey: [String: [Entry]]
+    private let releaseTrackEntriesByKey: [String: [Entry]]
+    public let availableDevelopers: [String]
+    public let availableReleaseTracks: [String]
+    private let searchDocuments: [SearchDocument]
+    private let searchDocumentsByCategory: [AppCategory: [SearchDocument]]
+    private let searchSuggestionDocuments: [SearchSuggestionDocument]
+    private let searchLocale: Locale
     /// Categories represented by at least one catalog entry, in display order.
     public let availableCategories: [AppCategory]
     /// Storefront shelves built once with the catalog, rather than during view rendering.
     public let editorial: Editorial
     private let editorialByCategory: [AppCategory: Editorial]
     private let orderedNews: [SourceNewsItem]
+    /// Exact source publications grouped by bundle identifier and marketing version.
+    private let publicationIndex: [PublicationLookupKey: [Publication]]
+
+    /// Search fields are normalized once when the immutable catalog is built.
+    private struct SearchDocument: Sendable {
+        let entry: Entry
+        let normalizedFields: [String]
+
+        init(entry: Entry, locale: Locale) {
+            self.entry = entry
+            self.normalizedFields = [
+                entry.app.name,
+                entry.app.subtitle ?? "",
+                entry.app.developerName ?? "",
+                entry.app.bundleIdentifier,
+            ].map { $0.folding(options: [.caseInsensitive], locale: locale) }
+        }
+
+        func matches(_ normalizedQuery: String) -> Bool {
+            normalizedFields.contains { $0.contains(normalizedQuery) }
+        }
+    }
+    private struct SearchSuggestionDocument: Sendable {
+        let value: String
+        let normalizedValue: String
+
+        init(_ value: String, locale: Locale) {
+            self.value = value
+            self.normalizedValue = value.folding(options: [.caseInsensitive], locale: locale)
+        }
+    }
+
+    private struct PublicationLookupKey: Hashable {
+        let bundleIdentifier: String
+        let versionString: String
+    }
+
+    private struct PackageChecksumKey: Hashable {
+        let platform: AppDownloadLink.Platform
+        let checksum: String
+    }
+
+    private struct PackageFallbackKey: Hashable {
+        let platform: AppDownloadLink.Platform
+        let size: Int64?
+        let host: String
+        let path: String
+    }
+
 
     public init(sources: [AppSource]) {
         self.init(sources: sources, referenceDate: Date())
@@ -98,20 +155,27 @@ public struct SourceCatalog: Sendable {
             .filter { seenNews.insert($0).inserted }
             .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
 
+        let appCapacity = sources.reduce(0) { $0 + $1.apps.count }
         var merged: [String: (app: StoreApp, sources: [URL])] = [:]
+        var mergedSourceIDs: [String: Set<URL>] = [:]
         var order: [String] = []
+        merged.reserveCapacity(appCapacity)
+        mergedSourceIDs.reserveCapacity(appCapacity)
+        order.reserveCapacity(appCapacity)
 
         for source in sources {
             for app in source.apps {
-                if var existing = merged[app.bundleIdentifier] {
+                let identifier = app.bundleIdentifier
+                if var existing = merged[identifier] {
                     existing.app = Self.merge(existing.app, with: app)
-                    if !existing.sources.contains(source.id) {
+                    if mergedSourceIDs[identifier, default: []].insert(source.id).inserted {
                         existing.sources.append(source.id)
                     }
-                    merged[app.bundleIdentifier] = existing
+                    merged[identifier] = existing
                 } else {
-                    merged[app.bundleIdentifier] = (app, [source.id])
-                    order.append(app.bundleIdentifier)
+                    merged[identifier] = (app, [source.id])
+                    mergedSourceIDs[identifier] = [source.id]
+                    order.append(identifier)
                 }
             }
         }
@@ -144,10 +208,63 @@ public struct SourceCatalog: Sendable {
         var categoryEntries: [AppCategory: [Entry]] = [:]
         for (position, entry) in sortedEntries.enumerated() {
             sortedIndex[entry.app.bundleIdentifier] = position
-            categoryEntries[entry.app.category, default: []].append(entry)
+            // Feeds that never declared a category still deserve a shelf: the
+            // heuristic files their emulators under Games rather than leaving
+            // the tab empty after a perfectly good source is added.
+            let category = CatalogCategoryHeuristic.category(for: entry.app)
+            categoryEntries[category, default: []].append(entry)
         }
         self.index = sortedIndex
         self.entriesByCategory = categoryEntries
+
+        var developersByKey: [String: [Entry]] = [:]
+        var developerLabelsByKey: [String: String] = [:]
+        var tracksByKey: [String: [Entry]] = [:]
+        var presentTracks = Set<String>()
+        for entry in sortedEntries {
+            if let rawDeveloper = entry.app.developerName {
+                let label = rawDeveloper.trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = Self.facetKey(label)
+                if !key.isEmpty {
+                    developersByKey[key, default: []].append(entry)
+                    developerLabelsByKey[key] = developerLabelsByKey[key] ?? label
+                }
+            }
+            let tracks = Set(entry.app.versions.filter { $0.parsedVersion.isValid }.map { $0.channel ?? "stable" })
+            for track in tracks {
+                presentTracks.insert(track)
+                tracksByKey[track, default: []].append(entry)
+            }
+        }
+        self.developerEntriesByKey = developersByKey
+        self.releaseTrackEntriesByKey = tracksByKey
+        self.availableDevelopers = developerLabelsByKey.values.sorted {
+            $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
+        }
+        let nonStableTracks = presentTracks.filter { $0 != "stable" }.sorted()
+        self.availableReleaseTracks = (presentTracks.contains("stable") ? ["stable"] : []) + nonStableTracks
+
+        let locale = Locale.current
+        self.searchLocale = locale
+        let documents = sortedEntries.map { SearchDocument(entry: $0, locale: locale) }
+        self.searchDocuments = documents
+        var documentsByCategory: [AppCategory: [SearchDocument]] = [:]
+        documentsByCategory.reserveCapacity(categoryEntries.count)
+        for document in documents {
+            let category = CatalogCategoryHeuristic.category(for: document.entry.app)
+            documentsByCategory[category, default: []].append(document)
+        }
+        self.searchDocumentsByCategory = documentsByCategory
+        var suggestionDocuments: [SearchSuggestionDocument] = []
+        var seenSuggestions = Set<String>()
+        for entry in sortedEntries {
+            for candidate in [entry.app.name, entry.app.developerName].compactMap({ $0 }) {
+                let identity = candidate.lowercased()
+                guard seenSuggestions.insert(identity).inserted else { continue }
+                suggestionDocuments.append(SearchSuggestionDocument(candidate, locale: locale))
+            }
+        }
+        self.searchSuggestionDocuments = suggestionDocuments
         self.availableCategories = AppCategory.allCases.filter {
             categoryEntries[$0]?.isEmpty == false
         }
@@ -155,6 +272,45 @@ public struct SourceCatalog: Sendable {
         self.editorialByCategory = categoryEntries.mapValues {
             Editorial(entries: $0, referenceDate: referenceDate)
         }
+
+        var publicationsByKey: [PublicationLookupKey: [Publication]] = [:]
+        publicationsByKey.reserveCapacity(appCapacity)
+        for (sourceIndex, source) in sources.enumerated() {
+            for (appIndex, app) in source.apps.enumerated() {
+                for (versionIndex, version) in app.versions.enumerated() {
+                    let key = PublicationLookupKey(
+                        bundleIdentifier: app.bundleIdentifier,
+                        versionString: version.versionString)
+                    var seenChecksums = Set<PackageChecksumKey>()
+                    var seenFallbacks = Set<PackageFallbackKey>()
+                    var seenFallbacksWithoutChecksum = Set<PackageFallbackKey>()
+                    for (linkIndex, link) in version.links.enumerated() {
+                        let fallback = Self.packageFallbackKey(link)
+                        let checksum = link.checksum?.lowercased().flatMap {
+                            $0.isEmpty ? nil : $0
+                        }
+                        let isDuplicate: Bool
+                        if let checksum {
+                            isDuplicate = seenChecksums.contains(PackageChecksumKey(platform: link.platform, checksum: checksum))
+                                || seenFallbacksWithoutChecksum.contains(fallback)
+                        } else {
+                            isDuplicate = seenFallbacks.contains(fallback)
+                        }
+                        guard !isDuplicate else { continue }
+                        if let checksum {
+                            seenChecksums.insert(PackageChecksumKey(platform: link.platform, checksum: checksum))
+                        } else {
+                            seenFallbacksWithoutChecksum.insert(fallback)
+                        }
+                        seenFallbacks.insert(fallback)
+                        publicationsByKey[key, default: []].append(Publication(
+                            source: source, app: app, version: version, link: link,
+                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"))
+                    }
+                }
+            }
+        }
+        self.publicationIndex = publicationsByKey
     }
 
     public var appCount: Int { entries.count }
@@ -175,22 +331,82 @@ public struct SourceCatalog: Sendable {
     /// the catalog's stable alphabetical order and avoiding a second filter
     /// pass in view code.
     public func search(_ query: String, category: AppCategory?) -> [Entry] {
-        let candidates = category.map { entries(category: $0) } ?? entries
+        let candidates = category.map { searchDocumentsByCategory[$0] ?? [] } ?? searchDocuments
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return candidates }
+        guard !needle.isEmpty else { return candidates.map(\.entry) }
+        let normalizedQuery = needle.folding(options: [.caseInsensitive], locale: searchLocale)
         let matchingCategories = Set(AppCategory.allCases.filter { $0.matchesSearchTerm(needle) })
-        return candidates.filter { entry in
-            entry.app.name.localizedCaseInsensitiveContains(needle)
-                || entry.app.subtitle?.localizedCaseInsensitiveContains(needle) == true
-                || entry.app.developerName?.localizedCaseInsensitiveContains(needle) == true
-                || entry.app.bundleIdentifier.localizedCaseInsensitiveContains(needle)
-                || matchingCategories.contains(entry.app.category)
+        return candidates.compactMap { document in
+            document.matches(normalizedQuery) || matchingCategories.contains(document.entry.app.category)
+                ? document.entry : nil
         }
+    }
+    /// Returns pre-indexed app-name and developer suggestions in catalog order.
+    /// Recent-query priority and cross-list de-duplication remain the caller's responsibility.
+    public func searchSuggestions(
+        matching prefix: String, limit: Int, excluding identities: Set<String> = []
+    ) -> [String] {
+        let needle = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty, limit > 0 else { return [] }
+        let normalizedPrefix = needle.folding(options: [.caseInsensitive], locale: searchLocale)
+        var results: [String] = []
+        for document in searchSuggestionDocuments
+            where document.normalizedValue.hasPrefix(normalizedPrefix)
+        {
+            let identity = document.value.lowercased()
+            guard document.normalizedValue != normalizedPrefix, !identities.contains(identity) else {
+                continue
+            }
+            results.append(document.value)
+            if results.count == limit { break }
+        }
+        return results
     }
 
     /// Entries restricted to one category.
     public func entries(category: AppCategory) -> [Entry] {
         entriesByCategory[category] ?? []
+    }
+
+    /// Filters the alphabetical catalog using prebuilt category, publisher and release-track slices.
+    public func filteredEntries(category: AppCategory? = nil, developer: String? = nil, releaseTrack: String? = nil) -> [Entry] {
+        let developerKey = developer.map(Self.facetKey).flatMap { $0.isEmpty ? nil : $0 }
+        let trackKey = releaseTrack.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        if let category, entriesByCategory[category] == nil { return [] }
+        if let developerKey, developerEntriesByKey[developerKey] == nil { return [] }
+        if let trackKey, releaseTrackEntriesByKey[trackKey] == nil { return [] }
+        let slices: [[Entry]] = [
+            category.flatMap { entriesByCategory[$0] },
+            developerKey.flatMap { developerEntriesByKey[$0] },
+            trackKey.flatMap { releaseTrackEntriesByKey[$0] },
+        ].compactMap { $0 }
+        guard let seedIndex = slices.indices.min(by: { slices[$0].count < slices[$1].count }) else {
+            return entries
+        }
+        let seed = slices[seedIndex]
+        guard slices.count > 1 else { return seed }
+        let requiredIDs = slices.enumerated()
+            .filter { $0.offset != seedIndex }
+            .map { Set($0.element.map { $0.app.bundleIdentifier }) }
+        return seed.filter { entry in
+            requiredIDs.allSatisfy { $0.contains(entry.app.bundleIdentifier) }
+        }
+    }
+
+    public func releaseVersion(for entry: Entry, track: String?) -> AppVersion? {
+        guard let track, !track.isEmpty else { return entry.newestVersion }
+        let normalized = track.lowercased()
+        return entry.app.versions.filter { ($0.channel ?? "stable") == normalized && $0.parsedVersion.isValid }
+            .max { lhs, rhs in
+                if lhs.parsedVersion != rhs.parsedVersion { return lhs.parsedVersion < rhs.parsedVersion }
+                return (lhs.date ?? .distantPast) < (rhs.date ?? .distantPast)
+            }
+    }
+
+    private static func facetKey(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale.current)
     }
 
     /// Apps explicitly marked as featured by their publishing feeds.
@@ -252,61 +468,15 @@ public struct SourceCatalog: Sendable {
     /// Every distinct download publication for one exact source version.
     /// Source order and then feed link order are stable and deterministic.
     public func publications(bundleIdentifier: String, versionString: String) -> [Publication] {
-        sources.enumerated().flatMap { sourcePair -> [Publication] in
-            let (sourceIndex, source) = sourcePair
-            return source.apps.enumerated().flatMap { appPair -> [Publication] in
-                let (appIndex, app) = appPair
-                guard app.bundleIdentifier == bundleIdentifier else { return [] }
-                return app.versions.enumerated().flatMap { versionPair -> [Publication] in
-                    let (versionIndex, version) = versionPair
-                    guard version.versionString == versionString else { return [] }
-                    var distinctLinks: [(Int, AppDownloadLink)] = []
-                    for (linkIndex, link) in version.links.enumerated()
-                    where !distinctLinks.contains(where: {
-                        Self.samePackageLink($0.1, link)
-                    }) {
-                        distinctLinks.append((linkIndex, link))
-                    }
-                    return distinctLinks.map { pair in
-                        let (linkIndex, link) = pair
-                        return Publication(
-                            source: source, app: app, version: version, link: link,
-                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
-                    }
-                }
-            }
-        }
+        publicationIndex[PublicationLookupKey(
+            bundleIdentifier: bundleIdentifier, versionString: versionString)] ?? []
     }
 
     /// Publications for one selected release track. This prevents a stable
     /// build and beta build with the same marketing version from sharing links.
     public func publications(bundleIdentifier: String, version: AppVersion) -> [Publication] {
-        sources.enumerated().flatMap { sourcePair -> [Publication] in
-            let (sourceIndex, source) = sourcePair
-            return source.apps.enumerated().flatMap { appPair -> [Publication] in
-                let (appIndex, app) = appPair
-                guard app.bundleIdentifier == bundleIdentifier else { return [] }
-                return app.versions.enumerated().flatMap { versionPair -> [Publication] in
-                    let (versionIndex, publishedVersion) = versionPair
-                    guard publishedVersion.versionString == version.versionString,
-                        publishedVersion.channel == version.channel
-                    else { return [] }
-                    var distinctLinks: [(Int, AppDownloadLink)] = []
-                    for (linkIndex, link) in publishedVersion.links.enumerated()
-                    where !distinctLinks.contains(where: {
-                        Self.samePackageLink($0.1, link)
-                    }) {
-                        distinctLinks.append((linkIndex, link))
-                    }
-                    return distinctLinks.map { pair in
-                        let (linkIndex, link) = pair
-                        return Publication(
-                            source: source, app: app, version: publishedVersion, link: link,
-                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
-                    }
-                }
-            }
-        }
+        publications(bundleIdentifier: bundleIdentifier, versionString: version.versionString)
+            .filter { $0.version.channel == version.channel }
     }
 
     /// Exact feed publications matching a selected package link. URL query
@@ -318,6 +488,14 @@ public struct SourceCatalog: Sendable {
             .filter { Self.samePackageLink($0.link, link) }
     }
 
+    private static func packageFallbackKey(_ link: AppDownloadLink) -> PackageFallbackKey {
+        PackageFallbackKey(
+            platform: link.platform,
+            size: link.size,
+            host: link.url.host?.lowercased() ?? "",
+            path: link.url.path)
+    }
+
     private static func samePackageLink(_ lhs: AppDownloadLink, _ rhs: AppDownloadLink) -> Bool {
         guard lhs.platform == rhs.platform else { return false }
         let leftChecksum = lhs.checksum?.lowercased()
@@ -327,9 +505,7 @@ public struct SourceCatalog: Sendable {
         {
             return leftChecksum == rightChecksum
         }
-        return lhs.size == rhs.size
-            && lhs.url.host?.lowercased() == rhs.url.host?.lowercased()
-            && lhs.url.path == rhs.url.path
+        return packageFallbackKey(lhs) == packageFallbackKey(rhs)
     }
 
     /// Which sources publish a given app, in catalog order.
@@ -347,10 +523,19 @@ public struct SourceCatalog: Sendable {
     /// by a secondary source is still visible.
     private static func merge(_ primary: StoreApp, with secondary: StoreApp) -> StoreApp {
         var versions = primary.versions
-        for version in secondary.versions where !versions.contains(version) {
+        var seenVersions = Set(primary.versions)
+        versions.reserveCapacity(primary.versions.count + secondary.versions.count)
+        for version in secondary.versions where seenVersions.insert(version).inserted {
             versions.append(version)
         }
         versions.sort { $0.parsedVersion > $1.parsedVersion }
+
+        var screenshots = primary.screenshots
+        var seenScreenshots = Set(primary.screenshots)
+        screenshots.reserveCapacity(primary.screenshots.count + secondary.screenshots.count)
+        for screenshot in secondary.screenshots where seenScreenshots.insert(screenshot).inserted {
+            screenshots.append(screenshot)
+        }
 
         return StoreApp(
             bundleIdentifier: primary.bundleIdentifier,
@@ -359,10 +544,7 @@ public struct SourceCatalog: Sendable {
             appDescription: primary.appDescription ?? secondary.appDescription,
             developerName: primary.developerName ?? secondary.developerName,
             iconURL: primary.iconURL ?? secondary.iconURL,
-            screenshots: primary.screenshots
-                + secondary.screenshots.filter {
-                    !primary.screenshots.contains($0)
-                },
+            screenshots: screenshots,
             category: primary.category == .other ? secondary.category : primary.category,
             versions: versions,
             websiteURL: primary.websiteURL ?? secondary.websiteURL,

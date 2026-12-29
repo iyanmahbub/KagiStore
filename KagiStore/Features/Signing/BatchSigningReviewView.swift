@@ -482,7 +482,7 @@ struct BatchSigningReviewView: View {
             if target != main, let main, package.profileAssignments[main] == uuid {
                 findings.append("Nested target \(target) requires its own explicitly assigned profile UUID.")
             }
-            if !profile.isEligible(forDeviceUDID: UserDefaults.standard.string(forKey: "deviceUDID")) {
+            if !profile.isEligible(forDeviceUDID: InstallTargetResolver.storedDeviceUDID()) {
                 findings.append("Profile ‘\(profile.name)’ does not provision the selected device for \(target).")
             }
             if profile.signatureVerified, profile.isValid(), profile.covers(bundleIdentifier: target) {
@@ -530,7 +530,7 @@ struct BatchSigningReviewView: View {
             identityTeam: identity.teamIdentifier,
             identityCertificateDER: identity.certificateDER,
             identityIsUsable: true,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             requestedEntitlements: (try? package.entitlementOverrides.propertyListValues()) ?? [:],
             selectedAppGroups: package.appGroups,
             excludingProfileUUIDs: excluded.map { Set([$0]) } ?? [])

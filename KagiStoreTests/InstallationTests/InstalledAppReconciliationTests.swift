@@ -26,18 +26,21 @@ final class InstalledAppReconciliationTests: XCTestCase {
         let store = LibraryStore(inspector: IPAInspector(), fileURL: file)
         store.load()
 
-        let changed = store.reconcileInstalledApps([
-            DeviceAppRecord(
-                bundleIdentifier: "com.example.kept",
-                name: "Device name", versionString: "2.0"),
-            DeviceAppRecord(
-                bundleIdentifier: "com.example.new",
-                name: "New app", versionString: "1.2"),
-            DeviceAppRecord(
-                bundleIdentifier: "com.apple.system",
-                name: "System app", versionString: "1.0",
-                isSideloaded: false),
-        ])
+        let changed = store.reconcile(
+            page: DeviceListingPage(
+                provenance: DeviceListingProvenance(deviceUDID: "device-1"),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.kept",
+                        name: "Device name", versionString: "2.0"),
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.new",
+                        name: "New app", versionString: "1.2"),
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.apple.system",
+                        name: "System app", versionString: "1.0",
+                        isSideloaded: false),
+                ]))
 
         XCTAssertEqual(changed, 2)
         XCTAssertEqual(store.entries.count, 2)
@@ -66,7 +69,12 @@ final class InstalledAppReconciliationTests: XCTestCase {
             bundleIdentifier: "com.example.app",
             name: "Example", versionString: "1.0")
 
-        XCTAssertEqual(store.reconcileInstalledApps([app, app]), 1)
+        XCTAssertEqual(
+            store.reconcile(
+                page: DeviceListingPage(
+                    provenance: DeviceListingProvenance(deviceUDID: "device-1"),
+                    apps: [app, app])),
+            1)
         XCTAssertEqual(
             store.entries.filter {
                 $0.bundleIdentifier == app.bundleIdentifier

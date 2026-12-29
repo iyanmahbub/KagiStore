@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pairing — a six-digit code on iOS 27, one file before it</title>
+<meta name="description" content="Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pairing — a six-digit code on iOS 27, one file before it">
+<meta property="og:description" content="Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/pairing.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pairing — a six-digit code on iOS 27, one file before it">
+<meta name="twitter:description" content="Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/pairing.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" aria-current="true" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Install section" data-section="install">
+  <div class="shell section-nav-inner">
+        <a href="install.html">Install centre</a>
+        <a href="wizard.html">Wizard</a>
+        <a href="bootstrapper.html">Computerless</a>
+        <a href="assisted.html">Computer-assisted</a>
+        <a href="pairing.html" aria-current="page">Pairing</a>
+        <a href="loopback.html">Loopback</a>
+        <a href="direct-connection.html">Direct Connection</a>
+        <a href="ota-install.html">OTA install</a>
+        <a href="signer.html">OTA signer</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Pairing</p>
+  <h1>One code on iOS 27, one file before it</h1>
+  <p class="lead">
+    Pairing is how a device agrees to talk to something that is not Apple. iOS 27
+    asks for a six-digit code on the phone itself; iOS 17.4 to 26.x needs a record
+    written once by a computer. This page explains both, what the record can do, and
+    how to tell whether it worked.
+  </p>
+</section>
+
+<section class="section" id="self">
+  <div class="shell">
+    <h2>iOS 27 and later: the phone pairs itself</h2>
+    <ol class="steps">
+      <li>
+        <h3>Start the pairing request in KagiStore</h3>
+        <p>
+          Profile Hub &rsaquo; Device centre &rsaquo; Pair this device. The app shows a
+          six-digit code and waits.
+        </p>
+        <p class="fineprint">You should see: the code, and a note that the request is pending.</p>
+      </li>
+      <li>
+        <h3>Confirm the code on the device</h3>
+        <p>
+          The system asks whether to trust the computer that requested pairing. The
+          "computer" is the app itself, over the loopback address.
+        </p>
+        <p class="fineprint">You should see: a trust prompt naming the code you were shown.</p>
+      </li>
+      <li>
+        <h3>Keep the record</h3>
+        <p>
+          Once confirmed, the pairing record is stored in the device-only keychain.
+          Export it only when you mean to move it.
+        </p>
+        <p class="fineprint">You should see: Device centre lists the device with the date it paired.</p>
+      </li>
+    </ol>
+    <p class="notice">
+      If the prompt never appears, the request did not reach the device: check that
+      KagiStore is in the foreground and that a loopback profile is not redirecting
+      127.0.0.1. <a href="loopback.html">Loopback explains the port layout</a>.
+    </p>
+  </div>
+</section>
+
+<section class="section alt" id="file">
+  <div class="shell">
+    <h2>iOS 17.4 to 26.x: a computer writes the record once</h2>
+    <p class="section-lead">
+      These versions do not offer self-pairing, so the record has to be produced
+      where the device is reachable over USB — once. After that the file can be
+      reused until the device is erased.
+    </p>
+    <div class="grid two">
+      <article class="card">
+        <h3>Write it</h3>
+        <p>
+          On macOS, Windows or Linux, run the terminal console from this repository
+          (<code>scripts/bootstrap/kagiboot.py</code>), or use any tool that writes a
+          <code>.mobiledevicepairing</code> record. The device must be unlocked and
+          trusted for this one step.
+        </p>
+        <p class="fineprint">
+          <a href="bootstrapper.html">The computerless page</a> covers the console;
+          <a href="assisted.html">computer-assisted</a> covers what a Mac adds.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Import it</h3>
+        <p>
+          Move the file to the iPhone with AirDrop or Files, then Device centre &rsaquo;
+          Import pairing file. The app parses the record, checks it names this device,
+          and reports what it imported.
+        </p>
+        <p class="fineprint">
+          A record for another device is refused by identifier, not silently accepted.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="limits">
+  <div class="shell">
+    <h2>What a pairing record is and is not</h2>
+    <div class="grid three">
+      <article class="card">
+        <h3>It is a credential</h3>
+        <p>
+          The record lets a process talk to this device. Treat it like a key: keep it
+          in Keychain or Files, not in a shared folder, and delete copies you no
+          longer need.
+        </p>
+      </article>
+      <article class="card">
+        <h3>It is not an account</h3>
+        <p>
+          A pairing record does not sign anything and does not touch Apple's servers.
+          Signing still needs your Apple ID and a certificate; the record only carries
+          the conversation.
+        </p>
+      </article>
+      <article class="card">
+        <h3>It dies with an erase</h3>
+        <p>
+          Restoring or erasing the device invalidates the record. There is no way to
+          revive one: a new record has to be written.
+        </p>
+      </article>
+    </div>
+    <p class="cta-row">
+      <a class="button primary" href="devices.html">Device centre</a>
+      <a class="button ghost" href="loopback.html">Pairing and loopback</a>
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Install</p>
+    <a class="button primary" href="loopback.html">Next: Loopback</a>
+    <a class="button ghost" href="install.html">Install centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

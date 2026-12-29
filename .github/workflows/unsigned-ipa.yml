@@ -7,9 +7,13 @@ name: Unsigned IPA
 on:
   workflow_dispatch:
 
+# One build per ref, queued rather than cancelled. A dispatch that arrives while
+# another build of this ref is running used to cancel it, and repeated dispatches
+# of the same commit therefore took turns cancelling each other and never uploaded
+# an artifact. Waiting costs runner minutes; cancelling costs the build.
 concurrency:
   group: unsigned-ipa-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

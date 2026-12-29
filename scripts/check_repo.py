@@ -77,7 +77,7 @@ IMPORT_ALLOWLIST = {
     "AVFoundation", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
     "Darwin",
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
-    "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC",
+    "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC", "CoreSpotlight",
     "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
     "Foundation", "FoundationNetworking", "GameController", "Glibc", "ImageIO",
     "Intents", "IntentsUI", "JavaScriptCore", "KagiStore", "KagiStoreKit",
@@ -119,10 +119,6 @@ DISALLOWED_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
-AUTOMATION_COAUTHOR = (
-    "Co-authored-by: arena-ai-coding-agent[bot] "
-    "<298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
-)
 
 #: Approved KagiStoreKit top-level subsystems (target architecture).
 ALLOWED_KIT_DIRS = {
@@ -146,7 +142,8 @@ SIGNING_ALLOWED = {
     "Diagnostics",
 }
 #: Approved `Signing/Engines/` implementations.
-ENGINES_ALLOWED = {"Core", "Standard", "Native"}
+#: `Auto` is a router over the three engines: it holds no signing code of its own.
+ENGINES_ALLOWED = {"Auto", "Core", "Standard", "Native"}
 ALLOWED_FEATURE_DIRS = {
     "Store", "Search", "Library", "Downloads", "Updates", "Import",
     "Signing", "Installation", "OnDevice", "Certificates", "Accounts",
@@ -182,19 +179,9 @@ def is_exempt(path: Path) -> bool:
     )
 
 
-def is_audit_evidence(path: Path) -> bool:
-    """Audit records may quote source identities as attribution evidence.
-
-    This exemption is limited to the source audit and engineering audit tree;
-    retired identifiers remain prohibited in application, website, and other
-    user-facing/product content. Secret, import, and structural checks still
-    apply to audit files.
-    """
-    try:
-        relative = path.resolve().relative_to(REPO_ROOT.resolve()).as_posix()
-    except ValueError:
-        return False
-    return relative == "SOURCE_AUDIT_PROGRESS.md" or relative.startswith("docs/engineering/")
+def is_legal_notice(path: Path) -> bool:
+    """Required copyright and licence notices may identify upstream works."""
+    return path.name == "NOTICE" or path.name.startswith("LICENSE")
 
 
 def iter_files() -> list[Path]:
@@ -213,16 +200,17 @@ def iter_files() -> list[Path]:
 
 #: Files the repository must always contain.
 REQUIRED_LAYOUT = [
-    "website/index.html",
-    "website/install.html",
-    "website/source.json",
-    "website/assets/styles.css",
+    "docs/website/index.html",
+    "docs/website/install.html",
+    "docs/website/source.json",
+    "docs/website/assets/site.css",
     "KagiStoreKit/Package.swift",
     "project.yml",
     "README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/pages.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/publish-release.yml",
     ".github/workflows/unsigned-ipa.yml",
     "KagiStoreTests/DeepLinkRouterTests.swift",
     "KagiStoreUITests/SmokeTests.swift",
@@ -379,14 +367,16 @@ def check_layout() -> list[str]:
     problems: list[str] = []
     if (REPO_ROOT / FORMER_CONTENT_PATH).exists():
         problems.append("a retired nested content directory is prohibited")
+    if (REPO_ROOT / "docs" / "engineering").exists():
+        problems.append("docs/engineering is not part of the product repository")
     for path in REPO_ROOT.rglob(LOCAL_HOOK_DIR):
         if ".git" not in path.parts:
             problems.append(f"local hook directory is prohibited: {path.relative_to(REPO_ROOT)}")
     for path in REPO_ROOT.rglob(INSTRUCTION_FILE_NAME):
         if ".git" not in path.parts:
             problems.append(f"instruction file is prohibited: {path.relative_to(REPO_ROOT)}")
-    if (REPO_ROOT / "website").is_dir() is False:
-        problems.append("website/ must exist at the repository root")
+    if (REPO_ROOT / "docs" / "website").is_dir() is False:
+        problems.append("docs/website/ must exist")
     # The package layout is flat: subsystems under Sources/, suites
     # under Tests/. A re-created target-name wrapper is the overlap
     # this layout exists to prevent.
@@ -409,13 +399,22 @@ def check_layout() -> list[str]:
                 ".github/workflows/ (" + ", ".join(loose) + ")")
         workflows = github / "workflows"
         if workflows.is_dir():
-            allowed = {"ci.yml", "pages.yml", "release.yml", "unsigned-ipa.yml"}
+            allowed = {
+                "ci.yml",
+                "pages.yml",
+                "release.yml",
+                "publish-release.yml",
+                "unsigned-ipa.yml",
+                # Signs the release package with the configured enterprise
+                # certificates and refreshes the published OCSP record.
+                "enterprise-ota.yml",
+            }
             extra = sorted(p.name for p in workflows.iterdir()
                            if p.name not in allowed)
             if extra:
                 problems.append(
                     ".github/workflows/ may hold only ci.yml, pages.yml, "
-                    "release.yml, unsigned-ipa.yml (found: "
+                    "publish-release.yml, unsigned-ipa.yml, enterprise-ota.yml (found: "
                     + ", ".join(extra) + ")")
     for flat in ("KagiStoreKit/Sources", "KagiStoreKit/Tests"):
         root = REPO_ROOT / flat
@@ -464,10 +463,36 @@ def is_retired_identifier(token: str) -> bool:
     return (len(normalized), digest) in FORBIDDEN_TOKEN_HASHES
 
 
+CMS_OID_LITERAL = "1.2.840." + "113549.1.7.2"
+CMS_OID_OWNER = Path("KagiStoreKit/Sources/Shared/Utilities/DER.swift")
+
+
+def check_cms_object_identifiers() -> list[Violation]:
+    """The CMS SignedData identifier is spelled once, in one constant.
+
+    Profile parsing, profile verification and CMS signing all decide whether a blob is
+    signed data by comparing against `CMSObjectIdentifier.signedData`. A literal
+    repeated in any of them is how the three drift apart, and a drifted comparison
+    either rejects a valid profile or accepts an invalid one.
+    """
+    violations: list[Violation] = []
+    for path in sorted((REPO_ROOT / "KagiStoreKit" / "Sources").rglob("*.swift")):
+        relative = path.relative_to(REPO_ROOT)
+        if relative == CMS_OID_OWNER:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if CMS_OID_LITERAL in line:
+                violations.append(Violation(
+                    str(relative), number,
+                    "spells the CMS SignedData identifier instead of using "
+                    "CMSObjectIdentifier.signedData"))
+    return violations
+
+
 def check_tokens() -> list[Violation]:
     violations: list[Violation] = []
     for path in iter_files():
-        if is_exempt(path) or is_audit_evidence(path):
+        if is_exempt(path) or is_legal_notice(path):
             continue
         try:
             content = path.read_text(encoding="utf-8")
@@ -580,7 +605,7 @@ def check_stale_names() -> list[Violation]:
     targets = list(_swift_files()) + [
         p for p in iter_files() if p.suffix == ".md"]
     for path in targets:
-        if is_exempt(path) or is_audit_evidence(path):
+        if is_exempt(path) or is_legal_notice(path):
             continue
         content = _read(path)
         if content is None:
@@ -690,13 +715,10 @@ def check_embedded_secrets() -> list[Violation]:
 
 
 def check_commit_message(message: str) -> list[str]:
-    """Disallow attribution and signing markers, except Arena's exact auto-trailer."""
-    message_without_automation_trailer = "\n".join(
-        line for line in message.splitlines() if line.strip() != AUTOMATION_COAUTHOR
-    )
+    """Reject co-author, signing, review, and generated-by trailers."""
     return [
         match.group(0).strip()
-        for match in DISALLOWED_COMMIT_MARKERS.finditer(message_without_automation_trailer)
+        for match in DISALLOWED_COMMIT_MARKERS.finditer(message)
     ]
 
 
@@ -769,7 +791,7 @@ def main() -> int:
                   + check_imports() + check_composition_root()
                   + check_secret_logging() + check_embedded_secrets()
                   + check_boundaries() + check_stale_names()
-                  + check_collisions())
+                  + check_collisions() + check_cms_object_identifiers())
 
     commit_problems = check_current_commit()
     for problem in problems:

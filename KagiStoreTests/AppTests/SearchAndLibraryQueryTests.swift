@@ -118,6 +118,50 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertFalse(SearchScope.activity.supportsCatalogFilters)
     }
 
+    func testSearchAppliesDeveloperAndReleaseTrackFacetsTogether() async {
+        let source = AppSource(
+            id: URL(string: "https://search-facets.example/feed.json")!,
+            name: "Search facets",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "org.example.alpha", name: "Alpha Toolkit",
+                    developerName: "North Studio", category: .utilities,
+                    versions: [
+                        AppVersion(versionString: "1.0", links: [
+                            AppDownloadLink(url: URL(string: "https://cdn.example/alpha.ipa")!)
+                        ]),
+                        AppVersion(versionString: "2.0-beta", links: [
+                            AppDownloadLink(url: URL(string: "https://cdn.example/alpha-beta.ipa")!)
+                        ], channel: "beta"),
+                    ]),
+                StoreApp(
+                    bundleIdentifier: "org.example.beta", name: "Beta Toolkit",
+                    developerName: "South Studio", category: .utilities,
+                    versions: [AppVersion(versionString: "2.0-beta", links: [
+                        AppDownloadLink(url: URL(string: "https://cdn.example/beta-beta.ipa")!)
+                    ], channel: "beta")]),
+            ])
+        let service = SearchQueryService()
+        let results = await service.results(
+            term: "Toolkit", scope: .apps, sortOrder: .newest, installedOnly: false,
+            catalog: SourceCatalog(sources: [source]), library: [], sources: [],
+            certificateNames: [], catalogRevision: 902, recordsRevision: 902,
+            libraryRevision: 902, identityRevision: 902,
+            developerFilter: " north studio ", releaseTrackFilter: "beta")
+
+        XCTAssertEqual(results.map(\.destination), [.app(bundleIdentifier: "org.example.alpha")])
+        XCTAssertNil(results.first?.sortDate)
+
+        let facetBrowse = await service.results(
+            term: "", scope: .apps, sortOrder: .name, installedOnly: false,
+            catalog: SourceCatalog(sources: [source]), library: [], sources: [],
+            certificateNames: [], catalogRevision: 903, recordsRevision: 903,
+            libraryRevision: 903, identityRevision: 903,
+            categoryFilter: .utilities,
+            developerFilter: "north studio", releaseTrackFilter: "beta")
+        XCTAssertEqual(facetBrowse.map(\.destination), [.app(bundleIdentifier: "org.example.alpha")])
+    }
+
     func testSearchSuggestionsKeepRecentPriorityExcludeExactMatchesAndRespectLimit() async {
         let catalog = SourceCatalog(sources: [AppSource(
             id: URL(string: "https://suggestions.example/feed.json")!, name: "Suggestions", apps: [

@@ -17,16 +17,50 @@ public struct JobRecoveryCoordinator: Sendable {
         public let title: String
         public let step: Int
         public let updatedAt: Date?
+        /// What the installation operation had reached when the app went away.
+        /// Absent for jobs that are not installations.
+        public let operation: JobCheckpointStore.Checkpoint.OperationSnapshot?
 
         public init(
             id: String, state: JobState, title: String,
-            step: Int, updatedAt: Date?
+            step: Int, updatedAt: Date?,
+            operation: JobCheckpointStore.Checkpoint.OperationSnapshot? = nil
         ) {
             self.id = id
             self.state = state
             self.title = title
             self.step = step
             self.updatedAt = updatedAt
+            self.operation = operation
+        }
+
+        /// Whether replaying this operation could repeat a signing, a handoff or
+        /// an installation that may already have happened.
+        public var requiresPrerequisiteCheck: Bool {
+            operation?.needsPrerequisiteCheck ?? (step >= 3)
+        }
+
+        /// What the app may say about the interrupted operation.
+        ///
+        /// It is never "resumed": the journal does not hold the request, the
+        /// credentials or the artifact, so nothing runs again by itself.
+        public var outcomeDescription: String {
+            switch state {
+            case .completed:
+                return "Completed in a previous session. Nothing was replayed."
+            case .cancelled:
+                return "Cancelled in a previous session."
+            case .interrupted:
+                if requiresPrerequisiteCheck {
+                    return "Interrupted during signing or delivery. It was not replayed; "
+                        + "check the device and the workspace before submitting it again."
+                }
+                return "Interrupted before signing. It was not replayed."
+            case .failed:
+                return "Failed in a previous session. It was not retried automatically."
+            default:
+                return "Recovered from a previous session. Nothing was replayed."
+            }
         }
     }
 
@@ -68,7 +102,8 @@ public struct JobRecoveryCoordinator: Sendable {
                         state: .interrupted,
                         step: previous?.step ?? 0,
                         safeResumeStep: nil,
-                        title: previous?.title))
+                        title: previous?.title,
+                        operation: previous?.operation))
             }
         }
 
@@ -82,7 +117,8 @@ public struct JobRecoveryCoordinator: Sendable {
                 state: wasActive ? .interrupted : state,
                 title: checkpoint?.title ?? "Recovered install \\(id.prefix(8))",
                 step: checkpoint?.step ?? 0,
-                updatedAt: checkpoint?.updatedAt)
+                updatedAt: checkpoint?.updatedAt,
+                operation: checkpoint?.operation)
         }
     }
 

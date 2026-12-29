@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collections — read a source's groups before adding it</title>
+<meta name="description" content="Paste a source document and see the collections and categories it declares, with broken references named instead of hidden.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Collections — read a source's groups before adding it">
+<meta property="og:description" content="Paste a source document and see the collections and categories it declares, with broken references named instead of hidden.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/collections.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Collections — read a source's groups before adding it">
+<meta name="twitter:description" content="Paste a source document and see the collections and categories it declares, with broken references named instead of hidden.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/collections.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Discover section" data-section="discover">
+  <div class="shell section-nav-inner">
+        <a href="apps.html">Apps</a>
+        <a href="games.html">Games</a>
+        <a href="collections.html" aria-current="page">Collections</a>
+        <a href="sources.html">Sources</a>
+        <a href="releases.html">Releases</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Collections</p>
+  <h1>Read a source's collections before you add it</h1>
+  <p class="lead">
+    A source may group its apps into collections, or leave them as a flat category
+    list. This page parses the document you paste, shows what it declares, and names
+    the line that is wrong when something is. Nothing is uploaded and nothing is
+    fetched: the JSON stays in this tab.
+  </p>
+</section>
+
+<section class="section" id="inspector">
+  <div class="shell">
+    <form class="tool" data-collections novalidate>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Source JSON</span>
+          <textarea id="collections-input" rows="10" spellcheck="false" data-collections-input placeholder='{"name": "Example", "identifier": "com.example.source", "apps": [{"name": "An app", "bundleIdentifier": "com.example.app", "category": "games"}]}'></textarea>
+        </label>
+      </div>
+      <p class="cta-row">
+        <button class="button primary" type="submit">Read the source</button>
+        <button class="button ghost" type="button" data-collections-clear>Clear</button>
+      </p>
+      <p class="fineprint">
+        The parser accepts the fields the app reads: <code>name</code>,
+        <code>identifier</code>, <code>apps[]</code>, and either
+        <code>collections[]</code> or each app's <code>category</code>.
+      </p>
+    </form>
+    <div class="tool-output" data-collections-output role="status" aria-live="polite" hidden>
+      <h2 data-collections-title></h2>
+      <p data-collections-summary></p>
+      <div class="grid two" data-collections-groups></div>
+      <ul class="checks" data-collections-problems hidden></ul>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="schema">
+  <div class="shell">
+    <h2>What a collection is, and is not</h2>
+    <div class="grid three">
+      <article class="card">
+        <h3>A view, not a copy</h3>
+        <p>
+          A collection names apps that already exist in the source. It cannot add an
+          app, change its version, or point at a different package.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Declared, not inferred</h3>
+        <p>
+          Where a source declares <code>collections</code>, the app shows those. Where
+          it does not, the app groups by <code>category</code> — and says that is what
+          it did, rather than inventing names.
+        </p>
+      </article>
+      <article class="card">
+        <h3>A broken reference is shown</h3>
+        <p>
+          A collection that names an app the source does not carry is reported here,
+          and the app skips the entry instead of showing an empty row.
+        </p>
+      </article>
+    </div>
+    <p class="cta-row">
+      <a class="button primary" href="apps.html">Browse the catalogue</a>
+      <a class="button ghost" href="games.html">Games</a>
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Discover</p>
+    <a class="button primary" href="sources.html">Next: Sources</a>
+    <a class="button ghost" href="apps.html">Apps</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

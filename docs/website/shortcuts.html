@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shortcuts — 31 actions for KagiStore</title>
+<meta name="description" content="Every deep link KagiStore answers, written out with the action it opens, ready to paste into a Shortcut.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Shortcuts — 31 actions for KagiStore">
+<meta property="og:description" content="Every deep link KagiStore answers, written out with the action it opens, ready to paste into a Shortcut.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/shortcuts.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Shortcuts — 31 actions for KagiStore">
+<meta name="twitter:description" content="Every deep link KagiStore answers, written out with the action it opens, ready to paste into a Shortcut.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/shortcuts.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" aria-current="page" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Tools & Help section" data-section="tools">
+  <div class="shell section-nav-inner">
+        <a href="help.html">Help</a>
+        <a href="diagnostics.html">Diagnostics</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+        <a href="jit.html">JIT</a>
+        <a href="livecontainer.html">LiveContainer</a>
+        <a href="inspector.html">Inspector</a>
+        <a href="verify.html">Verification</a>
+        <a href="links.html">Deep links</a>
+        <a href="open.html">Open a link</a>
+        <a href="shortcuts.html" aria-current="page">Shortcuts</a>
+        <a href="docs.html">Documentation</a>
+        <a href="faq.html">FAQ</a>
+        <a href="support.html">Support</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Step 4</p>
+  <h1>31 Shortcut actions for KagiStore</h1>
+  <p class="lead">
+    Every row is a deep link. In Shortcuts, add the Open URL action, paste the link,
+    and give the shortcut the name you will say out loud. The app decides what it can
+    do; the shortcut only asks.
+  </p>
+</section>
+
+<section class="section alt" id="named-actions">
+  <div class="shell">
+    <p class="eyebrow">Named actions</p>
+    <h2>What each action is called, and what to say</h2>
+    <p class="section-lead">
+      Each row is the action's name, the kind of link it opens, and a phrase that
+      works as a Siri command once a Shortcut with that name exists. Nothing here
+      needs an account, and every action reports what it actually did.
+    </p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Action</th><th scope="col">What it does</th><th scope="col">Say</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Refresh All Apps</th><td>Re-signs and reinstalls every app whose profile is close to expiring.</td><td>&ldquo;Hey Siri, refresh everything in KagiStore.&rdquo;</td></tr>
+          <tr><th scope="row">Refresh App</th><td>Refreshes one app by name.</td><td>&ldquo;Hey Siri, refresh Anki in KagiStore.&rdquo;</td></tr>
+          <tr><th scope="row">Get Sideloaded Apps</th><td>Returns the installed list with versions and expiry dates.</td><td>&ldquo;Hey Siri, what is sideloaded right now?&rdquo;</td></tr>
+          <tr><th scope="row">Enable JIT</th><td>Asks to enable JIT for a running app, where the device allows it.</td><td>&ldquo;Hey Siri, enable JIT for Delta.&rdquo;</td></tr>
+          <tr><th scope="row">Install App or IPA from URL</th><td>Takes an https package address and installs it after the app shows it to you.</td><td>&ldquo;Hey Siri, install this package in KagiStore.&rdquo;</td></tr>
+          <tr><th scope="row">Set Location</th><td>Applies a simulated location from coordinates or a place name.</td><td>&ldquo;Hey Siri, set my location to Mymensingh.&rdquo;</td></tr>
+          <tr><th scope="row">Play GPX Route</th><td>Replays a GPX track as a moving location.</td><td>&ldquo;Hey Siri, play my morning route.&rdquo;</td></tr>
+          <tr><th scope="row">Reset Location</th><td>Returns location simulation to the real device position.</td><td>&ldquo;Hey Siri, reset my location.&rdquo;</td></tr>
+          <tr><th scope="row">Is Backup Connection On</th><td>Reports whether the fallback connection is available.</td><td>&ldquo;Hey Siri, is the backup connection on?&rdquo;</td></tr>
+          <tr><th scope="row">Get Activity Log</th><td>Returns the recent activity entries as text.</td><td>&ldquo;Hey Siri, read me the KagiStore activity log.&rdquo;</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      A phrase is only a command once the Shortcut exists: in Shortcuts, add the Open
+      URL action, paste the link from the catalogue below, and give the shortcut the
+      name you will say. The app decides what it can do; the shortcut only asks.
+    </p>
+  </div>
+</section>
+
+<section class="section" id="catalogue">
+  <div class="shell">
+    <h2>The catalogue</h2>
+    <table class="table table-shortcuts">
+      <thead>
+        <tr><th>#</th><th>Action</th><th>Link</th><th></th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="num">1</td>
+          <td><strong>Refresh every source</strong><br><span class="muted">Check every enabled feed now.</span></td>
+          <td><a href="kagistore://refresh">kagistore://refresh</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://refresh">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">2</td>
+          <td><strong>Open the Today shelf</strong><br><span class="muted">See what changed since the last visit.</span></td>
+          <td><a href="kagistore://today">kagistore://today</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://today">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">3</td>
+          <td><strong>Open Games</strong><br><span class="muted">Go straight to the games catalogue.</span></td>
+          <td><a href="kagistore://games">kagistore://games</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://games">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">4</td>
+          <td><strong>Open Apps</strong><br><span class="muted">Go straight to the apps catalogue.</span></td>
+          <td><a href="kagistore://apps">kagistore://apps</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://apps">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">5</td>
+          <td><strong>Open the Library</strong><br><span class="muted">See installed apps and their expiry dates.</span></td>
+          <td><a href="kagistore://library">kagistore://library</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://library">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">6</td>
+          <td><strong>Open Search</strong><br><span class="muted">Start a search across every source.</span></td>
+          <td><a href="kagistore://search">kagistore://search</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://search">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">7</td>
+          <td><strong>Open Downloads</strong><br><span class="muted">Watch or pause the download queue.</span></td>
+          <td><a href="kagistore://downloads">kagistore://downloads</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://downloads">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">8</td>
+          <td><strong>Open Certificates</strong><br><span class="muted">Import a certificate or check one already held.</span></td>
+          <td><a href="kagistore://certificates">kagistore://certificates</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://certificates">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">9</td>
+          <td><strong>Open Pairing</strong><br><span class="muted">Pair a device, or review a pairing record.</span></td>
+          <td><a href="kagistore://pairing">kagistore://pairing</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://pairing">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">10</td>
+          <td><strong>Open JIT tools</strong><br><span class="muted">See what JIT support this device has.</span></td>
+          <td><a href="kagistore://jit">kagistore://jit</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://jit">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">11</td>
+          <td><strong>Open Settings</strong><br><span class="muted">Change appearance, refresh policy and storage rules.</span></td>
+          <td><a href="kagistore://settings">kagistore://settings</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://settings">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">12</td>
+          <td><strong>Open the profile hub</strong><br><span class="muted">Accounts, certificates and tools in one place.</span></td>
+          <td><a href="kagistore://profile">kagistore://profile</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://profile">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">13</td>
+          <td><strong>Install a package from a URL</strong><br><span class="muted">Hand KagiStore an IPA address to install.</span></td>
+          <td><a href="kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa">kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">14</td>
+          <td><strong>Install into a local container</strong><br><span class="muted">Install and keep the app's data separate.</span></td>
+          <td><a href="kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa&lc=1">kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa&lc=1</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://install?url=https%3A%2F%2Fexample.com%2FApp.ipa&lc=1">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">15</td>
+          <td><strong>Add a source feed</strong><br><span class="muted">Add a JSON feed to the source list.</span></td>
+          <td><a href="kagistore://source?url=https%3A%2F%2Fexample.com%2Fapps.json">kagistore://source?url=https%3A%2F%2Fexample.com%2Fapps.json</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://source?url=https%3A%2F%2Fexample.com%2Fapps.json">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">16</td>
+          <td><strong>Add the official source</strong><br><span class="muted">Add the project's own feed.</span></td>
+          <td><a href="kagistore://source?url=app-repo.json">kagistore://source?url=app-repo.json</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://source?url=app-repo.json">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">17</td>
+          <td><strong>Open one app</strong><br><span class="muted">Jump to a catalogue entry by bundle identifier.</span></td>
+          <td><a href="kagistore://app?id=app.kagistore.ios">kagistore://app?id=app.kagistore.ios</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://app?id=app.kagistore.ios">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">18</td>
+          <td><strong>Import a certificate</strong><br><span class="muted">Pass a certificate to KagiStore from another app.</span></td>
+          <td><a href="kagistore://certificate?data=QUJD&password=x">kagistore://certificate?data=QUJD&password=x</a></td>
+          <td><button class="button small ghost" type="button" data-copy="kagistore://certificate?data=QUJD&password=x">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">19</td>
+          <td><strong>Check a package digest</strong><br><span class="muted">Open the offline SHA-256 verifier.</span></td>
+          <td><a href="verify.html">verify.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="verify.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">20</td>
+          <td><strong>Build a deep link</strong><br><span class="muted">Compose a link for someone else.</span></td>
+          <td><a href="links.html">links.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="links.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">21</td>
+          <td><strong>Open the OTA signer</strong><br><span class="muted">Inspect a profile or build a manifest.</span></td>
+          <td><a href="signer.html">signer.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="signer.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">22</td>
+          <td><strong>Download loopback profiles</strong><br><span class="muted">The two connection files, ready to save.</span></td>
+          <td><a href="loopback.html#profiles">loopback.html#profiles</a></td>
+          <td><button class="button small ghost" type="button" data-copy="loopback.html#profiles">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">23</td>
+          <td><strong>Generate a DNS profile</strong><br><span class="muted">Point the phone at a resolver you run.</span></td>
+          <td><a href="loopback.html#dns-profile">loopback.html#dns-profile</a></td>
+          <td><button class="button small ghost" type="button" data-copy="loopback.html#dns-profile">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">24</td>
+          <td><strong>Open the bootstrapper guide</strong><br><span class="muted">Terminal setup without a computer.</span></td>
+          <td><a href="bootstrapper.html">bootstrapper.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="bootstrapper.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">25</td>
+          <td><strong>Read the error numbers</strong><br><span class="muted">What -29004, -20970 and Portal 1100 mean.</span></td>
+          <td><a href="help.html#errors">help.html#errors</a></td>
+          <td><button class="button small ghost" type="button" data-copy="help.html#errors">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">26</td>
+          <td><strong>Check service status</strong><br><span class="muted">Manifest, offline cache, certificates, releases.</span></td>
+          <td><a href="help.html#status">help.html#status</a></td>
+          <td><button class="button small ghost" type="button" data-copy="help.html#status">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">27</td>
+          <td><strong>Browse releases</strong><br><span class="muted">Version history with digests.</span></td>
+          <td><a href="releases.html">releases.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="releases.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">28</td>
+          <td><strong>Read the source format</strong><br><span class="muted">What a feed must contain.</span></td>
+          <td><a href="sources.html">sources.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="sources.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">29</td>
+          <td><strong>Read the signing guide</strong><br><span class="muted">How the four backends decide.</span></td>
+          <td><a href="signing.html">signing.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="signing.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">30</td>
+          <td><strong>Ask for help</strong><br><span class="muted">Where to report a bug or a failed install.</span></td>
+          <td><a href="support.html">support.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="support.html">Copy link</button></td>
+        </tr>
+        <tr>
+          <td class="num">31</td>
+          <td><strong>Open the release notes</strong><br><span class="muted">What changed between versions.</span></td>
+          <td><a href="releases.html">releases.html</a></td>
+          <td><button class="button small ghost" type="button" data-copy="releases.html">Copy link</button></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="notice">
+      A link that needs a parameter says so. A link to a page opens this site, which
+      works offline once the app has cached it.
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Tools & Help</p>
+    <a class="button primary" href="docs.html">Next: Documentation</a>
+    <a class="button ghost" href="help.html">Help</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

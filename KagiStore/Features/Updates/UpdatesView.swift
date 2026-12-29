@@ -19,6 +19,11 @@ struct UpdatesView: View {
     @State private var checkedAt: Date?
     @State private var checkedCatalogRevision: UInt64?
     @State private var errorMessage: String?
+    /// Kept builds, read once per appearance; a restore is an ordinary import.
+    @State private var rollbackCopies: [UpdateRollbackStore.BackupRecord] = []
+    @State private var rollbackMessage: String?
+    @State private var rollbackTask: Task<Void, Never>?
+    @State private var rollbackStore = UpdateRollbackStore()
 
     private struct AppUpdate: Identifiable {
         let entry: LibraryEntry
@@ -98,6 +103,38 @@ struct UpdatesView: View {
                 }
             }
 
+            if !rollbackCopies.isEmpty {
+                Section {
+                    ForEach(rollbackCopies) { record in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(record.appName).font(.subheadline.weight(.medium))
+                            Text("\(record.version) · kept \(Theme.shortDate(record.createdAt))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                rollbackTask = Task { await deleteRollback(record) }
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            Button {
+                                rollbackTask = Task { await restore(record) }
+                            } label: {
+                                Label("Restore", systemImage: "arrow.uturn.backward")
+                            }
+                        }
+                    }
+                    if let rollbackMessage {
+                        Text(rollbackMessage).font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Rollback copies")
+                } footer: {
+                    Text("A copy of the build an update replaced. Restoring imports it into the library so it can be signed and installed like any other package.")
+                }
+            }
+
             if appUpdates.isEmpty {
                 ContentUnavailableView(
                     "No source-backed updates",
@@ -166,6 +203,7 @@ struct UpdatesView: View {
         }
         .navigationTitle("Updates")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await loadRollbackCopies() }
         .refreshable { await checkForUpdates() }
         .onChange(of: sourceStore.catalogRevision) { _, _ in
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
@@ -309,6 +347,32 @@ struct UpdatesView: View {
             librarySourceProvenance: provenance,
             expectedBundleIdentifier: entry.bundleIdentifier,
             expectedVersion: refreshed.version.versionString)
+    }
+
+    // MARK: - Rollback copies
+
+    @MainActor
+    private func loadRollbackCopies() async {
+        let store = rollbackStore
+        let kept = await store.records()
+        let identifiers = Set(libraryStore.entries.map(\.bundleIdentifier))
+        // A copy for an app the user removed is dead weight; drop it here rather
+        // than at every update, so the list is only ever what it claims to be.
+        try? await store.prune(keeping: identifiers)
+        rollbackCopies = kept.filter { identifiers.contains($0.bundleIdentifier) }
+    }
+
+    @MainActor
+    private func restore(_ record: UpdateRollbackStore.BackupRecord) async {
+        await libraryStore.importStagedPackage(at: record.backupArchiveURL)
+        rollbackMessage = "Imported \(record.version) of \(record.appName) into the library."
+    }
+
+    @MainActor
+    private func deleteRollback(_ record: UpdateRollbackStore.BackupRecord) async {
+        try? await rollbackStore.deleteBackup(id: record.id)
+        rollbackCopies.removeAll { $0.id == record.id }
+        rollbackMessage = "Deleted the kept copy of \(record.appName)."
     }
 
     private func checkForUpdates() async {

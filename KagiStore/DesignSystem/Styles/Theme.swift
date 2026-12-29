@@ -12,11 +12,9 @@ import KagiStoreKit
 /// The single theme authority: surfaces, accents, metrics, gradients,
 /// and the formatting helpers every screen shares.
 ///
-/// Visual presets (`VisualTheme`), palettes, and the type scale live
-/// in the sibling files of this folder; persistence lives in
-/// `AppearanceStore`. Values were ported from the verified theme
-/// system in the owner's flagship project and adapted to this app's
-/// brand default accent.
+/// Visual presets, palettes, and the type scale live in the sibling
+/// files of this folder; persistence lives in AppearanceStore. These
+/// tokens define the presentation language used throughout KagiStore.
 enum Theme {
     // MARK: - Surfaces (per visual theme)
 

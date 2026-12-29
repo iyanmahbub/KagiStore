@@ -12,20 +12,12 @@ FORBIDDEN_COMMIT_MARKERS = re.compile(
     r"(?im)^(?:co-authored-by|signed-off-by|reviewed-by|tested-by|acked-by|"
     r"co-committed-by|generated-by):\s*.+$"
 )
-AUTOMATION_COAUTHOR = (
-    "Co-authored-by: arena-ai-coding-agent[bot] "
-    "<298482267+arena-ai-coding-agent[bot]@users.noreply.github.com>"
-)
-
 
 def commit_message_violations(message: str) -> list[str]:
-    """Return disallowed trailers, ignoring only Arena's exact auto-added attribution."""
-    message_without_automation_trailer = "\n".join(
-        line for line in message.splitlines() if line.strip() != AUTOMATION_COAUTHOR
-    )
+    """Return all disallowed attribution, signing, review and generation trailers."""
     return [
         match.group(0).strip()
-        for match in FORBIDDEN_COMMIT_MARKERS.finditer(message_without_automation_trailer)
+        for match in FORBIDDEN_COMMIT_MARKERS.finditer(message)
     ]
 
 

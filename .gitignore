@@ -30,3 +30,7 @@ Package.resolved
 .cache/
 *.pyc
 __pycache__/
+
+# Signed packages are build artifacts: the site keeps the manifest and the
+# certificate record, never the binary.
+docs/website/ota/packages/

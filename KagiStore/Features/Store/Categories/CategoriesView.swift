@@ -22,6 +22,7 @@ struct CategoriesView: View {
                 ForEach(sourceStore.catalog.availableCategories, id: \.self) { category in
                     NavigationLink {
                         CategoryAppsView(category: category)
+                            .kagiEnvironment()
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: AppIcons.category(category))
@@ -76,6 +77,7 @@ private struct CategoryAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
+            .kagiEnvironment()
         }
     }
 }

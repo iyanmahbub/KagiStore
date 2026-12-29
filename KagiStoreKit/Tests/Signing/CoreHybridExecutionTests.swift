@@ -14,6 +14,15 @@ private let hybridContractResult = SigningResult(
     profileUUID: "test-profile",
     duration: 0)
 
+/// A requirement `SigningCapabilities.baseline` does not satisfy.
+///
+/// `.baseline` already contains `.deepVerification`, so asking for
+/// `[.baseline, .deepVerification]` never opened the capability gap these
+/// tests describe: the native backend looked capable and ran. `.metadataEdits`
+/// is the part of the full capability set `.baseline` leaves out, so a request
+/// that adds it exercises the real transition.
+private let beyondBaseline: SigningCapabilities = [.baseline, .metadataEdits]
+
 /// These tests exercise only the capability transition/reporting boundary.
 /// Cryptographic acceptance is covered by the production signer and verifier
 /// tests; no test here treats a mock signature as cryptographically valid.
@@ -58,9 +67,9 @@ final class CoreHybridExecutionTests: XCTestCase {
     }
 
     func testCapabilityFallbackRunsStandardAndReportsItsIdentity() async throws {
-        let required: SigningCapabilities = [.baseline, .deepVerification]
+        let required: SigningCapabilities = beyondBaseline
         let nativeCapabilities: SigningCapabilities = .baseline
-        let standardCapabilities: SigningCapabilities = [.baseline, .deepVerification]
+        let standardCapabilities: SigningCapabilities = beyondBaseline
         let nativeCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
 
@@ -90,9 +99,9 @@ final class CoreHybridExecutionTests: XCTestCase {
         let calls = InvocationCounter()
         do {
             _ = try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
+                required: beyondBaseline,
                 nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: false,
                 nativeOperation: {
                     await calls.increment()
@@ -115,7 +124,7 @@ final class CoreHybridExecutionTests: XCTestCase {
 
     func testUnsupportedByBothBackendsReportsBothCapabilityRejections() async {
         let calls = InvocationCounter()
-        let unsupported: SigningCapabilities = [.baseline, .deepVerification]
+        let unsupported: SigningCapabilities = beyondBaseline
         do {
             _ = try await CoreSigner.runHybrid(
                 required: unsupported,
@@ -147,9 +156,9 @@ final class CoreHybridExecutionTests: XCTestCase {
         let standardCalls = InvocationCounter()
         do {
             _ = try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
+                required: beyondBaseline,
                 nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: true,
                 nativeOperation: { hybridContractResult },
                 standardOperation: {
@@ -175,9 +184,9 @@ final class CoreHybridExecutionTests: XCTestCase {
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             return try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
+                required: beyondBaseline,
                 nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: true,
                 nativeOperation: { hybridContractResult },
                 standardOperation: {

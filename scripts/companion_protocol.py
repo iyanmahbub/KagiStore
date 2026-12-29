@@ -1,9 +1,9 @@
 """KagiStore Companion Protocol v1 reference client.
 
-This module proves the transport-neutral message/session rules in
-`docs/engineering/companion-protocol-v1.md`. It is not wired to the iOS app,
-Apple RemotePairing, or installation. TLS is delegated to Python's platform
-OpenSSL binding; application code never implements cryptographic primitives.
+This utility exercises transport-neutral framing and session validation. It is
+not wired to the iOS app, Apple RemotePairing, or installation. TLS is delegated
+to Python's platform OpenSSL binding; application code never implements
+cryptographic primitives.
 """
 from __future__ import annotations
 

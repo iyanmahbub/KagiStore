@@ -23,6 +23,8 @@ struct ValidatedSourceCandidate: Sendable {
 final class SourceStore: ObservableObject {
     @Published private(set) var records: [SourceRecord] = []
     @Published private(set) var catalog = SourceCatalog(sources: [])
+    /// What each accepted source can verify, rebuilt with the catalog.
+    @Published private(set) var sourceReadiness: [URL: SourceReadiness] = [:]
     @Published private(set) var catalogRevision: UInt64 = 0
     @Published private(set) var recordsRevision: UInt64 = 0
     @Published private(set) var isRefreshing = false
@@ -91,6 +93,7 @@ final class SourceStore: ObservableObject {
         }.value
         guard generation == catalogBuildGeneration else { return }
         catalog = updatedCatalog
+        sourceReadiness = SourceReadiness.evaluateAll(updatedCatalog.sources)
         catalogRevision &+= 1
     }
 
@@ -113,8 +116,9 @@ final class SourceStore: ObservableObject {
         }
         var identities = Set<String>()
         for record in restored {
-            guard let identity = try? SourceURLIdentity.identity(
-                for: record.feedURL, requireHTTPS: false),
+            guard
+                let identity = try? SourceURLIdentity.identity(
+                    for: record.feedURL, requireHTTPS: false),
                 identities.insert(identity).inserted
             else {
                 throw StoreError.preconditionFailed(
@@ -152,7 +156,18 @@ final class SourceStore: ObservableObject {
     /// First-run state: no sources. The Store tab shows an empty state that
     /// links to the sources sheet, where feeds are added explicitly.
     private static func builtinRecords() -> [SourceRecord] {
-        []
+        // The official feed is the one source this build knows about before the
+        // user has added anything. It is recorded as a built-in so the row can
+        // say where it came from, and it stays removable like every other row.
+        RecommendedSources.seeds(excluding: []).enumerated().map { index, source in
+            SourceRecord(
+                feedURL: source.feedURL,
+                displayName: source.name,
+                hasCustomDisplayName: true,
+                sortOrder: index,
+                isFavorite: true,
+                origin: .builtIn)
+        }
     }
 
     // MARK: - List management
@@ -173,26 +188,67 @@ final class SourceStore: ObservableObject {
     /// Fetches and parses a source without adding a persisted SourceRecord.
     /// The response is still untrusted; only a bounded, installable feed is accepted.
     func validateSource(url: URL) async throws -> ValidatedSourceCandidate {
-        let feedURL: URL
-        do {
-            feedURL = try SourceURLIdentity.canonicalFeedURL(url, requireHTTPS: true)
-        } catch {
-            throw SourceDiscoveryError.invalidFeedURL
-        }
         guard !isValidatingSource else {
             throw SourceDiscoveryError.validationInProgress
         }
         isValidatingSource = true
         defer { isValidatingSource = false }
-        let result = try await client.fetchWithStatus(
-            SourceRecord(feedURL: feedURL), allowCacheFallback: false)
-        guard !result.usedCachedFallback else {
-            throw SourceDiscoveryError.freshValidationRequired
+
+        // A person pastes a repository's website far more often than its JSON
+        // document, so the URL is a starting point rather than the answer. The
+        // page's own `<link rel="alternate">` comes first when there is one, then
+        // the document at the address given, then the well-known paths.
+        var candidates: [URL] = []
+        if let advertised = await advertisedFeedURL(on: url) {
+            candidates.append(advertised)
         }
-        try Self.validateCompatibleFeed(result.source)
-        return ValidatedSourceCandidate(
-            feedURL: feedURL, source: result.source, validatedAt: Date())
+        candidates.append(contentsOf: SourceEndpointResolver.candidates(for: url))
+
+        var lastError: Error = SourceDiscoveryError.invalidFeedURL
+        var tried: Set<String> = []
+        for candidate in candidates {
+            guard
+                let feedURL = try? SourceURLIdentity.canonicalFeedURL(
+                    candidate, requireHTTPS: true),
+                tried.insert(feedURL.absoluteString).inserted
+            else { continue }
+            do {
+                let result = try await client.fetchWithStatus(
+                    SourceRecord(feedURL: feedURL), allowCacheFallback: false)
+                guard !result.usedCachedFallback else {
+                    throw SourceDiscoveryError.freshValidationRequired
+                }
+                try Self.validateCompatibleFeed(result.source)
+                return ValidatedSourceCandidate(
+                    feedURL: feedURL, source: result.source, validatedAt: Date())
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
     }
+
+    /// The feed a page advertises for itself, when the URL looks like a site.
+    ///
+    /// Fetched through the SSRF-protected client, bounded to 512 KiB, and
+    /// interpreted only for a link on the same host: a page may name its own
+    /// feed, but it may not move the user's source list to another server.
+    private func advertisedFeedURL(on url: URL) async -> URL? {
+        guard SourceEndpointResolver.isSiteRoot(url) else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 10
+        guard
+            let fetched = try? await Self.htmlProbe.data(
+                for: request, maximumSize: 512 * 1024),
+            (200..<300).contains(fetched.1.statusCode),
+            let html = String(data: fetched.0, encoding: .utf8)
+        else { return nil }
+        return SourceEndpointResolver.alternateFeedURL(inHTML: html, baseURL: url)
+    }
+
+    /// One client for the HTML probe; the feed fetches keep using `SourceClient`.
+    private static let htmlProbe = SSRFProtectedHTTPClient(timeout: .seconds(10))
 
     @discardableResult
     func addValidatedSource(
@@ -211,8 +267,9 @@ final class SourceStore: ObservableObject {
             importError = "This source validation is stale or does not match its feed URL. Validate it again."
             return false
         }
-        guard let identity = try? SourceURLIdentity.identity(
-            for: validation.feedURL, requireHTTPS: false),
+        guard
+            let identity = try? SourceURLIdentity.identity(
+                for: validation.feedURL, requireHTTPS: false),
             !records.contains(where: {
                 (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
             })
@@ -251,9 +308,11 @@ final class SourceStore: ObservableObject {
             importError = "Use a public HTTPS URL without credentials, private-network hosts, or authentication query parameters."
             return
         }
-        guard !records.contains(where: {
-            (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == key
-        }) else {
+        guard
+            !records.contains(where: {
+                (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == key
+            })
+        else {
             importError = "That source is already in your list."
             return
         }
@@ -398,6 +457,63 @@ final class SourceStore: ObservableObject {
         return true
     }
 
+    /// Freshness as the feed adapter measured it, never as the request's success implied.
+    @Published private(set) var lastFeedResponses: [URL: SourceFeedResponse] = [:]
+
+    /// A download that never started, with the reason and the way forward.
+    ///
+    /// These belong to the source surface rather than the queue: the row in the
+    /// Library says what stopped, and this says which source caused it and what
+    /// that source has to do about it.
+    struct DownloadRefusal: Identifiable, Equatable {
+        let id = UUID()
+        let title: String
+        let detail: String
+        let remedy: String
+        let recordedAt = Date()
+    }
+
+    /// Newest first, capped so a repeatedly tapped row cannot grow unbounded.
+    @Published private(set) var downloadRefusals: [DownloadRefusal] = []
+
+    /// Records a refusal the user can act on, dropping the oldest beyond five.
+    func noteDownloadRefusal(title: String, refusal: DownloadIntegrityPolicy.Refusal) {
+        downloadRefusals.insert(
+            DownloadRefusal(title: title, detail: refusal.detail, remedy: refusal.remedy),
+            at: 0)
+        if downloadRefusals.count > 5 {
+            downloadRefusals.removeLast(downloadRefusals.count - 5)
+        }
+    }
+
+    func dismissDownloadRefusals() {
+        downloadRefusals.removeAll()
+    }
+
+    /// Refreshes one source through the feed adapter.
+    ///
+    /// The adapter wraps `SourceClient`, so conditional requests, the on-disk cache and
+    /// per-URL coalescing are unchanged; what it adds is a bounded body and a response that
+    /// states whether anything new arrived. A failed adapter refresh falls through to the
+    /// existing path rather than leaving the catalog stale.
+    @discardableResult
+    func refreshThroughFeedAdapter(id: URL) async -> SourceFeedResponse? {
+        guard let record = records.first(where: { $0.feedURL == id }), record.isEnabled else {
+            return nil
+        }
+        let adapter = SourceClientFeedAdapter(client: client, record: record)
+        do {
+            let response = try await adapter.refresh(entityTag: lastFeedResponses[id]?.entityTag)
+            lastFeedResponses[id] = response
+            await rebuildCatalogAsync()
+            save()
+            return response
+        } catch {
+            lastRefreshErrors[id.absoluteString] = error.localizedDescription
+            return nil
+        }
+    }
+
     func refreshSource(id: URL) async {
         guard let record = records.first(where: { $0.feedURL == id }), record.isEnabled else { return }
         await refresh(record)
@@ -472,9 +588,11 @@ final class SourceStore: ObservableObject {
                     invalid += 1
                     continue
                 }
-                guard !records.contains(where: {
-                    (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
-                }) else {
+                guard
+                    !records.contains(where: {
+                        (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
+                    })
+                else {
                     duplicates += 1
                     continue
                 }

@@ -79,7 +79,7 @@ extension AppEnvironment {
     }
 
     private func savedDeviceUDID() -> String? {
-        if let value = UserDefaults.standard.string(forKey: "deviceUDID"),
+        if let value = UserDefaults.standard.string(forKey: InstallTargetStorage.legacyDeviceUDIDKey),
             Self.isPlausibleUDID(value)
         {
             return value
@@ -87,7 +87,7 @@ extension AppEnvironment {
         guard let saved = try? credentialVault.readString(forKey: CertificateVaultKeys.deviceUDID),
             Self.isPlausibleUDID(saved)
         else { return nil }
-        UserDefaults.standard.set(saved, forKey: "deviceUDID")
+        UserDefaults.standard.set(saved, forKey: InstallTargetStorage.legacyDeviceUDIDKey)
         return saved
     }
 
@@ -96,7 +96,7 @@ extension AppEnvironment {
             try credentialVault.store(
                 string: udid,
                 forKey: CertificateVaultKeys.deviceUDID)
-            UserDefaults.standard.set(udid, forKey: "deviceUDID")
+            UserDefaults.standard.set(udid, forKey: InstallTargetStorage.legacyDeviceUDIDKey)
             return udid
         } catch {
             log.error("credentials", "Device identifier could not be saved: \(error)")

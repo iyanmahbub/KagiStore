@@ -20,16 +20,9 @@ class CommitMessageTests(unittest.TestCase):
         message = "fix: protect transfer boundary\n\nKeep validation before the atomic move.\n"
         self.assertEqual(check_commits.commit_message_violations(message), [])
 
-    def test_only_exact_arena_generated_coauthor_is_ignored(self) -> None:
-        message = (
-            "fix: preserve commit validation\n\n"
-            + check_commits.AUTOMATION_COAUTHOR
-            + "\n"
-        )
-        self.assertEqual(check_commits.commit_message_violations(message), [])
-
-        forged = "Co-authored-by: Someone Else <someone@example.invalid>"
-        self.assertEqual(check_commits.commit_message_violations(forged), [forged])
+    def test_every_coauthor_trailer_is_rejected(self) -> None:
+        marker = "Co-authored-by: Example <example@example.invalid>"
+        self.assertEqual(check_commits.commit_message_violations(marker), [marker])
 
 
 if __name__ == "__main__":

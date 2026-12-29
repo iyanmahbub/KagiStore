@@ -37,6 +37,7 @@ struct KagiStoreWidgetsBundle: WidgetBundle {
         LibraryHealthWidget()
         DownloadsWidget()
         DownloadLiveActivityWidget()
+        ExpiryWidget()
     }
 }
 

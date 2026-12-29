@@ -68,6 +68,9 @@ struct SigningPreparationSummaryView: View {
                     Button("Retry inspection") { Task { await loadReport() } }
                 }
             } else if let report {
+                // The pre-install guard sits first: a package that cannot be
+                // installed here should say so before its details are read.
+                InstallReadinessSection(report: report)
                 mainAppSection(report)
                 ForEach(report.extensionInventory, id: \.bundleIdentifier) { appExtension in
                     extensionSection(appExtension, report: report)
@@ -91,6 +94,7 @@ struct SigningPreparationSummaryView: View {
                     if let context {
                         NavigationLink {
                             SigningStudioPackageReviewView(context: context)
+                                .kagiEnvironment()
                         } label: {
                             Label("Open Signing Studio for this package", systemImage: "signature")
                         }
@@ -211,7 +215,7 @@ struct SigningPreparationSummaryView: View {
             identityTeam: identity?.teamIdentifier,
             identityCertificateDER: identity?.certificateDER,
             identityIsUsable: identityAssessment?.isUsable,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
+            deviceUDID: InstallTargetResolver.storedDeviceUDID())
         if assessments.isEmpty {
             Label("No imported profiles to compare with this bundle", systemImage: "minus.circle")
                 .font(.footnote)

@@ -33,6 +33,16 @@ public enum AnisetteRecordVault {
         return nil
     }
 
+    /// Forgets the stored machine identity for one endpoint.
+    ///
+    /// Used when Apple refuses a session: a stale provisioned record is one of
+    /// the two reasons a `QH65B2` action comes back `1100`, so the retry starts
+    /// from a freshly provisioned identity rather than replaying the old one.
+    public static func clear(serverURL: URL, vault: CredentialVault) {
+        try? vault.delete(forKey: CertificateVaultKeys.anisetteRecord(serverURL))
+        try? vault.delete(forKey: CertificateVaultKeys.legacyAnisetteRecord(serverURL))
+    }
+
     public static func save(
         _ record: AnisetteProvisioningRecord,
         serverURL: URL,

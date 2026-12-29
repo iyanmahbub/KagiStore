@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OTA install — itms-services manifest, direct package and deep links</title>
+<meta name="description" content="Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OTA install — itms-services manifest, direct package and deep links">
+<meta property="og:description" content="Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/ota-install.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OTA install — itms-services manifest, direct package and deep links">
+<meta name="twitter:description" content="Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/ota-install.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" aria-current="true" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Install section" data-section="install">
+  <div class="shell section-nav-inner">
+        <a href="install.html">Install centre</a>
+        <a href="wizard.html">Wizard</a>
+        <a href="bootstrapper.html">Computerless</a>
+        <a href="assisted.html">Computer-assisted</a>
+        <a href="pairing.html">Pairing</a>
+        <a href="loopback.html">Loopback</a>
+        <a href="direct-connection.html">Direct Connection</a>
+        <a href="ota-install.html" aria-current="page">OTA install</a>
+        <a href="signer.html">OTA signer</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Install from the web</p>
+  <h1>Install over HTTPS, or hand the link to the device</h1>
+  <p class="lead">
+    Three surfaces in one place: an <code>itms-services://</code> manifest for the
+    device's own installer, the direct package download, and the deep links that
+    add a source or start an install inside KagiStore.
+  </p>
+</section>
+
+<section class="section">
+  <div class="shell">
+    <h2>Before anything: what OTA can and cannot do</h2>
+    <p>
+      iOS installs a package only when its signature and provisioning profile match
+      the device. An OTA page therefore cannot make an unsigned package installable;
+      it can only publish a signed one. KagiStore's certificate-only mode exists for
+      exactly that case, and it says so instead of presenting a button that fails.
+    </p>
+  </div>
+</section>
+
+<section class="section alt" id="manifest">
+  <div class="shell">
+    <h2>Serve a manifest</h2>
+    <ol class="steps">
+      <li>
+        <h3>Put the package and manifest on the same host</h3>
+        <p>
+          The manifest names an absolute <code>https</code> URL. Relative paths and
+          plain <code>http</code> are refused by the installer.
+        </p>
+        <pre><code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;plist version="1.0"&gt;&lt;dict&gt;
+  &lt;key&gt;items&lt;/key&gt;&lt;array&gt;&lt;dict&gt;
+    &lt;key&gt;assets&lt;/key&gt;&lt;array&gt;&lt;dict&gt;
+      &lt;key&gt;kind&lt;/key&gt;&lt;string&gt;software-package&lt;/string&gt;
+      &lt;key&gt;url&lt;/key&gt;&lt;string&gt;https://example.com/KagiStore.ipa&lt;/string&gt;
+    &lt;/dict&gt;&lt;/array&gt;
+    &lt;key&gt;metadata&lt;/key&gt;&lt;dict&gt;
+      &lt;key&gt;bundle-identifier&lt;/key&gt;&lt;string&gt;app.kagistore.ios&lt;/string&gt;
+      &lt;key&gt;bundle-version&lt;/key&gt;&lt;string&gt;1.0.0&lt;/string&gt;
+      &lt;key&gt;kind&lt;/key&gt;&lt;string&gt;software&lt;/string&gt;
+      &lt;key&gt;title&lt;/key&gt;&lt;string&gt;KagiStore&lt;/string&gt;
+    &lt;/dict&gt;
+  &lt;/dict&gt;&lt;/array&gt;
+&lt;/dict&gt;&lt;/plist&gt;</code></pre>
+      </li>
+      <li>
+        <h3>Open the installer link from Safari on the device</h3>
+        <pre><code>itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fexample.com%2Fmanifest.plist</code></pre>
+        <p>
+          KagiStore builds the same link from its local server when it offers the
+          certificate-only handoff, so the identifier is spelled once and not
+          re-derived by hand.
+        </p>
+      </li>
+      <li>
+        <h3>Accept on the device</h3>
+        <p>
+          iOS asks for confirmation and then installs. If the device rejects the
+          package, the cause is the signature or the profile — not the manifest.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="downloads">
+  <div class="shell">
+    <h2>Download the package, or add this site as a source</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Direct download</h3>
+        <p>
+          The release page carries the signed <code>.ipa</code> and, where a build
+          ships one, the <code>.tipa</code> package. Both are the same
+          binary with a different container.
+        </p>
+        <p><a class="button small primary" href="releases.html">Releases</a></p>
+      </article>
+      <article class="card">
+        <h3>Add as a source</h3>
+        <p>
+          If a feed is published for this site, the link below opens KagiStore with the
+          source pre-filled. Nothing is fetched until you accept it.
+        </p>
+        <p><a class="button small ghost" href="source.json">source.json</a></p>
+      </article>
+      <article class="card">
+        <h3>Start an install from a link</h3>
+        <p>
+          <code>kagistore://install?url=&lt;encoded https .ipa&gt;</code> queues a
+          package. Only <code>https</code> links that end in <code>.ipa</code> are
+          accepted.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Open the pairing screen</h3>
+        <p>
+          <code>kagistore://pairingFile</code> goes straight to the pairing-record
+          import on devices that cannot answer the pairing service themselves.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="loopback">
+  <div class="shell">
+    <h2>Loopback profiles</h2>
+    <p>
+      When the device and this phone are not on the same network, a loopback bridge
+      carries the paired session over <code>127.0.0.1:51820</code>. The two files
+      below describe the same bridge and are generated from the app's own constants,
+      so what you download is what KagiStore expects.
+    </p>
+    <div class="grid two">
+      <article class="card">
+        <h3>Clash Mi / Meta</h3>
+        <p>Forwarding table for tunnel clients that read a YAML profile.</p>
+        <p><a class="button small primary" href="profiles/Loopback.yaml" download>Loopback.yaml</a></p>
+      </article>
+      <article class="card">
+        <h3>WireGuard clients</h3>
+        <p>
+          The same forwarding rule in the interface format a WireGuard client
+          accepts. It is not a tunnel: no key material is generated here.
+        </p>
+        <p><a class="button small ghost" href="profiles/Loopback.conf" download>Loopback.conf</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Install</p>
+    <a class="button primary" href="signer.html">Next: OTA signer</a>
+    <a class="button ghost" href="install.html">Install centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

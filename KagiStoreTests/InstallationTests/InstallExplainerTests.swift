@@ -76,6 +76,36 @@ final class InstallExplainerTests: XCTestCase {
                 for: "The application-identifier does not match"))
     }
 
+    // The device reports these as bare identifiers, so a keyword table that
+    // only holds English phrases says nothing at all about them.
+    func testCertificateCodesTheDeviceActuallyReturnsAreExplained() {
+        let alreadyInstalled = InstallFailureExplainer.guidance(
+            for: "MismatchedApplicationIdentifierEntitlement")
+        XCTAssertNotNil(alreadyInstalled)
+        XCTAssertTrue(alreadyInstalled?.contains("different certificate") == true)
+
+        let revoked = InstallFailureExplainer.guidance(for: "0xE8008018")
+        XCTAssertNotNil(revoked)
+        XCTAssertTrue(revoked?.contains("revoked") == true)
+
+        let verification = InstallFailureExplainer.guidance(
+            for: "ApplicationVerificationFailed")
+        XCTAssertEqual(verification, InstallFailureExplainer.guidance(for: "0xe8008015"))
+    }
+
+    func testIntegrityFailurePointsAtTheUDID() {
+        let guidance = InstallFailureExplainer.guidance(
+            for: "The integrity of the app could not be verified.")
+        XCTAssertTrue(guidance?.contains("UDID") == true)
+    }
+
+    func testOSAndArchitectureRefusalsHaveTheirOwnRemedies() {
+        let older = InstallFailureExplainer.guidance(for: "DeviceOSVersionTooLow")
+        XCTAssertTrue(older?.contains("newer iOS") == true)
+        let family = InstallFailureExplainer.guidance(for: "BadArchitecture")
+        XCTAssertTrue(family?.contains("device family") == true)
+    }
+
     func testCancelledInstallHasItsOwnGuidance() {
         XCTAssertEqual(
             InstallFailureExplainer.guidance(for: "cancelled"),

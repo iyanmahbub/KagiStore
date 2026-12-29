@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import UIKit
 import CryptoKit
 import KagiStoreKit
 import UniformTypeIdentifiers
@@ -14,8 +15,10 @@ struct CertificatesView: View {
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var libraryStore: LibraryStore
 
     @State private var showSignIn = false
+    @State private var showDiagnosticLogs = false
     @State private var showImportSheet = false
     @State private var importSheetStartsWithZIP = false
     @State private var pendingP12: URL?
@@ -29,6 +32,12 @@ struct CertificatesView: View {
     @State private var profileFilter: LifecycleFilter = .all
     @State private var lifecycleSort: LifecycleSort = .expiration
     @State private var teamQuery = ""
+    /// Which certificate signing will start from. Selection lives here rather
+    /// than in the store because it is a screen's intent, not a persisted fact:
+    /// the signer revalidates the identity it is handed.
+    @State private var selectedIdentityReference: String?
+    /// Rebuilt in a task: the tracker reads and writes defaults.
+    @State private var appIDReport: AppIDSlotReport?
 
     private enum LifecycleFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -80,6 +89,7 @@ struct CertificatesView: View {
             }
             .sheet(isPresented: $showImportSheet) {
                 ImportCertificateSheet(startsWithZIPImport: importSheetStartsWithZIP)
+                    .kagiEnvironment()
             }
             .fileExporter(
                 isPresented: Binding(
@@ -138,7 +148,12 @@ struct CertificatesView: View {
                 }
             }
             .sheet(isPresented: $showSignIn) {
-                AppleIDSignInSheet()
+                AppleIDSignInSheet(prefillEmail: signingStore.expiredAppleAccountEmail)
+                    .kagiEnvironment()
+            }
+            .sheet(isPresented: $showDiagnosticLogs) {
+                DiagnosticLogsView()
+                    .kagiEnvironment()
             }
             .onChange(of: environment.pendingP12URL) { _, staged in
                 guard let staged else { return }
@@ -152,9 +167,20 @@ struct CertificatesView: View {
                     set: { if !$0 { signingStore.lastError = nil } }
                 )
             ) {
+                Button("View Logs") {
+                    signingStore.lastError = nil
+                    showDiagnosticLogs = true
+                }
+                .accessibilityIdentifier("certificates.error.viewLogs")
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(signingStore.lastError ?? "")
+                // The engine's own wording stays verbatim; a remedy is added only
+                // when one can be named for the cause it describes.
+                if let remedy = SigningFailureRemedy.guidance(for: signingStore.lastError ?? "") {
+                    Text("\(signingStore.lastError ?? "")\n\n\(remedy)")
+                } else {
+                    Text(signingStore.lastError ?? "")
+                }
             }
             .confirmationDialog(
                 "Remove this signing identity?",
@@ -228,14 +254,288 @@ struct CertificatesView: View {
                         }
                         .cardStyle()
                     }
+                    topActions
                     lifecycleOverview
                     accountSection
                     identitiesSection
+                    appIDQuotaCard
+                    handoffSection
                     profilesSection
                 }
                 .padding()
             }
         }
+    }
+
+    /// The two things a person comes here to do, before any diagnostics.
+    private var topActions: some View {
+        VStack(spacing: 12) {
+            topActionRow
+            sessionExpiredBanner
+        }
+    }
+
+    /// Apple refused the stored token, so the only useful action is signing in
+    /// again — on the account that was refused, with the email already filled.
+    @ViewBuilder
+    private var sessionExpiredBanner: some View {
+        if let expiredEmail = signingStore.expiredAppleAccountEmail {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Session Expired — Sign In Again")
+                        .font(.subheadline.weight(.semibold))
+                    Text(expiredEmail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button("Sign In") { showSignIn = true }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("certificates.sessionExpired.signIn")
+            }
+            .padding(12)
+            .background(
+                Theme.warning.opacity(0.12),
+                in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous)
+                    .strokeBorder(Theme.warning.opacity(0.35), lineWidth: 1)
+            )
+            .accessibilityIdentifier("certificates.sessionExpired")
+        }
+    }
+
+    private var topActionRow: some View {
+        HStack(spacing: 12) {
+            topActionCard(
+                title: "Import .p12",
+                subtitle: "Certificate and profile",
+                systemImage: "lock.rotation",
+                identifier: "certificates.importP12"
+            ) {
+                importSheetStartsWithZIP = false
+                showImportSheet = true
+            }
+            topActionCard(
+                title: "Apple ID",
+                subtitle: signingStore.account?.displayEmail ?? "Request certificates",
+                systemImage: "person.badge.key",
+                identifier: "certificates.appleID"
+            ) {
+                showSignIn = true
+            }
+        }
+    }
+
+    private func topActionCard(
+        title: LocalizedStringKey,
+        subtitle: String,
+        systemImage: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Theme.accentSoft, in: Circle())
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(
+                Theme.cardBackground,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// Ten slots, the ones held, and when the next comes back. The arithmetic is
+    /// `AppIDSlotBudget`'s; this only draws it.
+    @ViewBuilder
+    private var appIDQuotaCard: some View {
+        if let report = appIDReport {
+            appIDQuotaCard(report)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Free Apple ID App IDs")
+                ProgressView()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .cardStyle()
+            .task { await refreshAppIDReport() }
+        }
+    }
+
+    private func appIDQuotaCard(_ report: AppIDSlotReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Free Apple ID App IDs")
+            HStack(spacing: 6) {
+                ForEach(0..<max(report.capacity, 1), id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(index < report.occupied.count ? Theme.accent : Theme.quaternary)
+                        .frame(height: 8)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(report.summary)
+                .font(.footnote)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(report.occupied) { slot in
+                HStack(spacing: 8) {
+                    Image(systemName: "app.badge.checkmark")
+                        .font(.caption)
+                        .foregroundStyle(Theme.accent)
+                    Text(slot.identifier)
+                        .font(.caption.monospaced())
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text("frees in \(slot.remainingDescription(at: report.at))")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text(
+                "Counted from the bundle identifiers this device has signed, with the first-seen date standing in for Apple's registration date. The developer portal remains authoritative."
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            Divider()
+            portalUsageRow
+        }
+        .cardStyle()
+        .accessibilityIdentifier("certificates.appIDQuota")
+        .task { await refreshAppIDReport() }
+    }
+
+    /// One read of the library, one write of the ledger, away from `body`.
+    @MainActor
+    private func refreshAppIDReport() async {
+        let identifiers = libraryStore.entries.map(\.bundleIdentifier)
+        let tracker = AppIDSlotTracker.shared
+        let report = await Task.detached(priority: .utility) {
+            tracker.ingest(bundleIdentifiers: identifiers)
+            return tracker.report()
+        }.value
+        appIDReport = report
+    }
+
+    /// The portal's own count, when the user has asked it for one. This is the
+    /// number that decides whether the next App ID registration will be refused.
+    @ViewBuilder
+    private var portalUsageRow: some View {
+        if let busyUntil = signingStore.serviceBusyUntil {
+            ApplePortalCooldownCard(until: busyUntil)
+                .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+        }
+        if signingStore.nativeAppleSession == nil {
+            Text("Sign in with an Apple ID to read this team's App IDs from the portal.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let updated = signingStore.portalUsageUpdatedAt {
+                        Text(
+                            "\(signingStore.portalAppIDs.count) App IDs and \(signingStore.portalDevices.count) devices on the portal"
+                        )
+                        .font(.caption.weight(.medium))
+                        Text("Read \(Theme.shortDate(updated))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Portal count not read yet")
+                            .font(.caption.weight(.medium))
+                    }
+                    if let error = signingStore.portalUsageError {
+                        Text(error)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if signingStore.isRefreshingPortalUsage {
+                    ProgressView()
+                } else {
+                    Button("Refresh") {
+                        Task { await refreshPortalUsage() }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .disabled(portalTeamIdentifier == nil)
+                    .accessibilityIdentifier("certificates.appIDQuota.refresh")
+                }
+            }
+        }
+    }
+
+    /// The team a portal read would use: the selected account's preferred team.
+    private var portalTeamIdentifier: String? {
+        signingStore.account?.preferredTeamIdentifier
+    }
+
+    @MainActor
+    private func refreshPortalUsage() async {
+        guard let team = portalTeamIdentifier else { return }
+        await signingStore.refreshDeveloperPortalUsage(teamIdentifier: team)
+    }
+
+    private var selectedIdentity: PKCS12Identity? {
+        guard let reference = selectedIdentityReference else { return nil }
+        return signingStore.identities.first { $0.stableReference == reference }
+    }
+
+    /// Taking a certificate to another Mac or phone: the .p12 leaves through the
+    /// same re-encrypting exporter the row menu uses, so the password is never
+    /// the one it was imported with.
+    private var handoffSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader(title: "Export / Handoff")
+            if let identity = selectedIdentity {
+                Text(identity.label)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                HStack(spacing: 12) {
+                    Button {
+                        exportIdentity(identity)
+                    } label: {
+                        Label("Export .p12", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        UIPasteboard.general.string =
+                            certificateFingerprint(identity.certificateDER)
+                    } label: {
+                        Label("Copy fingerprint", systemImage: "doc.on.doc")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                Text("Select a certificate above to export it or copy its fingerprint.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .cardStyle()
     }
 
     private var lifecycleOverview: some View {
@@ -509,6 +809,28 @@ struct CertificatesView: View {
                             .font(.subheadline.weight(.medium))
                             .lineLimit(1)
                         Spacer()
+                        Button {
+                            selectedIdentityReference =
+                                selectedIdentityReference == identity.stableReference
+                                ? nil : identity.stableReference
+                        } label: {
+                            Text(
+                                selectedIdentityReference == identity.stableReference
+                                    ? "Selected" : "Use"
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(
+                                selectedIdentityReference == identity.stableReference
+                                    ? Theme.accent : .secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                selectedIdentityReference == identity.stableReference
+                                    ? Theme.accentSoft : Color.clear,
+                                in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("certificates.select.\(identity.stableReference)")
                         Menu {
                             Button("Export .p12", systemImage: "square.and.arrow.up") {
                                 exportIdentity(identity)
@@ -534,6 +856,23 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    // The four facts a signer checks before choosing an
+                    // identity, in the order they are checked.
+                    HStack(spacing: 6) {
+                        StatusPill(
+                            text: status.isUsable ? "Valid" : "Revoked",
+                            color: status.isUsable ? Theme.success : Theme.danger)
+                        if let team = identity.teamIdentifier {
+                            tagPill(team)
+                        }
+                        if let notAfter = identity.notAfter {
+                            tagPill(expiryRemainingLabel(notAfter))
+                        }
+                        if identity.certificateKeyMatchVerified == false {
+                            tagPill("Key mismatch")
+                        }
+                        Spacer(minLength: 0)
+                    }
                     LabeledContent(
                         "Certificate/private-key association",
                         value: identity.certificateKeyMatchVerified
@@ -626,6 +965,15 @@ struct CertificatesView: View {
             .buttonStyle(.plain)
             .disabled(signingStore.identities.isEmpty || signingStore.checkingRevocation)
         }
+    }
+
+    private func tagPill(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Theme.cardElevated, in: Capsule())
     }
 
     private func lifecycleControls(filter: Binding<LifecycleFilter>) -> some View {
@@ -792,6 +1140,17 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                // A wildcard profile signs any bundle in the team, which is the
+                // difference between "works for this app" and "works for any".
+                if profile.applicationIdentifier?.hasSuffix("*") == true {
+                    tagPill("Wildcard")
+                }
+                if let team = profile.teamIdentifiers.first {
+                    tagPill(team)
+                }
+                if profile.provisionsAllDevices {
+                    tagPill("All devices")
+                }
             }
             HStack(spacing: 6) {
                 Image(systemName: profile.signatureVerified ? "checkmark.seal.fill" : "exclamationmark.shield.fill")
@@ -902,7 +1261,7 @@ struct CertificatesView: View {
         if profile.provisionsAllDevices {
             return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; fresh verified OCSP, exact app/extension assignment, and strict signing authorization are still checked when you sign."
         }
-        if let deviceUDID = UserDefaults.standard.string(forKey: "deviceUDID"), !deviceUDID.isEmpty {
+        if let deviceUDID = InstallTargetResolver.deviceUDID(environment: environment) {
             guard profile.isEligible(forDeviceUDID: deviceUDID) else {
                 return "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
             }

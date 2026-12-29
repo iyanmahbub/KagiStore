@@ -7,8 +7,10 @@
 import Foundation
 
 /// The stages a signing run moves through, in order. The names mirror
-/// the engine's own reporting so a UI can map them one-to-one.
+/// the backend's own reporting so a UI can map them one-to-one.
 public enum SigningProgressStage: String, Sendable, Equatable {
+    /// Which backend runs, and why, before any byte is written.
+    case backendSelection
     /// The package is being unpacked for filesystem-level work.
     case unpacking
     /// Metadata edits and preparation run before anything is hashed.

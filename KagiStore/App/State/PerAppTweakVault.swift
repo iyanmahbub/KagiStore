@@ -1,0 +1,323 @@
+//
+//  PerAppTweakVault.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import CryptoKit
+import Foundation
+import KagiStoreKit
+
+/// Durable, content-addressed tweak storage with explicit per-app assignments.
+/// The manifest contains only relative paths; payloads never escape the vault root.
+@MainActor
+final class PerAppTweakVault {
+    struct Entry: Codable, Equatable, Identifiable {
+        let id: UUID
+        let name: String
+        let kind: String
+        let relativePath: String
+        let sha256: String
+        let byteCount: Int64
+        var assignedBundleIdentifiers: Set<String>
+        var enabledBundleIdentifiers: Set<String>
+    }
+
+    private struct Manifest: Codable {
+        var version = 1
+        var entries: [Entry] = []
+    }
+
+    private struct FrameworkFile {
+        let relativePath: String
+        let data: Data
+    }
+
+    private struct FrameworkSnapshot {
+        let files: [FrameworkFile]
+        let digest: String
+        let byteCount: Int64
+    }
+
+    enum VaultError: LocalizedError {
+        case invalidBundleIdentifier
+        case unsafePayload
+        case integrityFailure
+        case storageLimit
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidBundleIdentifier: return "Enter a valid target app bundle identifier before importing a tweak."
+            case .unsafePayload: return "The tweak payload contains an unsupported file, directory or symbolic link."
+            case .integrityFailure: return "The stored tweak failed its SHA-256 integrity check."
+            case .storageLimit: return "The tweak vault storage limit was exceeded."
+            }
+        }
+    }
+
+    private let root: URL
+    private let manifestURL: URL
+    private let fileManager: FileManager
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var manifest: Manifest
+
+    init(root: URL? = nil, fileManager: FileManager = .default) {
+        self.fileManager = fileManager
+        let base = root ?? (fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("KagiStore/TweakVault", isDirectory: true))
+        self.root = base.standardizedFileURL
+        self.manifestURL = self.root.appendingPathComponent("manifest.json")
+        if let data = try? Data(contentsOf: manifestURL),
+            data.count <= 2 * 1_024 * 1_024,
+            let decoded = try? decoder.decode(Manifest.self, from: data),
+            decoded.version == 1,
+            decoded.entries.count <= 500
+        {
+            manifest = decoded
+        } else {
+            manifest = Manifest()
+        }
+    }
+
+    func entries(for bundleIdentifier: String) -> [Entry] {
+        guard Self.isValidBundleIdentifier(bundleIdentifier) else { return [] }
+        return manifest.entries.filter { $0.assignedBundleIdentifiers.contains(bundleIdentifier) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func add(_ source: URL, bundleIdentifier: String) throws -> Entry {
+        guard Self.isValidBundleIdentifier(bundleIdentifier) else { throw VaultError.invalidBundleIdentifier }
+        let kind = source.pathExtension.lowercased()
+        let digest: String
+        let byteCount: Int64
+        let frameworkSnapshot: FrameworkSnapshot?
+        let fileData: Data?
+
+        if kind == "framework" {
+            let snapshot = try Self.snapshotFramework(at: source)
+            frameworkSnapshot = snapshot
+            fileData = nil
+            digest = snapshot.digest
+            byteCount = snapshot.byteCount
+        } else {
+            let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                let size = values.fileSize, size > 0, size <= 512 * 1_024 * 1_024,
+                ["dylib", "deb"].contains(kind)
+            else { throw VaultError.unsafePayload }
+            let data = try Data(contentsOf: source, options: .mappedIfSafe)
+            if kind == "dylib" {
+                do {
+                    let image = try MachOImage(data: data)
+                    guard image.fileType == 6 else { throw VaultError.unsafePayload }
+                } catch {
+                    throw VaultError.unsafePayload
+                }
+            }
+            frameworkSnapshot = nil
+            fileData = data
+            digest = Self.sha256(data)
+            byteCount = Int64(data.count)
+        }
+
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        var updated = manifest
+        if let index = updated.entries.firstIndex(where: { $0.sha256 == digest && $0.kind == kind }) {
+            updated.entries[index].assignedBundleIdentifiers.insert(bundleIdentifier)
+            updated.entries[index].enabledBundleIdentifiers.insert(bundleIdentifier)
+            try persist(updated)
+            manifest = updated
+            return updated.entries[index]
+        }
+
+        guard updated.entries.count < 500 else { throw VaultError.storageLimit }
+        let relative = "payloads/\(digest).\(kind)"
+        let destination = root.appendingPathComponent(relative)
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fileManager.fileExists(atPath: destination.path) {
+            if let frameworkSnapshot {
+                guard let existing = try? Self.snapshotFramework(at: destination),
+                    existing.digest == digest, existing.byteCount == byteCount
+                else { throw VaultError.integrityFailure }
+            } else {
+                guard let values = try? destination.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                    values.isRegularFile == true, values.isSymbolicLink != true,
+                    let existing = try? Data(contentsOf: destination, options: [.mappedIfSafe]),
+                    Self.sha256(existing) == digest
+                else { throw VaultError.integrityFailure }
+            }
+        } else if let frameworkSnapshot {
+            try Self.writeFramework(frameworkSnapshot, to: destination, fileManager: fileManager)
+        } else if let fileData {
+            try fileData.write(to: destination, options: [.atomic, .completeFileProtection])
+        }
+        let entry = Entry(id: UUID(), name: source.lastPathComponent, kind: kind,
+            relativePath: relative, sha256: digest, byteCount: byteCount,
+            assignedBundleIdentifiers: [bundleIdentifier], enabledBundleIdentifiers: [bundleIdentifier])
+        updated.entries.append(entry)
+        try persist(updated)
+        manifest = updated
+        return entry
+    }
+
+    func setEnabled(_ enabled: Bool, entryID: UUID, bundleIdentifier: String) throws {
+        guard Self.isValidBundleIdentifier(bundleIdentifier),
+            let index = manifest.entries.firstIndex(where: { $0.id == entryID && $0.assignedBundleIdentifiers.contains(bundleIdentifier) })
+        else { return }
+        var updated = manifest
+        if enabled { updated.entries[index].enabledBundleIdentifiers.insert(bundleIdentifier) }
+        else { updated.entries[index].enabledBundleIdentifiers.remove(bundleIdentifier) }
+        try persist(updated)
+        manifest = updated
+    }
+
+    func remove(entryID: UUID, bundleIdentifier: String) throws {
+        guard let index = manifest.entries.firstIndex(where: { $0.id == entryID }) else { return }
+        var updated = manifest
+        updated.entries[index].assignedBundleIdentifiers.remove(bundleIdentifier)
+        updated.entries[index].enabledBundleIdentifiers.remove(bundleIdentifier)
+        var orphanedPayload: URL?
+        if updated.entries[index].assignedBundleIdentifiers.isEmpty {
+            let relative = updated.entries[index].relativePath
+            updated.entries.remove(at: index)
+            let file = root.appendingPathComponent(relative).standardizedFileURL
+            guard file.path.hasPrefix(root.path + "/") else { throw VaultError.unsafePayload }
+            orphanedPayload = file
+        }
+        try persist(updated)
+        manifest = updated
+        if let orphanedPayload {
+            try? fileManager.removeItem(at: orphanedPayload)
+        }
+    }
+
+    func verifiedPayloads(for bundleIdentifier: String) -> [URL] {
+        guard Self.isValidBundleIdentifier(bundleIdentifier) else { return [] }
+        return manifest.entries.compactMap { entry in
+            guard entry.enabledBundleIdentifiers.contains(bundleIdentifier),
+                entry.assignedBundleIdentifiers.contains(bundleIdentifier),
+                entry.relativePath.hasPrefix("payloads/"),
+                !entry.relativePath.contains("..")
+            else { return nil }
+            let url = root.appendingPathComponent(entry.relativePath).standardizedFileURL
+            guard url.path.hasPrefix(root.path + "/") else { return nil }
+
+            if entry.kind == "framework" {
+                guard let snapshot = try? Self.snapshotFramework(at: url),
+                    snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
+                else { return nil }
+                return url
+            }
+
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                values.isRegularFile == true, values.isSymbolicLink != true,
+                values.fileSize == entry.byteCount,
+                let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                Self.sha256(data) == entry.sha256
+            else { return nil }
+            return url
+        }
+    }
+
+    private static func snapshotFramework(at url: URL) throws -> FrameworkSnapshot {
+        let rootValues = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true,
+            url.pathExtension.lowercased() == "framework"
+        else { throw VaultError.unsafePayload }
+
+        var enumerationError: Error?
+        guard let enumerator = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey],
+            options: [], errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }
+        ) else { throw VaultError.unsafePayload }
+
+        var files: [FrameworkFile] = []
+        var totalBytes: Int64 = 0
+        for case let item as URL in enumerator {
+            let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isSymbolicLink != true else { throw VaultError.unsafePayload }
+            if values.isDirectory == true { continue }
+            guard values.isRegularFile == true else { throw VaultError.unsafePayload }
+
+            let relative = String(item.path.dropFirst(url.path.count + 1))
+            let components = relative.split(separator: "/", omittingEmptySubsequences: false)
+            guard !relative.isEmpty, !relative.hasPrefix("/"),
+                components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+            else { throw VaultError.unsafePayload }
+
+            let data = try Data(contentsOf: item, options: .mappedIfSafe)
+            let (nextTotal, overflow) = totalBytes.addingReportingOverflow(Int64(data.count))
+            guard !overflow, nextTotal <= 512 * 1_024 * 1_024, files.count < 10_000 else {
+                throw VaultError.storageLimit
+            }
+            totalBytes = nextTotal
+            files.append(FrameworkFile(relativePath: relative, data: data))
+        }
+        if enumerationError != nil { throw VaultError.unsafePayload }
+        guard !files.isEmpty else { throw VaultError.unsafePayload }
+        files.sort { $0.relativePath < $1.relativePath }
+        var hasher = SHA256()
+        var infoDictionary: [String: Any]?
+        for file in files where file.relativePath == "Info.plist" {
+            infoDictionary = try? PropertyListSerialization.propertyList(from: file.data, options: [], format: nil) as? [String: Any]
+            break
+        }
+        guard let executable = infoDictionary?["CFBundleExecutable"] as? String,
+            !executable.isEmpty,
+            let binary = files.first(where: { $0.relativePath == executable || $0.relativePath.hasSuffix("/" + executable) })
+        else { throw VaultError.unsafePayload }
+        do {
+            let image = try MachOImage(data: binary.data)
+            guard image.fileType == 6 else { throw VaultError.unsafePayload }
+        } catch {
+            throw VaultError.unsafePayload
+        }
+        for file in files {
+            let pathData = Data(file.relativePath.utf8)
+            var pathLength = UInt64(pathData.count).bigEndian
+            var contentLength = UInt64(file.data.count).bigEndian
+            let pathLengthData = withUnsafeBytes(of: &pathLength) { Data($0) }
+            let contentLengthData = withUnsafeBytes(of: &contentLength) { Data($0) }
+            hasher.update(data: pathLengthData)
+            hasher.update(data: pathData)
+            hasher.update(data: contentLengthData)
+            hasher.update(data: file.data)
+        }
+        let digest = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return FrameworkSnapshot(files: files, digest: digest, byteCount: totalBytes)
+    }
+
+    private static func writeFramework(
+        _ snapshot: FrameworkSnapshot, to destination: URL, fileManager: FileManager
+    ) throws {
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+        for file in snapshot.files {
+            let output = destination.appendingPathComponent(file.relativePath)
+            try fileManager.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try file.data.write(to: output, options: [.atomic, .completeFileProtection])
+        }
+    }
+
+    private static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func persist(_ value: Manifest) throws {
+        let data = try encoder.encode(value)
+        guard data.count <= 2 * 1_024 * 1_024 else { throw VaultError.storageLimit }
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try data.write(to: manifestURL, options: [.atomic, .completeFileProtection])
+    }
+
+    private static func isValidBundleIdentifier(_ value: String) -> Bool {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count >= 2 && parts.allSatisfy { part in
+            !part.isEmpty && part.first!.isLetter
+                && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+        } && value.utf8.count <= 255
+    }
+}

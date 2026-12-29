@@ -286,7 +286,7 @@ public actor InstallPipeline {
             // Signer choice is capability-driven: an injected signer
             // wins; otherwise one compatible backend is selected before
             // execution. Capability fallback never retries a failed signing
-            // or authorization stage with another engine.
+            // or authorization stage with another backend.
             if let signer {
                 outcome = try await signer.sign(signRequest)
             } else {

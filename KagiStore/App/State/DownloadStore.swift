@@ -37,6 +37,8 @@ final class DownloadStore: ObservableObject {
         var deliveryChannel: InstallRequest.Channel? = nil
         /// Transport-neutral guidance from the attempt, not persisted to disk.
         var installDiagnostic: InstallDiagnostic? = nil
+        /// Stage, evidence, obstacle and recovery for this installation attempt.
+        var installOperation: InstallOperation? = nil
         /// Precise completion semantics for the selected delivery channel.
         var completionNotice: String? = nil
         /// Set only after the completed IPA is indexed in the Library.
@@ -107,9 +109,16 @@ final class DownloadStore: ObservableObject {
         var releaseChannel: String? = nil
     }
 
-    @Published private(set) var items: [Item] = []
+    @Published private(set) var items: [Item] = [] {
+        didSet { rebuildSearchActivitySnapshot() }
+    }
     @Published private(set) var installQueueNotice: String?
-    @Published private(set) var signingHistory: [SigningHistoryRecord] = []
+    @Published private(set) var signingHistory: [SigningHistoryRecord] = [] {
+        didSet { rebuildSearchActivitySnapshot() }
+    }
+    /// Changes only when queue rows or signing history alter searchable activity.
+    @Published private(set) var searchActivityRevision: UInt64 = 0
+    private(set) var searchActivitySnapshot: [SearchActivityRecord] = []
     @Published private(set) var isSigningHistoryLoaded = false
     @Published private(set) var signingHistoryNotice: String?
     @Published private(set) var signingBatchNotice: String?
@@ -157,6 +166,7 @@ final class DownloadStore: ObservableObject {
             ?? AppEnvironment.workspaceDirectory
             .appendingPathComponent("download-history.json")
         restoreHistory()
+        rebuildSearchActivitySnapshot()
         #if canImport(ActivityKit) && os(iOS)
             liveActivities = [:]
             let previousActivities = Activity<DownloadActivityAttributes>.activities
@@ -177,6 +187,73 @@ final class DownloadStore: ObservableObject {
                 }
             }
         #endif
+    }
+
+    /// Rebuilds the immutable search projection only when its source collections change.
+    /// Paths, download URLs and raw diagnostics are intentionally excluded.
+    private func rebuildSearchActivitySnapshot() {
+        var byID: [String: SearchActivityRecord] = [:]
+        for item in items {
+            let provenance = item.librarySourceProvenance
+            let searchableText = [
+                item.title, item.libraryBundleIdentifier,
+                provenance?.appRecordID, provenance?.version,
+            ].compactMap { $0 }.joined(separator: " ")
+            byID[item.id.uuidString] = SearchActivityRecord(
+                id: item.id.uuidString,
+                title: item.title,
+                searchableText: searchableText,
+                status: Self.searchActivityStatus(item),
+                updatedAt: item.createdAt)
+        }
+        for record in signingHistory {
+            let title = record.displayName ?? record.packageName
+            let searchableText = [
+                record.packageName, record.displayName, record.bundleIdentifier,
+                record.version, record.sourceProvenance?.feedID.host,
+                record.sourceProvenance?.appRecordID, record.sourceProvenance?.version,
+                record.sourceProvenance?.linkID, record.certificateName, record.presetName,
+                record.deliveryStatus?.displayName,
+            ].compactMap { $0 }.joined(separator: " ")
+            let status = [record.outcome.rawValue, record.deliveryStatus?.displayName]
+                .compactMap { $0 }.joined(separator: " · ")
+            byID[record.id.uuidString] = SearchActivityRecord(
+                id: record.id.uuidString, title: title, searchableText: searchableText,
+                status: status, updatedAt: record.signedAt)
+        }
+        searchActivitySnapshot = byID.values.sorted {
+            if $0.updatedAt != $1.updatedAt {
+                return ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast)
+            }
+            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+        searchActivityRevision &+= 1
+    }
+
+    private static func searchActivityStatus(_ item: Item) -> String {
+        switch item.state {
+        case .queued: return "Queued"
+        case .running: return "In progress"
+        case .paused: return "Paused"
+        case .verifying: return "Verifying package"
+        case .finished:
+            guard item.isInstall else {
+                return item.libraryBundleIdentifier == nil ? "Downloaded" : "Stored in Library"
+            }
+            switch item.deliveryChannel {
+            case .some(.export): return "Signed IPA exported · not installed"
+            case .some(.ota): return "OTA handoff accepted · installation unconfirmed"
+            case .some(.tunnel): return "Device installation unconfirmed"
+            case .none: return "Delivery stage finished · verify result"
+            }
+        case .failed:
+            switch item.restoredHistoryState {
+            case "completed": return "Completed previously · verify result"
+            case "interrupted": return "Interrupted · not replayed"
+            default: return "Failed"
+            }
+        case .cancelled: return "Cancelled"
+        }
     }
 
     /// Rows currently transferring or waiting.
@@ -350,6 +427,12 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Starts a plain download with progress observation.
+    ///
+    /// Returns the integrity refusal when the transfer never started. The row
+    /// still appears — carrying the reason — because a tap that vanishes is
+    /// indistinguishable from a broken button, but the caller gets the refusal
+    /// so the surface the user tapped can explain it there.
+    @discardableResult
     func enqueueDownload(
         url: URL, title: String,
         expectedChecksum: String? = nil,
@@ -359,7 +442,7 @@ final class DownloadStore: ObservableObject {
         librarySourceProvenance: LibraryEntry.SourceProvenance? = nil,
         expectedBundleIdentifier: String? = nil,
         expectedVersion: String? = nil
-    ) async {
+    ) async -> DownloadIntegrityPolicy.Refusal? {
         let destination = reserveDownloadDestination(named: url.lastPathComponent)
         let request = DownloadRequest(
             url: url, destination: destination,
@@ -370,13 +453,28 @@ final class DownloadStore: ObservableObject {
             releaseChannel: releaseChannel,
             expectedBundleIdentifier: expectedBundleIdentifier,
             expectedVersion: expectedVersion)
+        // The queue refuses a digest-less source row on its own; asking here as
+        // well keeps the refusal attached to the surface that started it.
+        if case .refused(let refusal) = DownloadIntegrityPolicy.standard.verdict(for: request) {
+            reservedDownloadDestinations.remove(destination)
+            items.append(
+                Item(
+                    id: request.id, title: title, state: .failed(refusal.detail),
+                    installProgress: nil, isInstall: false, speed: nil, eta: nil,
+                    libraryOrigin: libraryOrigin,
+                    librarySourceProvenance: librarySourceProvenance,
+                    expectedBundleIdentifier: expectedBundleIdentifier,
+                    expectedVersion: expectedVersion,
+                    releaseChannel: releaseChannel))
+            return refusal
+        }
         let id = await manager.enqueue(request)
         if let existing = items.first(where: { $0.id == id }) {
             // The actor admitted an identical source/release request. Preserve
             // its original title/provenance and show one actionable row.
             reservedDownloadDestinations.remove(destination)
             await observe(id: id, title: existing.title)
-            return
+            return nil
         }
         items.append(
             Item(
@@ -388,6 +486,7 @@ final class DownloadStore: ObservableObject {
                 expectedVersion: expectedVersion,
                 releaseChannel: releaseChannel))
         await observe(id: id, title: title)
+        return nil
     }
 
     private func reserveDownloadDestination(named name: String) -> URL {
@@ -601,14 +700,16 @@ final class DownloadStore: ObservableObject {
                         signingPresetID: signingPresetID,
                         signingPresetName: signingPresetName,
                         signingPolicy: policy,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"))
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared))
                 } else {
                     request = InstallRequest(
                         source: .local(stagedInput),
                         channel: .export,
                         entitlementOverrides: entitlementOverrides,
                         workspaceDirectory: workspace,
-                        deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                        deviceUDID: InstallTargetResolver.deviceUDID(
+                            environment: AppEnvironment.shared),
                         edits: edits,
                         injections: stagedInjections,
                         injectionOptions: injectionOptions,
@@ -795,6 +896,22 @@ final class DownloadStore: ObservableObject {
     }
 
     /// Runs a full install through the environment's pipeline.
+    /// Records a deep-linked installation that never reached the queue.
+    ///
+    /// A rejected link used to disappear: the user followed a link, nothing
+    /// downloaded, and no row said why. The row states the reason and is
+    /// marked as an install that failed before any work started.
+    func noteRejectedInstall(title: String, message: String) {
+        items.insert(
+            Item(
+                id: UUID(), title: title.isEmpty ? "Install link" : title,
+                state: .failed(message),
+                installProgress: nil, isInstall: true,
+                speed: nil, eta: nil),
+            at: 0)
+        persistHistory()
+    }
+
     func startInstall(
         _ request: InstallRequest, title: String,
         retryAttempt: Int = 1,
@@ -804,6 +921,10 @@ final class DownloadStore: ObservableObject {
         guard let queue = installQueue else {
             let id = UUID()
             let message = "Installation services are not ready."
+            let operation = failedOperation(
+                id: id, title: title, request: request,
+                obstacle: InstallObstacleMapper.map(
+                    InstallFailure.channelUnavailable(message), at: .validating))
             items.append(
                 Item(
                     id: id, title: title,
@@ -813,6 +934,35 @@ final class DownloadStore: ObservableObject {
                     signingBatchItemID: request.signingBatchItemID,
                     speed: nil, eta: nil,
                     deliveryChannel: request.channel,
+                    installOperation: operation,
+                    librarySourceProvenance: sourceProvenance))
+            recordSigningOutcome(
+                id: id, request: request, title: title,
+                result: nil, failureReason: message, cancelled: false)
+            persistHistory()
+            return
+        }
+        // Revalidate immediately before the request is queued: delivering an
+        // unavailable channel would fail only after the download and signing work
+        // had already run.
+        if case .failure(let targetError) = InstallTargetResolver.validate(
+            channel: request.channel, environment: .shared)
+        {
+            let id = UUID()
+            let message = targetError.errorDescription ?? "The delivery channel is unavailable."
+            let operation = failedOperation(
+                id: id, title: title, request: request,
+                obstacle: InstallObstacleMapper.map(targetError: targetError))
+            items.append(
+                Item(
+                    id: id, title: title,
+                    state: .failed(message),
+                    installProgress: nil, isInstall: true,
+                    signingBatchID: request.signingBatchID,
+                    signingBatchItemID: request.signingBatchItemID,
+                    speed: nil, eta: nil,
+                    deliveryChannel: request.channel,
+                    installOperation: operation,
                     librarySourceProvenance: sourceProvenance))
             recordSigningOutcome(
                 id: id, request: request, title: title,
@@ -822,7 +972,8 @@ final class DownloadStore: ObservableObject {
         }
         let jobID = await queue.submit(
             request, title: title,
-            idempotencyKey: idempotencyKey)
+            idempotencyKey: idempotencyKey,
+            attempt: max(1, retryAttempt))
         installQueueNotice = await queue.statusMessage()
         guard !items.contains(where: { $0.id == jobID }) else { return }
         installRequests[jobID] = request
@@ -837,6 +988,46 @@ final class DownloadStore: ObservableObject {
                 deliveryChannel: request.channel,
                 librarySourceProvenance: sourceProvenance))
         await observeInstall(queue: queue, id: jobID, title: title)
+    }
+
+    /// An operation that never reached the queue, recorded with its obstacle so
+    /// the row can still say what stopped it and what to do next.
+    private func failedOperation(
+        id: UUID, title: String, request: InstallRequest,
+        obstacle: RuntimeInstallObstacle
+    ) -> InstallOperation {
+        var operation = InstallOperation(
+            id: id, title: title,
+            bundleIdentifier: request.expectedBundleIdentifier,
+            deviceUDID: request.deviceUDID,
+            route: request.channel.rawValue)
+        operation.fail(
+            obstacle,
+            recovery: InstallRecoveryPlan.plan(for: obstacle, attempts: 1))
+        return operation
+    }
+
+    /// Applies a device listing to the installation operations.
+    ///
+    /// The listing is the only evidence that can mark an operation installed, and
+    /// it is the same value the Library reconciled from. Returns the identifiers
+    /// that the device's report settled.
+    @discardableResult
+    func applyDeviceListing(
+        _ listing: DeviceAppListing,
+        expectation: DeviceListingExpectation = DeviceListingExpectation(),
+        now: Date = Date()
+    ) async -> [UUID] {
+        guard let queue = installQueue else { return [] }
+        let updated = await queue.applyDeviceListing(
+            listing, expectation: expectation, now: now)
+        for id in updated {
+            guard let operation = await queue.operation(for: id),
+                let index = items.firstIndex(where: { $0.id == id })
+            else { continue }
+            items[index].installOperation = operation
+        }
+        return updated
     }
 
     private func requestNovaDNSActivation() async {
@@ -1183,6 +1374,7 @@ final class DownloadStore: ObservableObject {
             items[index].canRetry = canRetry
             items[index].deliveryChannel = job.request.channel
             items[index].installDiagnostic = failureDiagnostic
+            items[index].installOperation = job.operation
             items[index].completionNotice = completionNotice
         } else {
             items.append(
@@ -1193,6 +1385,7 @@ final class DownloadStore: ObservableObject {
                     speed: nil, eta: nil, canRetry: canRetry,
                     deliveryChannel: job.request.channel,
                     installDiagnostic: failureDiagnostic,
+                    installOperation: job.operation,
                     completionNotice: completionNotice))
         }
         if let item = items.first(where: { $0.id == id }) {

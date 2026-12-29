@@ -43,6 +43,10 @@ final class AppEnvironment: ObservableObject {
     let libraryManagementStore: LibraryManagementStore
     let downloadStore: DownloadStore
     let signingStore: SigningStore
+    /// The first-installation verdict, kept current from the stores above.
+    let firstInstallationStore: FirstInstallationStore
+    /// The import-to-signer handoff, for users who already have a signing app.
+    let signerHandoffStore: SignerHandoffStore
     let signingHistoryStore: SigningHistoryStore
     let settingsStore: SettingsStore
     let pairingStore: PairingStore
@@ -52,6 +56,16 @@ final class AppEnvironment: ObservableObject {
     let installServer: InstallServer
     /// Opt-in clipboard watcher that offers direct IPA URLs found on the pasteboard.
     let clipboardWatcher = ClipboardWatcher()
+    /// Records launches and decides whether this one is a Safe Mode launch.
+    let launchSafetyGuard = LaunchSafetyGuard()
+    /// `true` when the last three launches did not survive five seconds. The
+    /// shell reads this to skip the startup pipelines; it is never a silent
+    /// downgrade, because the banner says so.
+    @Published private(set) var isSafeMode = false
+    @Published private(set) var safeModeReason: String?
+    /// The one place that asks a device what it has installed. Both the Library
+    /// and the installation queue consume the result of a single refresh.
+    let deviceListingService: DeviceListingService
 
     /// What this binary ships with: version metadata and the
     /// build-time flags read from `FeatureFlags.plist`. Loaded once
@@ -59,18 +73,94 @@ final class AppEnvironment: ObservableObject {
     /// `SettingsStore`.
     let buildConfiguration: AppBuildConfiguration = AppBuildConfiguration.load()
 
+    /// A `kagistore://` link that would change local state, waiting for a tap.
+    ///
+    /// A link is not a command. It arrives from a web page, a message, or a QR
+    /// code, and it can name a package to install, a feed to add, a signing
+    /// certificate to import or a pairing record to trust — all of which change
+    /// what this device will do next. So the link is parsed, described in the
+    /// person's own terms, and held here until they confirm it. Pure navigation
+    /// links (`kagistore://library`) still move immediately: looking at a screen
+    /// is not a decision.
+    struct InboundRequest: Identifiable, Equatable {
+        let id: UUID
+        let action: DeepLinkRouter.Action
+        /// What the link asks for, in one line.
+        let title: String
+        /// The address or identity involved, so the request can be judged.
+        let detail: String
+        /// The confirm button's own words: "Install", "Add source", and so on.
+        let confirmTitle: String
+
+        init(
+            id: UUID = UUID(),
+            action: DeepLinkRouter.Action,
+            title: String,
+            detail: String,
+            confirmTitle: String
+        ) {
+            self.id = id
+            self.action = action
+            self.title = title
+            self.detail = detail
+            self.confirmTitle = confirmTitle
+        }
+    }
+
+    @Published var pendingInboundRequest: InboundRequest?
+
+    /// Applies the request the person just confirmed.
+    func confirmPendingInboundRequest() async {
+        guard let request = pendingInboundRequest else { return }
+        pendingInboundRequest = nil
+        await AppNavigation.apply(request.action, environment: self)
+    }
+
+    /// Drops the request and says so: a link that was refused deserves an
+    /// answer, not silence.
+    func discardPendingInboundRequest() {
+        guard let request = pendingInboundRequest else { return }
+        pendingInboundRequest = nil
+        importStatus = "Nothing was changed. The link asked to \(request.title.lowercased())."
+        log.info("deeplink", "Declined an inbound request from a link.")
+    }
+
+    /// A `.kagivault` handed to the app by Files, AirDrop or a share sheet, as
+    /// the bytes that arrived. It is ciphertext: nothing can be read from it
+    /// without the passphrase, and Backup & Restore takes it from here.
+    @Published var pendingVaultBytes: Data?
+
+    /// Records this launch with the crash-loop guard, before anything else in
+    /// the pipeline runs. Returns `true` when this launch is a Safe Mode launch.
+    @discardableResult
+    func recordLaunchForSafety() -> Bool {
+        let tripped = launchSafetyGuard.recordLaunch()
+        isSafeMode = launchSafetyGuard.isSafeMode
+        safeModeReason = launchSafetyGuard.safeModeReason
+        return tripped || isSafeMode
+    }
+
+    /// The app has been open past the guard's window: clear the record.
+    func markLaunchHealthy() {
+        launchSafetyGuard.markHealthy()
+    }
+
+    /// Leaves Safe Mode and clears the crash record, so the next launch is
+    /// normal even if this one fails again.
+    func leaveSafeMode() {
+        launchSafetyGuard.clearSafeMode()
+        isSafeMode = false
+        safeModeReason = nil
+    }
+
     /// The one environment the app and Shortcuts share.
     static let shared = AppEnvironment()
 
     /// Navigation path pushed by deep links, consumed by the root view.
     @Published var pendingRoute: AppRoute?
-    /// An app detail requested by a deep link or Search. The targeted tab
-    /// opens it once its catalog is available and clears the request.
-    @Published var pendingAppDetail: String?
-    /// Feed identity selected with a Search hit; the app detail preselects it.
-    @Published var pendingAppSourceURL: URL?
-    /// Disambiguates Apps and Games when both UIKit-hosted tabs are retained.
-    @Published var pendingAppDetailTab: RootTab?
+    /// An app detail requested by a deep link or Search. Bundle identity,
+    /// optional source selection and target tab are published atomically.
+    @Published var pendingAppDetailRequest: AppDetailNavigationRequest?
     /// Opens the Library's existing queue/history sheet after a Search activity hit.
     @Published var pendingDownloadsOpen = false
     /// Stable download or signing-history UUID selected from Search.
@@ -85,6 +175,18 @@ final class AppEnvironment: ObservableObject {
     /// Profile Hub sheet request — set by deep links and the Profile
     /// toolbar button, presented by the root shell.
     @Published var profileRequest: ProfileSheetRequest?
+    /// How far the visible root list has scrolled (`0...1`).
+    ///
+    /// The shell's bottom controls read it: resting, the tab bar and the
+    /// floating quick-action button are shown; past the split distance the
+    /// controls step aside for two compact pills. It lives on the environment
+    /// because the tab that scrolls and the shell that draws the rail are not
+    /// the same view.
+    @Published var rootScrollSplit: CGFloat = 0
+    /// Set by an empty state's "Guided Setup" action, or by the shell on a
+    /// first launch that has nothing in it yet. The root shell presents
+    /// `OnboardingWizardView` and clears this when it closes.
+    @Published var guidedSetupRequested = false
     /// A `.p12` staged by the share extension, waiting for its password.
     @Published var pendingP12URL: URL?
     /// File imports currently being staged or extracted, shown as progress
@@ -145,7 +247,11 @@ final class AppEnvironment: ObservableObject {
             configurationStore: configurationStore,
             signingPolicyStore: signingPolicyStore,
             initialPersistenceError: configurationLoadError)
-        self.pairingStore = PairingStore(vault: credentialVault)
+        self.pairingStore = PairingStore(
+            vault: credentialVault,
+            onSelectionChanged: { record in
+                InstallTargetStorage.applyPreferredDevice(record)
+            })
 
         let enforceLimit = configuration.enforcesDownloadLimit
         Task { [downloadManager] in
@@ -166,18 +272,32 @@ final class AppEnvironment: ObservableObject {
             log: log,
             novaDNSDynamicEnabled: { settingsStore.useNovaDNSDynamic })
         self.signingStore = SigningStore(vault: credentialVault, log: log)
+        self.firstInstallationStore = FirstInstallationStore(
+            signing: self.signingStore, pairing: self.pairingStore)
+        self.signerHandoffStore = SignerHandoffStore()
         self.signingHistoryStore = SigningHistoryStore(
             fileURL: Self.workspaceDirectory
                 .appendingPathComponent("signing-history.json"))
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
 
+        // The installation target follows the selected pairing record, with the
+        // legacy identifier as the fallback for devices that predate records.
+        // No production transport implementation ships, so the link fails closed
+        // and the service reports a typed unavailability rather than an empty
+        // list of apps.
+        self.deviceListingService = DeviceListingService(link: TunnelDeviceLink())
+
+        let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
             downloadStore: downloadStore,
             packageOptionsStore: packageOptionsStore,
             workspaceDirectory: Self.workspaceDirectory,
             isEnabled: { settingsStore.automaticallySignPackages },
-            deviceUDID: { UserDefaults.standard.string(forKey: "deviceUDID") })
+            deviceUDID: {
+                InstallTargetResolver.deviceUDID(
+                    pairingRecords: pairingStoreForTargets.records)
+            })
 
         // The one existing queue serializes installs. Its journal stores
         // stable IDs and stage checkpoints, not credential-bearing requests;
@@ -207,10 +327,44 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
+    /// Takes one device listing and hands the *same* result to the Library and
+    /// the installation queue.
+    ///
+    /// One fetch, one page, two consumers: neither store queries the device on
+    /// its own, so they cannot reconcile different snapshots. With no supported
+    /// transport the outcome is `.unavailable`, presence stays unknown and no
+    /// operation is marked installed.
+    @discardableResult
+    func refreshDevicePresence(now: Date = Date()) async -> DeviceListingApply {
+        // The device the app already treats as its target, so a page from any
+        // other device is refused rather than applied.
+        let expectation = DeviceListingExpectation(
+            deviceUDID: InstallTargetResolver.deviceUDID(
+                pairingRecords: pairingStore.records))
+        let refresh = await deviceListingService.refresh(
+            expectation: expectation, now: now)
+        let diagnostics = await deviceListingService.linkDiagnostics()
+        libraryStore.applyDevicePresence(
+            refresh.outcome,
+            snapshot: refresh.snapshot,
+            diagnostics: diagnostics,
+            now: now)
+        await downloadStore.applyDeviceListing(
+            refresh.listing, expectation: expectation, now: now)
+        return refresh.outcome
+    }
+
     /// First-run work: load persisted stores and warm the catalog.
     func bootstrap() async {
         guard !bootstrapped else { return }
         bootstrapped = true
+
+        // Point the diagnostic ring at its file before anything logs, so the lines
+        // that explain a failed launch survive the next one.
+        await AppDiagnosticLogger.shared.configure(
+            storageURL: Self.workspaceDirectory
+                .appendingPathComponent("Diagnostics", isDirectory: true)
+                .appendingPathComponent("diagnostic-log.jsonl"))
 
         // Restore persisted data and the last accepted source manifests before
         // optional credential lookup, cleanup, or network work. The refreshed
@@ -279,7 +433,7 @@ final class AppEnvironment: ObservableObject {
 
         await signingStore.load()
         await pairingStore.reload()
-        clipboardWatcher.migrateToOptInDefaultIfNeeded()
+        clipboardWatcher.migrateToAutoDetectKeyIfNeeded()
         if clipboardWatcher.isEnabled {
             clipboardWatcher.start()
         }
@@ -287,21 +441,33 @@ final class AppEnvironment: ObservableObject {
 
     /// Registers a detail request before publishing its identifier so retained
     /// tabs can determine ownership without racing for the same bundle ID.
+    /// Whether a queued profile renewal has an identity to sign with.
+    ///
+    /// A background task may not open a sheet, so it has to know *before* it
+    /// reports a renewal whether one is possible: with no imported identity the
+    /// honest answer is "sign-in needed", not a success.
+    var certificatesAreUsableForRefresh: Bool {
+        !signingStore.identities.isEmpty && !signingStore.profiles.isEmpty
+    }
+
     func requestAppDetail(bundleIdentifier: String, sourceURL: URL? = nil, tab: RootTab) {
-        pendingAppDetailTab = tab
-        pendingAppSourceURL = sourceURL
-        pendingAppDetail = bundleIdentifier
+        guard tab == .apps || tab == .games else { return }
+        pendingAppDetailRequest = AppDetailNavigationRequest(
+            bundleIdentifier: bundleIdentifier,
+            sourceURL: sourceURL,
+            tab: tab)
+        // Keep the root destination paired with the request at its source.
+        pendingRoute = tab == .games ? .games : .apps
     }
 
     /// Called only after the target tab has located the requested catalog entry.
-    func consumeAppDetail(for tab: RootTab, category: AppCategory) -> (bundleIdentifier: String, sourceURL: URL?)? {
-        guard let identifier = pendingAppDetail,
-            AppDetailNavigation.accepts(tab, target: pendingAppDetailTab, category: category) else { return nil }
-        let sourceURL = pendingAppSourceURL
-        pendingAppDetail = nil
-        pendingAppSourceURL = nil
-        pendingAppDetailTab = nil
-        return (identifier, sourceURL)
+    /// The request is consumed as one value, and only by its designated tab.
+    func consumeAppDetail(for tab: RootTab, category: AppCategory) -> AppDetailNavigationRequest? {
+        guard let request = pendingAppDetailRequest,
+            AppDetailNavigation.accepts(tab, target: request.tab, category: category)
+        else { return nil }
+        pendingAppDetailRequest = nil
+        return request
     }
 
     /// Dispatches `kagistore://` links: pure routes navigate, the rest are
@@ -309,6 +475,22 @@ final class AppEnvironment: ObservableObject {
     func handleDeepLink(_ url: URL) {
         guard let action = DeepLinkRouter.action(from: url) else {
             if url.isFileURL {
+                // A vault opened into the app from Files or AirDrop goes to
+                // Backup & Restore, which is the only screen that can ask for
+                // the passphrase. It never goes through the package importer.
+                if url.pathExtension.lowercased() == KagiVaultArchive.fileExtension {
+                    let hasScope = url.startAccessingSecurityScopedResource()
+                    defer { if hasScope { url.stopAccessingSecurityScopedResource() } }
+                    if let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+                        KagiVaultArchive.isVault(data)
+                    {
+                        pendingVaultBytes = data
+                        pendingRoute = .settings
+                    } else {
+                        importStatus = "That file is not a KagiStore vault."
+                    }
+                    return
+                }
                 // A package or archive opened into the app from Files.
                 pendingRoute = .library
                 Task { [weak self] in
@@ -329,14 +511,69 @@ final class AppEnvironment: ObservableObject {
         switch action {
         case .openApp(let identifier):
             requestAppDetail(bundleIdentifier: identifier, tab: .apps)
-            pendingRoute = .appDetail(bundleIdentifier: identifier)
         case .route(let route):
             pendingRoute = route
-        case .installRemote, .addSource, .refresh, .certificate:
+        case .installRemote, .addSource, .certificate, .pairingRecord:
+            // Described first, applied only on confirmation.
+            pendingInboundRequest = inboundRequest(for: action)
+            pendingRoute = inboundDestination(for: action)
+        case .refresh:
             pendingRoute = .store
             Task { await AppNavigation.apply(action, environment: self) }
         case .importStaged(let tickets, let link):
             Task { await claimStagedImports(tickets: tickets, link: link) }
+        }
+    }
+
+    /// Wording for a confirmation prompt, built from the link's own payload.
+    ///
+    /// Nothing is summarised beyond what the link actually carries: a host, a
+    /// byte count and a bundle name are facts the person can act on, and a
+    /// promise like "trusted source" would not be one.
+    private func inboundRequest(for action: DeepLinkRouter.Action) -> InboundRequest {
+        switch action {
+        case .installRemote(let url):
+            let name = url.lastPathComponent.isEmpty ? url.host ?? "a package" : url.lastPathComponent
+            return InboundRequest(
+                action: action,
+                title: "Install a package from a link?",
+                detail: "\(name) from \(url.host ?? "an unknown host")",
+                confirmTitle: "Install")
+        case .addSource(let url):
+            return InboundRequest(
+                action: action,
+                title: "Add a source from a link?",
+                detail: url.host ?? url.absoluteString,
+                confirmTitle: "Add source")
+        case .certificate(let data, _):
+            return InboundRequest(
+                action: action,
+                title: "Import a signing certificate from a link?",
+                detail: "\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)) .p12",
+                confirmTitle: "Import")
+        case .pairingRecord(let data):
+            return InboundRequest(
+                action: action,
+                title: "Trust a pairing record from a link?",
+                detail: "\(ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)) pairing record",
+                confirmTitle: "Import")
+        case .openApp, .route, .refresh, .importStaged:
+            return InboundRequest(
+                action: action,
+                title: "Open this link?",
+                detail: "",
+                confirmTitle: "Open")
+        }
+    }
+
+    /// The screen that shows the result of a confirmed request.
+    private func inboundDestination(for action: DeepLinkRouter.Action) -> AppRoute {
+        switch action {
+        case .installRemote: return .store
+        case .addSource: return .sources
+        case .certificate: return .certificates
+        case .pairingRecord: return .pairing
+        case .openApp, .route, .refresh, .importStaged: return .library
         }
     }
 
@@ -405,11 +642,12 @@ final class AppEnvironment: ObservableObject {
         let control = ArchiveExtractionControl()
         let store = durableArchiveExtractionStore
         let preparationID = UUID()
-        archivePreparationProgress.append(.init(
-            id: preparationID,
-            sourceName: sourceURL.lastPathComponent,
-            copiedBytes: 0,
-            totalBytes: 0))
+        archivePreparationProgress.append(
+            .init(
+                id: preparationID,
+                sourceName: sourceURL.lastPathComponent,
+                copiedBytes: 0,
+                totalBytes: 0))
         let reportCopyProgress: @Sendable (Int64, Int64) -> Void = { copied, total in
             Task { @MainActor in
                 self.updateArchivePreparationProgress(

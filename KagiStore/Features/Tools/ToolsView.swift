@@ -26,6 +26,7 @@ struct ToolsView: View {
         }
         .sheet(isPresented: $showCertificates) {
             CertificatesView()
+            .kagiEnvironment()
         }
     }
 
@@ -45,11 +46,36 @@ struct ToolsView: View {
                 VStack(spacing: 16) {
                     grid
                     statusCard
+                    capabilitiesCard
                 }
                 .padding()
             }
         }
         .navigationTitle("Tools")
+    }
+
+    /// The union of the workflows this family of tools is expected to offer,
+    /// with the ones this build cannot run stated rather than implied.
+    private var capabilitiesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Capabilities")
+                .font(.headline)
+            Text(CompanionCapabilityCatalogue.summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(CompanionCapabilityCatalogue.Availability.allCases, id: \.self) { level in
+                if level != .native {
+                    Text(CompanionCapabilityCatalogue.explanation(for: level))
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .cardStyle()
     }
 
     private var grid: some View {
@@ -114,6 +140,16 @@ struct ToolsView: View {
                 title: "Automation",
                 subtitle: "Review App Intents and refresh sources",
                 destination: .automation)
+            toolLink(
+                icon: "link.badge.plus",
+                title: "URL Scheme Lab",
+                subtitle: "Resolve a link before iOS opens it",
+                destination: .urlScheme)
+            toolLink(
+                icon: "square.on.square",
+                title: "Batch Clone",
+                subtitle: "Copies with their own identifiers",
+                destination: .batchClone)
         }
     }
 
@@ -128,6 +164,7 @@ struct ToolsView: View {
         AnyView(
             NavigationLink {
                 destinationView(destination)
+                    .kagiEnvironment()
             } label: {
                 ToolTile(icon: icon, title: title, subtitle: subtitle)
             }
@@ -146,6 +183,8 @@ struct ToolsView: View {
         case .diagnostics: AnyView(DeviceDiagnosticsView())
         case .ipaInspector: AnyView(IPAInspectionView())
         case .automation: AnyView(AutomationView())
+        case .urlScheme: AnyView(URLSchemeTesterView())
+        case .batchClone: AnyView(BatchCloneView())
         }
     }
 
@@ -187,4 +226,6 @@ enum ToolDestination: Hashable {
     case diagnostics
     case ipaInspector
     case automation
+    case urlScheme
+    case batchClone
 }

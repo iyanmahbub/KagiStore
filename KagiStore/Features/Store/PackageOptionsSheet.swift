@@ -43,6 +43,7 @@ struct PackageOptionsSheet: View {
                 iconSection
                 trimmingSection
                 injectionSection
+                PersistentTweakVaultSection()
                 appGroupsSection
                 Section {
                     Button("Reset to defaults", role: .destructive) {

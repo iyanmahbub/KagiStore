@@ -16,6 +16,7 @@ struct SettingsHomeView: View {
             QuickActionsView()
             NavigationLink {
                 AnyView(DevicesView())
+                    .kagiEnvironment()
             } label: {
                 Label("Devices", systemImage: "desktopcomputer")
             }

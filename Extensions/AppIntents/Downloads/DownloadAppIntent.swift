@@ -37,7 +37,7 @@ struct DownloadAppIntent: AppIntent {
             channel: .export,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
             edits: custom.installEdits,
-            injections: custom.injections,
+            injections: custom.injections(forBundleIdentifier: bundleIdentifier),
             injectionOptions: custom.injectionOptions,
             appGroups: custom.installAppGroups)
         await environment.downloadStore.startInstall(

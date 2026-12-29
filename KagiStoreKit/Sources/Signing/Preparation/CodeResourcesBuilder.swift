@@ -66,7 +66,7 @@ enum CodeResourcesBuilder {
 
         let manager = FileManager.default
         let bundleURL = bundleDirectory.standardizedFileURL
-        let rootPath = bundleURL.path
+        let rootPaths = acceptedRootPaths(bundleURL)
         var mainExecutablePaths = Set<String>()
         if let mainExecutableName {
             guard !mainExecutableName.contains("/"),
@@ -77,9 +77,10 @@ enum CodeResourcesBuilder {
             mainExecutablePaths.insert(mainExecutableName)
             let executableURL = bundleURL.appendingPathComponent(mainExecutableName)
                 .resolvingSymlinksInPath().standardizedFileURL
-            if executableURL.path.hasPrefix(rootPath + "/") {
-                mainExecutablePaths.insert(
-                    String(executableURL.path.dropFirst(rootPath.count + 1)))
+            let executableRelative = containedRelativePath(
+                executableURL.path, rootPaths: rootPaths)
+            if let executableRelative {
+                mainExecutablePaths.insert(executableRelative)
             }
         }
         let rootValues: URLResourceValues
@@ -104,10 +105,9 @@ enum CodeResourcesBuilder {
         for case let url as URL in enumerator {
             try cancellationCheck()
             let path = url.standardizedFileURL.path
-            guard path.hasPrefix(rootPath + "/") else {
+            guard let relative = containedRelativePath(path, rootPaths: rootPaths) else {
                 throw BuildError.unsafeResourcePath(url.path)
             }
-            let relative = String(path.dropFirst(rootPath.count + 1))
             let canonical = relative.precomposedStringWithCanonicalMapping.lowercased()
             guard ArchivePathGuard.isSafe(relative), isXMLSafe(relative),
                 seenPaths.insert(relative).inserted,
@@ -236,6 +236,29 @@ enum CodeResourcesBuilder {
 
     /// Validates a relative symlink lexically and after filesystem resolution.
     /// `..` is permitted only while the resolved path remains under the bundle.
+    /// Every absolute spelling of one bundle directory.
+    ///
+    /// macOS resolves a temporary directory under `/var` to `/private/var`
+    /// whenever a symlink is involved, and `FileManager`'s enumerator can hand
+    /// back the resolved spelling. Both spellings name the same directory, so
+    /// the containment checks below accept either one and reject a path that
+    /// matches neither.
+    private static func acceptedRootPaths(_ bundleURL: URL) -> [String] {
+        var paths = [bundleURL.standardizedFileURL.path]
+        let resolved = bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
+        if resolved != paths[0] { paths.append(resolved) }
+        return paths
+    }
+
+    /// The path of `path` relative to one of `rootPaths`, or nil when it is
+    /// outside all of them, or is the root itself.
+    private static func containedRelativePath(_ path: String, rootPaths: [String]) -> String? {
+        for root in rootPaths where path.hasPrefix(root + "/") {
+            return String(path.dropFirst(root.count + 1))
+        }
+        return nil
+    }
+
     private static func safeSymlinkTarget(
         _ target: String,
         linkPath: String,
@@ -260,13 +283,12 @@ enum CodeResourcesBuilder {
         let resolved = components.reduce(bundleRoot) {
             $0.appendingPathComponent($1, isDirectory: false)
         }.standardizedFileURL
-        guard resolved.path == bundleRoot.path
-                || resolved.path.hasPrefix(bundleRoot.path + "/")
-        else { return false }
-        let actual = resolved.resolvingSymlinksInPath().standardizedFileURL.path
-        guard actual == bundleRoot.path || actual.hasPrefix(bundleRoot.path + "/") else {
+        let rootPaths = acceptedRootPaths(bundleRoot)
+        guard containedRelativePath(resolved.path, rootPaths: rootPaths) != nil else {
             return false
         }
+        let actual = resolved.resolvingSymlinksInPath().standardizedFileURL.path
+        guard containedRelativePath(actual, rootPaths: rootPaths) != nil else { return false }
         return FileManager.default.fileExists(atPath: resolved.path)
     }
 

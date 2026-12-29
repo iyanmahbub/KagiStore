@@ -56,6 +56,12 @@ enum AppRoute: Hashable {
 /// Supported forms:
 /// - `kagistore://install?url=<encoded https IPA link>`
 /// - `kagistore://source?url=<encoded feed URL>`
+/// - `kagistore://pairingFile` — the pairing-record import screen on
+///   devices that cannot answer the pairing service themselves
+/// - `kagistore://pairing?data=<base64 .mobiledevicepairing plist>` — one
+///   pairing record handed over whole, for a second device that has no
+///   cable and no QR reader
+/// - `kagistore://certificate?data=<base64 .p12>&password=<password>`
 /// - `kagistore://app?id=<bundle identifier>`
 /// - `kagistore://library`, `kagistore://refresh`, `kagistore://pair`,
 ///   `kagistore://jit`, `kagistore://certificate`, `kagistore://settings`,
@@ -79,6 +85,9 @@ enum DeepLinkRouter {
         case route(AppRoute)
         /// Raw certificate payload handoff (base64 `.p12` plus password).
         case certificate(data: Data, password: String)
+        /// Raw pairing-record handoff: the bytes of one `.mobiledevicepairing`
+        /// plist, base64-encoded in the link.
+        case pairingRecord(data: Data)
         /// Files staged by the share extension, plus an optional link
         /// that arrived as text or a web URL.
         case importStaged(tickets: [String], link: URL?)
@@ -119,7 +128,14 @@ enum DeepLinkRouter {
             return .refresh
 
         case "certificate":
-            guard let raw = query("data"), let data = Data(base64Encoded: raw) else {
+            guard let raw = query("data"),
+                // Base64 is 4/3 the size of its payload; bounding the string
+                // first means a hostile link cannot make the app allocate before
+                // the record's own size limit is applied.
+                raw.count <= PairingRecord.maximumImportSize * 2,
+                let data = Data(base64Encoded: raw),
+                data.count <= PairingRecord.maximumImportSize
+            else {
                 return nil
             }
             return .certificate(data: data, password: query("password") ?? "")
@@ -127,7 +143,21 @@ enum DeepLinkRouter {
         case "sources": return .route(.sources)
         case "downloads": return .route(.downloads)
         case "certificates", "certificate-import": return .route(.certificates)
-        case "pair", "pairing": return .route(.pairing)
+        case "pair", "pairing", "pairingfile", "pairing-file", "pairing-record":
+            // A record handed over in the link itself is a different request
+            // from "open the pairing screen", which is what a bare
+            // `kagistore://pairing` still means.
+            if let raw = query("data") {
+                guard raw.count <= PairingRecord.maximumImportSize * 2,
+                    let data = Data(base64Encoded: raw),
+                    data.count <= PairingRecord.maximumImportSize,
+                    !data.isEmpty
+                else {
+                    return nil
+                }
+                return .pairingRecord(data: data)
+            }
+            return .route(.pairing)
         case "jit": return .route(.jit)
         case "location": return .route(.location)
         case "settings", "diagnostics": return .route(.settings)
@@ -150,6 +180,45 @@ enum DeepLinkRouter {
         case "profile": return .route(.profile)
         default: return nil
         }
+    }
+
+    /// Builds `kagistore://install?url=…` for a package the user picked.
+    ///
+    /// One builder for every producer — the site, the share sheet, Shortcuts and
+    /// the QR scanner — so the link an extension creates is the link
+    /// `action(from:)` accepts.
+    static func installLink(for packageURL: URL) -> URL? {
+        link(host: "install", query: [URLQueryItem(name: "url", value: packageURL.absoluteString)])
+    }
+
+    /// `kagistore://source?url=…`, used by "Add source" on the website.
+    static func sourceLink(for feedURL: URL) -> URL? {
+        link(host: "source", query: [URLQueryItem(name: "url", value: feedURL.absoluteString)])
+    }
+
+    /// `kagistore://pairingFile` for the pairing-record import screen.
+    static func pairingFileLink() -> URL? {
+        link(host: "pairingFile", query: [])
+    }
+
+    /// `kagistore://certificate?data=…&password=…` for a handed-off `.p12`.
+    static func certificateLink(data: Data, password: String) -> URL? {
+        link(
+            host: "certificate",
+            query: [
+                URLQueryItem(name: "data", value: data.base64EncodedString()),
+                URLQueryItem(name: "password", value: password),
+            ])
+    }
+
+    /// Assembles a link, or `nil` when this build has no configured scheme.
+    static func link(host: String, query: [URLQueryItem]) -> URL? {
+        guard let scheme else { return nil }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = host
+        if !query.isEmpty { components.queryItems = query }
+        return components.url
     }
 
     static func route(from url: URL) -> AppRoute? {
@@ -177,6 +246,15 @@ enum DeepLinkRouter {
 // the shell which root tab to select and whether the route belongs to
 // the Profile Hub orbit (certificates, tools, settings) that retired
 // as root tabs.
+
+/// One immutable payload carries every part of an app-detail navigation.
+/// Publishing it as a single value prevents observers from seeing a bundle ID
+/// paired with a stale source URL or target tab.
+struct AppDetailNavigationRequest: Equatable {
+    let bundleIdentifier: String
+    let sourceURL: URL?
+    let tab: RootTab
+}
 
 /// Apps and Games both retain their hosts. Only the requested tab may consume
 /// an app detail; legacy untargeted requests still use the catalog category.

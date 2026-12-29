@@ -295,7 +295,8 @@ enum CodeResourcesVerifier {
                 recorded,
                 digest: digests.sha1,
                 optional: isOptionalLocalization(relative),
-                allowPlainData: false),
+                allowPlainData: false,
+                allowSecondDigest: true),
                 let secondDigest = recorded["hash2"] as? Data,
                 secondDigest.count == 32,
                 secondDigest == digests.sha256
@@ -332,11 +333,18 @@ enum CodeResourcesVerifier {
         return digest
     }
 
+    /// Compares one seal record against the digests read from the archive.
+    ///
+    /// A `files2` record carries both `hash` (SHA-1) and `hash2` (SHA-256),
+    /// so the accepted key set depends on which seal the record came from.
+    /// Requiring `["hash"]` alone rejected every `files2` record the builder
+    /// writes, which reported a hash mismatch for resources that matched.
     private static func digestRecordMatches(
         _ record: Any?,
         digest: Data,
         optional: Bool,
-        allowPlainData: Bool
+        allowPlainData: Bool,
+        allowSecondDigest: Bool = false
     ) -> Bool {
         guard digest.count == 20 else { return false }
         if allowPlainData, !optional, let data = record as? Data {
@@ -345,11 +353,13 @@ enum CodeResourcesVerifier {
         guard let fields = record as? [String: Any],
             fields["hash"] as? Data == digest
         else { return false }
+        var expected: Set<String> = ["hash"]
+        if allowSecondDigest { expected.insert("hash2") }
         if optional {
-            return Set(fields.keys) == ["hash", "optional"]
+            return Set(fields.keys) == expected.union(["optional"])
                 && boolValue(fields["optional"]) == true
         }
-        return Set(fields.keys) == ["hash"]
+        return Set(fields.keys) == expected
     }
 
     private static func resolveArchivePath(

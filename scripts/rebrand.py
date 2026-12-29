@@ -244,8 +244,8 @@ def asset_outputs(data: dict[str, str]) -> dict[Path, str]:
     return {
         catalog / "AccentColor.colorset" / "Contents.json": json.dumps(accent, indent=2) + "\n",
         catalog / f"{data['app_icon_name']}.appiconset" / "Contents.json": json.dumps(icon, indent=2) + "\n",
-        ROOT / "website" / "assets" / "branding.json": json.dumps(branding, indent=2) + "\n",
-        ROOT / "website" / "assets" / "app-icon.png": icon_source.read_bytes(),
+        ROOT / "docs" / "website" / "assets" / "branding.json": json.dumps(branding, indent=2) + "\n",
+        ROOT / "docs" / "website" / "assets" / "app-icon.png": icon_source.read_bytes(),
     }
 
 

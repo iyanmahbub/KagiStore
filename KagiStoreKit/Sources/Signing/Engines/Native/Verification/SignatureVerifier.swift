@@ -92,8 +92,7 @@ enum SignatureVerifier {
             let prefix = Data(data.prefix(4))
             if MachOFatImage.isFatContainer(prefix) {
                 let slices: [MachOFatImage.Slice]
-                do { slices = try MachOFatImage.parse(data) }
-                catch {
+                do { slices = try MachOFatImage.parse(data) } catch {
                     throw VerificationError.unsupportedSignature(
                         path: entry.name,
                         reason: "universal container is malformed or uses an unsupported format")
@@ -193,35 +192,45 @@ enum SignatureVerifier {
         let orderedCandidates = Array(sortedCandidates.prefix(limits.maximumCandidateImages))
         if candidatePaths.count > limits.maximumCandidateImages {
             let omitted = Array(sortedCandidates.dropFirst(limits.maximumCandidateImages))
-            limitations.append("Only the first \(limits.maximumCandidateImages) of \(candidatePaths.count) candidate images were considered due to the inspection-count limit; omitted candidates are listed as partial/unverified image rows.")
-            reports.append(contentsOf: omitted.map { path in
-                CodeSignatureImageReport(
-                    id: path,
-                    structureDetected: nil,
-                    diagnostic: "Partial inspection: candidate omitted because the configured image-count limit of \(limits.maximumCandidateImages) was reached; no signature conclusion was made.")
-            })
+            limitations.append(
+                "Only the first \(limits.maximumCandidateImages) of \(candidatePaths.count) candidate images were considered due to the inspection-count limit; omitted candidates are listed as partial/unverified image rows."
+            )
+            reports.append(
+                contentsOf: omitted.map { path in
+                    CodeSignatureImageReport(
+                        id: path,
+                        structureDetected: nil,
+                        diagnostic:
+                            "Partial inspection: candidate omitted because the configured image-count limit of \(limits.maximumCandidateImages) was reached; no signature conclusion was made."
+                    )
+                })
         }
         var remainingAdditionalDirectoryHashBytes = limits.maximumAdditionalDirectoryHashBytes
         var inspectedDeclaredBytes: Int64 = 0
         for path in orderedCandidates {
             guard let entry = byName[path], !entry.isDirectory, !entry.isSymbolicLink else { continue }
             if duplicateNames.contains(path) {
-                reports.append(CodeSignatureImageReport(
-                    id: path, structureDetected: nil,
-                    diagnostic: "Duplicate ZIP path makes the selected image ambiguous; no signature conclusion was made."))
+                reports.append(
+                    CodeSignatureImageReport(
+                        id: path, structureDetected: nil,
+                        diagnostic: "Duplicate ZIP path makes the selected image ambiguous; no signature conclusion was made."))
                 continue
             }
             guard entry.uncompressedSize <= limits.maximumImageBytes else {
-                reports.append(CodeSignatureImageReport(
-                    id: path,
-                    structureDetected: nil,
-                    diagnostic: "Candidate image exceeds the configured per-image inspection limit of \(limits.maximumImageBytes) bytes; no signature conclusion was made."))
+                reports.append(
+                    CodeSignatureImageReport(
+                        id: path,
+                        structureDetected: nil,
+                        diagnostic:
+                            "Candidate image exceeds the configured per-image inspection limit of \(limits.maximumImageBytes) bytes; no signature conclusion was made."
+                    ))
                 continue
             }
             guard entry.uncompressedSize <= limits.maximumAggregateImageBytes - inspectedDeclaredBytes else {
-                reports.append(CodeSignatureImageReport(
-                    id: path, structureDetected: nil,
-                    diagnostic: "Candidate image exceeds the remaining aggregate inspection budget; no signature conclusion was made."))
+                reports.append(
+                    CodeSignatureImageReport(
+                        id: path, structureDetected: nil,
+                        diagnostic: "Candidate image exceeds the remaining aggregate inspection budget; no signature conclusion was made."))
                 continue
             }
             inspectedDeclaredBytes += entry.uncompressedSize
@@ -229,9 +238,10 @@ enum SignatureVerifier {
             do {
                 imageData = try archive.readEntry(named: path, maximumBytes: limits.maximumImageBytes)
             } catch {
-                reports.append(CodeSignatureImageReport(
-                    id: path, structureDetected: nil,
-                    diagnostic: "Candidate image could not be read and CRC-checked: \(error.localizedDescription)"))
+                reports.append(
+                    CodeSignatureImageReport(
+                        id: path, structureDetected: nil,
+                        diagnostic: "Candidate image could not be read and CRC-checked: \(error.localizedDescription)"))
                 continue
             }
             if MachOFatImage.isFatContainer(imageData) {
@@ -240,35 +250,38 @@ enum SignatureVerifier {
                         imageData, maximumSliceCount: limits.maximumSlicesPerImage)
                     for slice in container.slices {
                         let sliceBytes = Data(imageData[slice.range])
-                        reports.append(inspectImageSlice(
-                            sliceBytes,
-                            imagePath: path,
-                            sliceIndex: slice.index,
-                            expectedCPUType: slice.cputype,
-                            expectedCPUSubtype: slice.cpusubtype,
-                            archive: archive,
-                            limits: limits,
-                            remainingAdditionalDirectoryHashBytes: &remainingAdditionalDirectoryHashBytes))
+                        reports.append(
+                            inspectImageSlice(
+                                sliceBytes,
+                                imagePath: path,
+                                sliceIndex: slice.index,
+                                expectedCPUType: slice.cputype,
+                                expectedCPUSubtype: slice.cpusubtype,
+                                archive: archive,
+                                limits: limits,
+                                remainingAdditionalDirectoryHashBytes: &remainingAdditionalDirectoryHashBytes))
                     }
                 } catch {
-                    reports.append(CodeSignatureImageReport(
-                        id: path, imagePath: path,
-                        structureDetected: nil,
-                        diagnostic: "Universal Mach-O container could not be safely parsed: \(error.localizedDescription)"))
+                    reports.append(
+                        CodeSignatureImageReport(
+                            id: path, imagePath: path,
+                            structureDetected: nil,
+                            diagnostic: "Universal Mach-O container could not be safely parsed: \(error.localizedDescription)"))
                 }
                 continue
             }
             let prefix = Data(imageData.prefix(4))
             guard MachOImage.looksLikeMachO(prefix) else { continue }
-            reports.append(inspectImageSlice(
-                imageData,
-                imagePath: path,
-                sliceIndex: 0,
-                expectedCPUType: nil,
-                expectedCPUSubtype: nil,
-                archive: archive,
-                limits: limits,
-                remainingAdditionalDirectoryHashBytes: &remainingAdditionalDirectoryHashBytes))
+            reports.append(
+                inspectImageSlice(
+                    imageData,
+                    imagePath: path,
+                    sliceIndex: 0,
+                    expectedCPUType: nil,
+                    expectedCPUSubtype: nil,
+                    archive: archive,
+                    limits: limits,
+                    remainingAdditionalDirectoryHashBytes: &remainingAdditionalDirectoryHashBytes))
         }
 
         return CodeSignatureInspectionBatch(images: reports, limitations: limitations)
@@ -294,7 +307,8 @@ enum SignatureVerifier {
                 diagnostic: "Fat-container slice is not a recognized thin Mach-O; no signature conclusion was made.")
         }
         guard let image = try? MachOImage(data: imageData) else {
-            let is32Bit = Array(prefix) == [0xCE, 0xFA, 0xED, 0xFE]
+            let is32Bit =
+                Array(prefix) == [0xCE, 0xFA, 0xED, 0xFE]
                 || Array(prefix) == [0xFE, 0xED, 0xFA, 0xCE]
             return CodeSignatureImageReport(
                 id: reportID, imagePath: imagePath, sliceIndex: sliceIndex,
@@ -302,18 +316,21 @@ enum SignatureVerifier {
                 structureDetected: nil,
                 diagnostic: is32Bit
                     ? "32-bit Mach-O slice detected; this inspector currently verifies only supported 64-bit little-endian slices."
-                    : "Mach-O slice header or load commands are malformed or unsupported.")
+                    : "Mach-O slice header or load commands are malformed or unsupported; no signature conclusion was made.")
         }
         let actualCPUType = readLittleEndianUInt32(imageData, at: 4)
         let actualCPUSubtype = readLittleEndianUInt32(imageData, at: 8)
-        if let expectedCPUType, expectedCPUType != actualCPUType
-            || (expectedCPUSubtype != nil && expectedCPUSubtype != actualCPUSubtype)
+        if let expectedCPUType,
+            expectedCPUType != actualCPUType
+                || (expectedCPUSubtype != nil && expectedCPUSubtype != actualCPUSubtype)
         {
             return CodeSignatureImageReport(
                 id: reportID, imagePath: imagePath, sliceIndex: sliceIndex,
                 sliceCPUType: expectedCPUType, sliceCPUSubtype: expectedCPUSubtype,
                 structureDetected: true,
-                diagnostic: "Fat architecture-table CPU metadata conflicts with the embedded Mach-O slice header; signature verification was not attempted.")
+                diagnostic:
+                    "Fat architecture-table CPU metadata conflicts with the embedded Mach-O slice header; signature verification was not attempted."
+            )
         }
         guard let offset = image.signatureDataOffset,
             let size = image.signatureDataSize, size > 0
@@ -354,9 +371,11 @@ enum SignatureVerifier {
                     signatureOffset: offset,
                     primaryReport: base,
                     hashBudget: &remainingAdditionalDirectoryHashBytes)
-            let selection = alternateSelectionNote
+            let selection =
+                alternateSelectionNote
                 ?? "Only primary CodeDirectory slot 0 was present; no alternate digest selection applies."
-            let selectedNote = "\(selection) CMS cryptographic signature: \(base.cmsSignatureVerified == true ? "verified" : "not verified"); primary CMS-to-CodeDirectory binding: \(base.cmsToCodeDirectoryBindingVerified.map { $0 ? "verified" : "failed" } ?? "not established"); hash-agility v1: \(base.cmsHashAgilityV1Verified.map { $0 ? "verified" : "failed" } ?? "absent or unverified"); v2: \(base.cmsHashAgilityV2Verified.map { $0 ? "verified" : "failed" } ?? "absent or unverified")."
+            let selectedNote =
+                "\(selection) CMS cryptographic signature: \(base.cmsSignatureVerified == true ? "verified" : "not verified"); primary CMS-to-CodeDirectory binding: \(base.cmsToCodeDirectoryBindingVerified.map { $0 ? "verified" : "failed" } ?? "not established"); hash-agility v1: \(base.cmsHashAgilityV1Verified.map { $0 ? "verified" : "failed" } ?? "absent or unverified"); v2: \(base.cmsHashAgilityV2Verified.map { $0 ? "verified" : "failed" } ?? "absent or unverified")."
             let enriched = CodeSignatureImageReport(
                 id: reportID,
                 imagePath: imagePath,
@@ -445,7 +464,8 @@ enum SignatureVerifier {
         var dataBySlot: [Int: Data] = [:]
         for (position, member) in byOffset.enumerated() {
             let length = Int(readCSUInt32(signatureBlob, at: member.offset + 4))
-            let nextOffset = position + 1 < byOffset.count
+            let nextOffset =
+                position + 1 < byOffset.count
                 ? byOffset[position + 1].offset : signatureBlob.count
             guard length >= 8, length <= signatureBlob.count - member.offset,
                 member.offset + length <= nextOffset
@@ -471,39 +491,44 @@ enum SignatureVerifier {
         for slot in knownSlots {
             guard let data = dataBySlot[slot] else { continue }
             if slot == 0 {
-                candidates.append(CodeDirectoryCandidateReport(
-                    slot: 0, isPrimary: true,
-                    codeDirectoryVersion: primaryReport.codeDirectoryVersion,
-                    hashAlgorithm: primaryReport.hashAlgorithm,
-                    codeDirectoryIdentifier: primaryReport.codeDirectoryIdentifier,
-                    codeDirectoryTeamIdentifier: primaryReport.codeDirectoryTeamIdentifier,
-                    pageHashesVerified: primaryReport.pageHashesVerified,
-                    specialSlotsVerified: primaryReport.specialSlotsVerified,
-                    cmsSignatureVerified: primaryReport.cmsSignatureVerified,
-                    cmsToCodeDirectoryBindingVerified: primaryReport.cmsToCodeDirectoryBindingVerified,
-                    selectionPriority: hashPriority(for: primaryReport.hashAlgorithm),
-                    diagnostic: "Primary slot 0; CMS binding status belongs to this exact CodeDirectory."))
+                candidates.append(
+                    CodeDirectoryCandidateReport(
+                        slot: 0, isPrimary: true,
+                        codeDirectoryVersion: primaryReport.codeDirectoryVersion,
+                        hashAlgorithm: primaryReport.hashAlgorithm,
+                        codeDirectoryIdentifier: primaryReport.codeDirectoryIdentifier,
+                        codeDirectoryTeamIdentifier: primaryReport.codeDirectoryTeamIdentifier,
+                        pageHashesVerified: primaryReport.pageHashesVerified,
+                        specialSlotsVerified: primaryReport.specialSlotsVerified,
+                        cmsSignatureVerified: primaryReport.cmsSignatureVerified,
+                        cmsToCodeDirectoryBindingVerified: primaryReport.cmsToCodeDirectoryBindingVerified,
+                        selectionPriority: hashPriority(for: primaryReport.hashAlgorithm),
+                        diagnostic: "Primary slot 0; CMS binding status belongs to this exact CodeDirectory."))
             } else if !contiguousAlternateSlots.contains(slot) {
-                candidates.append(CodeDirectoryCandidateReport(
-                    slot: slot, isPrimary: false,
-                    diagnostic: "Alternate slot is beyond a missing slot in the consecutive Apple alternate-directory sequence; it was not evaluated for selection."))
+                candidates.append(
+                    CodeDirectoryCandidateReport(
+                        slot: slot, isPrimary: false,
+                        diagnostic:
+                            "Alternate slot is beyond a missing slot in the consecutive Apple alternate-directory sequence; it was not evaluated for selection."
+                    ))
             } else {
                 let inspected = inspectAlternateDirectory(
                     data, slot: slot, image: image,
                     signatureOffset: signatureOffset,
                     hashBudget: &hashBudget)
-                candidates.append(CodeDirectoryCandidateReport(
-                    slot: inspected.slot,
-                    isPrimary: inspected.isPrimary,
-                    codeDirectoryVersion: inspected.codeDirectoryVersion,
-                    hashAlgorithm: inspected.hashAlgorithm,
-                    codeDirectoryIdentifier: inspected.codeDirectoryIdentifier,
-                    codeDirectoryTeamIdentifier: inspected.codeDirectoryTeamIdentifier,
-                    pageHashesVerified: inspected.pageHashesVerified,
-                    cmsSignatureVerified: primaryReport.cmsSignatureVerified,
-                    cmsToCodeDirectoryBindingVerified: primaryReport.codeDirectoryCMSBindingStates[String(slot)],
-                    selectionPriority: inspected.selectionPriority,
-                    diagnostic: inspected.diagnostic))
+                candidates.append(
+                    CodeDirectoryCandidateReport(
+                        slot: inspected.slot,
+                        isPrimary: inspected.isPrimary,
+                        codeDirectoryVersion: inspected.codeDirectoryVersion,
+                        hashAlgorithm: inspected.hashAlgorithm,
+                        codeDirectoryIdentifier: inspected.codeDirectoryIdentifier,
+                        codeDirectoryTeamIdentifier: inspected.codeDirectoryTeamIdentifier,
+                        pageHashesVerified: inspected.pageHashesVerified,
+                        cmsSignatureVerified: primaryReport.cmsSignatureVerified,
+                        cmsToCodeDirectoryBindingVerified: primaryReport.codeDirectoryCMSBindingStates[String(slot)],
+                        selectionPriority: inspected.selectionPriority,
+                        diagnostic: inspected.diagnostic))
             }
         }
         let eligibleSlots = Set([0]).union(contiguousAlternateSlots)
@@ -511,28 +536,40 @@ enum SignatureVerifier {
         let eligibleAlternates = eligible.filter { !$0.isPrimary }
         guard !eligibleAlternates.isEmpty else {
             let hasUnreachableAlternates = candidates.contains { !$0.isPrimary }
-            return (candidates, primaryBlob, hasUnreachableAlternates
-                ? "Alternate CodeDirectory slots exist beyond a missing slot; Apple’s consecutive loader does not consider them. Primary slot 0 is the only eligible candidate."
-                : nil)
+            return (
+                candidates, primaryBlob,
+                hasUnreachableAlternates
+                    ? "Alternate CodeDirectory slots exist beyond a missing slot; Apple’s consecutive loader does not consider them. Primary slot 0 is the only eligible candidate."
+                    : nil
+            )
         }
         guard eligible.allSatisfy({ $0.selectionPriority != nil }) else {
-            return (candidates, primaryBlob,
-                "At least one consecutive CodeDirectory candidate has an unknown or malformed hash type; effective selection is not reported.")
+            return (
+                candidates, primaryBlob,
+                "At least one consecutive CodeDirectory candidate has an unknown or malformed hash type; effective selection is not reported."
+            )
         }
         let recognizedAlgorithms = eligible.compactMap(\.hashAlgorithm)
         if recognizedAlgorithms.count != Set(recognizedAlgorithms).count {
-            return (candidates, primaryBlob,
-                "Conflicting eligible CodeDirectory candidates use duplicate hash algorithms; no effective selection is reported.")
+            return (
+                candidates, primaryBlob,
+                "Conflicting eligible CodeDirectory candidates use duplicate hash algorithms; no effective selection is reported."
+            )
         }
-        guard let preferred = eligible.filter({ $0.selectionPriority != nil })
-            .min(by: { $0.selectionPriority! < $1.selectionPriority! })
+        guard
+            let preferred = eligible.filter({ $0.selectionPriority != nil })
+                .min(by: { $0.selectionPriority! < $1.selectionPriority! })
         else {
-            return (candidates, primaryBlob,
-                "Alternate CodeDirectories are present, but none has a recognized Apple hash-priority algorithm; effective selection is unknown.")
+            return (
+                candidates, primaryBlob,
+                "Alternate CodeDirectories are present, but none has a recognized Apple hash-priority algorithm; effective selection is unknown."
+            )
         }
         let verifiedSuffix = preferred.pageHashesVerified == true ? "page hashes passed" : "not fully verified"
-        return (candidates, primaryBlob,
-            "Apple Security source priority makes slot \(preferred.slot) (\(preferred.hashAlgorithm ?? "unknown")) the preferred candidate among the consecutive eligible formats; its \(verifiedSuffix). CMS hash-agility binding for alternate directories is not checked, so effective runtime selection is not established.")
+        return (
+            candidates, primaryBlob,
+            "Apple Security source priority makes slot \(preferred.slot) (\(preferred.hashAlgorithm ?? "unknown")) the preferred candidate among the consecutive eligible formats; its \(verifiedSuffix). CMS hash-agility binding for alternate directories is not checked, so effective runtime selection is not established."
+        )
     }
 
     private static func inspectAlternateDirectory(
@@ -593,7 +630,9 @@ enum SignatureVerifier {
                 codeDirectoryIdentifier: identifier,
                 codeDirectoryTeamIdentifier: team,
                 selectionPriority: priority,
-                    diagnostic: "Alternate CodeDirectory is structurally identified but its version/hash/identifier is unsupported; page hashes are unverified. CMS-to-directory binding is shown independently when supported.")
+                diagnostic:
+                    "Alternate CodeDirectory is structurally identified but its version/hash/identifier is unsupported; page hashes are unverified. CMS-to-directory binding is shown independently when supported."
+            )
         }
         let hashOffset = Int(readCSUInt32(directory, at: 16))
         let specialCount = Int(readCSUInt32(directory, at: 24))
@@ -656,7 +695,9 @@ enum SignatureVerifier {
             pageHashesVerified: true,
             cmsSignatureVerified: nil,
             selectionPriority: priority,
-            diagnostic: "Alternate CodeDirectory page hashes verified independently. Alternate special-slot hashes and resource-seal members are not independently verified; CMS binding is reported separately.")
+            diagnostic:
+                "Alternate CodeDirectory page hashes verified independently. Alternate special-slot hashes and resource-seal members are not independently verified; CMS binding is reported separately."
+        )
     }
 
     private static func hashPriority(for algorithm: String?) -> Int? {
@@ -679,8 +720,9 @@ enum SignatureVerifier {
         let length = Int(readCSUInt32(blob, at: range.lowerBound + 4))
         guard length >= 8, length <= range.count else { return nil }
         let bytes = Data(blob[(range.lowerBound + 8)..<(range.lowerBound + length)])
-        return (try? PropertyListSerialization.propertyList(
-            from: bytes, options: [], format: nil)) as? [String: Any]
+        return
+            (try? PropertyListSerialization.propertyList(
+                from: bytes, options: [], format: nil)) as? [String: Any]
     }
 
     private static func containingProfile(
@@ -688,9 +730,11 @@ enum SignatureVerifier {
         archive: any SignatureArchiveAccess
     ) -> ProvisioningProfile? {
         let components = imagePath.split(separator: "/").map(String.init)
-        guard let index = components.indices.reversed().first(where: {
-            components[$0].hasSuffix(".appex") || components[$0].hasSuffix(".app")
-        }) else { return nil }
+        guard
+            let index = components.indices.reversed().first(where: {
+                components[$0].hasSuffix(".appex") || components[$0].hasSuffix(".app")
+            })
+        else { return nil }
         let profilePath = components[...index].joined(separator: "/") + "/embedded.mobileprovision"
         let matches = archive.signatureEntries.filter {
             $0.name == profilePath && !$0.isDirectory && !$0.isSymbolicLink
@@ -707,9 +751,11 @@ enum SignatureVerifier {
         archive: any SignatureArchiveAccess
     ) -> CodeSignatureImageReport {
         let components = imagePath.split(separator: "/").map(String.init)
-        guard let bundleIndex = components.indices.reversed().first(where: {
-            components[$0].hasSuffix(".app") || components[$0].hasSuffix(".appex")
-        }) else { return report }
+        guard
+            let bundleIndex = components.indices.reversed().first(where: {
+                components[$0].hasSuffix(".app") || components[$0].hasSuffix(".appex")
+            })
+        else { return report }
         let bundlePath = components[...bundleIndex].joined(separator: "/")
         let profilePath = bundlePath + "/embedded.mobileprovision"
         let profileEntries = archive.signatureEntries.filter {
@@ -731,9 +777,12 @@ enum SignatureVerifier {
         let containsNestedCode = components.dropFirst(bundleIndex + 1).contains {
             $0.hasSuffix(".framework") || $0.hasSuffix(".dylib")
         }
-        let coversIdentifier = containsNestedCode ? nil : report.codeDirectoryIdentifier.map {
-            profile.covers(bundleIdentifier: $0)
-        }
+        let coversIdentifier =
+            containsNestedCode
+            ? nil
+            : report.codeDirectoryIdentifier.map {
+                profile.covers(bundleIdentifier: $0)
+            }
         let teamMatches = report.codeDirectoryTeamIdentifier.map {
             profile.teamIdentifiers.contains($0)
         }
@@ -1141,7 +1190,8 @@ enum SignatureVerifier {
             unsupportedProfileGrantKeys.sort()
         }
         let teamOffset = cdVersion >= 0x20200 ? Int(readCSUInt32(cd, at: 48)) : 0
-        let teamIdentifier = teamOffset > 0 && teamOffset < cdLength
+        let teamIdentifier =
+            teamOffset > 0 && teamOffset < cdLength
             ? Self.cString(in: cd, start: teamOffset, end: cdEnd) : nil
         let certificate = try? X509Certificate(der: cmsFacts.signerCertificateDER)
         return CodeSignatureImageReport(
@@ -1178,7 +1228,9 @@ enum SignatureVerifier {
             mismatchedProfileGrantKeys: mismatchedProfileGrantKeys,
             unsupportedProfileGrantKeys: unsupportedProfileGrantKeys,
             appleGlobalTrustEstablished: false,
-            diagnostic: "CodeDirectory page hashes, special slots, bundle identity and detached CMS signature verified using the embedded signer certificate. Certificate-chain trust, profile authorization and Apple-wide trust are separate and not asserted here.")
+            diagnostic:
+                "CodeDirectory page hashes, special slots, bundle identity and detached CMS signature verified using the embedded signer certificate. Certificate-chain trust, profile authorization and Apple-wide trust are separate and not asserted here."
+        )
     }
 
     private static func requiresProvisionedEntitlements(
@@ -1201,8 +1253,9 @@ enum SignatureVerifier {
                 reason: "The provisioned bundle executable has missing or duplicate Info.plist metadata.")
         }
         let data = try archive.signatureRead(named: infoPath, maximumBytes: 8 * 1_024 * 1_024)
-        guard let info = try PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any],
+        guard
+            let info = try PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any],
             let declaredExecutable = info["CFBundleExecutable"] as? String
         else {
             throw VerificationError.missingBundleFile(path: infoPath)
@@ -1224,14 +1277,16 @@ enum SignatureVerifier {
             throw VerificationError.malformedSuperblob(path: imagePath)
         }
         let data = Data(blob[(range.lowerBound + 8)..<(range.lowerBound + length)])
-        guard let entitlements = try? PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any]
+        guard
+            let entitlements = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any]
         else { throw VerificationError.malformedSuperblob(path: imagePath) }
         guard let applicationIdentifier = entitlements["application-identifier"] as? String else {
             return
         }
-        guard applicationIdentifier == expectedIdentifier
-            || applicationIdentifier.hasSuffix("." + expectedIdentifier)
+        guard
+            applicationIdentifier == expectedIdentifier
+                || applicationIdentifier.hasSuffix("." + expectedIdentifier)
         else {
             throw VerificationError.codeDirectoryIdentifierMismatch(
                 path: imagePath, expected: expectedIdentifier, actual: applicationIdentifier)
@@ -1254,8 +1309,9 @@ enum SignatureVerifier {
             throw VerificationError.malformedSuperblob(path: imagePath)
         }
         let entitlementData = Data(blob[(range.lowerBound + 8)..<(range.lowerBound + length)])
-        guard let entitlements = try? PropertyListSerialization.propertyList(
-            from: entitlementData, options: [], format: nil) as? [String: Any],
+        guard
+            let entitlements = try? PropertyListSerialization.propertyList(
+                from: entitlementData, options: [], format: nil) as? [String: Any],
             let applicationIdentifier = entitlements["application-identifier"] as? String
         else { throw VerificationError.malformedSuperblob(path: imagePath) }
         if let derRange {
@@ -1282,13 +1338,16 @@ enum SignatureVerifier {
         }
 
         let components = imagePath.split(separator: "/").map(String.init)
-        guard let bundleIndex = components.indices.reversed().first(where: {
-            components[$0].hasSuffix(".app") || components[$0].hasSuffix(".appex")
-        }) else { throw VerificationError.missingBundleFile(path: imagePath) }
+        guard
+            let bundleIndex = components.indices.reversed().first(where: {
+                components[$0].hasSuffix(".app") || components[$0].hasSuffix(".appex")
+            })
+        else { throw VerificationError.missingBundleFile(path: imagePath) }
         let bundlePath = components[...bundleIndex].joined(separator: "/")
-        guard let profileData = try? archive.signatureRead(
-            named: bundlePath + "/embedded.mobileprovision",
-            maximumBytes: 16 * 1_024 * 1_024),
+        guard
+            let profileData = try? archive.signatureRead(
+                named: bundlePath + "/embedded.mobileprovision",
+                maximumBytes: 16 * 1_024 * 1_024),
             let profile = try? ProvisioningProfile.parse(profileData),
             profile.signatureVerified, profile.isValid(),
             profile.covers(bundleIdentifier: expectedIdentifier),
@@ -1354,8 +1413,9 @@ enum SignatureVerifier {
                     path: imagePath, reason: "Duplicate Info.plist archive members make the code identity ambiguous.")
             }
             let data = try archive.signatureRead(named: path, maximumBytes: 8 * 1_024 * 1_024)
-            guard let plist = try PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any]
+            guard
+                let plist = try PropertyListSerialization.propertyList(
+                    from: data, options: [], format: nil) as? [String: Any]
             else { throw VerificationError.missingCodeDirectory(path: imagePath) }
             return plist
         }
@@ -1475,10 +1535,12 @@ enum SignatureVerifier {
         let facts = try verifyDetachedCodeSignatureCMSFacts(
             cms,
             codeDirectory: codeDirectory,
-            codeDirectories: [CodeDirectoryHashInput(
-                slot: CodeSignatureBuilder.slotCodeDirectory,
-                bytes: codeDirectory,
-                hashType: codeDirectoryHashType)],
+            codeDirectories: [
+                CodeDirectoryHashInput(
+                    slot: CodeSignatureBuilder.slotCodeDirectory,
+                    bytes: codeDirectory,
+                    hashType: codeDirectoryHashType)
+            ],
             expectedCertificateDER: expectedCertificateDER,
             path: path)
         guard facts.primaryCodeDirectoryBindingVerified else {
@@ -1531,8 +1593,9 @@ enum SignatureVerifier {
                 guard digestAlgorithms.count == 1 else {
                     throw VerificationError.cmsSignatureInvalid(path: path)
                 }
-                guard try algorithmOID(digestAlgorithms[0], in: cms)
-                    == "2.16.840.1.101.3.4.2.1"
+                guard
+                    try algorithmOID(digestAlgorithms[0], in: cms)
+                        == "2.16.840.1.101.3.4.2.1"
                 else {
                     throw VerificationError.unsupportedSignature(
                         path: path, reason: "Only SHA-256 CMS digests are currently verified.")
@@ -1572,8 +1635,9 @@ enum SignatureVerifier {
                     signerFields[4].isSequence,
                     signerFields[5].isOctetString
                 else { throw VerificationError.cmsSignatureInvalid(path: path) }
-                guard try algorithmOID(signerFields[2], in: cms)
-                    == "2.16.840.1.101.3.4.2.1"
+                guard
+                    try algorithmOID(signerFields[2], in: cms)
+                        == "2.16.840.1.101.3.4.2.1"
                 else {
                     throw VerificationError.unsupportedSignature(
                         path: path, reason: "Only SHA-256 SignerInfo digests are currently verified.")
@@ -1586,14 +1650,17 @@ enum SignatureVerifier {
                 guard issuerFields.count == 2, issuerFields[0].isSequence,
                     issuerFields[1].isInteger
                 else { throw VerificationError.cmsSignerMismatch(path: path) }
-                let issuerStart = issuerFields[0].contentRange.lowerBound
+                let issuerStart =
+                    issuerFields[0].contentRange.lowerBound
                     - issuerFields[0].headerLength
                 let issuerDER = Data(cms[issuerStart..<issuerFields[0].end])
                 let serial = Self.normalizedInteger(issuerFields[1].content(in: cms))
-                guard let signerCertificateDER = certificates.first(where: { der in
-                    guard let candidate = try? X509Certificate(der: der) else { return false }
-                    return candidate.issuerNameDER == issuerDER && candidate.serial == serial
-                }) else { throw VerificationError.cmsSignerMismatch(path: path) }
+                guard
+                    let signerCertificateDER = certificates.first(where: { der in
+                        guard let candidate = try? X509Certificate(der: der) else { return false }
+                        return candidate.issuerNameDER == issuerDER && candidate.serial == serial
+                    })
+                else { throw VerificationError.cmsSignerMismatch(path: path) }
                 if let expectedCertificateDER, signerCertificateDER != expectedCertificateDER {
                     throw VerificationError.cmsSignerMismatch(path: path)
                 }
@@ -1667,27 +1734,32 @@ enum SignatureVerifier {
                         continue
                     }
                 }
-                let messageDigestMatchesCodeDirectory = contentType
+                let messageDigestMatchesCodeDirectory =
+                    contentType
                     && messageDigest == SHA256.hash(codeDirectory)
 
                 let signedAttributes = DERBuilder.wrapped(tag: 0x31, content: attributeContent)
-                guard let certificate = SecCertificateCreateWithData(
-                    nil, signerCertificateDER as CFData),
+                guard
+                    let certificate = SecCertificateCreateWithData(
+                        nil, signerCertificateDER as CFData),
                     let publicKey = SecCertificateCopyKey(certificate),
                     SecKeyIsAlgorithmSupported(publicKey, .verify, signature)
                 else { throw VerificationError.cmsSignerMismatch(path: path) }
                 var verificationError: Unmanaged<CFError>?
-                guard SecKeyVerifySignature(
-                    publicKey, signature,
-                    signedAttributes as CFData,
-                    signerFields[5].content(in: cms) as CFData,
-                    &verificationError)
+                guard
+                    SecKeyVerifySignature(
+                        publicKey, signature,
+                        signedAttributes as CFData,
+                        signerFields[5].content(in: cms) as CFData,
+                        &verificationError)
                 else { throw VerificationError.cmsSignatureInvalid(path: path) }
 
-                let hashAgilityV1Verified = hashAgilityV1Seen
+                let hashAgilityV1Verified =
+                    hashAgilityV1Seen
                     ? verifyHashAgilityV1(hashAgilityV1Data, directories: codeDirectories)
                     : nil
-                let hashAgilityV2Verified = hashAgilityV2Seen
+                let hashAgilityV2Verified =
+                    hashAgilityV2Seen
                     ? verifyHashAgilityV2(
                         hashAgilityV2Values,
                         malformed: hashAgilityV2Malformed,
@@ -1744,13 +1816,13 @@ enum SignatureVerifier {
         let full: Data
         switch hashType {
         case 1:
-            oid = "1.3.14.3.2.26" // SHA-1
+            oid = "1.3.14.3.2.26"  // SHA-1
             full = Data(CryptoKit.Insecure.SHA1.hash(data: bytes))
         case 2, 3:
-            oid = "2.16.840.1.101.3.4.2.1" // SHA-256 (type 3 truncates page hashes)
+            oid = "2.16.840.1.101.3.4.2.1"  // SHA-256 (type 3 truncates page hashes)
             full = Data(CryptoKit.SHA256.hash(data: bytes))
         case 4:
-            oid = "2.16.840.1.101.3.4.2.2" // SHA-384
+            oid = "2.16.840.1.101.3.4.2.2"  // SHA-384
             full = Data(CryptoKit.SHA384.hash(data: bytes))
         default:
             return nil
@@ -1799,8 +1871,9 @@ enum SignatureVerifier {
         directories: [CodeDirectoryHashInput]
     ) -> Bool? {
         guard let data else { return false }
-        guard let plist = try? PropertyListSerialization.propertyList(
-            from: data, options: [], format: nil) as? [String: Any],
+        guard
+            let plist = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil) as? [String: Any],
             let supplied = plist["cdhashes"] as? [Data]
         else { return false }
         guard supplied.count == directories.count else { return false }
@@ -1840,16 +1913,18 @@ enum SignatureVerifier {
                 return false
             }
         }
-        guard directories.allSatisfy({
-            codeDirectoryDigest($0.hashType, bytes: $0.bytes) != nil
-        }) else { return nil }
+        guard
+            directories.allSatisfy({
+                codeDirectoryDigest($0.hashType, bytes: $0.bytes) != nil
+            })
+        else { return nil }
         guard supplied.count == directories.count else { return false }
         let ordered = directories.sorted { $0.hashType < $1.hashType }
         guard Set(ordered.map(\.hashType)).count == ordered.count else { return false }
         var foundPrimary = false
         for directory in ordered {
             guard let digest = codeDirectoryDigest(directory.hashType, bytes: directory.bytes) else {
-                continue // Apple ignores algorithms unknown to this implementation.
+                continue  // Apple ignores algorithms unknown to this implementation.
             }
             guard supplied[digest.oid] == digest.full else { return false }
             if directory.slot == CodeSignatureBuilder.slotCodeDirectory {

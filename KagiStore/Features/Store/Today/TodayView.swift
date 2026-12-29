@@ -7,9 +7,13 @@
 import SwiftUI
 import KagiStoreKit
 
-/// Today: the home feed — inline search, category chips, source news,
-/// and the merged catalog. A native List provides a bounded UIKit-backed
-/// scrolling boundary for potentially large source catalogs.
+/// Today: the home feed — category chips, source news, and the merged
+/// catalog. A native List provides a bounded UIKit-backed scrolling boundary
+/// for potentially large source catalogs.
+///
+/// Search lives in the Search tab and nowhere else: a second field here meant
+/// two places could hold a query, and the one the user typed into was not
+/// always the one filtering the list.
 struct TodayView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
@@ -18,38 +22,41 @@ struct TodayView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
 
-    @State private var searchText = ""
-    @State private var selectedCategory: AppCategory?
+    @State private var headerProgress: CGFloat = 0
+    @SceneStorage("store.today.category") private var storedCategory = ""
+    private var selectedCategory: AppCategory? {
+        get { AppCategory(rawValue: storedCategory) }
+        set { storedCategory = newValue?.rawValue ?? "" }
+    }
     @State private var selectedApp: StoreApp?
     @State private var selectedShelf: StoreShelfDestination?
     @State private var selectedPublisher: SourceCatalog.Editorial.Publisher?
     @State private var results: [SourceCatalog.Entry] = []
     @State private var completedResultsTaskID: String?
+    @State private var showPackageImporter = false
+    @State private var showAddSource = false
 
     private var resultsTaskID: String {
-        "\(sourceStore.catalogRevision)|\(selectedCategory?.rawValue ?? "all")|\(searchText)"
+        "\(sourceStore.catalogRevision)|\(selectedCategory?.rawValue ?? "all")"
     }
 
-    private var isBrowsing: Bool {
-        searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedCategory == nil
-    }
+    private var isBrowsing: Bool { selectedCategory == nil }
 
     private var isResultsPending: Bool { completedResultsTaskID != resultsTaskID }
 
+    /// Keep a restored filter while the catalog is still loading. Once a
+    /// non-empty catalog is available, discard only categories it no longer
+    /// publishes so the user never gets stranded on a permanently empty view.
+    private func restoreAvailableCategoryIfNeeded() {
+        guard !sourceStore.catalog.entries.isEmpty,
+            let selectedCategory,
+            !sourceStore.catalog.availableCategories.contains(selectedCategory)
+        else { return }
+        self.selectedCategory = nil
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            StoreRootBar(title: "Today") {
-                Button {
-                    Task { await sourceStore.refreshAll() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .disabled(sourceStore.isRefreshing)
-                .accessibilityLabel("Refresh")
-            }
-
             catalogList
                 .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,6 +64,7 @@ struct TodayView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
+            .kagiEnvironment()
         }
         .sheet(item: $selectedShelf) { destination in
             StoreShelfView(destination: destination) { selectedShelf = nil }
@@ -64,12 +72,15 @@ struct TodayView: View {
         .sheet(item: $selectedPublisher) { publisher in
             StorePublisherView(publisher: publisher) { selectedPublisher = nil }
         }
+        .onChange(of: sourceStore.catalogRevision) { _, _ in
+            restoreAvailableCategoryIfNeeded()
+        }
         .task(id: resultsTaskID) {
             let taskID = resultsTaskID
             let snapshot = sourceStore.catalog
             let matching = await SourceCatalogSearchService.shared.search(
                 catalog: snapshot,
-                query: searchText,
+                query: "",
                 category: selectedCategory)
             guard !Task.isCancelled, taskID == resultsTaskID else { return }
             results = matching
@@ -80,16 +91,10 @@ struct TodayView: View {
     private var catalogList: some View {
         List {
             SourceRefreshBanner()
-            SearchBarView(text: $searchText, placeholder: "Search apps and developers")
 
             if sourceStore.catalog.entries.isEmpty {
                 browseSection
-                EmptyStateView(
-                    icon: "square.stack.3d.up.slash",
-                    title: sourceStore.isRefreshing ? "Loading sources…" : "No sources yet",
-                    message:
-                        "Add a source feed to start browsing. Your sources merge into one catalog, deduplicated by bundle identifier.")
-                    .padding(.top, 28)
+                todayEmptyState
             } else {
                 if isBrowsing, let hero = sourceStore.catalog.editorial.hero {
                     StoreEditorialHero(hero: hero) { selectedApp = $0 }
@@ -102,7 +107,7 @@ struct TodayView: View {
                     if !recentEntries.isEmpty { recentSection }
                     if !sourceStore.catalog.editorial.publishers.isEmpty { publisherSection }
                 }
-                if !newsItems.isEmpty, searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                if !newsItems.isEmpty,
                     environment.buildConfiguration.flag("SourceNews", default: true)
                 {
                     newsSection
@@ -139,10 +144,64 @@ struct TodayView: View {
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        // Room for the compact rail and the floating button: the last shelf row
+        // used to end underneath them, which read as a cropped list.
+        .contentMargins(.bottom, 76, for: .scrollContent)
         .refreshable {
             await sourceStore.refreshAll()
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
         }
+        .tracksStoreHeader($headerProgress, scrollSplit: $environment.rootScrollSplit)
+        .packageImporter(isPresented: $showPackageImporter)
+        .sheet(isPresented: $showAddSource) {
+            SourceAddSheet()
+                .kagiEnvironment()
+        }
+        .storeNavigation(title: "Today") {
+            ToolbarItem(placement: .topBarLeading) {
+                StoreHeaderButton(
+                    systemImage: "plus.circle",
+                    accessibilityLabel: "Add Source",
+                    identifier: "store.addSource"
+                ) {
+                    showAddSource = true
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // Not Refresh: pull-to-refresh already owns that gesture, and a
+                // corner button that fetched the same catalog competed with it.
+                // The corner shows App Updates, with a badge for what is waiting.
+                StoreUpdatesButton()
+                StoreAvatarButton()
+            }
+        }
+    }
+
+    /// Nothing has arrived yet: offer the three ways to begin.
+    private var todayEmptyState: some View {
+        StoreEditorialEmptyState(
+            eyebrow: "Today",
+            title: sourceStore.isRefreshing
+                ? "Loading sources…"
+                : (!sourceStore.lastRefreshErrors.isEmpty ? "Couldn't load your store" : "Start your store"),
+            message: !sourceStore.lastRefreshErrors.isEmpty
+                ? "No saved catalog is available yet. Retry the source refresh or add another source feed."
+                : "Add a source feed and it merges into one catalog, deduplicated by bundle identifier. Or bring your own package from Files.",
+            systemImage: "sparkles.rectangle.stack",
+            actions: [
+                .init(
+                    id: "add-source", title: "Add Source", systemImage: "square.stack.3d.up",
+                    isProminent: true
+                ) {
+                    environment.profileRequest = ProfileSheetRequest(target: .sources)
+                },
+                .init(id: "guided-setup", title: "Guided Setup", systemImage: "wand.and.stars") {
+                    environment.guidedSetupRequested = true
+                },
+                .init(id: "import", title: "Import IPA / TIPA", systemImage: "doc.badge.plus") {
+                    showPackageImporter = true
+                },
+            ])
     }
 
     private var browseSection: some View {
@@ -198,21 +257,16 @@ struct TodayView: View {
         sourceStore.catalog.news()
     }
 
-    private var heroIdentifier: String? { sourceStore.catalog.editorial.hero?.entry.app.bundleIdentifier }
-
     private var noteworthyEntries: [SourceCatalog.Entry] {
-        sourceStore.catalog.editorial.newAndNoteworthy.filter { $0.app.bundleIdentifier != heroIdentifier }
+        sourceStore.catalog.editorial.newAndNoteworthyExcludingHero
     }
 
     private var featuredEntries: [SourceCatalog.Entry] {
-        let noteworthy = Set(noteworthyEntries.map(\.app.bundleIdentifier))
-        return sourceStore.catalog.editorial.featured.filter {
-            $0.app.bundleIdentifier != heroIdentifier && !noteworthy.contains($0.app.bundleIdentifier)
-        }
+        sourceStore.catalog.editorial.featuredShelf
     }
 
     private var recentEntries: [SourceCatalog.Entry] {
-        Array(sourceStore.catalog.editorial.recent.filter { $0.app.bundleIdentifier != heroIdentifier }.prefix(3))
+        Array(sourceStore.catalog.editorial.recentExcludingHero.prefix(3))
     }
 
     private func canOpen(_ item: SourceNewsItem) -> Bool {
@@ -237,13 +291,18 @@ struct TodayView: View {
     private var categoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                CategoryChip(title: "All", isSelected: selectedCategory == nil) {
+                CategoryChip(
+                    title: "All",
+                    isSelected: selectedCategory == nil,
+                    identifier: "today.category.all"
+                ) {
                     selectedCategory = nil
                 }
                 ForEach(sourceStore.catalog.availableCategories, id: \.self) { category in
                     CategoryChip(
                         title: category.displayName,
-                        isSelected: selectedCategory == category
+                        isSelected: selectedCategory == category,
+                        identifier: "today.category.\(category.rawValue)"
                     ) {
                         selectedCategory = selectedCategory == category ? nil : category
                     }

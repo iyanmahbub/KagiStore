@@ -470,6 +470,19 @@ enum BundleSigningSupport {
                 throw StoreError.signingFailed(
                     "A code bundle directory cannot be a symbolic link: \(url.lastPathComponent)")
             }
+            // A `.bundle` whose directory carries no Info.plist is a resource
+            // directory, not nested code. The platform signer seals it with the
+            // bundle that contains it and signs any Mach-O inside it as a loose
+            // image of that bundle, so requiring metadata here rejected valid
+            // packages. Every other code suffix still requires its Info.plist:
+            // an app, extension, framework, XPC service or test bundle without
+            // one is genuinely malformed.
+            if url.pathExtension == "bundle",
+                !manager.fileExists(
+                    atPath: url.appendingPathComponent("Info.plist").path)
+            {
+                continue
+            }
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(rootPath + "/") else { continue }
             let depth = path.dropFirst(rootPath.count + 1)
@@ -571,7 +584,8 @@ enum BundleSigningSupport {
         profileAssignments: [String: String],
         requestedEntitlements: [String: Any],
         increaseMemoryLimit: Bool,
-        appGroups: Set<String>?
+        appGroups: Set<String>?,
+        freeAppleAccount: Bool = false
     ) throws -> AppExecutableAuthorization {
         let selectedProfile: ProvisioningProfile
         if isMainBundle {
@@ -583,10 +597,23 @@ enum BundleSigningSupport {
                 selectedUUID: profileAssignments[bundleIdentifier],
                 excludingUUID: mainProfile.uuid)
         }
+        // A paid package signed for a free account asks for capabilities the
+        // personal team cannot be issued. They are removed here — with a reason
+        // for each — so the policy below refuses only what is genuinely wrong
+        // instead of everything a free profile happens not to carry.
+        var requested = requestedEntitlements
+        if freeAppleAccount {
+            let sanitized = FreeAccountEntitlementSanitizer().sanitize(
+                EntitlementOverrides(requestedEntitlements),
+                profileGrants: Set(selectedProfile.entitlements.keys))
+            if let values = try? sanitized.entitlements.propertyListValues() {
+                requested = values
+            }
+        }
         let entitlements = try EntitlementsPolicy.resolve(
             profile: selectedProfile,
             bundleIdentifier: bundleIdentifier,
-            requested: requestedEntitlements,
+            requested: requested,
             increaseMemoryLimit: increaseMemoryLimit,
             appGroups: appGroups)
         return AppExecutableAuthorization(
@@ -640,7 +667,8 @@ enum BundleSigningSupport {
                     profileAssignments: request.profileAssignments,
                     requestedEntitlements: requestedEntitlements,
                     increaseMemoryLimit: request.increaseMemoryLimit,
-                    appGroups: request.appGroups)
+                    appGroups: request.appGroups,
+                    freeAppleAccount: request.freeAppleAccount)
                 if isRoot {
                     // Main executable: preserve the identity selected by the
                     // edits, but derive grants only from the main profile.

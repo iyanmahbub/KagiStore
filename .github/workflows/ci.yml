@@ -3,6 +3,13 @@ name: CI
 # Manual-only while physical-device readiness is being stabilized.
 on:
   workflow_dispatch:
+    inputs:
+      swift_base:
+        description: >-
+          Base revision for the changed-Swift-sources gate. Empty uses the
+          repository default (the previous commit for a dispatched run).
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -95,13 +102,112 @@ jobs:
           node-version: "24"
       - name: Syntax check
         run: |
-          for file in website/assets/*.js; do
+          for file in docs/website/assets/*.js; do
             node --check "$file"
           done
+
+  swift-format:
+    # The formatting gate must not depend on macOS runner capacity: the same
+    # scripts/format-check.sh decision runs here on Linux, and the findings are
+    # published as annotations so a failure is actionable without the job log.
+    name: Swift format (Linux)
+    runs-on: ubuntu-latest
+    env:
+      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+      - name: Lint the changed Swift sources
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -uo pipefail
+          base="${SWIFT_BASE:-$BASE_SHA}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^)"
+          fi
+          changed=()
+          while IFS= read -r -d '' file; do changed+=("$file"); done < <(git diff --name-only -z "$base" HEAD -- '*.swift')
+          if [[ ${#changed[@]} -eq 0 ]]; then
+            echo "No changed Swift sources."
+            exit 0
+          fi
+          rm -rf .format-out
+          mkdir -p .format-out
+          set +e
+          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
+          set -uo pipefail
+          command -v git >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq git >/dev/null; }
+          git config --global --add safe.directory /w
+          if ! command -v swift-format >/dev/null 2>&1; then
+            echo "swift-format is not in the image; building it from source" >&2
+            git clone --depth 1 https://github.com/swiftlang/swift-format /tmp/swift-format >&2
+            swift build -c release --package-path /tmp/swift-format >&2
+            export PATH="/tmp/swift-format/.build/release:$PATH"
+          fi
+          files=("$@")
+          scripts/format-check.sh "${files[@]}" > .format-out/lint.log 2>&1
+          status=$?
+          cp -a "${files[@]}" .format-out/ 2>/dev/null || true
+          swift-format format --in-place --configuration .swift-format "${files[@]}" >/dev/null 2>&1
+          git diff -- "${files[@]}" > .format-out/canonical.diff 2>/dev/null
+          git checkout -- "${files[@]}" >/dev/null 2>&1 || true
+          printf '%s\n' "$status" > .format-out/status
+          exit 0
+          CONTAINER
+          docker_status=$?
+          set -e
+          if [[ "$docker_status" -ne 0 || ! -f .format-out/status ]]; then
+            echo '::error::The formatting gate could not run (container failure).'
+            exit 1
+          fi
+          status="$(cat .format-out/status)"
+          grep -E ': (warning|error): ' .format-out/lint.log | head -n 400 > .format-out/findings.log || true
+          python3 - .format-out <<'PYTHON'
+          import pathlib
+          import sys
+          import urllib.parse
+
+          out = pathlib.Path(sys.argv[1])
+          # GitHub keeps about ten annotations per step, so the canonical diff is
+          # published first and the individual findings only fill what is left.
+          diff = (out / "canonical.diff").read_text(encoding="utf-8", errors="replace")
+          chunks = [diff[i:i + 20000] for i in range(0, len(diff), 20000)][:8]
+          for index, chunk in enumerate(chunks, start=1):
+              body = urllib.parse.quote(chunk, safe="")
+              print(
+                  "::error file=.github/workflows/ci.yml,line=1,"
+                  f"title=swift-format-canonical-diff-{index}::{body}"
+              )
+          remaining = 9 - len(chunks)
+          findings = (out / "findings.log").read_text(
+              encoding="utf-8", errors="replace").splitlines()
+          for line in findings[: max(0, remaining)]:
+              parts = line.split(":", 3)
+              if len(parts) < 4:
+                  continue
+              path, lineno, column, message = parts
+              rel = path[3:] if path.startswith("/w/") else path.lstrip("/")
+              prefix = pathlib.Path.cwd().name + "/"
+              if rel.startswith(prefix):
+                  rel = rel[len(prefix):]
+              title = urllib.parse.quote("swift-format", safe="")
+              body = urllib.parse.quote(message.strip(), safe="")
+              print(f"::error file={rel},line={lineno},col={column},title={title}::{body}")
+          PYTHON
+          if [[ "$status" -ne 0 ]]; then
+            echo '::error::swift-format failed for the selected Swift sources'
+            exit 1
+          fi
+          echo "swift-format: clean"
 
   kit-tests:
     name: KagiStoreKit tests
     runs-on: macos-26
+    env:
+      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,7 +226,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          base="$BASE_SHA"
+          base="${SWIFT_BASE:-$BASE_SHA}"
           if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^)"
           fi
@@ -133,6 +239,11 @@ jobs:
             echo "No changed Swift sources."
           fi
       - name: Run package tests
+        env:
+          # A Swift runtime trap prints a symbolized stack trace to stderr when
+          # this is set; without it the log only says "Index out of range" and
+          # the crash report lands in an artifact CI cannot read back.
+          SWIFT_BACKTRACE: enable=yes,interactive=no
         run: |
           rm -f /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
           mkfifo /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
@@ -140,6 +251,15 @@ jobs:
           stdout_tee_pid=$!
           tee /tmp/kit-test.stderr.log < /tmp/kit-test.stderr.pipe >&2 &
           stderr_tee_pid=$!
+          # The whole package runs here, with no filter: the installation engine,
+          # its device evidence and the routes they decide on are part of this suite.
+          test -f KagiStoreKit/Tests/Installation/UnifiedInstallEngineTests.swift
+          test -f KagiStoreKit/Tests/Installation/DeviceInstallEvidenceTests.swift
+          test -f KagiStoreKit/Tests/Installation/InstallOperationLifecycleTests.swift
+          test -f KagiStoreKit/Tests/Installation/InstallRecoveryTests.swift
+          test -f KagiStoreKit/Tests/Installation/RuntimeObstacleMappingTests.swift
+          test -f KagiStoreKit/Tests/Devices/DeviceAppListingTests.swift
+          test -f KagiStoreKit/Tests/Devices/DeviceListingServiceTests.swift
           set +e
           swift test --package-path KagiStoreKit \
             > /tmp/kit-test.stdout.pipe \
@@ -169,7 +289,18 @@ jobs:
               cat /tmp/kit-test-failures.log
               sed 's/^/::error::/' /tmp/kit-test-failures.log
             fi
-            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            if grep -q "Fatal error" /tmp/kit-test.log; then
+              # A trap ends the run, so the useful lines are the trap itself, the
+              # test that was running, and the frames that name our own sources.
+              {
+                grep -m 1 "Fatal error" /tmp/kit-test.log
+                grep -E "Test Case .* (started|passed)" /tmp/kit-test.log | tail -n 1
+                grep -E "^ *[0-9]+ +[^ ]*.*(KagiStoreKit|KagiStore)" /tmp/kit-test.log | head -n 8
+                grep -E "at /Users/runner/work/KagiStore" /tmp/kit-test.log | head -n 8
+              } | sed 's/^/::error::/' > /tmp/kit-annots || true
+            else
+              grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            fi
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             {
@@ -183,6 +314,16 @@ jobs:
               if [ -s /tmp/kit-test-failures.log ]; then cat /tmp/kit-test-failures.log; else tail -n 80 /tmp/kit-test.log; fi
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            # One annotation carries the complete failure index. GitHub keeps
+            # only a handful of annotations per step and truncates each one,
+            # while the job log is not readable from every client, so the list
+            # of failing tests plus the total failure count has to travel in a
+            # single short line.
+            {
+              grep -E "Test Case '.*' failed" /tmp/kit-test.log \
+                | sed -E "s/.*-\[KagiStoreKitTests\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\].*/\1.\2/" | sort -u
+              grep -E "Executed [0-9]+ tests?, with [0-9]+ failures?" /tmp/kit-test.log | tail -n 1
+            } | tr '\n' ';' | sed -E 's/;+$//' | sed 's/^/::error::Failing tests: /'
             exit "$status"
           fi
       - name: Build package for iOS

@@ -289,7 +289,8 @@ final class ProfileMatcherTests: XCTestCase {
         XCTAssertNil(matcher.covering("com.example.app"))
         XCTAssertTrue(
             ProfileMatcher.mismatchExplanation(
-                for: "com.example.app", among: [future]).contains("not valid until"))
+                for: "com.example.app", among: [future]
+            ).contains("not valid until"))
     }
 
     func testAppexsFilenameLikeNameDoesNotAuthorizeAnotherBundleIdentifier() {
@@ -356,16 +357,17 @@ final class ProfileMatcherTests: XCTestCase {
         let extensionID = "com.example.app.widget"
         let expired = makeProfile(
             appID: "TEAM123.\(extensionID)",
-            uuid: "expired-profile",
-            expires: Date().addingTimeInterval(-60))
+            expires: Date().addingTimeInterval(-60),
+            uuid: "expired-profile")
         let main = makeProfile(appID: "TEAM123.com.example.app")
 
-        XCTAssertThrowsError(try SigningEligibility.profile(
-            for: extensionID,
-            isMainBundle: false,
-            mainProfile: main,
-            extensionProfiles: [expired],
-            selectedUUID: expired.uuid))
+        XCTAssertThrowsError(
+            try SigningEligibility.profile(
+                for: extensionID,
+                isMainBundle: false,
+                mainProfile: main,
+                extensionProfiles: [expired],
+                selectedUUID: expired.uuid))
     }
 
     func testSigningProfileFailureReportsAppIDMismatchInsteadOfDroppingExtension() {
@@ -377,7 +379,8 @@ final class ProfileMatcherTests: XCTestCase {
                 for: "com.example.app.share",
                 isMainBundle: false,
                 mainProfile: main,
-                extensionProfiles: [unrelated])) { error in
+                extensionProfiles: [unrelated])
+        ) { error in
             guard let storeError = error as? StoreError,
                 case .profileUnavailable(let detail) = storeError
             else {

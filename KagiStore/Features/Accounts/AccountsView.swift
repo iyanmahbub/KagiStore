@@ -57,6 +57,7 @@ struct AccountsView: View {
             }
             .sheet(isPresented: $showingSignIn) {
                 AppleIDSignInSheet()
+                    .kagiEnvironment()
             }
             .sheet(isPresented: $showingAnisetteSheet) {
                 AnisetteServerSheet(
@@ -64,6 +65,7 @@ struct AccountsView: View {
                         get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
                         set: { settingsStore.anisetteServerURL = URL(string: $0) }
                     ))
+                .kagiEnvironment()
             }
         }
     }
@@ -84,6 +86,7 @@ struct AccountsView: View {
                     ForEach(signingStore.accounts, id: \.appleIDEmail) { account in
                         accountRow(account)
                     }
+                    perAppSigningCard
                     anisetteCard
                 }
                 .padding()
@@ -129,6 +132,59 @@ struct AccountsView: View {
         .cardStyle()
     }
 
+    /// Apps pinned to an account other than the active one.
+    ///
+    /// The row exists so a pin cannot be invisible: an app signed by an account
+    /// the person forgot they chose is a support question waiting to happen.
+    private var perAppSigningCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Per-app signing account", systemImage: "person.2.badge.gearshape")
+                .font(.headline)
+            if signingStore.perAppAccountIDs.isEmpty {
+                Text(
+                    "Every app uses the account selected above. Pin an app to another account when the App ID it needs belongs to a different Apple ID."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                ForEach(signingStore.perAppAccountIDs.keys.sorted(), id: \.self) { bundle in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(bundle)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                            Text(signingStore.perAppAccountIDs[bundle] ?? "")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Button("Use the default") {
+                            signingStore.setSigningAccount(nil, forApp: bundle)
+                        }
+                        .font(.caption)
+                    }
+                }
+                Text("Removing a pin returns that app to the selected account; it never changes a certificate already imported.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .cardStyle()
+        .accessibilityIdentifier("accounts.perAppSigning")
+    }
+
+    /// Slack in the rolling App ID allowance, counted by this device.
+    private func appIDQuotaRow(_ team: AccountSession.Team) -> some View {
+        let ledger = AppleIDAppIDUsageLedger.status(teamIdentifier: team.identifier)
+        return LabeledContent("This week's App IDs") {
+            Text("\(ledger.remaining) of \(ledger.weeklyLimit) left")
+                .foregroundStyle(ledger.remaining <= 2 ? Theme.warning : .secondary)
+        }
+        .font(.caption)
+        .accessibilityIdentifier("accounts.appIDQuota")
+    }
+
     private func accountRow(_ account: AccountSession) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 9) {
@@ -163,6 +219,12 @@ struct AccountsView: View {
                     }
                 }
                 .font(.caption)
+            }
+            // What the relay reports is whatever the portal said last; the
+            // ledger above is what this device actually created, so the two are
+            // shown separately rather than one being passed off as the other.
+            if let team = account.preferredTeam {
+                appIDQuotaRow(team)
             }
             HStack(spacing: 8) {
                 if let team = account.preferredTeam, let used = team.appIDUsed {

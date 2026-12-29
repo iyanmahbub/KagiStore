@@ -253,7 +253,7 @@ final class PackageOptionsStore: ObservableObject {
 
     /// True when an install would carry anything custom.
     var isCustomized: Bool {
-        installEdits != nil || !injections.isEmpty || installAppGroups != nil
+        installEdits != nil || !injections.isEmpty || !persistentTweakEntries.isEmpty || installAppGroups != nil
             || !entitlementOverrideValues.isEmpty
     }
 

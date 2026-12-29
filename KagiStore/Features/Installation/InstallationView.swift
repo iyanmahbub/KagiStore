@@ -50,24 +50,50 @@ struct InstallationView: View {
                     Text("Activity overview")
                 }
 
+                Section {
+                    FixConnectionEntryRow()
+                } header: {
+                    Text("Before you install")
+                } footer: {
+                    Text(
+                        "If an install fails, run the connection check first: it measures the network, the pairing record, the loopback tunnel and the Anisette server, and offers the fix for the one that failed."
+                    )
+                }
+
+                FirstInstallationSection()
+
+                InstallRoutePlanSection()
+
+                InstallOperationSection()
+
+                DevicePresenceSection()
+
+                SignerHandoffSection()
+
+                InstallTargetSection()
+
                 Section("Continue") {
                     NavigationLink {
                         DownloadsView(showsDoneButton: false)
+                            .kagiEnvironment()
                     } label: {
                         Label("Downloads and installation history", systemImage: "arrow.down.circle")
                     }
                     NavigationLink {
                         DevicesView()
+                            .kagiEnvironment()
                     } label: {
                         Label("Device Center", systemImage: "iphone.gen3")
                     }
                     NavigationLink {
                         SigningModeView()
+                            .kagiEnvironment()
                     } label: {
                         Label("Signing Studio", systemImage: "signature")
                     }
                     NavigationLink {
                         UpdatesView()
+                            .kagiEnvironment()
                     } label: {
                         Label("Review available updates", systemImage: "arrow.triangle.2.circlepath")
                     }

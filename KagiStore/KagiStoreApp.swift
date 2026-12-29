@@ -39,6 +39,10 @@ private struct KagiStoreRuntimeRoot: View {
                 environment.handleDeepLink(url)
             }
             .task {
+                // Register before the first frame: the system only hands a
+                // scheduled task to a handler that exists at launch.
+                BackgroundRefresh.register()
+                try? BackgroundRefresh.schedule()
                 await environment.bootstrap()
             }
     }
@@ -48,17 +52,23 @@ private struct KagiStoreRuntimeRoot: View {
     /// concrete SwiftUI metadata independent of the dependency list.
     private var configuredTabs: AnyView {
         AnyView(
-            RootTabView()
-                .environmentObject(environment)
-                .environmentObject(environment.sourceStore)
-                .environmentObject(environment.libraryStore)
-                .environmentObject(environment.downloadStore)
-                .environmentObject(environment.signingStore)
-                .environmentObject(environment.settingsStore)
-                .environmentObject(environment.pairingStore)
-                .environmentObject(environment.packageOptionsStore)
-                .environmentObject(appearance)
-                .preferredColorScheme(appearance.effectiveColorScheme)
+            // The lock sits outside the stores' subtree: a locked app must not
+            // build the screens behind it, and unlocking must not rebuild them.
+            AppLockGate {
+                RootTabView()
+                    .environmentObject(environment)
+                    .environmentObject(environment.sourceStore)
+                    .environmentObject(environment.libraryStore)
+                    .environmentObject(environment.downloadStore)
+                    .environmentObject(environment.signingStore)
+                    .environmentObject(environment.firstInstallationStore)
+                    .environmentObject(environment.signerHandoffStore)
+                    .environmentObject(environment.settingsStore)
+                    .environmentObject(environment.pairingStore)
+                    .environmentObject(environment.packageOptionsStore)
+                    .environmentObject(appearance)
+            }
+            .preferredColorScheme(appearance.effectiveColorScheme)
         )
     }
 }

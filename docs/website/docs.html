@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore documentation — architecture, signing, installation</title>
+<meta name="description" content="How KagiStore is put together: architecture, the four signing backends, installation channels, sources and the security boundary.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore documentation — architecture, signing, installation">
+<meta property="og:description" content="How KagiStore is put together: architecture, the four signing backends, installation channels, sources and the security boundary.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/docs.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KagiStore documentation — architecture, signing, installation">
+<meta name="twitter:description" content="How KagiStore is put together: architecture, the four signing backends, installation channels, sources and the security boundary.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/docs.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" aria-current="true" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Tools & Help section" data-section="tools">
+  <div class="shell section-nav-inner">
+        <a href="help.html">Help</a>
+        <a href="diagnostics.html">Diagnostics</a>
+        <a href="troubleshooting.html">Troubleshooting</a>
+        <a href="jit.html">JIT</a>
+        <a href="livecontainer.html">LiveContainer</a>
+        <a href="inspector.html">Inspector</a>
+        <a href="verify.html">Verification</a>
+        <a href="links.html">Deep links</a>
+        <a href="open.html">Open a link</a>
+        <a href="shortcuts.html">Shortcuts</a>
+        <a href="docs.html" aria-current="page">Documentation</a>
+        <a href="faq.html">FAQ</a>
+        <a href="support.html">Support</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Documentation</p>
+  <h1>How KagiStore works</h1>
+  <p class="lead">
+    Short, factual notes on the parts that decide whether an install succeeds.
+    The authoritative sources stay the repository's own documents.
+  </p>
+  <form class="doc-search" data-search role="search" novalidate>
+    <label class="visually-hidden" for="doc-search-input">Search the site</label>
+    <input id="doc-search-input" type="search" placeholder="Search pages: pairing, certificate, refresh" autocomplete="off" data-search-input>
+    <button class="button ghost" type="submit">Search</button>
+    <p class="catalogue-count" data-search-count role="status" aria-live="polite"></p>
+    <ul class="doc-search-results" data-search-results></ul>
+    <p class="fineprint">
+      The index is generated from the pages themselves, so it cannot list a page
+      that does not exist. Nothing is sent anywhere: the search runs in this tab.
+    </p>
+  </form>
+
+
+<section class="section">
+  <div class="shell">
+    <h2>Reference pages</h2>
+    <ul class="checklist">
+      <li><a href="account.html">Apple Account</a> — GrandSlam, SRP-6a, two-factor, sessions.</li>
+      <li><a href="certificates.html">Certificates</a> — profiles, matching, entitlements, expiry.</li>
+      <li><a href="signing.html">Signing</a> — the four backends and what verification covers.</li>
+      <li><a href="livecontainer.html">LiveContainer</a> — status and what an integration would need.</li>
+      <li><a href="jit.html">JIT</a> — mechanism, prerequisites, and why it is unavailable here.</li>
+      <li><a href="devices.html">Device connection</a> — pairing records versus sessions.</li>
+      <li><a href="compatibility.html">Compatibility</a> — versions, devices, signature lifetimes.</li>
+    </ul>
+  </div>
+</section>
+</section>
+
+<section class="section">
+  <div class="shell doc-grid">
+    <article class="card">
+      <h2>Architecture</h2>
+      <p>
+        A SwiftUI app over a Swift package. The package holds the models,
+        source parsing, archive handling, the four signing backends, the
+        installation service and the device layer; the app holds presentation and
+        composition.
+      </p>
+      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/README.md" rel="noopener">Repository documentation index</a></p>
+    </article>
+    <article class="card">
+      <h2>Signing</h2>
+      <p>
+        Four signing backends: Auto chooses between Core, Standard and Native per package.
+        A run is bound to the backend chosen for it, and Auto names the engine that ran. Entitlements are taken from the
+        provisioning profile that covers the bundle — requests outside the
+        profile are refused, not widened.
+      </p>
+      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/engineering" rel="noopener">Signing notes</a></p>
+    </article>
+    <article class="card">
+      <h2>Installation</h2>
+      <p>
+        Delivery is one of three channels: direct device installation (unavailable
+        in current builds, because no authenticated transport is shipped), OTA
+        handoff, or signed IPA export. Each states its prerequisites and its
+        result separately.
+      </p>
+      <p><a href="install.html#routes">Installation routes</a></p>
+    </article>
+    <article class="card">
+      <h2>Sources</h2>
+      <p>
+        A source is a JSON feed. KagiStore accepts a native feed and the
+        familiar JSON shape, validates every URL as HTTPS, and keeps publisher
+        attribution with each app.
+      </p>
+      <p><a href="sources.html">Source guide</a></p>
+    </article>
+    <article class="card">
+      <h2>Security boundary</h2>
+      <p>
+        Credentials live in the device-only keychain. Pairing records are opaque
+        payloads; an identifier alone never authorizes a device operation.
+        Nothing is uploaded to a KagiStore service, because there is none.
+      </p>
+      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" rel="noopener">Security policy</a></p>
+    </article>
+    <article class="card">
+      <h2>Installing and releasing</h2>
+      <p>
+        The maintainer-facing record covers the four installation routes with
+        their prerequisites, the secrets the release workflow needs, and how a
+        published artifact earns a <code>verified</code> status.
+      </p>
+      <p>
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/first-install.md" rel="noopener">First installation</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/release-workflow.md" rel="noopener">Release workflow</a> ·
+        <a href="https://github.com/iyanmahbub/KagiStore/blob/main/docs/installation/distribution-eligibility.md" rel="noopener">Eligibility</a>
+      </p>
+    </article>
+    <article class="card">
+      <h2>Building</h2>
+      <p>
+        <code>make generate</code> renders the Xcode project from
+        <code>project.yml</code>, <code>make build</code> builds, and
+        <code>make test</code> runs the test suites. Building needs Xcode; the
+        repository's static checks run anywhere Python and Node are available.
+      </p>
+      <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CONTRIBUTING.md" rel="noopener">Contributing</a></p>
+    </article>
+  </div>
+</section>
+
+<section class="section alt" id="requirements">
+  <div class="shell">
+    <h2>Requirements</h2>
+    <ul class="checks">
+      <li><strong>iOS 17</strong> or later on the device.</li>
+      <li><strong>Xcode</strong> with a matching iOS SDK to build from source.</li>
+      <li><strong>An Apple ID</strong> for a free or paid signing identity. A paid membership is needed for TestFlight and for profiles longer than seven days.</li>
+      <li><strong>A provisioning profile</strong> that covers the bundle identifier you intend to sign.</li>
+    </ul>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Tools & Help</p>
+    <a class="button primary" href="faq.html">Next: FAQ</a>
+    <a class="button ghost" href="help.html">Help</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -126,8 +126,18 @@ public protocol DeviceLink: AnyObject, Sendable {
     func connect(pairing: PairingRecord?) async throws
     func disconnect() async
     func installPackage(at url: URL) async throws
-    func installedApps() async throws -> [DeviceAppRecord]
+    /// What the device has installed.
+    ///
+    /// Returns a listing or a typed unavailability — never an empty array to mean
+    /// "nothing was retrieved". An empty page is a claim that the device has no
+    /// apps, and only a device that answered may make it.
+    func installedApps() async -> DeviceAppListing
     func renewProfile(bundleIdentifier: String) async throws -> Date
+}
+
+extension DeviceLink {
+    /// Opaque session handle, when the adapter has one. Not a credential.
+    public var sessionIdentifier: String? { nil }
 }
 
 /// A link that fails closed until an authenticated transport is configured.
@@ -149,8 +159,8 @@ public final class NullDeviceLink: DeviceLink, @unchecked Sendable {
         throw DeviceLinkError.transportUnavailable
     }
 
-    public func installedApps() async throws -> [DeviceAppRecord] {
-        throw DeviceLinkError.transportUnavailable
+    public func installedApps() async -> DeviceAppListing {
+        .unavailable(.noSupportedTransport, deviceUDID: nil, at: Date())
     }
 
     public func renewProfile(bundleIdentifier: String) async throws -> Date {

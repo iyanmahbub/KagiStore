@@ -73,4 +73,38 @@ final class SettingsTests: XCTestCase {
             app.staticTexts["Home"].waitForExistence(timeout: 10),
             "Settings Home section should be present")
     }
+
+    @MainActor
+    func testProfileHubCanBePresentedAndDismissedRepeatedly() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 15))
+        today.tap()
+
+        let profile = app.buttons["profile.open"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+
+        for _ in 0..<3 {
+            profile.tap()
+            XCTAssertTrue(
+                app.navigationBars["Account"].waitForExistence(timeout: 10),
+                "Profile Hub should present without losing its environment")
+            let close = app.buttons["profile.close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            close.tap()
+            XCTAssertTrue(
+                app.navigationBars["Account"].waitForNonExistence(timeout: 10),
+                "Profile Hub should dismiss cleanly")
+        }
+
+        profile.tap()
+        let settings = app.buttons["profile.row.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        XCTAssertTrue(
+            app.staticTexts["Home"].waitForExistence(timeout: 10),
+            "A Profile Hub destination should still receive its shared stores")
+    }
 }

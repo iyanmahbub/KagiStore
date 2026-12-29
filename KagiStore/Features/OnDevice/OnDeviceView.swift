@@ -32,13 +32,13 @@ struct OnDeviceView: View {
                     .foregroundStyle(.secondary)
             }
             Section("Continue") {
-                NavigationLink { DevicesView() } label: {
+                NavigationLink { DevicesView().kagiEnvironment() } label: {
                     Label("Device Center", systemImage: "iphone.gen3")
                 }
-                NavigationLink { SigningModeView() } label: {
+                NavigationLink { SigningModeView().kagiEnvironment() } label: {
                     Label("Signing Studio", systemImage: "signature")
                 }
-                NavigationLink { DownloadsView(showsDoneButton: false) } label: {
+                NavigationLink {DownloadsView(showsDoneButton: false).kagiEnvironment()} label: {
                     Label("Downloads and installation history", systemImage: "arrow.down.circle")
                 }
             }

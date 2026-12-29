@@ -5,14 +5,25 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import UIKit
 import KagiStoreKit
 
 /// Apple ID sign-in through the native GrandSlam authorizer. Apple sessions
 /// stay distinct from relay/provider accounts; the final step reports the
 /// authenticated session without implying that portal issuance is available.
 struct AppleIDSignInSheet: View {
+    /// When the portal refused a stored session, the sheet opens on that
+    /// account's email rather than an empty field: re-typing an address the app
+    /// already knows is not part of signing in again.
+    private let prefillEmail: String?
+
+    init(prefillEmail: String? = nil) {
+        self.prefillEmail = prefillEmail
+    }
+
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var settingsStore: SettingsStore
+    @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage("appleIDRememberedEmail") private var rememberedEmail = ""
@@ -26,6 +37,8 @@ struct AppleIDSignInSheet: View {
     @State private var errorMessage: String?
     @State private var showingAnisetteSheet = false
     @State private var selectedTeamIdentifier: String?
+    /// The UDID a paired device reported, filled in on step 3 rather than typed.
+    @State private var detectedUDID: String?
 
     private var nativeAuthorizationReadiness: NativeAppleAccountReadiness {
         signingStore.nativeAppleReadiness
@@ -60,9 +73,13 @@ struct AppleIDSignInSheet: View {
                         get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
                         set: { settingsStore.anisetteServerURL = URL(string: $0) }
                     ))
+                .kagiEnvironment()
             }
             .onAppear {
-                if email.isEmpty { email = rememberedEmail }
+                if email.isEmpty {
+                    let preferred = prefillEmail ?? signingStore.expiredAppleAccountEmail
+                    email = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? rememberedEmail
+                }
                 if signingStore.nativeAppleSession != nil {
                     currentStep = 3
                     selectedTeamIdentifier = nil
@@ -101,9 +118,16 @@ struct AppleIDSignInSheet: View {
             anisetteRow
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
+                    if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                        Text(remedy)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             PrimaryButton(
@@ -166,9 +190,16 @@ struct AppleIDSignInSheet: View {
             .foregroundStyle(.secondary)
 
             if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.danger)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.danger)
+                    if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                        Text(remedy)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             PrimaryButton(
@@ -199,7 +230,7 @@ struct AppleIDSignInSheet: View {
                     Label(nativeSession.email, systemImage: "person.crop.circle.badge.checkmark")
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "Apple authentication is stored in the device Keychain. Full session refresh, Developer Portal team loading, and certificate issuance remain unavailable until their authenticated service contracts are verified."
+                        "Apple authentication is stored in the device Keychain: the GrandSlam exchange ran here, the two-factor prompt was answered here, and the session is what team selection and certificate requests use. Requests that the Developer Portal must authorize — team listing, App ID registration, profile issuance — still need the account's own entitlements, and a free account is limited to ten App IDs at a time."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -235,6 +266,8 @@ struct AppleIDSignInSheet: View {
                 .cardStyle()
             }
 
+            deviceStep
+
             PrimaryButton(
                 title: "Done", systemImage: "checkmark",
                 isEnabled: signingStore.account != nil
@@ -260,6 +293,59 @@ struct AppleIDSignInSheet: View {
             .font(.subheadline)
             .foregroundStyle(Theme.danger)
         }
+    }
+
+    /// Device registration, filled from the paired device instead of a UDID the
+    /// person has to find in Finder or on another screen.
+    private var deviceStep: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Device", systemImage: "iphone.gen3")
+                .font(.subheadline.weight(.medium))
+            if let udid = detectedUDID {
+                HStack(spacing: 10) {
+                    Text(udid)
+                        .font(.caption.monospaced())
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    Button("Copy") { UIPasteboard.general.string = udid }
+                        .font(.caption.weight(.semibold))
+                }
+                Text("Register it in Devices before requesting a development profile that names it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("No paired device has reported a UDID yet. Pair a device, or paste its UDID in Devices.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button {
+                Task { await detectUDID() }
+            } label: {
+                Label("Detect UDID automatically", systemImage: "dot.radiowaves.left.and.right")
+                    .font(.subheadline)
+            }
+            .accessibilityIdentifier("appleID.detectUDID")
+        }
+        .padding(14)
+        .cardStyle()
+        .task {
+            await detectUDID()
+        }
+    }
+
+    /// Reads the paired-device records after a refresh; nothing is guessed.
+    @MainActor
+    private func detectUDID() async {
+        if environment.pairingStore.records.isEmpty {
+            await environment.pairingStore.reload()
+        }
+        // The UDID comes from a pairing record, which is the only place the
+        // install knows a real device identifier rather than a bus address.
+        detectedUDID = environment.pairingStore.records
+            .first(where: { $0.deviceUDID.isEmpty == false })?.deviceUDID
     }
 
     private var teamBinding: Binding<String> {

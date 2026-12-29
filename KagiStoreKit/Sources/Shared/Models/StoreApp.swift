@@ -46,7 +46,9 @@ public enum AppCategory: String, Codable, CaseIterable, Hashable, Sendable {
     /// Maps the loose category strings feeds use onto the known set.
     public init(normalizing raw: String) {
         switch raw.lowercased() {
-        case "game", "games", "gaming":
+        case "game", "games", "gaming", "emulator", "emulators", "arcade",
+            "action", "rpg", "adventure", "puzzle", "racing", "sports",
+            "strategy", "simulation", "casual", "board games", "retro":
             self = .games
         case "entertainment", "fun":
             self = .entertainment
@@ -227,6 +229,7 @@ extension StoreApp {
             localizedDescription: version.localizedDescription,
             links: version.links,
             minOSVersion: version.minOSVersion,
+            maxOSVersion: version.maxOSVersion,
             channel: channel)
     }
 

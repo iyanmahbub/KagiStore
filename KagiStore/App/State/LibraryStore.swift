@@ -15,10 +15,19 @@ final class LibraryStore: ObservableObject {
     @Published private(set) var revision: UInt64 = 0
     @Published var importError: String?
     @Published private(set) var persistenceError: String?
+    /// What the last device listing did, and the presence it established.
+    ///
+    /// Shared with the installation queue through one refresh: the Library and
+    /// the queue read the same page, so they cannot disagree about a device.
+    @Published private(set) var devicePresence: DevicePresenceSnapshot = .empty
+    /// Secret-free diagnostics of the device link, for the section that explains
+    /// why presence is unknown.
+    @Published private(set) var deviceListingDiagnostics: DeviceLinkDiagnostics = .unavailable
 
     private let inspector: IPAInspector
     private let log: StoreLog
     private let fileURL: URL
+    private var listingRecordURL: URL
     private let workspaceDirectory: URL
     private var packageTransactions = Set<String>()
     private var operationHistory: LibraryManagementStore?
@@ -43,6 +52,8 @@ final class LibraryStore: ObservableObject {
         } else {
             self.fileURL = workspaceDirectory.appendingPathComponent("library.json")
         }
+        self.listingRecordURL = self.fileURL.deletingLastPathComponent()
+            .appendingPathComponent("device-listing.json")
     }
 
     func configureOperationHistory(_ history: LibraryManagementStore) {
@@ -58,6 +69,7 @@ final class LibraryStore: ObservableObject {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             entries = try decoder.decode([LibraryEntry].self, from: data)
+            loadDeviceListingRecord()
             revision &+= 1
             persistenceError = nil
         } catch {
@@ -739,27 +751,84 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
-    /// Reconciles device-owned installed-app facts into the existing library
-    /// records. It never removes local entries or overwrites package paths.
+    // MARK: - Device presence
+
+    /// Applies the outcome and snapshot of one device listing.
+    ///
+    /// The caller performs exactly one listing fetch and hands the same result to
+    /// the installation queue; this method only interprets it. A page that was
+    /// unavailable, refused, incomplete, stale or a duplicate changes nothing, and
+    /// no application looks absent because a listing failed.
     @discardableResult
-    func reconcileInstalledApps(_ installedApps: [DeviceAppRecord]) -> Int {
+    func applyDevicePresence(
+        _ apply: DeviceListingApply,
+        snapshot: DevicePresenceSnapshot,
+        diagnostics: DeviceLinkDiagnostics? = nil,
+        now: Date = Date()
+    ) -> DeviceListingApply {
+        devicePresence = snapshot
+        if let diagnostics { deviceListingDiagnostics = diagnostics }
+        persistDeviceListingRecord()
+        guard case .applied(let page) = apply else { return apply }
+        reconcile(page: page)
+        return apply
+    }
+
+    /// What the Library may say about one app's presence on the device.
+    func presence(for bundleIdentifier: String, now: Date = Date()) -> AppPresence {
+        devicePresence.presence(of: bundleIdentifier, now: now)
+    }
+
+    /// Presence together with its currency, for rows and detail screens.
+    ///
+    /// A row may only show a historical answer through this call, so the badge
+    /// and the "Last known" wording always come from the same snapshot.
+    func presenceAnswer(for bundleIdentifier: String, now: Date = Date()) -> DevicePresenceAnswer {
+        devicePresence.presenceAnswer(of: bundleIdentifier, now: now)
+    }
+
+    /// What a restart may still say about the last successful listing.
+    var deviceListingHistory: DeviceListingHistory? { devicePresence.history }
+
+    /// One line about the most recent listing attempt.
+    func deviceListingStatus(now: Date = Date()) -> String {
+        devicePresence.refreshStatus(now: now)
+    }
+
+    /// Presence for every indexed entry, for list rows.
+    func presenceByBundleIdentifier(now: Date = Date()) -> [String: AppPresence] {
+        var result: [String: AppPresence] = [:]
+        for entry in entries {
+            result[entry.bundleIdentifier] = devicePresence.presence(
+                of: entry.bundleIdentifier, now: now)
+        }
+        return result
+    }
+
+    /// Reconciles a retrieved page into the existing library records.
+    ///
+    /// It never removes local entries or overwrites package paths. Presence on the
+    /// device sets `.installed`; absence from a *complete* page clears it back to
+    /// something the library can support, without inventing an error.
+    @discardableResult
+    func reconcile(page: DeviceListingPage) -> Int {
         var changed = 0
         var seen = Set<String>()
-        for app in installedApps where app.isSideloaded {
+        for app in page.apps where app.isSideloaded {
             let identifier = app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
             guard seen.insert(identifier).inserted,
                 !identifier.isEmpty, identifier.contains("."),
-                !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                !app.versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                continue
-            }
+                !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { continue }
+            let version = app.versionString.trimmingCharacters(in: .whitespacesAndNewlines)
             if let index = entries.firstIndex(where: { $0.bundleIdentifier == identifier }) {
                 entries[index].name = app.name
-                if entries[index].packageURL == nil {
-                    entries[index].versionString = app.versionString
+                if entries[index].packageURL == nil, !version.isEmpty {
+                    entries[index].versionString = version
                 }
-                entries[index].installedVersionString = app.versionString
+                if !version.isEmpty {
+                    entries[index].installedVersionString = version
+                }
                 entries[index].status = .installed
                 entries[index].lastError = nil
             } else {
@@ -767,16 +836,57 @@ final class LibraryStore: ObservableObject {
                     LibraryEntry(
                         bundleIdentifier: identifier,
                         name: app.name,
-                        versionString: app.versionString,
+                        versionString: version.isEmpty ? "Unknown" : version,
                         origin: .link,
                         packageURL: nil,
                         status: .installed,
-                        installedVersionString: app.versionString))
+                        installedVersionString: version.isEmpty ? nil : version))
             }
             changed += 1
         }
+        if page.isComplete {
+            for index in entries.indices where entries[index].status == .installed {
+                let identifier = entries[index].bundleIdentifier
+                let isPresent = page.apps.contains {
+                    $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        == identifier
+                }
+                guard !isPresent else { continue }
+                // The device was asked and answered: the app is not there. The
+                // status says so; no failure reason is invented.
+                entries[index].installedVersionString = nil
+                entries[index].status = entries[index].packageURL == nil ? .imported : .ready
+                changed += 1
+            }
+        }
         if changed > 0 { save() }
         return changed
+    }
+
+    private func loadDeviceListingRecord() {
+        guard FileManager.default.fileExists(atPath: listingRecordURL.path) else { return }
+        guard let data = try? Data(contentsOf: listingRecordURL) else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let record = try? decoder.decode(DeviceListingRecord.self, from: data) else {
+            return
+        }
+        devicePresence = record.restoredSnapshot
+    }
+
+    private func persistDeviceListingRecord() {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        do {
+            let data = try encoder.encode(DeviceListingRecord(snapshot: devicePresence))
+            try FileManager.default.createDirectory(
+                at: listingRecordURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try data.write(to: listingRecordURL, options: .atomic)
+        } catch {
+            log.error("library", "Device listing metadata could not be persisted.")
+        }
     }
 
     func recordInstall(

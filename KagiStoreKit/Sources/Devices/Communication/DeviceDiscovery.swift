@@ -21,12 +21,20 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
     public let serviceType: String
     public let domain: String
     public let trust: Trust
+    /// The authentication tag the advertisement published, when it published one.
+    /// Carrying it here lets a screen compare it with the pairing record before any
+    /// connection is attempted; the tag itself proves nothing on its own.
+    public let authTag: RemotePairingAuthTag?
 
-    public init(id: String, serviceName: String, serviceType: String, domain: String) {
+    public init(
+        id: String, serviceName: String, serviceType: String, domain: String,
+        authTag: RemotePairingAuthTag? = nil
+    ) {
         self.id = id
         self.serviceName = serviceName
         self.serviceType = serviceType
         self.domain = domain
+        self.authTag = authTag
         self.trust = .unverified
     }
 }
@@ -143,9 +151,21 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             let safeDomain = String(domain.prefix(120))
             let safeType = String(type.prefix(80))
             let id = "\(safeName)|\(safeType)|\(safeDomain)"
+            // The TXT record is read for the three fields the pairing check needs
+            // and nothing else. A device that publishes no tag still appears, with
+            // `authTag` nil, so it can be listed without being promoted.
+            var txt: [String: String] = [:]
+            if case let .bonjour(record) = result.metadata {
+                for key in ["authTag", "ver", "model"] {
+                    if let value = record[key] { txt[key] = value }
+                }
+            }
+            let advertisement = RemotePairingAdvertisement(
+                identifier: safeName, txtRecord: txt)
             return DiscoveredDevice(
                 id: id, serviceName: safeName,
-                serviceType: safeType, domain: safeDomain)
+                serviceType: safeType, domain: safeDomain,
+                authTag: advertisement.authTag)
         }
 
         private func merge(_ devices: [DiscoveredDevice], generation: UInt64) {

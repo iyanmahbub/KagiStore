@@ -137,6 +137,8 @@ actor SearchQueryService {
         let installedOnly: Bool
         let sourceFilter: URL?
         let categoryFilter: AppCategory?
+        let developerFilter: String?
+        let releaseTrackFilter: String?
         let compatibilityFilter: SearchCompatibilityFilter
         let currentOSVersion: String
         let catalogRevision: UInt64
@@ -164,24 +166,37 @@ actor SearchQueryService {
         identityRevision: UInt64,
         sourceFilter: URL? = nil,
         categoryFilter: AppCategory? = nil,
+        developerFilter: String? = nil,
+        releaseTrackFilter: String? = nil,
         compatibilityFilter: SearchCompatibilityFilter = .all,
         currentOSVersion: String = "",
         activityRecords: [SearchActivityRecord] = [],
         activityRevision: String = ""
     ) -> [SearchResult] {
         let term = rawTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return [] }
+        let hasCatalogConstraints = scope.supportsCatalogFilters && (
+            installedOnly || sourceFilter != nil || categoryFilter != nil
+                || developerFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                || releaseTrackFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                || compatibilityFilter != .all)
+        guard !term.isEmpty || hasCatalogConstraints else { return [] }
 
         let key = Key(
             term: term, scope: scope, sortOrder: sortOrder,
             installedOnly: installedOnly, sourceFilter: sourceFilter,
             categoryFilter: categoryFilter,
+            developerFilter: developerFilter.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
+            releaseTrackFilter: releaseTrackFilter,
             compatibilityFilter: compatibilityFilter,
             currentOSVersion: currentOSVersion,
             catalogRevision: catalogRevision, recordsRevision: recordsRevision,
             libraryRevision: libraryRevision, identityRevision: identityRevision,
             activityRevision: activityRevision)
-        if let cached = cache[key] { return cached }
+        if let cached = cache[key] {
+            cacheOrder.removeAll { $0 == key }
+            cacheOrder.append(key)
+            return cached
+        }
 
         let installedByBundle = Dictionary(
             library.map { ($0.bundleIdentifier, $0) },
@@ -194,12 +209,16 @@ actor SearchQueryService {
         if scope == .apps || scope == .games || scope == .all {
             let query = AppsScopeQuery(term)
             let matchingCategories = Set(AppCategory.allCases.filter { $0.matchesSearchTerm(term) })
-            for entry in catalog.entries {
-                guard scope != .games || entry.app.category == .games,
-                    categoryFilter == nil || entry.app.category == categoryFilter,
+            let candidates = catalog.filteredEntries(
+                category: categoryFilter,
+                developer: developerFilter,
+                releaseTrack: releaseTrackFilter)
+            for entry in candidates {
+                let catalogCategory = CatalogCategoryHeuristic.category(for: entry.app)
+                guard scope != .games || catalogCategory == .games,
                     sourceFilter == nil || entry.sources.contains(sourceFilter!),
                     compatibilityMatches(
-                        entry.newestVersion?.minOSVersion,
+                        catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.minOSVersion,
                         filter: compatibilityFilter,
                         currentOSVersion: currentOSVersion),
                     (query.matches(
@@ -207,7 +226,7 @@ actor SearchQueryService {
                         bundleIdentifier: entry.app.bundleIdentifier,
                         developerName: entry.app.developerName,
                         subtitle: entry.app.subtitle)
-                        || matchingCategories.contains(entry.app.category))
+                        || matchingCategories.contains(catalogCategory))
                 else { continue }
 
                 let installed = installedByBundle[entry.app.bundleIdentifier]
@@ -236,8 +255,8 @@ actor SearchQueryService {
                     subtitle: status,
                     destination: destination,
                     sourceID: selectedSource,
-                    sortDate: entry.newestVersion?.date,
-                    relevance: relevance == 0 && matchingCategories.contains(entry.app.category) ? 10 : relevance,
+                    sortDate: catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.date,
+                    relevance: relevance == 0 && matchingCategories.contains(catalogCategory) ? 10 : relevance,
                     subtitleKey: subtitleKey,
                     subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
             }
@@ -370,12 +389,11 @@ actor SearchQueryService {
             append(term)
             if values.count >= limit { return values }
         }
-        for entry in catalog.entries {
-            for candidate in [entry.app.name, entry.app.developerName].compactMap({ $0 }) {
-                append(candidate)
-                if values.count >= limit { return values }
-            }
-        }
+        let indexedSuggestions = catalog.searchSuggestions(
+            matching: prefix,
+            limit: max(0, limit - values.count),
+            excluding: seen)
+        values.append(contentsOf: indexedSuggestions)
         return values
     }
 

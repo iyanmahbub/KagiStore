@@ -121,16 +121,35 @@ final class BoundedTransferTests: XCTestCase {
         StubURLProtocol.script = .init(
             headers: ["Content-Length": "\(payload.count)"],
             chunks: [payload])
-        var received = Data()
+        let received = ChunkRecorder()
         let response = try await stubbedClient().bytes(
             for: URLRequest(url: URL(string: "https://x.test/c")!),
             limit: 1_024
         ) { chunk, _, _ in received.append(chunk) }
         XCTAssertEqual(response.statusCode, 200)
-        XCTAssertEqual(received, payload)
+        XCTAssertEqual(received.data, payload)
     }
 
     // MARK: - Queue behaviour (scripted client)
+
+    /// Collects streamed chunks from a callback the client is free to run on
+    /// another thread; a captured `var` cannot be mutated there under Swift 6.
+    private final class ChunkRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage = Data()
+
+        func append(_ chunk: Data) {
+            lock.lock()
+            defer { lock.unlock() }
+            storage.append(chunk)
+        }
+
+        var data: Data {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+    }
 
     private final class FakeHTTPClient: HTTPClient, @unchecked Sendable {
         enum Script: Sendable {
@@ -292,16 +311,21 @@ final class BoundedTransferTests: XCTestCase {
             destination: directory.appendingPathComponent("package.ipa"), expectedSize: 6,
             suggestedName: "package.ipa", displayTitle: "Package", releaseChannel: "stable")
         let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
-        try persistence.save([.init(
-            request: request, receivedBytes: 3, expectedBytes: 6,
-            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
-        let http = FakeHTTPClient(script: .stream(
-            chunks: [Data("def".utf8)], total: 3, status: 206,
-            headers: ["Content-Range": "bytes 3-5/6", "ETag": "\"fixture-v1\"", "Content-Length": "3"]))
+        try persistence.save([
+            .init(
+                request: request, receivedBytes: 3, expectedBytes: 6,
+                partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")
+        ])
+        let http = FakeHTTPClient(
+            script: .stream(
+                chunks: [Data("def".utf8)], total: 3, status: 206,
+                headers: ["Content-Range": "bytes 3-5/6", "ETag": "\"fixture-v1\"", "Content-Length": "3"]))
         let manager = DownloadManager(http: http, allowedRoot: root)
         await manager.restorePersistentQueue(from: persistence)
-        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+        try await wait(for: manager, id: id) {
+            if case .finished = $0 { return true }; return false
+        }
 
         XCTAssertEqual(try Data(contentsOf: request.destination), Data("abcdef".utf8))
         XCTAssertEqual(http.requests.first?.value(forHTTPHeaderField: "Range"), "bytes=3-")
@@ -318,16 +342,21 @@ final class BoundedTransferTests: XCTestCase {
             id: id, url: URL(string: "https://downloads.test/package.ipa")!,
             destination: directory.appendingPathComponent("package.ipa"), expectedSize: 3)
         let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
-        try persistence.save([.init(
-            request: request, receivedBytes: 3, expectedBytes: 3,
-            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
-        let http = FakeHTTPClient(script: .stream(
-            chunks: [Data("new".utf8)], total: 3,
-            headers: ["Content-Length": "3"]))
+        try persistence.save([
+            .init(
+                request: request, receivedBytes: 3, expectedBytes: 3,
+                partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")
+        ])
+        let http = FakeHTTPClient(
+            script: .stream(
+                chunks: [Data("new".utf8)], total: 3,
+                headers: ["Content-Length": "3"]))
         let manager = DownloadManager(http: http, allowedRoot: root)
         await manager.restorePersistentQueue(from: persistence)
-        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+        try await wait(for: manager, id: id) {
+            if case .finished = $0 { return true }; return false
+        }
 
         XCTAssertNil(http.requests.first?.value(forHTTPHeaderField: "Range"))
         XCTAssertEqual(try Data(contentsOf: request.destination), Data("new".utf8))
@@ -345,16 +374,21 @@ final class BoundedTransferTests: XCTestCase {
             id: id, url: URL(string: "https://downloads.test/package.ipa")!,
             destination: directory.appendingPathComponent("package.ipa"), expectedSize: 3)
         let persistence = PersistentDownloadQueue(fileURL: directory.appendingPathComponent("queue-v1.json"))
-        try persistence.save([.init(
-            request: request, receivedBytes: 3, expectedBytes: 3,
-            partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")])
-        let http = FakeHTTPClient(script: .stream(
-            chunks: [Data("new".utf8)], total: 3,
-            headers: ["Content-Length": "3"]))
+        try persistence.save([
+            .init(
+                request: request, receivedBytes: 3, expectedBytes: 3,
+                partialDigest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                validatorKind: "etag", validatorValue: "\"fixture-v1\"", state: "paused")
+        ])
+        let http = FakeHTTPClient(
+            script: .stream(
+                chunks: [Data("new".utf8)], total: 3,
+                headers: ["Content-Length": "3"]))
         let manager = DownloadManager(http: http, allowedRoot: root)
         await manager.restorePersistentQueue(from: persistence)
-        try await wait(for: manager, id: id) { if case .finished = $0 { return true }; return false }
+        try await wait(for: manager, id: id) {
+            if case .finished = $0 { return true }; return false
+        }
 
         XCTAssertNil(http.requests.first?.value(forHTTPHeaderField: "Range"))
         XCTAssertEqual(try Data(contentsOf: request.destination), Data("new".utf8))

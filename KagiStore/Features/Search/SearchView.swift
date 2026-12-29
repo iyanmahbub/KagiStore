@@ -21,8 +21,12 @@ struct SearchView: View {
     @SceneStorage("search.scope") private var storedScope = SearchScope.all.rawValue
     @SceneStorage("search.sort") private var storedSortOrder = SearchSortOrder.relevance.rawValue
     @SceneStorage("search.installedOnly") private var installedOnly = false
+    // Category is safe to restore as a stable enum value. Source URLs stay in
+    // memory only: feed URLs may contain private query parameters.
+    @SceneStorage("search.category") private var storedCategoryFilter = ""
+    @SceneStorage("search.developer") private var storedDeveloperFilter = ""
+    @SceneStorage("search.releaseTrack") private var storedReleaseTrackFilter = ""
     @State private var sourceFilter: URL?
-    @State private var categoryFilter: AppCategory?
     @State private var compatibilityFilter: SearchCompatibilityFilter = .all
     @State private var resultLimit = 50
     @State private var searchResults: [SearchResult] = []
@@ -30,54 +34,7 @@ struct SearchView: View {
     @State private var completedSearchTaskID: String?
     @State private var completedSuggestionsTaskID: String?
     @State private var showSourceDiscovery = false
-
-    private var activityRecords: [SearchActivityRecord] {
-        var byID: [String: SearchActivityRecord] = [:]
-        for item in downloadStore.items {
-            let provenance = item.librarySourceProvenance
-            let searchableText = [
-                item.title, item.libraryBundleIdentifier,
-                provenance?.appRecordID, provenance?.version,
-            ].compactMap { $0 }.joined(separator: " ")
-            byID[item.id.uuidString] = SearchActivityRecord(
-                id: item.id.uuidString,
-                title: item.title,
-                searchableText: searchableText,
-                status: activityStatus(item),
-                updatedAt: item.createdAt)
-        }
-        for record in downloadStore.signingHistory {
-            let title = record.displayName ?? record.packageName
-            let searchText = [
-                record.packageName, record.displayName, record.bundleIdentifier,
-                record.version, record.sourceProvenance?.feedID.host,
-                record.sourceProvenance?.appRecordID, record.sourceProvenance?.version,
-                record.sourceProvenance?.linkID,
-                record.certificateName, record.presetName,
-                record.deliveryStatus?.displayName,
-            ].compactMap { $0 }.joined(separator: " ")
-            let status = [record.outcome.rawValue, record.deliveryStatus?.displayName]
-                .compactMap { $0 }.joined(separator: " · ")
-            byID[record.id.uuidString] = SearchActivityRecord(
-                id: record.id.uuidString,
-                title: title,
-                searchableText: searchText,
-                status: status,
-                updatedAt: record.signedAt)
-        }
-        return byID.values.sorted {
-            if $0.updatedAt != $1.updatedAt {
-                return ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast)
-            }
-            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-        }
-    }
-
-    private var activitySignature: String {
-        guard scope == .all || scope == .activity else { return "" }
-        return activityRecords.map { "\($0.id):\($0.title):\($0.status):\($0.searchableText)" }
-            .joined(separator: ";")
-    }
+    @State private var headerProgress: CGFloat = 0
 
     private var currentOSVersion: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
@@ -110,6 +67,33 @@ struct SearchView: View {
         }
     }
 
+    private var categoryFilter: AppCategory? {
+        get { AppCategory(rawValue: storedCategoryFilter) }
+        set { storedCategoryFilter = newValue?.rawValue ?? "" }
+    }
+
+    private var categoryFilterSelection: Binding<AppCategory?> {
+        Binding(get: { categoryFilter }, set: { categoryFilter = $0 })
+    }
+
+    private var developerFilter: String? {
+        get { storedDeveloperFilter.isEmpty ? nil : storedDeveloperFilter }
+        set { storedDeveloperFilter = newValue ?? "" }
+    }
+
+    private var releaseTrackFilter: String? {
+        get { storedReleaseTrackFilter.isEmpty ? nil : storedReleaseTrackFilter }
+        set { storedReleaseTrackFilter = newValue ?? "" }
+    }
+
+    private var developerFilterSelection: Binding<String?> {
+        Binding(get: { developerFilter }, set: { developerFilter = $0 })
+    }
+
+    private var releaseTrackFilterSelection: Binding<String?> {
+        Binding(get: { releaseTrackFilter }, set: { releaseTrackFilter = $0 })
+    }
+
     private var scope: SearchScope {
         get { SearchScope(rawValue: storedScope) ?? .all }
         set { storedScope = newValue.rawValue }
@@ -133,11 +117,13 @@ struct SearchView: View {
             searchText, scope.rawValue, sortOrder.rawValue, String(installedOnly),
             sourceFilter?.absoluteString ?? "all-sources",
             categoryFilter?.rawValue ?? "all-categories",
+            developerFilter ?? "all-developers",
+            releaseTrackFilter ?? "all-release-tracks",
             compatibilityFilter.rawValue, currentOSVersion,
             String(sourceStore.catalogRevision), String(sourceStore.recordsRevision),
             String(libraryStore.revision),
             String(scope == .all || scope == .certificates ? signingStore.identityRevision : 0),
-            activitySignature,
+            String(scope == .all || scope == .activity ? downloadStore.searchActivityRevision : 0),
         ].joined(separator: "\u{1F}")
     }
 
@@ -148,35 +134,86 @@ struct SearchView: View {
 
     private var isSearching: Bool { completedSearchTaskID != searchTaskID }
 
+    private var hasActiveCatalogFilters: Bool {
+        categoryFilter != nil || developerFilter != nil || releaseTrackFilter != nil
+            || sourceFilter != nil || installedOnly || compatibilityFilter != .all
+    }
+
+    /// Keep the category grid only when neither a query nor a catalog facet is active.
+    private var isBrowsingCategories: Bool {
+        searchText.trimmed.isEmpty && !hasActiveCatalogFilters
+    }
+
+    /// One tile per category the sources actually publish, then `All Apps`.
+    private var categoryTiles: [SearchCategoryGrid.Tile] {
+        let catalog = sourceStore.catalog
+        let published = catalog.availableCategories.map { category in
+            SearchCategoryGrid.Tile(
+                category: category,
+                count: catalog.entries(category: category).count)
+        }
+        return published + [SearchCategoryGrid.Tile(category: nil, count: catalog.entries.count)]
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            StoreRootBar(title: "Search") {
-                EmptyView()
-            }
-
             searchList
                 .frame(maxWidth: 760)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tracksStoreHeader($headerProgress, scrollSplit: $environment.rootScrollSplit)
         }
         .background(Theme.backdrop)
-        .onSubmit { recents.record(searchText) }
+        // The field belongs to the navigation bar: it collapses with the title,
+        // it is focusable from the keyboard's search key, and it never scrolls
+        // away with the list it filters.
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text("Apps, games, sources, certificates"))
+        .searchSuggestions {
+            if !searchText.trimmed.isEmpty {
+                ForEach(matchingSuggestions.prefix(6), id: \.self) { term in
+                    Text(term).searchCompletion(term)
+                }
+            }
+        }
+        .onSubmit(of: .search) {
+            recents.record(searchText)
+        }
         .sheet(isPresented: $showSourceDiscovery) {
             SourceDiscoveryView()
                 .environmentObject(sourceStore)
+                .kagiEnvironment()
+        }
+        .storeNavigation(title: "Search") {
+            ToolbarItem(placement: .topBarLeading) {
+                StoreHeaderButton(
+                    systemImage: "square.stack.3d.up",
+                    accessibilityLabel: "Discover sources",
+                    identifier: "search.discoverSources"
+                ) {
+                    showSourceDiscovery = true
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                StoreAvatarButton()
+            }
         }
         .task(id: searchTaskID) {
             let taskID = searchTaskID
-            if searchText.trimmed.isEmpty {
+            if searchText.trimmed.isEmpty && (!scope.supportsCatalogFilters || !hasActiveCatalogFilters) {
                 guard !Task.isCancelled, taskID == searchTaskID else { return }
                 searchResults = []
                 resultLimit = 50
                 completedSearchTaskID = taskID
                 return
             }
-            do {
-                try await Task.sleep(nanoseconds: 220_000_000)
-            } catch {
-                return
+            if !searchText.trimmed.isEmpty {
+                do {
+                    try await Task.sleep(nanoseconds: 220_000_000)
+                } catch {
+                    return
+                }
             }
             let certificateNames = signingStore.identities.map { $0.commonName ?? $0.label }
             let snapshot = sourceStore.catalog
@@ -195,10 +232,12 @@ struct SearchView: View {
                 identityRevision: signingStore.identityRevision,
                 sourceFilter: sourceFilter,
                 categoryFilter: categoryFilter,
+                developerFilter: developerFilter,
+                releaseTrackFilter: releaseTrackFilter,
                 compatibilityFilter: compatibilityFilter,
                 currentOSVersion: currentOSVersion,
-                activityRecords: scope == .all || scope == .activity ? activityRecords : [],
-                activityRevision: activitySignature)
+                activityRecords: scope == .all || scope == .activity ? downloadStore.searchActivitySnapshot : [],
+                activityRevision: String(scope == .all || scope == .activity ? downloadStore.searchActivityRevision : 0))
             guard !Task.isCancelled, taskID == searchTaskID else { return }
             searchResults = results
             resultLimit = 50
@@ -226,7 +265,6 @@ struct SearchView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.warning)
             }
-            SearchBarView(text: $searchText, placeholder: "Search apps, games, sources, certificates", accessibilityID: "search")
             Picker("Scope", selection: scopeSelection) {
                 ForEach(SearchScope.allCases) { scope in
                     Text(LocalizedStringKey(scope.label)).tag(scope)
@@ -256,16 +294,47 @@ struct SearchView: View {
                 sortOrder: sortOrderSelection,
                 installedOnly: $installedOnly,
                 sourceFilter: $sourceFilter,
-                categoryFilter: $categoryFilter,
+                categoryFilter: categoryFilterSelection,
+                developerFilter: developerFilterSelection,
+                releaseTrackFilter: releaseTrackFilterSelection,
                 compatibilityFilter: $compatibilityFilter,
                 sources: sourceStore.catalog.sources,
                 categories: sourceStore.catalog.availableCategories,
+                developers: sourceStore.catalog.availableDevelopers,
+                releaseTracks: sourceStore.catalog.availableReleaseTracks,
                 showsCatalogFilters: scope.supportsCatalogFilters)
 
-            if searchText.trimmed.isEmpty {
+            if isBrowsingCategories {
+                Section {
+                    SearchCategoryGrid(tiles: categoryTiles) { category in
+                        categoryFilter = category
+                        recents.record(category?.displayName ?? "All Apps")
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                } header: {
+                    Text("Browse Categories")
+                }
                 recentsSection
             } else {
-                if completedSuggestionsTaskID == suggestionsTaskID, !matchingSuggestions.isEmpty {
+                if searchText.trimmed.isEmpty, let categoryFilter {
+                    Section {
+                        Button {
+                            self.categoryFilter = nil
+                        } label: {
+                            Label("All Categories", systemImage: "chevron.backward")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("search.browse.back")
+                    } header: {
+                        Text(LocalizedStringKey(categoryFilter.displayName))
+                    }
+                }
+                if !searchText.trimmed.isEmpty,
+                    completedSuggestionsTaskID == suggestionsTaskID,
+                    !matchingSuggestions.isEmpty
+                {
                     SearchSuggestionsView(suggestions: matchingSuggestions) { term in
                         searchText = term
                         recents.record(term)
@@ -300,6 +369,7 @@ struct SearchView: View {
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .contentMargins(.bottom, 76, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
     }
 
@@ -307,10 +377,8 @@ struct SearchView: View {
         switch result.destination {
         case .app(let bundleIdentifier):
             environment.requestAppDetail(bundleIdentifier: bundleIdentifier, sourceURL: result.sourceID, tab: .apps)
-            environment.pendingRoute = .apps
         case .game(let bundleIdentifier):
             environment.requestAppDetail(bundleIdentifier: bundleIdentifier, sourceURL: result.sourceID, tab: .games)
-            environment.pendingRoute = .games
         case .library(let bundleIdentifier):
             environment.pendingLibraryDetail = bundleIdentifier
             environment.pendingRoute = .library

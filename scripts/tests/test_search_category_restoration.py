@@ -1,0 +1,41 @@
+"""Regression contracts for safe Search category restoration."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SEARCH = ROOT / "KagiStore/Features/Search/SearchView.swift"
+
+
+class SearchCategoryRestorationTests(unittest.TestCase):
+    def test_category_filter_is_restored_as_a_stable_enum_raw_value(self):
+        source = SEARCH.read_text()
+        self.assertIn('@SceneStorage("search.category") private var storedCategoryFilter = ""', source)
+        self.assertIn("AppCategory(rawValue: storedCategoryFilter)", source)
+        self.assertIn("storedCategoryFilter = newValue?.rawValue ?? \"\"", source)
+
+    def test_category_grid_and_filter_picker_share_one_selection(self):
+        source = SEARCH.read_text()
+        self.assertIn("categoryFilter: categoryFilterSelection", source)
+        self.assertIn("categoryFilter = category", source)
+        self.assertIn("searchText.trimmed.isEmpty && categoryFilter == nil", source)
+        self.assertIn("if searchText.trimmed.isEmpty, let categoryFilter", source)
+
+    def test_restored_category_participates_in_query_identity_and_results(self):
+        source = SEARCH.read_text()
+        self.assertIn('categoryFilter?.rawValue ?? "all-categories"', source)
+        self.assertIn("categoryFilter: categoryFilter,", source)
+
+    def test_source_url_filter_is_not_persisted(self):
+        source = SEARCH.read_text()
+        self.assertIn("@State private var sourceFilter: URL?", source)
+        self.assertNotIn('SceneStorage("search.source', source)
+
+    def test_back_to_categories_clears_the_restored_selection(self):
+        source = SEARCH.read_text()
+        self.assertIn('accessibilityIdentifier("search.browse.back")', source)
+        self.assertIn("self.categoryFilter = nil", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

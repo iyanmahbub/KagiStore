@@ -19,9 +19,9 @@ public struct AppleIDTwoFactorChallengePlan {
     public let sessionHeaders: [String: String]
 }
 
-/// Pure request framing adapted from Apple's GrandSlam challenge endpoints.
-/// It constructs requests only; the native account service must own network
-/// execution and challenge state. Codes/tokens are never logged here.
+/// Builds request envelopes for the supported GrandSlam verification modes.
+/// It constructs requests only; the account service owns network execution
+/// and challenge state. Codes and tokens are never logged here.
 public enum AppleIDTwoFactorChallenge {
     enum FramingError: Error, Equatable {
         case missingEndpoint

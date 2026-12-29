@@ -7,13 +7,13 @@
 import Foundation
 
 /// Outcome summary a signing run can print or attach to diagnostics:
-/// which backend was selected, which engine actually executed, what it
+/// which backend was selected, which backend actually executed, what it
 /// signed, how long it took, and anything worth warning about.
 public struct SigningReport: Codable, Equatable, Sendable {
     /// Policy-selected backend (Core, Standard, or Native).
     public let backendID: String
     public let backendDisplayName: String
-    /// Concrete engine that performed the signature operations.
+    /// Concrete backend that performed the signature operations.
     public let executedBackendID: String?
     public let executedBackendDisplayName: String?
     public let signedImages: Int

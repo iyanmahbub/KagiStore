@@ -102,13 +102,13 @@ final class SigningHistoryTests: XCTestCase {
         let failed = SigningHistoryRecord(
             packageName: "Failed.ipa",
             outcome: .failed,
-            failureStage: "Signing",
-            failureReason: "Deep signature verification failed.",
-            recoverySuggestion: "Correct the package or signing inputs, then retry.",
             codeDirectoryVerification: .failed,
             cmsVerification: .failed,
             resourceSealVerification: .failed,
-            entitlementAuthorizationVerification: .notCompleted)
+            entitlementAuthorizationVerification: .notCompleted,
+            failureStage: "Signing",
+            failureReason: "Deep signature verification failed.",
+            recoverySuggestion: "Correct the package or signing inputs, then retry.")
         let cancelled = SigningHistoryRecord(
             packageName: "Cancelled.ipa",
             outcome: .cancelled,
@@ -303,9 +303,10 @@ final class SigningHistoryTests: XCTestCase {
 
     func testPresetDecodeMarksUnknownBackendOrDisabledVerificationInapplicable() throws {
         let id = UUID().uuidString
-        let unknown = Data("""
-        {"id":"\(id)","name":"Unknown","selection":"futureBackend","allowFallback":true,"verifyAfterSigning":true}
-        """.utf8)
+        let unknown = Data(
+            """
+            {"id":"\(id)","name":"Unknown","selection":"futureBackend","allowFallback":true,"verifyAfterSigning":true}
+            """.utf8)
         let preset = try JSONDecoder().decode(SigningPreset.self, from: unknown)
         XCTAssertFalse(preset.isApplicable)
         XCTAssertEqual(preset.selection, .core)

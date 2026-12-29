@@ -40,16 +40,7 @@ final class PasswordProtectedPKCS12ArchiveTests: XCTestCase {
     }
 
     private func fixture() throws -> Data {
-        let url: URL?
-        #if SWIFT_PACKAGE
-            url = Bundle.module.url(
-                forResource: "modern-pbes2",
-                withExtension: "p12",
-                subdirectory: "Certificates/Fixtures")
-        #else
-            url = Bundle(for: PasswordProtectedPKCS12ArchiveTests.self)
-                .url(forResource: "modern-pbes2", withExtension: "p12")
-        #endif
-        return try Data(contentsOf: XCTUnwrap(url))
+        try Data(
+            contentsOf: TestFixtures.pkcs12URL(in: Bundle(for: Self.self)))
     }
 }

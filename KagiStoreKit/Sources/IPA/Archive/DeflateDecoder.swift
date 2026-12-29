@@ -150,7 +150,15 @@ public enum DeflateDecoder {
 
     // MARK: - Dynamic trees
 
-    private static let codeLengthOrder = [16, 17, 18, 0, 8, 7, 6, 5, 4, 3, 2, 1]
+    /// The order in which the code-length code lengths are transmitted
+    /// (RFC 1951 §3.2.7). The sequence is a permutation, not a descending
+    /// or ascending run: after `16, 17, 18, 0, 8, 7` it alternates between
+    /// the long code lengths and the short ones. Writing it as the "obvious"
+    /// `6, 5, 4, 3, 2, 1, 15, 14, 13, 12, 11, 10, 9` tail decodes every
+    /// dynamic block into a corrupt alphabet.
+    private static let codeLengthOrder = [
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+    ]
 
     private static func readDynamicTrees(from reader: inout BitReader) throws
         -> (literals: HuffmanTree, distances: HuffmanTree)
@@ -206,15 +214,19 @@ public enum DeflateDecoder {
         var lengths = [Int](repeating: 8, count: 288)
         for symbol in 144...255 { lengths[symbol] = 9 }
         for symbol in 256...279 { lengths[symbol] = 7 }
-        // 286 and 287 exist in the alphabet with no codes; length 0 keeps
-        // them out of the tree while preserving the 288-symbol indexing.
-        lengths[286] = 0
-        lengths[287] = 0
+        // Symbols 286 and 287 have no meaning, but they still occupy the last
+        // two eight-bit codes: zeroing them shortens the eight-bit run and
+        // shifts every nine-bit code down by four, so any literal in
+        // 144...255 decodes as the wrong symbol. Keep the full RFC table and
+        // let the length/distance checks reject 286 and 287 if they appear.
         return try! HuffmanTree(lengths: lengths)
     }
 
     private static func fixedDistanceTree() -> HuffmanTree {
-        try! HuffmanTree(lengths: [Int](repeating: 5, count: 30))
+        // All thirty-two five-bit distance codes, as the RFC table defines
+        // them; symbols 30 and 31 fall outside `distanceBase` and are
+        // rejected when used.
+        try! HuffmanTree(lengths: [Int](repeating: 5, count: 32))
     }
 
     // RFC 1951 §3.2.5 tables for length and distance codes.

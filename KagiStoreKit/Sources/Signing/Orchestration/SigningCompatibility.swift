@@ -15,6 +15,9 @@ public enum SigningCompatibility {
     /// Capabilities declared by each concrete signer.
     public static func capabilities(of id: SigningBackendSelection) -> SigningCapabilities {
         switch id {
+        case .auto:
+            // The router can reach anything one of the three engines can do.
+            return AutoSigner().capabilities
         case .core:
             return CoreSigner().capabilities
         case .standard:
@@ -33,6 +36,12 @@ public enum SigningCompatibility {
     ) -> Bool {
         if id == .core, !allowFallback {
             return required.isSubset(of: NativeSigner().capabilities)
+        }
+        if id == .auto {
+            // Auto is satisfied when *some* engine is: it will run that one.
+            return [SigningBackendSelection.core, .native, .standard].contains {
+                required.isSubset(of: capabilities(of: $0))
+            }
         }
         return required.isSubset(of: capabilities(of: id))
     }

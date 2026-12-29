@@ -157,8 +157,11 @@ targets:
       - path: KagiStoreKit/Tests
         excludes:
           - "Certificates/Fixtures/modern-pbes2.p12"
-    resources:
+      # The fixture is a resource, not source: `buildPhase` keeps it out of the
+      # compiler and in the test bundle. A top-level `resources` key is not part
+      # of the target spec, so XcodeGen ignored it with a warning.
       - path: KagiStoreKit/Tests/Certificates/Fixtures/modern-pbes2.p12
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests

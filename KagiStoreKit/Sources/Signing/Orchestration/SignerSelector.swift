@@ -84,7 +84,7 @@ public struct SignerSelector: Sendable {
     }
 
     /// Runs `request` through the one backend resolved before execution.
-    /// A runtime failure is reported with its attempted and concrete engine;
+    /// A runtime failure is reported with its attempted and concrete backend;
     /// it is never retried through another signer.
     public func run(
         for request: SigningRequest,
@@ -136,7 +136,7 @@ public struct SignerSelector: Sendable {
                 throw CancellationError()
             }
             if let failure = error as? SigningRunFailure {
-                // Core reports its actual inner engine and preserves both
+                // Core reports its actual inner backend and preserves both
                 // capability-transition diagnostics and terminal causes.
                 throw failure
             }

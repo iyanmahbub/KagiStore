@@ -1,5 +1,12 @@
-# Engineering documentation
+# Project documentation
 
-This folder contains internal engineering audits, feature evidence, risk plans,
-and integration records. The public static site is maintained separately under
-`website/`; this directory is not a second website/content tree.
+The documentation tree contains the public website and user-facing operational guides.
+
+| Path | Contents |
+| --- | --- |
+| website/ | Official static website, built and published through GitHub Pages. |
+| installation/ | First-install guidance, release workflow and distribution eligibility. |
+| signing/ | User-facing signing guidance. |
+
+Repository-wide licence and copyright notices are maintained in the root NOTICE file
+and the corresponding licence texts beside redistributed components.

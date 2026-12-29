@@ -20,13 +20,19 @@ final class DeviceLinkTests: XCTestCase {
         do {
             try await link.connect(pairing: record)
             XCTFail("An unconfigured link must not authenticate")
-        } catch DeviceLinkError.transportUnavailable {}
+        } catch DeviceLinkError.transportUnavailable {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
         XCTAssertFalse(link.state.isReady)
 
         do {
             try await link.installPackage(at: URL(fileURLWithPath: "/tmp/app.ipa"))
             XCTFail("An unconfigured link must not claim an installation")
-        } catch DeviceLinkError.unauthenticated {}
+        } catch DeviceLinkError.unauthenticated {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
     }
 
     func testPairingIsRequiredBeforeTransportAvailabilityIsReported() async {
@@ -34,19 +40,24 @@ final class DeviceLinkTests: XCTestCase {
         do {
             try await link.connect(pairing: nil)
             XCTFail("A pairing record is required")
-        } catch DeviceLinkError.pairingRequired {}
+        } catch DeviceLinkError.pairingRequired {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
     }
 
     func testUnconfiguredAdapterCannotListAppsOrRenewProfiles() async {
         let link = TunnelDeviceLink()
-        do {
-            _ = try await link.installedApps()
-            XCTFail("No app listing is valid without an authenticated session")
-        } catch DeviceLinkError.unauthenticated {}
+        let listing = await link.installedApps()
+        XCTAssertNil(listing.page, "No app listing is valid without an authenticated session")
+        XCTAssertEqual(listing.unavailability, .unauthenticated)
         do {
             _ = try await link.renewProfile(bundleIdentifier: "com.example.app")
             XCTFail("Profile renewal requires an authenticated negotiated capability")
-        } catch DeviceLinkError.unauthenticated {}
+        } catch DeviceLinkError.unauthenticated {
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
         XCTAssertEqual(link.capabilities, [])
     }
 

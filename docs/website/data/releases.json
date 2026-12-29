@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "project": "KagiStore",
+  "bundleIdentifier": "app.kagistore.ios",
+  "repository": "https://github.com/iyanmahbub/KagiStore",
+  "notes": "Release metadata for the website and for artifact verification. An entry may only claim installability when every artifact carries a URL, a full SHA-256 and verified=true. See docs/website/build.py and scripts/check_release_metadata.py.",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "build": "1",
+      "date": "2026-12-26",
+      "channel": "source",
+      "status": "unverified",
+      "summary": "Development tree at 1.0.0 (1). Built and signed by you: no package is published for this entry.",
+      "notes": [
+        "Installation target selection: OTA handoff and signed export are the working channels; direct device installation is refused with its reason.",
+        "Package manifest viewer and nested-bundle dependency graph in the IPA inspector.",
+        "Signing treats a .bundle without an Info.plist as resources rather than failing the walk.",
+        "Release artifacts are produced from this repository with Xcode and an Apple signing identity."
+      ],
+      "requirements": [
+        "Xcode with an iOS 17 or later SDK",
+        "An Apple ID added to Xcode, or a paid membership for TestFlight and Ad Hoc",
+        "A provisioning profile that covers app.kagistore.ios"
+      ],
+      "artifacts": []
+    }
+  ],
+  "installation": {
+    "firstInstall": [
+      "development-build",
+      "testflight",
+      "adhoc-ota",
+      "on-device-signer-handoff"
+    ],
+    "handoff": [
+      "on-device-signer-handoff"
+    ],
+    "requiresSha256": true,
+    "notes": "A published artifact is only listed once its SHA-256 and size are measured from the bytes served. A handoff receipt is not an installation."
+  }
+}

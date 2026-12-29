@@ -1,0 +1,499 @@
+//
+//  AppleDeveloperPortalClient.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+
+/// The Developer Portal half of a signed-in Apple ID.
+///
+/// GrandSlam gives a session; it does not give an App ID, a registered device or
+/// a development profile. Those live behind `developerservices2.apple.com`'s
+/// `QH65B2` actions, which take an XML-plist body and the machine-header
+/// identity the Anisette server produced for the same client. This client is the
+/// port of that contract into this codebase: the endpoint paths, the six
+/// identity headers and the response shape are the ones the portal answers, and
+/// the transport is the app's own `HTTPClient` so DNS pinning and size limits
+/// apply as they do everywhere else.
+///
+/// What it does *not* do is invent anything Apple never documented: no CSR
+/// generation, no certificate renewal. Those need the private key that lives in
+/// the Keychain and a signing service; listing, registering and downloading are
+/// complete here, and the failure cases say which part declined.
+public struct AppleDeveloperPortalClient: Sendable {
+    /// One device the portal lists for the team.
+    public struct Device: Sendable, Equatable, Identifiable {
+        public let udid: String
+        public let name: String
+        public let deviceClass: String
+
+        public var id: String { udid }
+
+        public init(udid: String, name: String, deviceClass: String) {
+            self.udid = udid
+            self.name = name
+            self.deviceClass = deviceClass
+        }
+    }
+
+    /// One App ID the portal lists for the team.
+    public struct AppID: Sendable, Equatable, Identifiable {
+        public let appIDID: String
+        public let identifier: String
+        public let name: String
+
+        public var id: String { appIDID }
+
+        public init(appIDID: String, identifier: String, name: String) {
+            self.appIDID = appIDID
+            self.identifier = identifier
+            self.name = name
+        }
+    }
+
+    /// Why a portal action did not return what was asked for.
+    public enum Failure: Error, LocalizedError, Equatable {
+        case noSession
+        case invalidInput(String)
+        case transport(String)
+        /// The portal answered with its own refusal.
+        case rejected(String)
+        /// The portal refused the token itself (`resultCode` 1100). This is not
+        /// an ordinary refusal: retrying the same action cannot help, only a new
+        /// Apple ID session can, so it is classified apart and answered with a
+        /// sign-in prompt instead of Apple's raw sentence.
+        case sessionExpired
+        /// The portal is shedding load (`503`, or `429` for rate limiting) and
+        /// named — or implied — a moment before it will answer again.
+        case serviceBusy(until: Date)
+        case malformed(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .noSession:
+                "Sign in with an Apple ID before asking the developer portal for anything."
+            case .invalidInput(let detail): detail
+            case .transport(let detail): "The developer portal could not be reached: \(detail)"
+            case .rejected(let detail): detail
+            case .sessionExpired: Failure.sessionExpiredMessage
+            case .serviceBusy(let until):
+                "Apple's developer portal is busy. It asked for a pause, so KagiStore will try again in "
+                    + Failure.countdown(to: until) + " instead of retrying now."
+            case .malformed(let detail): "The developer portal answered in a shape KagiStore does not read: \(detail)"
+            }
+        }
+
+        /// The one sentence every surface shows for an expired session.
+        public static let sessionExpiredMessage = "Session Expired — Sign In Again"
+
+        /// `m:ss` until `deadline`, as both the message and the countdown show it.
+        public static func countdown(to deadline: Date, now: Date = Date()) -> String {
+            let remaining = max(0, Int(deadline.timeIntervalSince(now).rounded(.up)))
+            return String(format: "%d:%02d", remaining / 60, remaining % 60)
+        }
+    }
+
+    /// The `resultCode` values the portal uses, and how an answer is classified.
+    ///
+    /// `resultCode` is the portal's verdict on the request, not on the app: zero
+    /// means the action ran, 1100 means the token was refused and the session has
+    /// to be established again, anything else is a refusal about this request
+    /// (a taken App ID, a device it will not register) that carries its own
+    /// explanation.
+    public enum ResultCode {
+        public static let success = 0
+        public static let sessionExpired = 1100
+
+        public enum Verdict: Sendable, Equatable {
+            case success
+            case sessionExpired
+            case rejected(String)
+        }
+
+        /// Classifies one answer. A missing `resultCode` is treated as success:
+        /// some actions answer with only their payload, and inventing a failure
+        /// from an absent field would refuse work Apple accepted.
+        public static func verdict(
+            resultCode: Int?,
+            userMessage: String?,
+            fallbackMessage: String
+        ) -> Verdict {
+            guard let resultCode else { return .success }
+            if resultCode == success { return .success }
+            if resultCode == sessionExpired { return .sessionExpired }
+            return .rejected(userMessage ?? fallbackMessage)
+        }
+
+        /// Whether the answer is the session-expired refusal.
+        public static func isSessionExpired(_ code: Int?) -> Bool {
+            code == sessionExpired
+        }
+    }
+
+    /// One retry, and only one: a second attempt after a regenerated machine
+    /// identity still failing means the Apple ID token is what expired.
+    public static let sessionRefreshAttempts = 1
+
+    /// The client identity the `QH65B2` actions are issued for.
+    static let clientIdentifier = "XABBG36SBA"
+    /// The Xcode build line the portal expects beside the Anisette headers.
+    static let xcodeVersion = "27.0 (27A5218g)"
+    /// The Apple application the developer services recognise for this session.
+    static let appIdentifier = "com.apple.gs.xcode.auth"
+    static let baseURL = URL(string: "https://developerservices2.apple.com")!
+
+    private let client: any HTTPClient
+    private let maximumResponseBytes: Int64
+
+    public init(
+        client: any HTTPClient = URLSessionHTTPClient(),
+        maximumResponseBytes: Int64 = 4 * 1_024 * 1_024
+    ) {
+        self.client = client
+        self.maximumResponseBytes = maximumResponseBytes
+    }
+
+    // MARK: - Reads
+
+    /// Every device the team has registered.
+    public func devices(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> [Device] {
+        let response = try await perform(
+            action: "listDevices.action",
+            body: ["teamId": teamIdentifier],
+            session: session,
+            anisette: anisette)
+        let entries = response["devices"] as? [[String: Any]] ?? []
+        return entries.compactMap { entry in
+            guard let udid = entry["deviceNumber"] as? String, !udid.isEmpty else { return nil }
+            return Device(
+                udid: udid,
+                name: (entry["deviceName"] as? String)
+                    ?? (entry["name"] as? String) ?? "iOS Device",
+                deviceClass: (entry["deviceClass"] as? String)
+                    ?? (entry["deviceType"] as? String)
+                    ?? (entry["deviceModel"] as? String) ?? "")
+        }
+    }
+
+    /// Every App ID the team has registered. This is the number the free
+    /// account's ten-slot budget is spent against.
+    public func appIDs(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> [AppID] {
+        let response = try await perform(
+            action: "listAppIds.action",
+            body: ["teamId": teamIdentifier],
+            session: session,
+            anisette: anisette)
+        let entries = response["appIds"] as? [[String: Any]] ?? []
+        return entries.compactMap { entry in
+            guard let identifier = entry["identifier"] as? String else { return nil }
+            return AppID(
+                appIDID: (entry["appIdId"] as? String) ?? identifier,
+                identifier: identifier,
+                name: (entry["name"] as? String) ?? identifier)
+        }
+    }
+
+    // MARK: - Writes
+
+    /// Registers a device, or leaves an existing registration alone.
+    ///
+    /// The portal has no idempotent upsert, so the list is read first: a second
+    /// `addDevice` for the same UDID is refused and would otherwise look like a
+    /// failure to the caller.
+    @discardableResult
+    public func registerDevice(
+        udid: String,
+        name: String,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> Bool {
+        let normalizedUDID = Self.normalizedUDID(udid)
+        guard Self.isUsableUDID(normalizedUDID) else {
+            throw Failure.invalidInput("\"\(udid)\" is not a device UDID the portal will accept.")
+        }
+        let registered = try await devices(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        guard !registered.contains(where: {
+            Self.normalizedUDID($0.udid) == normalizedUDID
+        }) else { return false }
+
+        let safeName = Self.portalSafeName(name, fallback: "iPhone")
+        _ = try await perform(
+            action: "addDevice.action",
+            body: [
+                "teamId": teamIdentifier,
+                "deviceNumber": normalizedUDID,
+                "name": safeName,
+            ],
+            session: session,
+            anisette: anisette)
+        return true
+    }
+
+    /// Registers an App ID, spending one of the ten weekly slots.
+    @discardableResult
+    public func registerAppID(
+        identifier: String,
+        name: String,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> AppID {
+        let normalized = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard BundleIdentifierPolicy.isValid(normalized) else {
+            throw Failure.invalidInput("\"\(identifier)\" is not a reverse-DNS bundle identifier.")
+        }
+        let existing = try await appIDs(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        if let match = existing.first(where: { $0.identifier == normalized }) { return match }
+
+        // Ten new App IDs per rolling week is a hard limit, and the portal
+        // answers a full account with a sentence that names no remedy. The
+        // ledger refuses first so the caller can say what ran out and when it
+        // clears; a re-sign of an existing App ID returned above and costs
+        // nothing.
+        try AppleIDAppIDUsageLedger.requireCreationCapacity(teamIdentifier: teamIdentifier)
+
+        let response = try await perform(
+            action: "addAppId.action",
+            body: [
+                "teamId": teamIdentifier,
+                "identifier": normalized,
+                "name": Self.portalSafeName(name, fallback: "Sideloaded App"),
+            ],
+            session: session,
+            anisette: anisette)
+        AppleIDAppIDUsageLedger.recordCreated(
+            bundleIdentifier: normalized, teamIdentifier: teamIdentifier)
+        let entry = response["appId"] as? [String: Any]
+        return AppID(
+            appIDID: (entry?["appIdId"] as? String) ?? normalized,
+            identifier: normalized,
+            name: (entry?["name"] as? String) ?? name)
+    }
+
+    /// Revokes one certificate the account issued.
+    ///
+    /// The free-account allowance is limited in certificates as well as App IDs,
+    /// and the portal refuses a *new* certificate once the allowance is spent
+    /// with a sentence that names no remedy. Revoking the old one from here is
+    /// that remedy, so the screen can offer it next to the certificate.
+    @discardableResult
+    public func revokeCertificate(
+        certificateID: String,
+        serialNumber: String? = nil,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> Bool {
+        let normalized = certificateID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else {
+            throw Failure.invalidInput("A certificate identifier is required to revoke it.")
+        }
+        var body: [String: Any] = [
+            "teamId": teamIdentifier,
+            "certificateId": normalized,
+        ]
+        if let serialNumber, !serialNumber.isEmpty {
+            body["serialNumber"] = serialNumber
+        }
+        let response = try await perform(
+            action: "revokeDevelopmentCert.action",
+            body: body,
+            session: session,
+            anisette: anisette)
+        // A successful revoke answers with the certificate it removed; a portal
+        // that answered 200 without a payload still means the request stood.
+        if let revoked = response["certificates"] as? [[String: Any]],
+            !revoked.isEmpty
+        {
+            return true
+        }
+        return response["resultCode"] == nil || (response["resultCode"] as? Int) == ResultCode.success
+    }
+
+    /// Downloads the seven-day development profile for one App ID.
+    ///
+    /// The profile is the portal's own CMS blob; it is returned unparsed so the
+    /// app's existing `ProvisioningProfile` verification decides whether it is
+    /// usable rather than this client trusting what it downloaded.
+    public func developmentProfile(
+        bundleIdentifier: String,
+        appName: String,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> Data {
+        let appID = try await registerAppID(
+            identifier: bundleIdentifier,
+            name: appName,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: teamIdentifier)
+        let response = try await perform(
+            action: "downloadTeamProvisioningProfile.action",
+            body: [
+                "teamId": teamIdentifier,
+                "appIdId": appID.appIDID,
+            ],
+            session: session,
+            anisette: anisette)
+        guard let profile = response["provisioningProfile"] as? [String: Any],
+            let encoded = profile["encodedProfile"] as? Data,
+            !encoded.isEmpty
+        else {
+            throw Failure.malformed("the answer carried no provisioning profile")
+        }
+        return encoded
+    }
+
+    // MARK: - Transport
+
+    /// One `QH65B2` action: XML-plist body, identity headers, plist answer.
+    func perform(
+        action: String,
+        body: [String: Any],
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle
+    ) async throws -> [String: Any] {
+        guard let url = URL(
+            string: "/services/QH65B2/ios/\(action)?clientId=\(Self.clientIdentifier)",
+            relativeTo: Self.baseURL)
+        else {
+            throw Failure.invalidInput("Invalid Apple Developer Portal endpoint.")
+        }
+        var payload = body
+        payload["clientId"] = Self.clientIdentifier
+        payload["protocolVersion"] = "QH65B2"
+        payload["requestId"] = UUID().uuidString.uppercased()
+
+        let xmlBody: Data
+        do {
+            xmlBody = try PropertyListSerialization.data(
+                fromPropertyList: payload, format: .xml, options: 0)
+        } catch {
+            throw Failure.invalidInput("The request body could not be encoded.")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = xmlBody
+        request.timeoutInterval = 30
+        for (name, value) in Self.headers(session: session, anisette: anisette) {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+
+        // A busy portal is remembered process-wide: sending another request
+        // during the pause is what keeps a shed in place, so it is refused here
+        // before the network is touched at all.
+        if let deadline = await ServiceBusyCooldown.shared.deadline() {
+            throw Failure.serviceBusy(until: deadline)
+        }
+
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await client.data(
+                for: request, maximumSize: maximumResponseBytes)
+        } catch {
+            throw Failure.transport(error.localizedDescription)
+        }
+        // The diagnostic screen shows these two facts for every call: the status
+        // the portal returned and the verdict it put in the body. Neither carries
+        // a token, so both can be logged verbatim.
+        StoreLog.shared.info("portal", "\(action) → HTTP \(response.statusCode)")
+        guard (200..<300).contains(response.statusCode) else {
+            if response.statusCode == 503 || response.statusCode == 429 {
+                let requested = ServiceBusyCooldown.retryAfterSeconds(
+                    from: response.value(forHTTPHeaderField: "Retry-After"))
+                let deadline = await ServiceBusyCooldown.shared.pause(requested: requested)
+                StoreLog.shared.notice("portal", "\(action) → HTTP \(response.statusCode); paused until \(deadline)")
+                throw Failure.serviceBusy(until: deadline)
+            }
+            throw Failure.rejected(
+                "The developer portal answered HTTP \(response.statusCode) for \(action).")
+        }
+        await ServiceBusyCooldown.shared.resume()
+
+        let parsed: Any
+        do {
+            parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        } catch {
+            throw Failure.malformed("the answer was not a property list")
+        }
+        guard let dictionary = parsed as? [String: Any] else {
+            throw Failure.malformed("the answer was not a dictionary")
+        }
+        let resultCode = dictionary["resultCode"] as? Int
+        StoreLog.shared.log(
+            ResultCode.isSessionExpired(resultCode) ? .notice : (resultCode == 0 ? .debug : .error),
+            category: "portal",
+            "\(action) → resultCode \(resultCode.map { String($0) } ?? "none")")
+        switch ResultCode.verdict(
+            resultCode: resultCode,
+            userMessage: (dictionary["userString"] as? String)
+                ?? (dictionary["resultString"] as? String),
+            fallbackMessage: "The developer portal refused \(action) with code \(resultCode ?? -1)."
+        ) {
+        case .success: return dictionary
+        case .sessionExpired: throw Failure.sessionExpired
+        case .rejected(let detail): throw Failure.rejected(detail)
+        }
+    }
+
+    /// The identity headers a `QH65B2` action is signed with.
+    ///
+    /// The Anisette machine headers have to travel with the exact client identity
+    /// they were generated for, so the client info and user agent come from the
+    /// bundle rather than a constant.
+    static func headers(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle
+    ) -> [String: String] {
+        var headers = anisette.headers
+        headers["Content-Type"] = "text/x-xml-plist"
+        headers["Accept"] = "text/x-xml-plist"
+        headers["User-Agent"] = anisette.userAgent
+        headers["X-MMe-Client-Info"] = anisette.clientInfo
+        headers["X-Xcode-Version"] = xcodeVersion
+        headers["X-Apple-App-Info"] = appIdentifier
+        headers["X-Apple-I-Identity-Id"] = session.portalCredentials.accountIdentifier.adsid
+        // GrandSlam returns the opaque token; the portal expects it raw.
+        headers["X-Apple-GS-Token"] = session.portalCredentials.developerToken
+        headers["Accept-Language"] = "en-us"
+        return headers
+    }
+
+    // MARK: - Validation
+
+    static func normalizedUDID(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    }
+
+    static func isUsableUDID(_ value: String) -> Bool {
+        guard (16...128).contains(value.count) else { return false }
+        return value.allSatisfy { character in
+            character.isASCII && (character.isHexDigit || character == "-")
+        }
+    }
+
+    /// The portal accepts letters, digits and spaces in a display name.
+    static func portalSafeName(_ value: String, fallback: String) -> String {
+        let cleaned = value.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) || $0 == " "
+        }
+        let text = String(String.UnicodeScalarView(cleaned))
+            .trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? fallback : text
+    }
+}

@@ -151,7 +151,8 @@ actor LibraryListQueryService {
         calendar: Calendar = .current
     ) -> [LibraryEntry] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = Key(revision: revision, sort: sort, filter: filter, query: term,
+        let key = Key(
+            revision: revision, sort: sort, filter: filter, query: term,
             day: calendar.startOfDay(for: now))
         if let cached = cache[key] { return cached }
 
@@ -188,9 +189,10 @@ actor LibraryListQueryService {
             }
         }
 
-        let positions = Dictionary(uniqueKeysWithValues: sorted.enumerated().map {
-            ($0.element.bundleIdentifier, $0.offset)
-        })
+        let positions = Dictionary(
+            uniqueKeysWithValues: sorted.enumerated().map {
+                ($0.element.bundleIdentifier, $0.offset)
+            })
         let organized = sorted.sorted { lhs, rhs in
             if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
             if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
@@ -211,7 +213,7 @@ actor LibraryListQueryService {
     /// diagnostics and signing material are deliberately not indexed.
     private func matches(_ entry: LibraryEntry, term: String) -> Bool {
         guard !term.isEmpty else { return true }
-        let values = [
+        let values: [String] = [
             entry.name, entry.bundleIdentifier, entry.versionString,
             entry.installedVersionString, entry.signedWith,
             entry.sourceProvenance?.appRecordID, entry.sourceProvenance?.version,

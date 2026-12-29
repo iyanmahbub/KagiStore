@@ -12,6 +12,13 @@ private struct StoredPairingVault: Codable, Sendable {
     let preferredUDID: String?
 }
 
+/// A stored record and the reasons it cannot be used, for the screen that lists it.
+struct PairingRecordAttention: Identifiable, Sendable {
+    let record: PairingRecord
+    let issues: [PairingKeySetAudit.Issue]
+    var id: String { record.id }
+}
+
 private struct PairingStoreLoadResult: Sendable {
     let records: [PairingRecord]
     let errorMessage: String?
@@ -101,17 +108,53 @@ private enum PairingStoreLoader {
 final class PairingStore: ObservableObject {
     @Published private(set) var records: [PairingRecord] = []
     @Published var errorMessage: String?
+
+    /// The next step for the current message, when one can be named.
+    ///
+    /// Computed rather than stored: `errorMessage` is written from a dozen
+    /// places, and a second piece of state that could drift away from it would
+    /// be worse than none at all.
+    var errorRemedy: String? {
+        errorMessage.flatMap(AccountFailureRemedy.guidance(for:))
+    }
     @Published private(set) var pendingReplacement: PairingRecord?
+    /// What KagiStore knows about devices, derived from the credentials it holds.
+    ///
+    /// Not persisted on purpose: it is rebuilt from the vault whenever the records
+    /// change, so the two cannot end up telling different stories about which devices
+    /// exist. Connection evidence lives only as long as the app's memory, which is
+    /// honest — no session has ever confirmed anything, so there is nothing to keep.
+    @Published private(set) var deviceRegistry = DeviceRegistry()
+    /// What the last reconciliation changed, for callers that want to say so.
+    @Published private(set) var deviceChanges: DeviceRegistry.Reconciliation?
+    /// Devices still listed although their last pairing credential is gone.
+    @Published private(set) var deviceNotice: String?
+    /// What the key-set audit said about each record it examined, keyed by record.
+    ///
+    /// Only records whose original bytes were available are audited, which in practice
+    /// means the ones imported in this session: a restored record's stored payload is a
+    /// re-encoding, and reporting a re-encoding's shape as the device's would be a
+    /// diagnosis of the wrong bytes. An unaudited record is unknown, not bad.
+    @Published private(set) var recordAudits: [String: PairingKeySetAudit.Report] = [:]
     private var replacementTargetID: String?
 
     private let vault: CredentialVault
     private let legacyFileURL: URL
     private let vaultKey = CertificateVaultKeys.pairingRecords
+    /// Called after the preferred record changes and has been persisted, so the
+    /// single-device identifier older builds used follows the current selection.
+    /// It runs only on a successful write; a failed write leaves it untouched.
+    private let onSelectionChanged: ((PairingRecord?) -> Void)?
     private var didLoad = false
     private var isLoading = false
 
-    init(fileURL: URL? = nil, vault: CredentialVault) {
+    init(
+        fileURL: URL? = nil,
+        vault: CredentialVault,
+        onSelectionChanged: ((PairingRecord?) -> Void)? = nil
+    ) {
         self.vault = vault
+        self.onSelectionChanged = onSelectionChanged
         self.legacyFileURL =
             fileURL
             ?? AppEnvironment.workspaceDirectory
@@ -134,6 +177,7 @@ final class PairingStore: ObservableObject {
         }.value
         records = result.records
         errorMessage = result.errorMessage
+        reconcileDevices()
         isLoading = false
         didLoad = result.errorMessage == nil
         if errorMessage != nil {
@@ -159,6 +203,7 @@ final class PairingStore: ObservableObject {
             try vault.store(data, forKey: vaultKey)
             errorMessage = nil
             didLoad = true
+            onSelectionChanged?(records.first)
             return true
         } catch {
             errorMessage = "Pairing data could not be saved to the device Keychain."
@@ -190,6 +235,9 @@ final class PairingStore: ObservableObject {
         do {
             let record = try PairingRecord.importPlist(data, origin: url.lastPathComponent)
             errorMessage = nil
+            if let report = try? PairingKeySetAudit.audit(data) {
+                recordAudits[record.id] = report
+            }
             if let existing = records.first(where: { $0.id == record.id }) {
                 guard existing.payload != record.payload else {
                     errorMessage = "This exact pairing credential is already stored."
@@ -205,6 +253,8 @@ final class PairingStore: ObservableObject {
             records.append(record)
             if !persist() {
                 records = previous
+            } else {
+                reconcileDevices()
             }
         } catch {
             errorMessage = "The selected file is not a valid pairing record."
@@ -227,7 +277,7 @@ final class PairingStore: ObservableObject {
         replacementTargetID = nil
         let previous = records
         records[index] = candidate
-        if !persist() { records = previous }
+        if persist() { reconcileDevices() } else { records = previous }
     }
 
     func cancelReplacement() {
@@ -240,10 +290,11 @@ final class PairingStore: ObservableObject {
         try? record.exportPlist()
     }
 
+    /// Deletes a credential and brings the device list in line with what is left.
     func remove(id: String) {
         let previous = records
         records.removeAll { $0.id == id }
-        if !persist() { records = previous }
+        if persist() { reconcileDevices() } else { records = previous }
     }
 
     func setPreferred(_ record: PairingRecord) {
@@ -251,6 +302,79 @@ final class PairingStore: ObservableObject {
         let previous = records
         let match = records.remove(at: index)
         records.insert(match, at: 0)
-        if !persist() { records = previous }
+        if persist() {
+            reconcileDevices()
+            selectDevice(forRecord: record)
+        } else {
+            records = previous
+        }
+    }
+
+    /// A record whose key set cannot support an authenticated session.
+    ///
+    /// This is a statement about the bytes that were imported, not about the device and
+    /// not about whether a session could be opened — KagiStore has no transport here to
+    /// open one with. It exists so a record that could never work is not silently kept
+    /// looking identical to one that might.
+    func isUnusable(_ record: PairingRecord) -> Bool {
+        guard let report = recordAudits[record.id] else { return false }
+        return !report.isUsable
+    }
+
+    /// Records that were examined and found unusable, with the reasons to show.
+    var recordsNeedingAttention: [PairingRecordAttention] {
+        records.compactMap { record in
+            guard let report = recordAudits[record.id], !report.isUsable else { return nil }
+            return PairingRecordAttention(record: record, issues: report.issues)
+        }
+    }
+
+    // MARK: - Device registry
+
+    /// The credentials as a vault, for reconciliation. Derived, never stored twice.
+    private var pairingVault: PairingVault {
+        PairingVault(records: records, preferredUDID: records.first?.deviceUDID)
+    }
+
+    /// Rebuilds the device list from the credentials actually held.
+    ///
+    /// Called after every change to the records — import, replacement, deletion,
+    /// selection — because those are exactly the moments at which a device list can
+    /// start describing devices that no longer have a credential behind them.
+    func reconcileDevices() {
+        let live = Set(records.map(\.id))
+        recordAudits = recordAudits.filter { live.contains($0.key) }
+        var registry = deviceRegistry
+        let changes = registry.synchronize(with: pairingVault)
+        let previousActive = deviceRegistry.activeID
+        deviceRegistry = registry
+        if let previousActive, registry.device(id: previousActive) == nil {
+            deviceRegistry.select(id: registry.connectable.first?.id ?? registry.devices.first?.id ?? "")
+        }
+        deviceChanges = changes
+        let lost = changes.devicesWithoutCredentials.compactMap { registry.device(id: $0)?.name }
+        deviceNotice = lost.isEmpty
+            ? nil
+            : "No pairing credential is held for \(lost.joined(separator: ", ")). Import a record to use the device again."
+    }
+
+    /// Chooses the device an install would target. Keeps the store's single source of
+    /// truth: the registry, not the view.
+    @discardableResult
+    func selectDevice(id: String) -> Bool {
+        var registry = deviceRegistry
+        guard registry.select(id: id) else { return false }
+        deviceRegistry = registry
+        return true
+    }
+
+    /// The device that holds the credential the store prefers.
+    private func selectDevice(forRecord record: PairingRecord) {
+        let transport: DeviceRegistry.Transport =
+            record.format == .lockdown ? .lockdown : .remotePairing
+        let id = "\(transport.rawValue):\(record.deviceUDID)"
+        if deviceRegistry.device(id: id) != nil {
+            _ = selectDevice(id: id)
+        }
     }
 }

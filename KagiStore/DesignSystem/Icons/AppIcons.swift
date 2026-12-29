@@ -16,6 +16,10 @@ enum AppIcons {
     static let settings = "gearshape"
     static let search = "magnifyingglass"
     static let importPackage = "square.and.arrow.down"
+    /// The Games tab. `rocket.fill` is the glyph Apple's own App Store uses for
+    /// Games, so the tab reads as the same destination rather than as a rocket
+    /// someone drew.
+    static let games = "rocket.fill"
 
     static func category(_ category: AppCategory) -> String {
         switch category {

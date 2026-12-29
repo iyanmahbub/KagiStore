@@ -54,14 +54,32 @@ final class AppStoreConnectAPITests: XCTestCase {
         try store.save(apiKey)
         let restored = try store.load()
         let fixedTime = Date(timeIntervalSince1970: 1_800_000_000)
-        XCTAssertEqual(try apiKey.bearerToken(now: fixedTime), try restored.bearerToken(now: fixedTime))
+        // ECDSA signs with a fresh nonce each time, so two tokens never match
+        // byte for byte. What the round trip has to preserve is the key: the
+        // restored key signs the same header and claims, and its signature
+        // verifies against the original public key.
+        let originalParts = try apiKey.bearerToken(now: fixedTime).split(separator: ".")
+        let restoredParts = try restored.bearerToken(now: fixedTime).split(separator: ".")
+        XCTAssertEqual(originalParts.count, 3)
+        XCTAssertEqual(restoredParts.count, 3)
+        XCTAssertEqual(originalParts[0], restoredParts[0], "the same header")
+        XCTAssertEqual(originalParts[1], restoredParts[1], "the same claims")
+        let restoredSignature = try XCTUnwrap(
+            decodeBase64URL(String(restoredParts[2])))
+        XCTAssertTrue(
+            key.publicKey.isValidSignature(
+                try P256.Signing.ECDSASignature(rawRepresentation: restoredSignature),
+                for: Data("\(restoredParts[0]).\(restoredParts[1])".utf8)),
+            "the restored key must sign for the same identity")
         XCTAssertFalse(apiKey.debugDescription.contains("BEGIN PRIVATE KEY"))
         try store.remove()
         XCTAssertThrowsError(try store.load())
     }
 
     func testDeviceRegistrationReusesExactExistingUDID() async throws {
-        let existing = Data(#"{"data":[{"id":"device-resource-1","type":"devices","attributes":{"name":"My Phone","udid":"0123456789ABCDEF0123456789ABCDEF","platform":"IOS","status":"ENABLED"}}]}"#.utf8)
+        let existing = Data(
+            #"{"data":[{"id":"device-resource-1","type":"devices","attributes":{"name":"My Phone","udid":"0123456789ABCDEF0123456789ABCDEF","platform":"IOS","status":"ENABLED"}}]}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, existing)])
         let api = try makeAPI(transport: transport)
         let device = try await api.registerDevice(
@@ -69,14 +87,17 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(device.id, "device-resource-1")
         XCTAssertEqual(transport.requests.count, 1, "existing devices must not use a create call")
         XCTAssertEqual(transport.requests.first?.httpMethod, "GET")
-        XCTAssertTrue(transport.requests.first?.url?.absoluteString.contains("filter%5Budid%5D=") == true
-            || transport.requests.first?.url?.absoluteString.contains("filter[udid]=") == true)
+        XCTAssertTrue(
+            transport.requests.first?.url?.absoluteString.contains("filter%5Budid%5D=") == true
+                || transport.requests.first?.url?.absoluteString.contains("filter[udid]=") == true)
         XCTAssertTrue(transport.requests.first?.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true)
     }
 
     func testDeviceRegistrationPostsJSONAPIAndRejectsInvalidResponse() async throws {
         let absent = Data(#"{"data":[]}"#.utf8)
-        let created = Data(#"{"data":{"id":"device-resource-2","type":"devices","attributes":{"name":"QA phone","udid":"0123456789ABCDEF0123456789ABCDEF","platform":"IOS","status":"ENABLED"}}}"#.utf8)
+        let created = Data(
+            #"{"data":{"id":"device-resource-2","type":"devices","attributes":{"name":"QA phone","udid":"0123456789ABCDEF0123456789ABCDEF","platform":"IOS","status":"ENABLED"}}}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, absent), (201, created)])
         let api = try makeAPI(transport: transport)
         let registered = try await api.registerDevice(
@@ -97,7 +118,9 @@ final class AppStoreConnectAPITests: XCTestCase {
 
     func testBundleIdentifierRegistrationUsesExactJSONAPIResourceAndIsIdempotent() async throws {
         let absent = Data(#"{"data":[]}"#.utf8)
-        let created = Data(#"{"data":{"id":"bundle-resource-7","type":"bundleIds","attributes":{"identifier":"com.example.tool","name":"Example Tool","platform":"IOS"}}}"#.utf8)
+        let created = Data(
+            #"{"data":{"id":"bundle-resource-7","type":"bundleIds","attributes":{"identifier":"com.example.tool","name":"Example Tool","platform":"IOS"}}}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, absent), (201, created)])
         let api = try makeAPI(transport: transport)
         let bundleID = try await api.registerBundleIdentifier(
@@ -107,8 +130,9 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2)
         let get = try XCTUnwrap(transport.requests.first)
         XCTAssertEqual(get.httpMethod, "GET")
-        XCTAssertTrue(get.url?.absoluteString.contains("filter%5Bidentifier%5D=com.example.tool") == true
-            || get.url?.absoluteString.contains("filter[identifier]=com.example.tool") == true)
+        XCTAssertTrue(
+            get.url?.absoluteString.contains("filter%5Bidentifier%5D=com.example.tool") == true
+                || get.url?.absoluteString.contains("filter[identifier]=com.example.tool") == true)
         let post = try XCTUnwrap(transport.requests.last)
         XCTAssertEqual(post.httpMethod, "POST")
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(post.httpBody)) as? [String: Any])
@@ -121,7 +145,9 @@ final class AppStoreConnectAPITests: XCTestCase {
     }
 
     func testBundleIdentifierRegistrationReturnsExistingResourceWithoutDuplicateCreate() async throws {
-        let existing = Data(#"{"data":[{"id":"bundle-resource-8","type":"bundleIds","attributes":{"identifier":"com.example.existing","name":"Existing App","platform":"IOS"}}]}"#.utf8)
+        let existing = Data(
+            #"{"data":[{"id":"bundle-resource-8","type":"bundleIds","attributes":{"identifier":"com.example.existing","name":"Existing App","platform":"IOS"}}]}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, existing)])
         let api = try makeAPI(transport: transport)
         let bundleID = try await api.registerBundleIdentifier(
@@ -133,7 +159,9 @@ final class AppStoreConnectAPITests: XCTestCase {
 
     func testBundleIdentifierRegistrationRecoversConcurrentCreateConflict() async throws {
         let absent = Data(#"{"data":[]}"#.utf8)
-        let existing = Data(#"{"data":[{"id":"bundle-resource-9","type":"bundleIds","attributes":{"identifier":"com.example.race","name":"Raced App","platform":"IOS"}}]}"#.utf8)
+        let existing = Data(
+            #"{"data":[{"id":"bundle-resource-9","type":"bundleIds","attributes":{"identifier":"com.example.race","name":"Raced App","platform":"IOS"}}]}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, absent), (409, Data()), (200, existing)])
         let api = try makeAPI(transport: transport)
         let bundleID = try await api.registerBundleIdentifier(
@@ -144,7 +172,9 @@ final class AppStoreConnectAPITests: XCTestCase {
 
     func testAppGroupsCapabilityUsesPublicCapabilityEndpointAndReportsExistingState() async throws {
         let absent = Data(#"{"data":[]}"#.utf8)
-        let enabled = Data(#"{"data":{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}}"#.utf8)
+        let enabled = Data(
+            #"{"data":{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}}"#.utf8
+        )
         let transport = StubASCTransport(responses: [(200, absent), (201, enabled)])
         let api = try makeAPI(transport: transport)
         let capability = try await api.enableAppGroupsCapability(bundleIDResourceID: "bundle-resource-7")
@@ -163,7 +193,9 @@ final class AppStoreConnectAPITests: XCTestCase {
     }
 
     func testAppGroupsCapabilityDoesNotPostWhenAlreadyEnabled() async throws {
-        let existing = Data(#"{"data":[{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}]}"#.utf8)
+        let existing = Data(
+            #"{"data":[{"id":"capability-1","type":"bundleIdCapabilities","attributes":{"capabilityType":"APP_GROUPS","settings":[]}}]}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, existing)])
         let api = try makeAPI(transport: transport)
         let capability = try await api.enableAppGroupsCapability(bundleIDResourceID: "bundle-resource-7")
@@ -204,11 +236,13 @@ final class AppStoreConnectAPITests: XCTestCase {
     }
 
     func testAPIKeyValidationRejectsMalformedIdentifiersAndPEM() {
-        XCTAssertThrowsError(try AppStoreConnectAPIKey(
-            issuerID: "not-a-uuid", keyID: "1A2B3C4D5E", privateKeyPEM: "invalid"))
-        XCTAssertThrowsError(try AppStoreConnectAPIKey(
-            issuerID: "A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
-            keyID: "../secret", privateKeyPEM: "invalid"))
+        XCTAssertThrowsError(
+            try AppStoreConnectAPIKey(
+                issuerID: "not-a-uuid", keyID: "1A2B3C4D5E", privateKeyPEM: "invalid"))
+        XCTAssertThrowsError(
+            try AppStoreConnectAPIKey(
+                issuerID: "A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
+                keyID: "../secret", privateKeyPEM: "invalid"))
     }
 
     private func makeAPI(transport: StubASCTransport) throws -> AppStoreConnectAPI {

@@ -88,7 +88,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public init(
         appearance: Appearance = .system,
         refreshPolicy: RefreshPolicy = .automatic,
-        preferredChannel: InstallChannel = .tunnel,
+        preferredChannel: InstallChannel = .ota,
         identityPreference: IdentityPreference = .certificate,
         allowsCellularDownloads: Bool = false,
         verifiesDownloads: Bool = true,
@@ -103,7 +103,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         librarySort: LibrarySort = .added,
         enforcesDownloadLimit: Bool = true,
         expiryRecheckOnActive: Bool = true,
-        signingMode: SigningBackendSelection = .core,
+        signingMode: SigningBackendSelection = .auto,
         allowSigningFallback: Bool = false,
         activeSigningPresetID: UUID? = nil,
         signingPresets: [SigningPreset] = [],

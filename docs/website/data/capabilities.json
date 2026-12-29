@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "source": "KagiStoreKit/Sources/Installation/Diagnostics/CompanionCapabilityCatalogue.swift",
+  "note": "Generated from the app's own capability catalogue by scripts/capability_catalogue.py. Availability is the app's claim, not the site's: a workflow marked as needing a companion needs one, and a restricted one stays restricted. Do not edit by hand.",
+  "availability": {
+    "native": {
+      "title": "On this iPhone",
+      "detail": "Implemented in the app. No computer and no companion process."
+    },
+    "setupOnce": {
+      "title": "One setup step, then the phone",
+      "detail": "A file is made once on a computer; after it is imported the phone is enough."
+    },
+    "companion": {
+      "title": "Needs a companion",
+      "detail": "Needs a transport adapter or helper that this build does not ship; setup requirements are stated by the route."
+    },
+    "restricted": {
+      "title": "Not permitted here",
+      "detail": "iOS does not allow it for an app distributed this way."
+    }
+  },
+  "groups": [
+    "Install",
+    "Sources",
+    "Signing",
+    "Certificates",
+    "Refresh",
+    "Devices",
+    "Tools",
+    "Data"
+  ],
+  "counts": {
+    "native": 27,
+    "setupOnce": 1,
+    "companion": 5,
+    "restricted": 3
+  },
+  "workflows": [
+    {
+      "id": "install-web-entry",
+      "title": "Install from the web without a computer",
+      "detail": "The site offers a route, the app performs it; the route's own limits apply.",
+      "group": "Install",
+      "availability": "native"
+    },
+    {
+      "id": "install-ipa-files",
+      "title": "Install an IPA from Files, a link or the share sheet",
+      "detail": "Staged through the shared inbox and inspected before anything is signed.",
+      "group": "Install",
+      "availability": "native"
+    },
+    {
+      "id": "install-source-app",
+      "title": "Install an app from a source",
+      "detail": "A source row is downloaded only when it publishes a SHA-256.",
+      "group": "Install",
+      "availability": "native"
+    },
+    {
+      "id": "install-queue",
+      "title": "Queue several installs",
+      "detail": "One at a time, with progress and a reason for every stop.",
+      "group": "Install",
+      "availability": "native"
+    },
+    {
+      "id": "install-other-device",
+      "title": "Install onto a second iPhone from this one",
+      "detail": "Needs a paired second device and an authenticated session it does not share.",
+      "group": "Install",
+      "availability": "companion"
+    },
+    {
+      "id": "source-add-refresh",
+      "title": "Add, refresh and search sources",
+      "detail": "Coalesced refresh with a cache and conditional requests.",
+      "group": "Sources",
+      "availability": "native"
+    },
+    {
+      "id": "source-news",
+      "title": "Read news across every source",
+      "detail": "Ordered by publication date, duplicates collapsed.",
+      "group": "Sources",
+      "availability": "native"
+    },
+    {
+      "id": "source-import-bulk",
+      "title": "Import a list of sources in one go",
+      "detail": "A JSON or text list, validated per entry; failures are reported per line.",
+      "group": "Sources",
+      "availability": "native"
+    },
+    {
+      "id": "source-export",
+      "title": "Export sources to move elsewhere",
+      "detail": "A portable list, with no credentials in it.",
+      "group": "Sources",
+      "availability": "native"
+    },
+    {
+      "id": "sign-your-own",
+      "title": "Sign with your own certificate and profile",
+      "detail": "Certificate, profile and entitlements are checked before signing starts.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "sign-customize",
+      "title": "Change name, icon, identifier, version or entitlements",
+      "detail": "Applied before signing; the original package is left untouched.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "sign-tweaks",
+      "title": "Add or remove tweaks",
+      "detail": "Injected frameworks are listed and verified, never assumed loaded.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "sign-export",
+      "title": "Export a signed package",
+      "detail": "Export is a file, not an installation; nothing is marked installed.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "sign-batch",
+      "title": "Sign a batch of packages",
+      "detail": "Each item reports its own outcome; a failure does not hide a success.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "sign-per-app-account",
+      "title": "Choose the Apple ID per app",
+      "detail": "One default account and an override per bundle identifier; signing an account out drops the pins that named it.",
+      "group": "Signing",
+      "availability": "native"
+    },
+    {
+      "id": "cert-import-p12",
+      "title": "Import a .p12 with its profile",
+      "detail": "Stored in the Keychain; the private key never leaves the device.",
+      "group": "Certificates",
+      "availability": "native"
+    },
+    {
+      "id": "cert-create-free",
+      "title": "Create a certificate with a free Apple Account",
+      "detail": "Seven-day profiles, renewed from the app before they expire.",
+      "group": "Certificates",
+      "availability": "native"
+    },
+    {
+      "id": "cert-move-between-devices",
+      "title": "Move a certificate to another device",
+      "detail": "Exported deliberately by you, from the Keychain, one file at a time.",
+      "group": "Certificates",
+      "availability": "native"
+    },
+    {
+      "id": "cert-shared",
+      "title": "Use someone else's shared certificate",
+      "detail": "Refused: an unaudited shared certificate can be revoked for every user at once.",
+      "group": "Certificates",
+      "availability": "restricted"
+    },
+    {
+      "id": "refresh-in-place",
+      "title": "Renew profiles without reinstalling",
+      "detail": "Only the profile is renewed; the app and its data stay put.",
+      "group": "Refresh",
+      "availability": "native"
+    },
+    {
+      "id": "refresh-all",
+      "title": "Refresh everything before expiry",
+      "detail": "Runs in order, reports each app, and never changes a version.",
+      "group": "Refresh",
+      "availability": "native"
+    },
+    {
+      "id": "refresh-background",
+      "title": "Refresh while the app is closed",
+      "detail": "Scheduled by the system when it decides to grant the time; a missed run is not a failure.",
+      "group": "Refresh",
+      "availability": "native"
+    },
+    {
+      "id": "refresh-widget",
+      "title": "See the days left from the Home Screen",
+      "detail": "A snapshot written to the shared container, containing no credentials.",
+      "group": "Refresh",
+      "availability": "native"
+    },
+    {
+      "id": "device-pair",
+      "title": "Pair a device from the phone",
+      "detail": "The authenticated pairing transport is not implemented in this build; importing a pairing record only stores a credential.",
+      "group": "Devices",
+      "availability": "companion"
+    },
+    {
+      "id": "device-pairing-file",
+      "title": "Import a pairing file made on a computer",
+      "detail": "One setup step on a computer, then the phone is enough.",
+      "group": "Devices",
+      "availability": "setupOnce"
+    },
+    {
+      "id": "device-install-direct",
+      "title": "Install straight to a paired device",
+      "detail": "Direct installation is not implemented in this build: no authenticated Apple-device transport is available or device-verified.",
+      "group": "Devices",
+      "availability": "companion"
+    },
+    {
+      "id": "device-loopback",
+      "title": "Loopback tunnel through the device",
+      "detail": "Needs a tunnel provider this build does not ship; the handoff route works without it.",
+      "group": "Devices",
+      "availability": "companion"
+    },
+    {
+      "id": "tools-jit",
+      "title": "Enable JIT for an app",
+      "detail": "Only where the system permits it; an app cannot grant itself the entitlement.",
+      "group": "Tools",
+      "availability": "restricted"
+    },
+    {
+      "id": "tools-location",
+      "title": "Preview a GPX route",
+      "detail": "Local simulation for development, not a device-wide override.",
+      "group": "Tools",
+      "availability": "native"
+    },
+    {
+      "id": "tools-inspect",
+      "title": "Inspect a package before signing",
+      "detail": "Bundle, versions, architectures, entitlements, frameworks and profiles.",
+      "group": "Tools",
+      "availability": "native"
+    },
+    {
+      "id": "tools-diagnostics",
+      "title": "Read diagnostics in plain language",
+      "detail": "Every failure carries a cause and, when known, the next step.",
+      "group": "Tools",
+      "availability": "native"
+    },
+    {
+      "id": "tools-container",
+      "title": "Track guest containers",
+      "detail": "Descriptors only: this build does not execute a guest app.",
+      "group": "Tools",
+      "availability": "restricted"
+    },
+    {
+      "id": "tools-shell-host",
+      "title": "Run the storefront inside a shell app",
+      "detail": "Needs a shell host (Python or a terminal) that this build does not embed.",
+      "group": "Tools",
+      "availability": "companion"
+    },
+    {
+      "id": "data-backup",
+      "title": "Back up library state",
+      "detail": "Metadata and lineage only; credentials stay in the Keychain.",
+      "group": "Data",
+      "availability": "native"
+    },
+    {
+      "id": "data-restore",
+      "title": "Restore a backup",
+      "detail": "Refuses a backup whose digests do not match the files it names.",
+      "group": "Data",
+      "availability": "native"
+    },
+    {
+      "id": "data-history",
+      "title": "Keep an install and signing history",
+      "detail": "Append-only, with the evidence each row is based on.",
+      "group": "Data",
+      "availability": "native"
+    }
+  ]
+}

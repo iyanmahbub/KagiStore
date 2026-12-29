@@ -41,6 +41,7 @@ struct FeaturedView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
+            .kagiEnvironment()
         }
     }
 }

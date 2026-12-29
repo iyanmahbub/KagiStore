@@ -93,8 +93,8 @@ final class AppManagementResolverTests: XCTestCase {
             exactDevicePackageAvailable: true,
             isInLibrary: true,
             localPackageAvailable: true,
-            hasUpdate: true,
             signing: .required,
+            hasUpdate: true,
             hasSigningInputs: true,
             hasActivity: true,
             canRemoveFromLibrary: true,
@@ -106,10 +106,11 @@ final class AppManagementResolverTests: XCTestCase {
         let detailActions = AppManagementActionResolver.resolve(facts)
         XCTAssertEqual(storeActions, searchActions)
         XCTAssertEqual(searchActions, detailActions)
-        XCTAssertTrue(Set(detailActions.map(\.action)).isSuperset(of: [
-            .update, .redownload, .sign, .export, .inspectPackage,
-            .removeFromLibrary, .viewActivity, .viewSource,
-        ]))
+        XCTAssertTrue(
+            Set(detailActions.map(\.action)).isSuperset(of: [
+                .update, .redownload, .sign, .export, .inspectPackage,
+                .removeFromLibrary, .viewActivity, .viewSource,
+            ]))
         XCTAssertTrue(detailActions.first { $0.action == .removeFromLibrary }?.requiresConfirmation == true)
     }
 

@@ -35,6 +35,27 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !sourceStore.downloadRefusals.isEmpty {
+                    Section {
+                        ForEach(sourceStore.downloadRefusals) { refusal in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(refusal.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(refusal.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.danger)
+                                Text(refusal.remedy)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Dismiss") {
+                            sourceStore.dismissDownloadRefusals()
+                        }
+                    } header: {
+                        Text("Not downloaded")
+                    }
+                }
                 Section("Add a source") {
                     HStack {
                         TextField("https://example.com/feed.json", text: $newSourceURL)
@@ -75,6 +96,7 @@ struct SourcesView: View {
                     Section {
                         NavigationLink {
                             AnyView(SourceNewsView())
+                                .kagiEnvironment()
                         } label: {
                             Label("Source news", systemImage: "newspaper")
                         }
@@ -207,15 +229,18 @@ struct SourcesView: View {
             }
             .sheet(isPresented: $showDirectInstall) {
                 GitHubInstallSheet()
+                    .kagiEnvironment()
             }
             .sheet(isPresented: $showDiscovery) {
                 SourceDiscoveryView()
                     .environmentObject(sourceStore)
+                    .kagiEnvironment()
             }
             .sheet(item: $editingSource) { record in
                 SourceEditorSheet(record: record) { url, name in
                     await sourceStore.updateSource(id: record.feedURL, url: url, displayName: name)
                 }
+                .kagiEnvironment()
             }
             .confirmationDialog(
                 pendingRemovals.count == 1
@@ -402,6 +427,16 @@ private struct SourceRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            if let readiness = sourceStore.sourceReadiness[record.feedURL],
+                readiness.verdict != .empty
+            {
+                Text(readiness.summary)
+                    .font(.caption2)
+                    .foregroundStyle(
+                        readiness.canVerifyEveryPackage ? .secondary : Theme.warning)
+                    .accessibilityLabel(
+                        readiness.warning ?? "Every package in this source can be verified")
+            }
             HStack(spacing: 4) {
                 Image(systemName: originIcon)
                 Text(originLabel)

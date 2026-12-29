@@ -44,6 +44,7 @@ struct IPAInspectionView: View {
     @State private var thinnedURLsByDigest: [String: [String: URL]] = [:]
     @State private var thinningErrors: [String: String] = [:]
     private let initialPackageURLs: [URL]
+    @State private var manifestViewer: ManifestViewerTarget?
     @State private var didInspectInitialURL = false
     private let maximumInspectedPackages = 16
 
@@ -198,6 +199,7 @@ struct IPAInspectionView: View {
 
             ForEach(reports, id: \.packageSHA256) { report in
                 reportSection(report)
+                BundleDependencySection(report: report)
                 if let manifest = manifestsByDigest[report.packageSHA256] {
                     packageAnalysisSection(report, manifest: manifest)
                 } else if !isInspecting {
@@ -245,6 +247,9 @@ struct IPAInspectionView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
+        .sheet(item: $manifestViewer) { target in
+            PackageManifestView(report: target.report, manifest: target.manifest)
+        }
     }
 
     @ViewBuilder
@@ -257,6 +262,13 @@ struct IPAInspectionView: View {
                 fromByteCount: report.packageBytes, countStyle: .file))
             LabeledContent("SHA-256", value: report.packageSHA256)
                 .textSelection(.enabled)
+            Button {
+                manifestViewer = ManifestViewerTarget(
+                    report: report,
+                    manifest: manifestsByDigest[report.packageSHA256])
+            } label: {
+                Label("View manifest", systemImage: "doc.text.magnifyingglass")
+            }
             if let minimumOSVersion = report.minimumOSVersion {
                 LabeledContent("Minimum iOS", value: minimumOSVersion)
                 let compatibility = osCompatibility(required: minimumOSVersion)

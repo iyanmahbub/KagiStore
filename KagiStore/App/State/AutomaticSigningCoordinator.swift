@@ -51,7 +51,7 @@ final class AutomaticSigningCoordinator {
             workspaceDirectory: workspaceDirectory,
             deviceUDID: deviceUDID(),
             edits: options.installEdits,
-            injections: options.injections,
+            injections: [],
             injectionOptions: options.injectionOptions,
             appGroups: options.installAppGroups)
         let idempotencyKey = "auto-sign:\(resolved.path)"

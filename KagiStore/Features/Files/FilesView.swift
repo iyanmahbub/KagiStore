@@ -135,6 +135,7 @@ struct FilesView: View {
         ) {
             if let archiveURL {
                 ArchiveContentsSheet(url: archiveURL)
+                    .kagiEnvironment()
             }
         }
         .sheet(
@@ -826,6 +827,7 @@ private struct ArchiveContentsSheet: View {
             PackageEditWorkflowView(sourceURL: url)
                 .environmentObject(downloadStore)
                 .environmentObject(packageOptionsStore)
+                .kagiEnvironment()
         }
         .sheet(
             isPresented: Binding(
@@ -1050,6 +1052,7 @@ struct PackageEditWorkflowView: View {
                 NavigationStack {
                     IPAInspectionView(packageURL: exportedURL)
                 }
+                .kagiEnvironment()
             }
             .sheet(isPresented: Binding(
                 get: { showingFileBrowser },
@@ -1319,7 +1322,7 @@ struct PackageEditWorkflowView: View {
             await downloadStore.startBatchSigning(
                 from: [finalURL],
                 edits: packageOptionsStore.installEdits,
-                injections: packageOptionsStore.injections,
+                injections: libraryBundleIdentifier.map { packageOptionsStore.injections(forBundleIdentifier: $0) } ?? [],
                 injectionOptions: packageOptionsStore.injectionOptions,
                 appGroups: packageOptionsStore.installAppGroups,
                 entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
@@ -1700,6 +1703,7 @@ private struct WorkspacePropertyListEditor: View {
                         Section {
                             NavigationLink {
                                 WorkspaceTextEditor(url: url, root: root)
+                                    .kagiEnvironment()
                             } label: {
                                 Label("Open raw plist text", systemImage: "chevron.left.forwardslash.chevron.right")
                             }

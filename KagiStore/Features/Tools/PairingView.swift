@@ -34,6 +34,15 @@ struct PairingView: View {
                     Text("This build can manage pairing records and inspect local RemotePairing advertisements, but has no authenticated device-session transport. Discovery results are untrusted and cannot authorize installation. Use OTA handoff or IPA export for delivery.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    // The guide is where the four connection routes are written
+                    // out; a second copy here would drift from the site.
+                    if let loopbackGuide = PublishedGuides.loopbackURL {
+                        Link(destination: loopbackGuide) {
+                            Label("Connection routes and the loopback bridge", systemImage: "book")
+                                .font(.footnote)
+                        }
+                        .accessibilityIdentifier("pairing.guide.loopback")
+                    }
                 }
 
     }
@@ -63,6 +72,17 @@ struct PairingView: View {
                             Text("\(device.serviceType) · \(device.domain) · unverified advertisement")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            // The tag is evidence the address is the device this
+                            // phone paired with; its absence is shown too, because
+                            // a bare name is not an identity.
+                            Label(
+                                device.authTag == nil
+                                    ? "No authentication tag advertised"
+                                    : "Authentication tag advertised",
+                                systemImage: device.authTag == nil ? "questionmark.circle" : "checkmark.seal"
+                            )
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         }
                     }
                     Text("Bonjour discovery only observes a network advertisement. Verify the device through Apple pairing before trusting its identity.")

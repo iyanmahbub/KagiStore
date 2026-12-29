@@ -52,6 +52,14 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         setDisconnected()
     }
 
+    /// Reads the state without holding the lock across an await: the async
+    /// listing path calls this and nothing else touches the lock there.
+    private func currentState() -> DeviceLinkState {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedState
+    }
+
     private func setDisconnected() {
         lock.lock()
         storedState = .disconnected
@@ -63,9 +71,24 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         try requireAuthenticated(.installPackage, name: "app installation")
     }
 
-    public func installedApps() async throws -> [DeviceAppRecord] {
-        try requireAuthenticated(.listInstalledApps, name: "installed-app listing")
-        return []
+    public func installedApps() async -> DeviceAppListing {
+        let state = currentState()
+        let supported = capabilities.contains(.listInstalledApps)
+        // This adapter has no wire implementation, so there is nothing to ask.
+        // It must not answer with an empty list: that would read as "the device
+        // has no apps".
+        switch state {
+        case .ready(let udid):
+            guard supported else {
+                return .unavailable(
+                    .capabilityNotNegotiated, deviceUDID: udid, at: Date())
+            }
+            return .unavailable(.noSupportedTransport, deviceUDID: udid, at: Date())
+        case .failed:
+            return .unavailable(.noSupportedTransport, deviceUDID: nil, at: Date())
+        case .disconnected, .verifyingPairing, .openingTunnel, .negotiatingServices:
+            return .unavailable(.unauthenticated, deviceUDID: nil, at: Date())
+        }
     }
 
     public func renewProfile(bundleIdentifier: String) async throws -> Date {

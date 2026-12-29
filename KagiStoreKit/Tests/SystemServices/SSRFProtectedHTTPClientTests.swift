@@ -33,7 +33,7 @@ final class SSRFProtectedHTTPClientTests: XCTestCase {
 
     func testMixedPublicAndPrivateDNSAnswersFailBeforeConnecting() async throws {
         let resolver = TestPublicDNSResolver(answers: [
-            "mixed.example": [try ip("8.8.8.8"), try ip("10.1.2.3")],
+            "mixed.example": [try ip("8.8.8.8"), try ip("10.1.2.3")]
         ])
         let transactor = RecordingPinnedTransactor(replies: [.ok(Data("should-not-run".utf8))])
         let client = SSRFProtectedHTTPClient(resolver: resolver, transactor: transactor)
@@ -105,7 +105,7 @@ final class SSRFProtectedHTTPClientTests: XCTestCase {
             "metadata.example": [try ip("169.254.169.254")],
         ])
         let transactor = RecordingPinnedTransactor(replies: [
-            .redirect("https://metadata.example/latest/meta-data/"),
+            .redirect("https://metadata.example/latest/meta-data/")
         ])
         let client = SSRFProtectedHTTPClient(resolver: resolver, transactor: transactor)
 
@@ -182,7 +182,7 @@ final class SSRFProtectedHTTPClientTests: XCTestCase {
             XCTAssertEqual(error, .resolverFailure)
         }
 
-        let timeoutResolver = TestPublicDNSResolver(delay: .seconds(2), answers: [:])
+        let timeoutResolver = TestPublicDNSResolver(answers: [:], delay: .seconds(2))
         let timeoutClient = SSRFProtectedHTTPClient(
             resolver: timeoutResolver,
             transactor: RecordingPinnedTransactor(replies: []),
@@ -214,7 +214,11 @@ final class SSRFProtectedHTTPClientTests: XCTestCase {
         let cancelClient = SSRFProtectedHTTPClient(
             resolver: TestPublicDNSResolver(answers: ["cancel.example": [try ip("8.8.8.8")]]),
             transactor: cancelTransactor)
-        let pending = Task { try await cancelClient.data(for: get("https://cancel.example/feed")) }
+        // The request is built first: `get` is a method on the test case, and a
+        // task's closure may only capture values that can cross an isolation
+        // boundary, which the test case itself cannot.
+        let cancellableRequest = get("https://cancel.example/feed")
+        let pending = Task { try await cancelClient.data(for: cancellableRequest) }
         for _ in 0..<100 {
             if await cancelTransactor.callCount > 0 { break }
             try await Task.sleep(for: .milliseconds(2))

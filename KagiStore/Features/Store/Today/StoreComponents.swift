@@ -45,6 +45,14 @@ struct StoreAppRow: View {
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
+                    if let badge = entry.verificationBadge {
+                        StatusPill(
+                            text: badge,
+                            color: Theme.warning)
+                            .accessibilityLabel(
+                                "The newest version publishes no SHA-256, so it will not be "
+                                    + "downloaded")
+                    }
                     if entry.sources.count > 1 {
                         StatusPill(
                             text: "\(entry.sources.count) sources",
@@ -72,6 +80,7 @@ struct StoreAppRow: View {
 struct CategoryChip: View {
     let title: String
     let isSelected: Bool
+    var identifier: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -87,5 +96,12 @@ struct CategoryChip: View {
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
+        // Preserve the compact capsule visually while giving touch and pointer
+        // users a platform-sized target and exposing the active filter state.
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(identifier ?? "store.category.\(title)")
     }
 }

@@ -86,6 +86,7 @@ struct SourceDiscoveryView: View {
             .sheet(item: $selectedCandidate) { candidate in
                 DiscoveredSourceDetailView(candidate: candidate)
                     .environmentObject(sourceStore)
+                    .kagiEnvironment()
             }
         }
     }

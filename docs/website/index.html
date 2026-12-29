@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KagiStore — sources, signing and installation on your iPhone</title>
+<meta name="description" content="KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="KagiStore — sources, signing and installation on your iPhone">
+<meta property="og:description" content="KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KagiStore — sources, signing and installation on your iPhone">
+<meta name="twitter:description" content="KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" aria-current="page" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · Zero External Servers
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Overview section" data-section="overview">
+  <div class="shell section-nav-inner">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="compatibility.html">Compatibility</a>
+        <a href="security.html">Security</a>
+        <a href="terms.html">Terms</a>
+  </div>
+</nav>
+<main id="main">
+<section class="hero" id="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <p class="hero-trust-pill" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+        Direct Apple Authentication · Zero External Servers
+      </p>
+      <p class="eyebrow" data-branding-text="displayName">KagiStore</p>
+      <p class="hero-release" data-hero-release-wrap>
+        <span class="release-chip" data-hero-release>Version pending</span>
+        <span class="release-state" data-hero-release-state>Unverified</span>
+      </p>
+      <h1>Your sources, your certificates, <span class="grad">your device</span>.</h1>
+      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog, signs packages with the certificate you control, and installs on the iPhone itself — no subscription, no account of ours in the middle, no computer needed on iOS 27 or later.">
+        KagiStore merges the app feeds you choose into one catalog, signs packages with
+        the certificate you control, and installs on the iPhone itself — no subscription,
+        no account of ours in the middle, no computer needed on iOS 27 or later.
+      </p>
+      <div class="hero-actions cta-row">
+        <a class="button primary" href="#install" data-i18n="ctaInstall" data-i18n-fallback="Install on iPhone">Install on iPhone</a>
+        <a class="button ghost" id="download-ipa-btn" data-download-ipa href="download.html" data-i18n="ctaDownload" data-i18n-fallback="Download IPA">Download IPA</a>
+        <a class="button ghost" href="wizard.html" data-i18n="ctaWizard" data-i18n-fallback="Choose with the wizard">Choose with the wizard</a>
+        <button class="button ghost" type="button" data-add-source data-feed="app-repo.json">Add KagiStore source</button>
+      </div>
+      <p class="hero-fineprint" data-add-source-status role="status" aria-live="polite"></p>
+      <p class="hero-fineprint" id="release-status" data-release-status role="status" aria-live="polite">
+        Reading the published release&hellip;
+      </p>
+      <ul class="hero-chips">
+        <li class="hero-chip" data-i18n="chipBackends" data-i18n-fallback="4 signing backends"><strong>4</strong> signing backends</li>
+        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="0 computers needed on iOS 27"><strong>0</strong> computers needed on iOS 27</li>
+        <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="iOS 17.4 and later">iOS <strong>17.4</strong> and later</li>
+        <li class="hero-chip" data-i18n="chipVault" data-i18n-fallback="on-device AES-256 vault">on-device AES-256 vault</li>
+      </ul>
+      <ul class="hero-trust">
+        <li>
+          <strong>Official site</strong>
+          <span>iyanmahbub.github.io/KagiStore is the only place this installer is published.</span>
+        </li>
+        <li>
+          <strong>Your Apple ID stays with Apple</strong>
+          <span>It communicates directly with Apple from this device — never stored on external servers.</span>
+        </li>
+      </ul>
+      <div class="hero-qr" data-hero-qr hidden>
+        <div class="hero-qr-code" data-hero-qr-code></div>
+        <p>
+          On a computer? Point the camera here to open this page on the phone.
+        </p>
+      </div>
+      <p class="hero-fineprint">
+        Distribution is honest about what each path proves. Read
+        <a href="install.html#routes">which route fits your account</a> before you start.
+      </p>
+    </div>
+    <aside class="hero-aside">
+      <div class="phone-tabs" role="tablist" aria-label="App screens">
+        <button class="phone-tab" type="button" role="tab" id="phone-tab-storefront"
+          aria-controls="phone-panel-storefront" aria-selected="true" data-phone-stage="storefront">Storefront</button>
+        <button class="phone-tab" type="button" role="tab" id="phone-tab-backends"
+          aria-controls="phone-panel-backends" aria-selected="false" tabindex="-1" data-phone-stage="backends">Signing Backends</button>
+        <button class="phone-tab" type="button" role="tab" id="phone-tab-pairing"
+          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">No-PC Pairing</button>
+        <button class="phone-tab" type="button" role="tab" id="phone-tab-library"
+          aria-controls="phone-panel-library" aria-selected="false" tabindex="-1" data-phone-stage="library">Library</button>
+      </div>
+      <div class="phone-shell">
+        <div class="phone">
+          <div class="phone-island" aria-hidden="true"></div>
+          <div class="phone-screen">
+            <img id="phone-panel-storefront" data-phone-panel="storefront" role="tabpanel"
+              aria-labelledby="phone-tab-storefront"
+              src="assets/showcase/storefront.svg" alt="The KagiStore storefront: one row per app, merged from the sources you follow."
+              width="320" height="640" decoding="async">
+            <img id="phone-panel-backends" data-phone-panel="backends" role="tabpanel" hidden
+              aria-labelledby="phone-tab-backends"
+              src="assets/showcase/backends.svg" alt="The four signing backends: Auto, Core, Native and Standard."
+              width="320" height="640" decoding="async">
+            <img id="phone-panel-pairing" data-phone-panel="pairing" role="tabpanel" hidden
+              aria-labelledby="phone-tab-pairing"
+              src="assets/showcase/pairing.svg" alt="Pairing without a computer: a six-digit code on the device."
+              width="320" height="640" decoding="async">
+            <img id="phone-panel-library" data-phone-panel="library" role="tabpanel" hidden
+              aria-labelledby="phone-tab-library"
+              src="assets/showcase/library.svg" alt="The library: installed apps, signing backend and profile expiry."
+              width="320" height="640" decoding="async">
+          </div>
+        </div>
+      </div>
+      <p class="phone-caption" data-phone-caption>
+        One row per app, merged from the sources you follow, with the checksum shown
+        before the download starts.
+      </p>
+    </aside>
+  </div>
+  <nav class="container jump-bar" aria-label="On this page">
+    <span class="jump-bar-label">On this page</span>
+    <a href="#install">Install</a>
+    <a href="#features">Features</a>
+    <a href="#connectivity">Connectivity</a>
+    <a href="#tools">Tools</a>
+    <a href="#faq">FAQ</a>
+  </nav>
+</section>
+
+<section class="section" id="official">
+  <div class="shell">
+    <aside class="callout" id="official-sources">
+      <p class="eyebrow">Before anything else</p>
+      <h2>The only two sources that are this project</h2>
+      <p>
+        KagiStore is published from
+        <a href="https://iyanmahbub.github.io/KagiStore">iyanmahbub.github.io/KagiStore</a>
+        and
+        <a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">github.com/iyanmahbub/KagiStore</a>.
+        A profile, a package, a feed or a message from any other address is not
+        ours, whatever it claims.
+      </p>
+      <p>
+        <strong>Your Apple ID never leaves the device.</strong> It is used on this
+        iPhone to ask Apple for a signing certificate — the same request Xcode
+        makes, over Apple's own endpoint. No password, no session token and no
+        certificate private key is ever sent to this site, to the repository or
+        to any server of ours: there is no server of ours to send it to. The
+        bootstrapper starts a console on the device's own loopback address and
+        stops there.
+      </p>
+      <p class="fineprint">
+        Read <a href="account.html">what happens to your account</a> and
+        <a href="verify.html">how a package is checked</a> before you sign in.
+      </p>
+    </aside>
+  </div>
+</section>
+
+<section class="section alt" id="compatibility">
+  <div class="shell">
+    <p class="eyebrow">Compatibility</p>
+    <h2>Where your iOS version puts you</h2>
+    <p class="section-lead">
+      Pairing needs a trust file. iOS 27 and later can produce it on the device;
+      earlier releases need it once from a computer. Nothing below changes what
+      the app does — only how the first pairing starts.
+    </p>
+    <div class="table-wrap">
+      <table class="table">
+        <caption>First-time pairing by iOS release</caption>
+        <thead>
+          <tr><th scope="col">iOS release</th><th scope="col">What you need</th><th scope="col">What the app does</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">iOS 27 and later</th>
+            <td>Fully on-device. No computer at any point; pairing happens here.</td>
+            <td>Asks iOS for a pairing record, imports it, and signs and installs in the same pass.</td>
+          </tr>
+          <tr>
+            <th scope="row">iOS 26.4 – 26.x</th>
+            <td>One remote pairing file, created once on a computer or by a shell app.</td>
+            <td>Imports the file, then signs and installs on the device from then on.</td>
+          </tr>
+          <tr>
+            <th scope="row">iOS 17.4 – 26.3</th>
+            <td>One lockdown pairing file from a computer, created once.</td>
+            <td>Imports the <code>.mobiledevicepairing</code> file through the same gate and installs on the device.</td>
+          </tr>
+          <tr>
+            <th scope="row">Earlier than iOS 17.4</th>
+            <td>Nothing is offered. The build refuses before it starts.</td>
+            <td>Not supported: the APIs the installer needs do not exist there.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      A pairing file is a credential. KagiStore accepts one from a link, a file
+      import or a paste, shows you what it is, and waits for your confirmation
+      before it changes anything.
+    </p>
+  </div>
+</section>
+
+<span class="section-anchor" id="install"></span>
+<section class="section" id="steps">
+  <div class="shell">
+    <p class="eyebrow">Installation</p>
+    <h2 data-i18n="installTitle" data-i18n-fallback="Four steps, no computer">Four steps, no computer</h2>
+    <p class="section-lead">
+      On iOS 27 this is the whole procedure. On earlier releases, step 1 also
+      creates the pairing file a computer would otherwise have made.
+    </p>
+    <div class="ios-switch" role="group" aria-label="Your iOS version" data-ios-advice-buttons>
+      <button class="segment" type="button" data-ios-band="27" aria-pressed="true"
+        data-advice="iOS 27 or later: nothing here needs a second device. The phone asks iOS for its own pairing record, and every step below happens on the phone.">iOS 27+</button>
+      <button class="segment" type="button" data-ios-band="26" aria-pressed="false"
+        data-advice="iOS 26.4 to 26.x: make one remote pairing file first, on a computer or from a shell app, and import it here. Everything after that is on the phone.">iOS 26.4 – 26.x</button>
+      <button class="segment" type="button" data-ios-band="17" aria-pressed="false"
+        data-advice="iOS 17.4 to 26.3: import a lockdown pairing record once, made on a computer, through the same gate. Signing and installing then stay on the phone.">iOS 17.4 – 26.3</button>
+      <button class="segment" type="button" data-ios-band="old" aria-pressed="false"
+        data-advice="Earlier than iOS 17.4: this build refuses before it starts, because the APIs it needs do not exist on that release.">Below 17.4</button>
+    </div>
+    <p class="ios-advice" id="ios-advice-banner" role="status" aria-live="polite">
+      iOS 27 or later: nothing here needs a second device. The phone asks iOS for its
+      own pairing record, and every step below happens on the phone.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3 data-i18n="step1Title" data-i18n-fallback="Install a shell and a loopback client">Install a shell and a loopback client</h3>
+        <p>
+          Get <strong>a-Shell mini</strong> from the App Store — it gives you
+          <code>curl</code>, <code>sh</code> and a file sheet, with no jailbreak.
+          Then route the loopback bridge: the bridge forwards
+          <code>127.0.0.1:51820</code> on this device to <code>10.7.0.1:49152</code>,
+          which is the address the installer dials.
+        </p>
+        <div class="store-row">
+          <a class="store-button" href="https://apps.apple.com/app/a-shell-mini/id1543537943" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">a-Shell mini</span>
+          </a>
+          <a class="store-button" href="https://apps.apple.com/app/clash-mi/id6743051619" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">Clash Mi</span>
+          </a>
+          <a class="store-button" href="https://apps.apple.com/app/wireguard/id1441195209" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">WireGuard</span>
+          </a>
+        </div>
+        <p class="cta-row">
+          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
+          <a class="button small ghost" href="Loopback.conf" download>Download WireGuard Loopback.conf</a>
+          <a class="button small ghost" href="loopback.yaml" download>Download loopback.yaml</a>
+        </p>
+        <p class="fineprint">
+          The action button hands the profile to Clash Mi in one tap, named
+          <em>KagiStore Loopback</em>, and never overwrites a profile you already
+          have. Prefer WireGuard? Download <code>Loopback.conf</code> and import it
+          there. Full detail on <a href="loopback.html">the loopback page</a>.
+        </p>
+      </li>
+      <li>
+        <h3 data-i18n="step2Title" data-i18n-fallback="Turn on Developer Mode">Turn on Developer Mode</h3>
+        <p>
+          Open <strong>Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode</strong>,
+          switch it on, and restart when iOS asks. The toggle only appears after
+          KagiStore or a developer tool has been installed once, and iOS demands a
+          restart before it grants the entitlement.
+        </p>
+        <p class="fineprint">
+          On iOS 27 and later the switch appears by itself as soon as pairing
+          starts, so you may only need to confirm it. Developer Mode is what lets a
+          locally signed app run at all on iOS 16 and later: leaving it off produces
+          a launch failure, not a signing error.
+        </p>
+      </li>
+      <li>
+        <h3 data-i18n="step3Title" data-i18n-fallback="Run the bootstrapper, then sign in">Run the bootstrapper, then sign in</h3>
+        <p>Open a-Shell mini, paste this line, and press return:</p>
+        <pre class="code"><code id="kagiboot-command">curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh</code></pre>
+        <p class="cta-row">
+          <button class="button small primary" type="button" data-copy-target="#kagiboot-command">Copy the command</button>
+          <a class="button small ghost" href="kagiboot/install.sh">Read install.sh first</a>
+        </p>
+        <p>
+          It finds a runtime, starts a console on port <code>8848</code> of this
+          device — <code>127.0.0.1:8848</code> in the browser — and does nothing
+          else. Open that page, then:
+        </p>
+        <p>
+          Approve the <strong>PiP pairing</strong> prompt — a six-digit code, shown
+          small in the corner, that the console asks you to read back. Type the six
+          digits. That code is the pairing handshake; it is not your Apple ID and it
+          expires when the console closes.
+        </p>
+        <p>
+          Then sign in with your Apple ID inside KagiStore, choose
+          <code>KagiStore.ipa</code>, and let it sign. Pairing, the certificate and
+          the finished package are handed over automatically — there is no second
+          upload and no copy of the profile to email around.
+        </p>
+      </li>
+      <li>
+        <h3 data-i18n="step4Title" data-i18n-fallback="Trust the developer, then open the app">Trust the developer, then open the app</h3>
+        <p>
+          Open <strong>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management</strong>,
+          choose the developer entry that carries your Apple ID, tap
+          <strong>Trust</strong>, and confirm. Then open KagiStore from the home screen.
+        </p>
+        <p class="fineprint">
+          The developer entry is named after the certificate Apple issued to you,
+          not after this project. If the entry is missing, the signature did not
+          complete — see the error codes below.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section alt" id="routes">
+  <div class="shell">
+    <p class="eyebrow">Three ways in</p>
+    <h2>Pick the route that fits the phone in your hand</h2>
+    <p class="section-lead">
+      All three install the same app. They differ in who signs it and what has to be
+      on the device first.
+    </p>
+    <div class="grid three route-grid">
+      <article class="card route-card is-recommended">
+        <p class="route-tag">Recommended on iOS 27+</p>
+        <h3>No-PC terminal bootstrap</h3>
+        <p>
+          <code>kagiboot</code> runs in a-Shell mini, pairs this phone, and signs the
+          package with your own Apple ID. The certificate is yours: no third party
+          holds it, so no third party can revoke it.
+        </p>
+        <ul class="checks">
+          <li>No computer at any point on iOS 27 and later.</li>
+          <li>Pairing, signing and install happen on the device.</li>
+          <li>The certificate stays in the device-only keychain.</li>
+        </ul>
+        <p class="cta-row">
+          <a class="button small primary" href="install.html#steps">Follow the four steps</a>
+          <a class="button small ghost" href="bootstrapper.html">How kagiboot works</a>
+        </p>
+      </article>
+      <article class="card route-card">
+        <p class="route-tag">One tap, then trust</p>
+        <h3>Direct enterprise OTA install</h3>
+        <p>
+          iOS fetches the manifest, then the package, and installs it in place. The
+          install link appears as soon as a signed certificate is published for it —
+          never before, because a link with nothing behind it only wastes a tap.
+        </p>
+        <div class="ota-cards" data-ota-cards data-ota-source="ota/certificates.json">
+          <p class="notice" data-ota-empty>
+            No certificate is published yet. The bootstrap route below needs no
+            certificate from anyone else.
+          </p>
+        </div>
+        <ol class="checks">
+          <li>Press the install link from Safari on this iPhone.</li>
+          <li><code>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management</code></li>
+          <li>Trust the developer, then open KagiStore.</li>
+        </ol>
+        <p class="cta-row">
+          <a class="button small ghost" href="ota-install.html">OTA instructions</a>
+          <a class="button small ghost" href="manifest.plist" download>manifest.plist</a>
+        </p>
+        <p class="fineprint">
+          <code id="ota-link">itms-services://?action=download-manifest&amp;url=https://iyanmahbub.github.io/KagiStore/manifest.plist</code>
+        </p>
+        <p class="cta-row">
+          <button class="button small ghost" type="button" data-copy-target="#ota-link">Copy the OTA link</button>
+        </p>
+      </article>
+      <article class="card route-card">
+        <p class="route-tag">Use the client you already have</p>
+        <h3>Package plus repository source</h3>
+        <p>
+          Take the unsigned package, check its digest, and add the repository source
+          to the sideloading client you already use. A version appears in that source
+          only when a signed package with a verified SHA-256 is published.
+        </p>
+        <p class="fineprint">
+          Source address:
+          <code id="source-address">https://iyanmahbub.github.io/KagiStore/kagistore.json</code>
+        </p>
+        <p class="cta-row">
+          <button class="button small primary" type="button" data-copy-target="#source-address">Copy the source address</button>
+          <a class="button small ghost" href="kagistore.json" download>kagistore.json</a>
+        </p>
+        <p class="cta-row">
+          <a class="button small ghost" href="download.html" data-branding-text="downloadLabel">Download KagiStore.ipa</a>
+          <a class="button small ghost" href="verify.html">Verify SHA-256</a>
+        </p>
+        <p class="fineprint">
+          The verifier hashes the file inside the tab with WebCrypto. Nothing is
+          uploaded, and an unsigned package installs nothing until you sign it.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<span class="section-anchor" id="faq"></span>
+<section class="section" id="troubleshooting">
+  <div class="shell">
+    <p class="eyebrow">If something fails</p>
+    <h2 data-i18n="faqTitle" data-i18n-fallback="What the error codes mean">What the error codes mean</h2>
+    <p class="section-lead">
+      Tap the symptom you have. Each answer names the cause first, because the fix
+      depends on it.
+    </p>
+    <div class="faq">
+      <details open>
+        <summary>Apple sign-in fails with <code>-29004</code></summary>
+        <p>
+          Anisette data expired or was rejected while the certificate was requested.
+          KagiStore rotates the Anisette identity it uses — up to twenty per server —
+          and retries on its own.
+        </p>
+        <p>
+          If a second attempt fails the same way, reset the identity from
+          <em>Settings &rsaquo; Accounts &rsaquo; Anisette</em> and try again. The
+          code describes the identity Apple saw, not your password.
+        </p>
+      </details>
+      <details>
+        <summary>Signing fails with <code>-20970</code></summary>
+        <p>
+          iOS refused the signature: the certificate or the profile embedded in it
+          is not usable for this bundle. Re-import the <code>.p12</code> with its
+          password, or choose another certificate.
+        </p>
+        <p>
+          Delete the copy already installed on the device first. A stale profile is
+          read in preference to a fresh one, and the error repeats until it is gone.
+        </p>
+      </details>
+      <details>
+        <summary>The loopback connection is refused or drops</summary>
+        <p>
+          The bridge forwards <code>127.0.0.1:51820</code> on this device to
+          <code>10.7.0.1:49152</code>. If the profile is not active in your tunnel
+          client, nothing listens and the installer reports a connection failure.
+        </p>
+        <p>
+          Open the client, confirm the <em>KagiStore Loopback</em> profile is on,
+          then retry from <a href="loopback.html">the loopback page</a>. On the same
+          Wi-Fi you can skip the bridge entirely and use a direct link instead.
+        </p>
+      </details>
+      <details>
+        <summary>I have no Wi-Fi, or the two devices cannot see each other</summary>
+        <p>
+          Turn on <strong>Personal Hotspot</strong> on the iPhone that already has a
+          connection and join it from the other device, then use <em>Direct link</em>
+          in <a href="devices.html">Devices</a>. The app sweeps the subnet for
+          <code>_remotepairing._tcp</code> and matches the advertised authentication
+          tag before it connects.
+        </p>
+        <p>
+          A hotspot also works as a plain link when the local network is locked down,
+          and mobile data alone is enough on iOS 27 and later.
+        </p>
+      </details>
+      <details>
+        <summary>The free Apple ID refuses another App ID</summary>
+        <p>
+          A free Apple ID may register ten App IDs in seven days, extensions
+          included. KagiStore counts the slots you have used and shows the date the
+          oldest frees up.
+        </p>
+        <p>
+          Delete unused sideloaded apps to release identifiers, wait for the window
+          to roll over, or use a paid developer account.
+        </p>
+      </details>
+    </div>
+    <p class="fineprint">
+      More in <a href="help.html">Help</a> and <a href="faq.html">the FAQ</a>.
+    </p>
+  </div>
+</section>
+
+<span class="section-anchor" id="connectivity"></span>
+<section class="section" id="connectivity-matrix">
+  <div class="shell">
+    <p class="eyebrow">Connectivity</p>
+    <h2 data-i18n="connectivityTitle" data-i18n-fallback="What carries the loopback bridge">What carries the loopback bridge</h2>
+    <p class="section-lead">
+      The installer dials <code>127.0.0.1:51820</code> on this device and nothing else.
+      Something has to forward that to <code>10.7.0.1:49152</code>, which is what the
+      device's own services answer on. Four ways to do it, and one of them needs no
+      VPN at all.
+    </p>
+    <div class="matrix-wrap">
+      <table class="matrix">
+        <caption>Loopback bridge by client. A profile that is not installed forwards nothing.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Client</th>
+            <th scope="col">Profile</th>
+            <th scope="col">Works on mobile data</th>
+            <th scope="col">What it proves</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Clash Mi</th>
+            <td><a href="loopback.yaml">loopback.yaml</a></td>
+            <td>Yes, with Mobile Data Mode on</td>
+            <td>The rule matches the loopback address and forwards it; nothing leaves the device.</td>
+          </tr>
+          <tr>
+            <th scope="row">Clash Meta</th>
+            <td>The same <a href="loopback.yaml">loopback.yaml</a>, imported as a TUN profile</td>
+            <td>Yes</td>
+            <td>A TUN interface accepts the local rule, at the cost of a VPN badge in the status bar.</td>
+          </tr>
+          <tr>
+            <th scope="row">WireGuard</th>
+            <td><a href="Loopback.conf">Loopback.conf</a></td>
+            <td>Only on Wi-Fi unless the profile allows cellular</td>
+            <td>The tunnel comes up with a handshake, and the route is the profile's own.</td>
+          </tr>
+          <tr>
+            <th scope="row">No VPN</th>
+            <td>None: the phone addresses the loopback responder directly</td>
+            <td>Wi-Fi and hotspot only</td>
+            <td>Works where another app already holds the tunnel, and says so when nothing answers.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="matrix-note">
+      Add either profile in one tap: <a href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add Loopback to Clash Mi</a>,
+      or download <a href="Loopback.conf" download>Loopback.conf</a> for WireGuard.
+      The full setup is on <a href="loopback.html">the loopback page</a>.
+    </p>
+    <details class="callout">
+      <summary>Voice commands with Siri Shortcuts</summary>
+      <p>
+        The app exposes intents, so a shortcut can carry them by voice: sign the
+        package you last imported, show what expires this week, refresh a profile, or
+        import a pairing record from a link you paste. A shortcut reports the same
+        result the app does — a refusal is a refusal, not a retry.
+      </p>
+      <p><a href="shortcuts.html">The shortcuts reference</a> lists every intent and its parameters.</p>
+    </details>
+  </div>
+</section>
+
+<section class="section alt" id="tools">
+  <div class="shell">
+    <p class="eyebrow">On the computer</p>
+    <h2 data-i18n="toolsTitle" data-i18n-fallback="Three tools for the other half of the job">Three tools for the other half of the job</h2>
+    <div class="grid three">
+      <article class="card stack">
+        <h3>Hand the guide to the phone</h3>
+        <p>
+          Scan this with the iPhone camera and the installation guide opens there,
+          at the same step. The code is drawn in the page; nothing is fetched.
+        </p>
+        <div class="companion-qr" data-companion-qr hidden>
+          <div class="companion-qr-code" data-companion-qr-code></div>
+        </div>
+        <p class="cta-row"><a class="button small ghost" href="open.html">Open on this device</a></p>
+      </article>
+      <article class="card">
+        <h3>Build a deep link</h3>
+        <p>
+          Compose a <code>kagistore://</code> link for a source, a package, a
+          certificate or a pairing record — with the escaping done for you and a
+          warning before anything that changes state is imported.
+        </p>
+        <p class="cta-row"><a class="button small ghost" href="links.html">Deep-link builder</a></p>
+      </article>
+      <article class="card">
+        <h3>Check a package's digest</h3>
+        <p>
+          Drop a <code>.ipa</code> on the verifier and get its SHA-256 in the tab.
+          Compare it with the digest on the release before the file goes anywhere
+          near a certificate.
+        </p>
+        <p class="cta-row"><a class="button small ghost" href="verify.html">SHA-256 verifier</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="preview">
+  <div class="shell">
+    <p class="eyebrow">Product tour</p>
+    <h2>Four screens, on a phone you can tap through</h2>
+    <p class="section-lead">
+      The storefront, the four signing backends, pairing without a computer, and the
+      library that keeps track of what expires. Choose a tab; the phone stage changes
+      with it, and the notes underneath say what the screen does and what it refuses
+      to claim.
+    </p>
+    <div class="stage" data-preview-stage>
+      <div class="stage-tabs" role="tablist" aria-label="App screens">
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-storefront"
+          aria-controls="stage-panel-storefront" aria-selected="true" data-stage="storefront">Storefront</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-backends"
+          aria-controls="stage-panel-backends" aria-selected="false" tabindex="-1" data-stage="backends">4 Signing Backends</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-pairing"
+          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">No-PC Pairing</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-library"
+          aria-controls="stage-panel-library" aria-selected="false" tabindex="-1" data-stage="library">Library</button>
+      </div>
+      <div class="stage-body">
+        <div class="stage-phone" aria-hidden="true">
+          <div class="stage-phone-screen">
+            <img data-stage-image src="assets/showcase/storefront.svg" alt="" width="320" height="640" loading="lazy" decoding="async">
+          </div>
+          <div class="stage-phone-notch"></div>
+        </div>
+        <div class="stage-copy">
+          <article id="stage-panel-storefront" role="tabpanel" aria-labelledby="stage-tab-storefront" data-stage-panel="storefront">
+            <h3>Storefront</h3>
+            <p>
+              Every source you follow, merged by bundle identifier: one row per app,
+              every publisher listed, the checksum the source declared shown before
+              the download starts.
+            </p>
+          </article>
+          <article id="stage-panel-backends" role="tabpanel" aria-labelledby="stage-tab-backends" data-stage-panel="backends" hidden>
+            <h3>4 Signing Backends</h3>
+            <p>
+              Auto, Core, Native and Standard behind one contract. Auto inspects the
+              package and picks; the plan is shown before anything is written, and the
+              live log names the stage that stopped.
+            </p>
+          </article>
+          <article id="stage-panel-pairing" role="tabpanel" aria-labelledby="stage-tab-pairing" data-stage-panel="pairing" hidden>
+            <h3>No-PC Pairing</h3>
+            <p>
+              On iOS 27 the phone pairs with itself from a six-digit code; before it, a
+              pairing record made once is imported and reused. The loopback responder
+              answers on <code>127.0.0.1:51820</code>.
+            </p>
+          </article>
+          <article id="stage-panel-library" role="tabpanel" aria-labelledby="stage-tab-library" data-stage-panel="library" hidden>
+            <h3>Library</h3>
+            <p>
+              Installed apps, the signing backend that produced each, profile expiry,
+              and the storage each container is using. Refresh and offload sit one
+              level down, and neither one lies about what it did.
+            </p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="advisor">
+  <div class="shell">
+    <p class="eyebrow">Setup advisor</p>
+    <h2>Three answers, one route</h2>
+    <p class="section-lead">
+      These three questions decide almost every install outcome. Answer them and the
+      recommended path is marked below; nothing is uploaded and nothing is stored.
+    </p>
+    <form class="advisor" data-wizard novalidate>
+      <fieldset>
+        <legend>Your iOS version</legend>
+        <label><input type="radio" name="ios" value="27" checked> iOS 27 or later</label>
+        <label><input type="radio" name="ios" value="264"> iOS 26.4 to 26.7</label>
+        <label><input type="radio" name="ios" value="174"> iOS 17.4 to 26.3</label>
+      </fieldset>
+      <fieldset>
+        <legend>Your network</legend>
+        <label><input type="radio" name="network" value="wifi" checked> Wi-Fi</label>
+        <label><input type="radio" name="network" value="mobile"> Mobile data</label>
+      </fieldset>
+      <fieldset>
+        <legend>Your credential</legend>
+        <label><input type="radio" name="credential" value="free" checked> Free Apple ID</label>
+        <label><input type="radio" name="credential" value="paid"> Paid Apple ID</label>
+        <label><input type="radio" name="credential" value="enterprise"> Enterprise .p12 certificate</label>
+      </fieldset>
+      <p class="advisor-result" data-wizard-result role="status" aria-live="polite">Reading the registry&hellip;</p>
+      <div class="advisor-route" data-wizard-body hidden>
+        <h3 data-wizard-title></h3>
+        <p data-wizard-summary></p>
+        <ul class="checks" data-wizard-requires></ul>
+        <ol class="steps compact" data-wizard-route></ol>
+        <p class="fineprint" data-wizard-proves></p>
+        <p class="fineprint" data-wizard-recovery></p>
+        <p><a class="button small ghost" href="install.html" data-wizard-doc>Full instructions</a></p>
+      </div>
+      <div data-wizard-alternatives hidden>
+        <h3>Other routes that fit</h3>
+        <ul class="checks" data-wizard-alt></ul>
+      </div>
+    </form>
+  </div>
+</section>
+
+<span class="section-anchor" id="features"></span>
+<section class="section" id="what">
+  <div class="shell">
+    <p class="eyebrow">Features</p>
+    <h2 data-i18n="featuresTitle" data-i18n-fallback="One app for the whole sideloading loop">One app for the whole sideloading loop</h2>
+    <p class="section-lead" data-i18n="featuresLead" data-i18n-fallback="Feed to installed app, on the device, with the security decisions left where they belong: with you and with iOS. Each card states what this build does; where a capability is limited, the card says which limit applies.">
+      Feed to installed app, on the device, with the security decisions left where
+      they belong: with you and with iOS. Each card states what this build does; where
+      a capability is limited, the card says which limit applies.
+    </p>
+    <div class="bento">
+      <article class="bento-card bento-feature">
+        <span class="bento-icon" aria-hidden="true">4</span>
+        <h3 data-i18n="bentoBackendsTitle" data-i18n-fallback="Four signing backends">Four signing backends</h3>
+        <p>
+          Auto picks between Core, Native and Standard for each package and names the
+          choice in the console before anything is written. Every Mach-O in the bundle is
+          signed inside out, extensionless binaries included; a free Apple Account has an
+          entitlement it cannot be granted dropped, in the open, instead of failing the run.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#10003;</span>
+        <h3>Pairing without a computer</h3>
+        <p>
+          On iOS 27 the phone pairs with itself from a six-digit code. Before that, one
+          pairing file made elsewhere is imported and reused. Discovery is a unicast sweep
+          for <code>_remotepairing._tcp</code>, so a hotspot that blocks multicast still
+          answers address by address.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#8644;</span>
+        <h3>Merged storefront</h3>
+        <p>
+          Add any JSON source feed. KagiStore deduplicates by bundle identifier, keeps the
+          newest version, lists every publisher an app comes from, and shows the declared
+          checksum before the download starts.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#9670;</span>
+        <h3>Tweak payloads and Escape Scan</h3>
+        <p>
+          A <code>.deb</code> is unpacked by the app; <code>.dylib</code>,
+          <code>.framework</code> and <code>.bundle</code> payloads are embedded and signed
+          with the host. Escape Scan reads the result before it is offered for install.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#10064;</span>
+        <h3>Batch cloner</h3>
+        <p>
+          Clone a package under a second bundle identifier, with the profile that covers
+          it. <code>MinimumOSVersion</code> is read and reported, so a package that cannot
+          run on this phone is named before signing rather than after installing. A Liquid
+          Glass compatibility override is not in this build.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#8942;</span>
+        <h3>Containers and JIT</h3>
+        <p>
+          Not available here: iOS does not grant JIT to an app distributed this way, and
+          there is no LiveContainer host integration, so nothing is claimed about either.
+          <a href="jit.html">The JIT page</a> and <a href="livecontainer.html">the
+          LiveContainer page</a> say what each would require.
+        </p>
+        <span class="bento-tag is-planned">Not permitted here</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#9881;</span>
+        <h3>Profile refresh and offload</h3>
+        <p>
+          When only the profile changed, the device's <code>misagent</code> service gets a
+          fresh one and the signed app stays in place. Offload keeps the container and
+          frees the app, and the result says which of the two happened.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card bento-feature">
+        <span class="bento-icon" aria-hidden="true">&#128274;</span>
+        <h3>Encrypted backup</h3>
+        <p>
+          A <code>.kagivault</code> backup is one AES-256-GCM file under a key derived from
+          your passphrase with PBKDF2-HMAC-SHA256, sealed before it leaves the device and
+          verified before it is restored.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="status">
+  <div class="shell">
+    <h2>Distribution status</h2>
+    <p class="section-lead">
+      This project publishes its own release metadata. Read the state of the
+      current build here rather than assuming a download is installable.
+    </p>
+    <aside class="release-card" data-release-card hidden>
+  <div class="release-card-head">
+    <span class="release-chip" data-release-field="version">Version pending</span>
+    <span class="release-state" data-release-field="state">Unverified</span>
+  </div>
+  <p class="release-note" data-release-field="summary">
+    Release metadata is loading. Nothing here is installable until a signed,
+    verified package is published.
+  </p>
+  <p class="release-links">
+    <a class="button ghost small" href="releases.html">Release history</a>
+  </p>
+</aside>
+    <div class="callout">
+      <h3>What &ldquo;verified&rdquo; means</h3>
+      <p>
+        A release is marked verified only when its package signature, its
+        provisioning profile and its distribution channel have been checked
+        against the artifact that was published. An IPA that fails those checks
+        is not offered as installable, whatever its filename says.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="principles">
+  <div class="shell">
+    <h2>Built to be inspectable</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>No borrowed trust</h3>
+        <p>
+          Storing a device identifier or a pairing record does not make a device
+          trusted. KagiStore separates what it knows from what it has
+          authenticated, and refuses the rest.
+        </p>
+      </article>
+      <article class="card">
+        <h3>No hidden signing</h3>
+        <p>
+          Entitlement grants come from the provisioning profile you select.
+          Requests the profile does not carry are refused rather than widened.
+        </p>
+      </article>
+      <article class="card">
+        <h3>No invented results</h3>
+        <p>
+          An OTA handoff that iOS accepted is recorded as a handoff, not as an
+          installed app. Export is recorded as a file, not as an installation.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Open source</h3>
+        <p>
+          The full implementation is in the public repository under GPL-3.0, with
+          the app's dependencies and licences listed in <code>NOTICE</code>.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Overview</p>
+    <a class="button primary" href="capabilities.html">Next: Capabilities</a>
+    <a class="button ghost" href="index.html">Overview</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

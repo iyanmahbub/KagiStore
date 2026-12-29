@@ -253,7 +253,12 @@ int32_t kagi_compression_encode_raw_fd_region(
 
         stream.next_out = output;
         stream.avail_out = (uInt)sizeof(output);
-        int flush = unread == 0 && stream.avail_in == 0 ? Z_FINISH : Z_NO_FLUSH;
+        // Finish as soon as the last byte has been *read*, not once the
+        // compressor has drained it: zlib buffers a whole small file rather
+        // than emitting anything under Z_NO_FLUSH, and a pass that consumed the
+        // last input while producing no output is not a stall — it is the point
+        // where the stream has to be finished.
+        int flush = unread == 0 ? Z_FINISH : Z_NO_FLUSH;
         status = deflate(&stream, flush);
         size_t produced = sizeof(output) - stream.avail_out;
         if (total_output > UINT64_MAX - (uint64_t)produced) {

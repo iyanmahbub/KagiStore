@@ -18,7 +18,9 @@ struct StoreEditorialHero: View {
     private var artwork: URL? { app.screenshots.first }
 
     var body: some View {
-        Button { action(app) } label: {
+        Button {
+            action(app)
+        } label: {
             VStack(alignment: .leading, spacing: Theme.Spacing.cardPadding) {
                 Spacer(minLength: 72)
                 VStack(alignment: .leading, spacing: Theme.Spacing.small) {
@@ -88,7 +90,9 @@ struct StoreEditorialRail: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Theme.Spacing.medium) {
                 ForEach(entries.prefix(8), id: \.app.bundleIdentifier) { entry in
-                    Button { action(entry.app) } label: {
+                    Button {
+                        action(entry.app)
+                    } label: {
                         StoreEditorialTile(entry: entry)
                     }
                     .buttonStyle(ThemePressButtonStyle())
@@ -144,9 +148,56 @@ private struct StoreEditorialTile: View {
             .padding(Theme.Spacing.medium)
             .frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
         }
-        .frame(width: 220, minHeight: 144, alignment: .topLeading)
+        .frame(width: 220, alignment: .topLeading)
+        .frame(minHeight: 144, alignment: .topLeading)
         .background(Theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+    }
+}
+
+/// One publisher in the rail: its name, how many apps it has, and the way in.
+///
+/// A separate view rather than a label written inline, because the inline label
+/// was an expression large enough for the type checker to give up on.
+private struct StorePublisherChip: View {
+    let name: String
+    let appCount: Int
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.medium) {
+            Image(systemName: "person.2.fill")
+                .font(.title3)
+                .foregroundStyle(Theme.accent)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
+                Text(name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.primary)
+                    .lineLimit(2)
+                Text(countLabel)
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(Theme.Spacing.medium)
+        .frame(width: 220, alignment: .leading)
+        .frame(minHeight: 64, alignment: .leading)
+        .background(
+            Theme.cardBackground,
+            in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+    }
+
+    /// The count is composed as a `String`: interpolating it inside `Text("…")`
+    /// left the checker choosing between the literal and `StringProtocol`
+    /// initializers, which is what it timed out on.
+    private var countLabel: String {
+        "\(appCount) apps"
     }
 }
 
@@ -159,31 +210,12 @@ struct StorePublisherRail: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: Theme.Spacing.medium) {
                 ForEach(publishers.prefix(6)) { publisher in
-                    Button { action(publisher) } label: {
-                        HStack(spacing: Theme.Spacing.medium) {
-                            Image(systemName: "person.2.fill")
-                                .font(.title3)
-                                .foregroundStyle(Theme.accent)
-                                .frame(width: 28)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
-                                Text(publisher.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Theme.primary)
-                                    .lineLimit(2)
-                                Text("\(publisher.entries.count) apps")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.secondary)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.tertiary)
-                                .accessibilityHidden(true)
-                        }
-                        .padding(Theme.Spacing.medium)
-                        .frame(width: 220, minHeight: 64, alignment: .leading)
-                        .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+                    Button {
+                        action(publisher)
+                    } label: {
+                        StorePublisherChip(
+                            name: publisher.name,
+                            appCount: publisher.entries.count)
                     }
                     .buttonStyle(ThemePressButtonStyle())
                     .accessibilityElement(children: .combine)
@@ -206,7 +238,9 @@ struct StorePublisherView: View {
         NavigationStack {
             List {
                 ForEach(publisher.entries, id: \.app.bundleIdentifier) { entry in
-                    Button { selectedApp = entry.app } label: {
+                    Button {
+                        selectedApp = entry.app
+                    } label: {
                         StoreAppRow(entry: entry)
                     }
                     .buttonStyle(.plain)
@@ -221,7 +255,10 @@ struct StorePublisherView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done", action: dismiss) }
             }
-            .sheet(item: $selectedApp) { app in AppDetailsView(app: app) }
+            .sheet(item: $selectedApp) { app in
+                AppDetailsView(app: app)
+                    .kagiEnvironment()
+            }
         }
         .presentationDetents([.medium, .large])
     }

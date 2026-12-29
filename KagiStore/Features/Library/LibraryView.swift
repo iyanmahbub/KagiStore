@@ -32,6 +32,19 @@ struct LibraryView: View {
     @EnvironmentObject private var signingStore: SigningStore
     @EnvironmentObject private var settingsStore: SettingsStore
 
+    @State private var appNotes: [String: String] = [:]
+    @State private var noteTarget: AppNoteTarget?
+    @State private var noteNotice: String?
+    /// Created in `.task`, because the notes file lives under a main-actor-isolated
+    /// workspace path and a stored default would have to reach for it at init.
+    @State private var appNoteStore: AppNoteStore?
+
+    @State private var headerProgress: CGFloat = 0
+    @State private var showQuickImport = false
+    @State private var showUniversalImporter = false
+    @State private var universalNotice: String?
+    @State private var showJITTools = false
+    @State private var showContainers = false
     @State private var showImporter = false
     @State private var showDownloads = false
     @State private var showUpdates = false
@@ -128,45 +141,95 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        Group {
-            if sizeClass == .regular {
-                librarySplit
-            } else {
-                libraryCompact
-            }
-        }
+        // Two smaller chains instead of one. With every sheet, importer,
+        // dialog and lifecycle handler in a single expression the type checker
+        // gave up ("unable to type-check this expression in reasonable time"),
+        // and the split costs nothing: presentation first, then dialogs and
+        // lifecycle, in the same order as before.
+        libraryLifecycle(
+            libraryPresentations(
+                Group {
+                    if sizeClass == .regular {
+                        librarySplit
+                    } else {
+                        libraryCompact
+                    }
+                })
+        )
+        .storeNavigation(title: "Library") { libraryToolbar }
+    }
+
+    /// Every sheet the Library raises. The stores are re-injected at each
+    /// boundary so a screen that reads one cannot trap.
+    private func libraryPresentations<Content: View>(_ content: Content) -> some View {
+        content
         .sheet(isPresented: $showDownloads, onDismiss: {
             downloadActivityID = nil
         }) {
             AnyView(DownloadsView(initialActivityID: downloadActivityID))
+            .kagiEnvironment()
         }
         .sheet(isPresented: $showLibraryDetail, onDismiss: {
             selectedLibraryID = nil
         }) {
-            if let selectedLibraryID {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text(
-                            libraryStore.entries.first {
-                                $0.bundleIdentifier == selectedLibraryID
-                            }?.name ?? "App details"
-                        )
-                        .font(.headline)
-                        .lineLimit(1)
-                        Spacer()
-                        Button("Done") { showLibraryDetail = false }
+            // A `Group` because the stores are injected on the presented view:
+            // `.kagiEnvironment()` after an `if` statement would apply to the
+            // statement, not to what it built.
+            Group {
+                if let selectedLibraryID {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(
+                                libraryStore.entries.first {
+                                    $0.bundleIdentifier == selectedLibraryID
+                                }?.name ?? "App details"
+                            )
+                            .font(.headline)
+                            .lineLimit(1)
+                            Spacer()
+                            Button("Done") { showLibraryDetail = false }
+                        }
+                        .padding()
+                        Divider()
+                        AnyView(LibraryDetailView(bundleIdentifier: selectedLibraryID))
+                            .frame(maxHeight: .infinity)
                     }
-                    .padding()
-                    Divider()
-                    AnyView(LibraryDetailView(bundleIdentifier: selectedLibraryID))
-                        .frame(maxHeight: .infinity)
+                } else {
+                    EmptyView()
                 }
-            } else {
-                EmptyView()
             }
+            .kagiEnvironment()
+        }
+        .sheet(item: $noteTarget) { target in
+            AppNoteSheet(
+                target: target,
+                initialText: appNotes[target.bundleIdentifier] ?? ""
+            ) { text in
+                saveNote(text, for: target)
+            }
+            .kagiEnvironment()
+        }
+        .task {
+            guard appNoteStore == nil else { return }
+            let store = AppNoteStore(fileURL: AppNoteTarget.fileURL)
+            appNoteStore = store
+            appNotes = await store.allNotes()
+            pruneNotesIfLibraryLoaded()
+        }
+
+        .alert(
+            "Note",
+            isPresented: Binding(
+                get: { noteNotice != nil },
+                set: { if !$0 { noteNotice = nil } })
+        ) {
+            Button("OK", role: .cancel) { noteNotice = nil }
+        } message: {
+            Text(noteNotice ?? "")
         }
         .sheet(isPresented: $showUpdates) {
             NavigationStack { UpdatesView() }
+            .kagiEnvironment()
         }
         .sheet(isPresented: $showLibraryManagement) {
             NavigationStack {
@@ -177,6 +240,7 @@ struct LibraryView: View {
                         }
                     }
             }
+            .kagiEnvironment()
         }
         .sheet(isPresented: Binding(
             get: { packageComparisonURLs != nil },
@@ -189,6 +253,7 @@ struct LibraryView: View {
                             }
                         }
                 }
+                .kagiEnvironment()
             }
         .sheet(isPresented: Binding(
             get: { batchShareURLs != nil },
@@ -209,6 +274,11 @@ struct LibraryView: View {
                 batchReplacementPreparationTask = nil
             }
         }
+    }
+
+    /// Replacement and removal dialogs, scene phases, and store observers.
+    private func libraryLifecycle<Content: View>(_ content: Content) -> some View {
+        content
         .confirmationDialog(
             "Replace validated selected package(s)?",
             isPresented: $confirmBatchReplacement, titleVisibility: .visible
@@ -268,6 +338,7 @@ struct LibraryView: View {
         .onChange(of: libraryStore.revision) { _, _ in
             openPendingLibraryDetail()
             if libraryStore.entries.isEmpty { searchText = "" }
+            pruneNotesIfLibraryLoaded()
             Task { await environment.libraryManagementStore.refresh(entries: libraryStore.entries) }
         }
         .onChange(of: sourceStore.catalogRevision) { _, _ in
@@ -291,18 +362,55 @@ struct LibraryView: View {
         }
     }
 
+
     /// Compact width: rows select an entry and present its detail in a
     /// separate sheet instead of registering a stack-wide destination.
     private var libraryCompact: some View {
         libraryChrome(
             VStack(spacing: 0) {
-                libraryHeader
                 SourceRefreshBanner()
                     .padding(.horizontal)
+                libraryQuickActions
                 rowsList(presentsDetail: true)
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
             .screenBackground()
         )
+        .packageImporter(isPresented: $showQuickImport)
+        .fileImporter(
+            isPresented: $showUniversalImporter,
+            allowedContentTypes: PackageFileTypes.universal,
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                // The picker calls back outside the view's actor; the routing
+                // touches stores, so it is taken back onto the main actor.
+                Task { @MainActor in handleUniversalImport(url) }
+            case .failure(let error):
+                let message = error.localizedDescription
+                Task { @MainActor in universalNotice = message }
+            }
+        }
+        .alert(
+            "Import",
+            isPresented: Binding(
+                get: { universalNotice != nil },
+                set: { if !$0 { universalNotice = nil } })
+        ) {
+            Button("OK", role: .cancel) { universalNotice = nil }
+        } message: {
+            Text(universalNotice ?? "")
+        }
+        .sheet(isPresented: $showJITTools) {
+            NavigationStack { JITToolsView() }
+                .kagiEnvironment()
+        }
+        .sheet(isPresented: $showContainers) {
+            NavigationStack { ContainersView() }
+                .kagiEnvironment()
+        }
     }
 
     /// Regular width (iPad): a plain two-column layout avoids adding a
@@ -310,9 +418,9 @@ struct LibraryView: View {
     private var librarySplit: some View {
         libraryChrome(
             VStack(spacing: 0) {
-                libraryHeader
                 SourceRefreshBanner()
                     .padding(.horizontal)
+                libraryQuickActions
                 HStack(spacing: 0) {
                     rowsList(presentsDetail: false)
                         .frame(minWidth: 280, idealWidth: 360, maxWidth: 420)
@@ -387,30 +495,158 @@ struct LibraryView: View {
             }
     }
 
-    private var libraryHeader: some View {
-        StoreRootBar(title: "Library") {
-            HStack(spacing: 0) {
+    /// Certificates and profiles that would refuse a signature right now.
+    private var certificatesNeedingReview: Int {
+        let certificates = signingStore.identities.filter { identity in
+            !CertificateProfileLifecycle.certificateStatus(
+                CertificateProfileLifecycle.IdentityEvidence(identity: identity),
+                revocation: signingStore.revocation[identity.stableReference],
+                certificateDER: identity.certificateDER).isUsable
+        }.count
+        let profiles = signingStore.profiles.filter {
+            !CertificateProfileLifecycle.profileStatus($0).isUsable
+        }.count
+        return certificates + profiles
+    }
+
+    /// Sends one picked file to the subsystem that owns its type.
+    ///
+    /// The routing itself lives on the environment, because the shell's floating
+    /// quick-action menu accepts the same files; this screen only has to show the
+    /// notices it gets back.
+    @MainActor
+    private func handleUniversalImport(_ url: URL) {
+        universalNotice = environment.routeUniversalImport(url)
+    }
+
+    /// Certificate health and the three actions a Library owner reaches for.
+    private var libraryQuickActions: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
                 Button {
-                    showDownloads = true
+                    environment.profileRequest = ProfileSheetRequest(target: .certificates)
                 } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "arrow.down.circle")
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                        if downloadStore.activeCount > 0 {
-                            Text("\(downloadStore.activeCount)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(4)
-                                .background(Theme.accent, in: Capsule())
-                                .offset(x: 5, y: -2)
-                        }
+                    Label {
+                        Text(LocalizedStringKey(
+                            certificatesNeedingReview == 0
+                                ? "Certificates healthy"
+                                : "\(certificatesNeedingReview) need review"))
+                    } icon: {
+                        Image(
+                            systemName: certificatesNeedingReview == 0
+                                ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(
+                        (certificatesNeedingReview == 0 ? Theme.success : Theme.warning).opacity(0.15),
+                        in: Capsule())
+                    .foregroundStyle(
+                        certificatesNeedingReview == 0 ? Theme.success : Theme.warning)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Certificates & Profiles")
+                .accessibilityIdentifier("library.certificateHealth")
+
+                quickAction("Refresh All", systemImage: "arrow.triangle.2.circlepath") {
+                    Task {
+                        await sourceStore.refreshCatalogFromCache()
+                        libraryStore.checkForUpdates(catalog: sourceStore.catalog)
                     }
                 }
-                .accessibilityLabel(String(format: NSLocalizedString("Downloads, %lld active", comment: ""), downloadStore.activeCount))
-                .accessibilityIdentifier("library.downloads")
-                libraryMenu
+                quickAction("JIT Tools", systemImage: "bolt.horizontal.circle") {
+                    showJITTools = true
+                }
+                quickAction("LiveContainer", systemImage: "shippingbox") {
+                    showContainers = true
+                }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func quickAction(
+        _ title: String, systemImage: String, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(LocalizedStringKey(title), systemImage: systemImage)
+                .font(.footnote.weight(.medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Theme.cardBackground, in: Capsule())
+                .foregroundStyle(Theme.accent)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("library.quick.\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
+    }
+
+    /// An empty Library is a starting point, not an error.
+    private var libraryEmptyState: some View {
+        StoreEditorialEmptyState(
+            eyebrow: "Library",
+            title: "Nothing here yet",
+            message:
+                "Import an IPA or TIPA from Files, or install something from a source. Every package is inspected before anything is signed.",
+            systemImage: "tray.full.fill",
+            actions: [
+                .init(
+                    id: "import", title: "Import IPA / TIPA", systemImage: "doc.badge.plus",
+                    isProminent: true
+                ) {
+                    showQuickImport = true
+                },
+                .init(id: "add-source", title: "Add Source", systemImage: "square.stack.3d.up") {
+                    environment.profileRequest = ProfileSheetRequest(target: .sources)
+                },
+                .init(id: "guided-setup", title: "Guided Setup", systemImage: "wand.and.stars") {
+                    environment.guidedSetupRequested = true
+                },
+            ])
+    }
+
+    /// The Library's corner controls, as navigation-bar items: universal import
+    /// on the left; downloads, the management menu and the account avatar on the
+    /// right. The title itself belongs to the navigation bar now.
+    @ToolbarContentBuilder
+    private var libraryToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            StoreHeaderButton(
+                systemImage: "square.and.arrow.down",
+                accessibilityLabel: "Import a file",
+                identifier: "library.universalImport"
+            ) {
+                showUniversalImporter = true
+            }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button {
+                showDownloads = true
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
+                    if downloadStore.activeCount > 0 {
+                        Text("\(downloadStore.activeCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                            .background(Theme.accent, in: Capsule())
+                            .offset(x: 5, y: -2)
+                    }
+                }
+            }
+            .accessibilityLabel(
+                String(
+                    format: NSLocalizedString("Downloads, %lld active", comment: ""),
+                    downloadStore.activeCount))
+            .accessibilityIdentifier("library.downloads")
+            libraryMenu
+            StoreAvatarButton()
         }
     }
 
@@ -519,8 +755,10 @@ struct LibraryView: View {
             }
         } label: {
             Image(systemName: "plus.circle")
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
         }
         .accessibilityLabel("Library actions")
         .accessibilityIdentifier("library.actions")
@@ -535,12 +773,7 @@ struct LibraryView: View {
                 && environment.archivePreparationProgress.isEmpty
                 && libraryStore.persistenceError == nil
             {
-                EmptyStateView(
-                    icon: "square.stack",
-                    title: "Nothing here yet",
-                    message:
-                        "Import an IPA or TIPA from Files, or install something from Store. Imported packages are inspected before anything is signed."
-                )
+                libraryEmptyState
             } else {
                 VStack(spacing: 0) {
                     if !libraryStore.entries.isEmpty {
@@ -620,10 +853,12 @@ struct LibraryView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    .contentMargins(.bottom, 76, for: .scrollContent)
                     .refreshable {
                         await sourceStore.refreshCatalogFromCache()
                         libraryStore.checkForUpdates(catalog: sourceStore.catalog)
                     }
+                    .tracksStoreHeader($headerProgress, scrollSplit: $environment.rootScrollSplit)
                 }
             }
         }
@@ -678,7 +913,14 @@ struct LibraryView: View {
                     .foregroundStyle(
                         selectedBatchIDs.contains(entry.bundleIdentifier)
                             ? Theme.accent : Color.secondary)
-                    LibraryRow(entry: entry, iconURL: LibraryIconResolver.url(for: entry, catalog: sourceStore.catalog),
+                    LibraryRow(
+                        entry: entry,
+                        iconURL: LibraryIconResolver.url(for: entry, catalog: sourceStore.catalog),
+                        note: appNotes[entry.bundleIdentifier] ?? "",
+                        onEditNote: {
+                            noteTarget = AppNoteTarget(
+                                bundleIdentifier: entry.bundleIdentifier, appName: entry.name)
+                        },
                         managementStore: environment.libraryManagementStore)
                 }
             }
@@ -695,6 +937,11 @@ struct LibraryView: View {
                     iconURL: LibraryIconResolver.url(for: entry, catalog: sourceStore.catalog),
                     canComparePackage: safeLocalPackageURL(for: entry) != nil,
                     onComparePackage: { openPackageComparison(for: entry) },
+                    note: appNotes[entry.bundleIdentifier] ?? "",
+                    onEditNote: {
+                        noteTarget = AppNoteTarget(
+                            bundleIdentifier: entry.bundleIdentifier, appName: entry.name)
+                    },
                     managementStore: environment.libraryManagementStore)
             }
             .buttonStyle(.plain)
@@ -1161,9 +1408,9 @@ struct LibraryView: View {
                 channel: .export,
                 entitlementOverrides: options.installEntitlementOverrides,
                 workspaceDirectory: workspace,
-                deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+                deviceUDID: InstallTargetResolver.deviceUDID(environment: environment),
                 edits: options.installEdits,
-                injections: options.injections,
+                injections: options.injections(forBundleIdentifier: entry.bundleIdentifier),
                 injectionOptions: options.injectionOptions,
                 appGroups: options.installAppGroups,
                 expectedBundleIdentifier: entry.bundleIdentifier,
@@ -1225,6 +1472,38 @@ struct LibraryView: View {
             + "\(libraryStore.needsRefresh.count) need a profile refresh."
         refreshReport = report
     }
+
+    /// Drops notes whose app is no longer in the library.
+    ///
+    /// Guarded on a non-empty library: an empty `entries` during launch means the
+    /// library has not loaded yet, not that every app was removed, and pruning on
+    /// that reading would delete every note the user has written.
+    private func pruneNotesIfLibraryLoaded() {
+        let identifiers = Set(libraryStore.entries.map(\.bundleIdentifier))
+        guard !identifiers.isEmpty, let appNoteStore else { return }
+        Task { @MainActor in
+            do {
+                _ = try await appNoteStore.prune(keeping: identifiers)
+            } catch {
+                noteNotice = error.localizedDescription
+            }
+            appNotes = await appNoteStore.allNotes()
+        }
+    }
+
+    /// Writes a note and re-reads the index, so the row indicator reflects what
+    /// the store actually kept rather than what the editor held.
+    private func saveNote(_ text: String, for target: AppNoteTarget) {
+        guard let appNoteStore else { return }
+        Task { @MainActor in
+            do {
+                try await appNoteStore.setNote(text, for: target.bundleIdentifier)
+            } catch {
+                noteNotice = error.localizedDescription
+            }
+            appNotes = await appNoteStore.allNotes()
+        }
+    }
 }
 
 /// Row for one library entry.
@@ -1233,6 +1512,9 @@ struct LibraryRow: View {
     var iconURL: URL? = nil
     var canComparePackage = false
     var onComparePackage: () -> Void = {}
+    /// The private note saved for this app, empty when there is none.
+    var note: String = ""
+    var onEditNote: () -> Void = {}
     @EnvironmentObject private var libraryStore: LibraryStore
     @ObservedObject var managementStore: LibraryManagementStore
 
@@ -1266,6 +1548,12 @@ struct LibraryRow: View {
                             .foregroundStyle(Theme.accent)
                             .accessibilityLabel("Pinned")
                     }
+                    if !note.isEmpty {
+                        Image(systemName: "note.text")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityLabel("Has a private note")
+                    }
                 }
                 Text(String(format: NSLocalizedString("%@ · Package %@", comment: ""), entry.bundleIdentifier, entry.versionString))
                     .font(.caption)
@@ -1281,6 +1569,11 @@ struct LibraryRow: View {
                 }
                 HStack(spacing: 6) {
                     StatusPill(text: entry.status.rawValue, color: statusColor)
+                    let presenceAnswer = libraryStore.presenceAnswer(
+                        for: entry.bundleIdentifier)
+                    DevicePresencePill(
+                        presence: presenceAnswer.presence,
+                        freshness: presenceAnswer.freshness)
                     ExpiryPill(expiry: entry.profileExpiry)
                 }
                 if let lifecycleItem {
@@ -1308,6 +1601,9 @@ struct LibraryRow: View {
         }
         .cardStyle()
         .contextMenu {
+            Button(action: onEditNote) {
+                Label(note.isEmpty ? "Add a Note…" : "Edit Note…", systemImage: "note.text")
+            }
             if canComparePackage {
                 Button(action: onComparePackage) {
                     Label("Compare with Library packages", systemImage: "arrow.left.arrow.right")
@@ -1464,9 +1760,9 @@ private struct LibraryDetailView: View {
             channel: channel,
             entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             workspaceDirectory: workspace,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
-            injections: packageOptionsStore.injections,
+            injections: packageOptionsStore.injections(forBundleIdentifier: entry.bundleIdentifier),
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
             expectedBundleIdentifier: entry.bundleIdentifier,
@@ -1553,9 +1849,9 @@ private struct LibraryDetailView: View {
             channel: channel,
             entitlementOverrides: packageOptionsStore.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
-            injections: packageOptionsStore.injections,
+            injections: packageOptionsStore.injections(forBundleIdentifier: entry.bundleIdentifier),
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
             expectedChecksum: link.checksum,
@@ -1922,19 +2218,24 @@ private struct LibraryDetailView: View {
             NavigationStack {
                 IPAInspectionView(packageURL: entry.packageURL)
             }
+            .kagiEnvironment()
         })
         let editorSheet = AnyView(inspectorSheet.sheet(isPresented: $showPackageEditor) {
-            if let packageURL = entry.packageURL {
-                PackageEditWorkflowView(
-                    sourceURL: packageURL,
-                    libraryBundleIdentifier: entry.bundleIdentifier)
-                    .environmentObject(downloadStore)
-                    .environmentObject(libraryStore)
-                    .environmentObject(packageOptionsStore)
+            Group {
+                if let packageURL = entry.packageURL {
+                    PackageEditWorkflowView(
+                        sourceURL: packageURL,
+                        libraryBundleIdentifier: entry.bundleIdentifier)
+                        .environmentObject(downloadStore)
+                        .environmentObject(libraryStore)
+                        .environmentObject(packageOptionsStore)
+                }
             }
+            .kagiEnvironment()
         })
         let optionsSheet = AnyView(editorSheet.sheet(isPresented: $showPackageOptions) {
             PackageOptionsSheet()
+            .kagiEnvironment()
         })
         let updateAlert = AnyView(optionsSheet.alert(
             "Update candidate changed", isPresented: Binding(
@@ -1966,6 +2267,7 @@ private struct LibraryDetailView: View {
 
     @ViewBuilder
     private func overviewSection(for entry: LibraryEntry) -> some View {
+        let presence = libraryStore.presenceAnswer(for: entry.bundleIdentifier)
         Section(entry.name) {
             LabeledContent("Name", value: entry.name)
             LabeledContent("Bundle ID", value: entry.bundleIdentifier)
@@ -1974,6 +2276,25 @@ private struct LibraryDetailView: View {
                 LabeledContent("Installed version", value: installedVersion)
             }
             LabeledContent("Status", value: entry.status.rawValue)
+            LabeledContent("On device", value: presence.title)
+            LabeledContent("Presence is", value: presence.isCurrent ? "Current" : "Last known")
+            Text(presence.detail)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let device = libraryStore.devicePresence.deviceUDID,
+                let listedAt = libraryStore.devicePresence.lastSuccessfulAt
+            {
+                Text("Last listing \(Theme.shortDate(listedAt)) on \(device).")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else if let history = libraryStore.deviceListingHistory {
+                // After a restart only the record survives: date, device and count.
+                Text(history.summary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -2122,6 +2443,7 @@ private struct LibraryDetailView: View {
                                         expectedBundleIdentifier: entry.bundleIdentifier,
                                         sourceOrigin: entry.origin,
                                         sourceProvenance: entry.sourceProvenance)
+                                        .kagiEnvironment()
                                 } label: {
                                     Label("Signing preparation summary", systemImage: "checklist")
                                 }

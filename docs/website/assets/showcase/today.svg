@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 640" width="320" height="640" role="img" aria-label="Today screen">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b0b12"/>
+      <stop offset="1" stop-color="#05050a"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="640" rx="30" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="319" height="639" rx="29.5" fill="none" stroke="#26262f"/>
+  <rect x="128" y="14" width="64" height="10" rx="5" fill="#1c1c24"/>
+  <text x="28" y="78" font-family="-apple-system, SF Pro Display, Helvetica, Arial, sans-serif"
+    font-size="26" font-weight="600" fill="#f5f5f7" letter-spacing="-0.5">Today</text>
+  <rect x="28" y="96" width="118" height="8" rx="4" fill="#3d3f4d"/>
+  <rect x="28" y="122" width="264" height="30" rx="10" fill="#14141b" stroke="#23232c"/>
+  <circle cx="46" cy="137" r="5" fill="#4a4d5c"/>
+    <rect x="28" y="172" width="264" height="72" rx="16" fill="#14141b" stroke="#23232c"/>
+    <rect x="44" y="188" width="40" height="40" rx="11" fill="#4a5cf2" opacity="0.90"/>
+    <rect x="96" y="192" width="150" height="10" rx="5" fill="#e6e7ee" opacity="0.86"/>
+    <rect x="96" y="212" width="104" height="8" rx="4" fill="#8b8f9f" opacity="0.7"/>
+    <text x="262" y="214" text-anchor="end" font-family="-apple-system, SF Pro Text, Helvetica, Arial, sans-serif" font-size="10" fill="#8b8f9f">2 new versions</text>
+    <rect x="28" y="264" width="264" height="72" rx="16" fill="#14141b" stroke="#23232c"/>
+    <rect x="44" y="280" width="40" height="40" rx="11" fill="#4a5cf2" opacity="0.75"/>
+    <rect x="96" y="284" width="132" height="10" rx="5" fill="#e6e7ee" opacity="0.86"/>
+    <rect x="96" y="304" width="92" height="8" rx="4" fill="#8b8f9f" opacity="0.7"/>
+    <text x="262" y="306" text-anchor="end" font-family="-apple-system, SF Pro Text, Helvetica, Arial, sans-serif" font-size="10" fill="#8b8f9f">1 certificate expiring</text>
+    <rect x="28" y="356" width="264" height="72" rx="16" fill="#14141b" stroke="#23232c"/>
+    <rect x="44" y="372" width="40" height="40" rx="11" fill="#4a5cf2" opacity="0.60"/>
+    <rect x="96" y="376" width="114" height="10" rx="5" fill="#e6e7ee" opacity="0.86"/>
+    <rect x="96" y="396" width="80" height="8" rx="4" fill="#8b8f9f" opacity="0.7"/>
+    <text x="262" y="398" text-anchor="end" font-family="-apple-system, SF Pro Text, Helvetica, Arial, sans-serif" font-size="10" fill="#8b8f9f">3 apps to refresh</text>
+    <circle cx="52" cy="612" r="4" fill="#4a4d5c"/>
+    <circle cx="106" cy="612" r="6" fill="#4a5cf2"/>
+    <circle cx="160" cy="612" r="4" fill="#4a4d5c"/>
+    <circle cx="214" cy="612" r="4" fill="#4a4d5c"/>
+    <circle cx="268" cy="612" r="4" fill="#4a4d5c"/>
+</svg>

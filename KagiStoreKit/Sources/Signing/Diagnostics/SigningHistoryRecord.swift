@@ -85,7 +85,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public let packageName: String
     public let displayName: String?
     public let outcome: Outcome
-    /// Policy-selected backend and concrete engine, stored separately for composites.
+    /// Policy-selected backend and concrete backend, stored separately for composites.
     public let backendID: String?
     public let backendName: String?
     public let executedBackendID: String?

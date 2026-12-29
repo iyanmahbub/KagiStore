@@ -148,24 +148,31 @@ struct DownloadsView: View {
                     cancelReplacementReview()
                 }
             })) {
-                if let replacementReviewURLs {
-                    NavigationStack {
-                        IPAInspectionView(packageURLs: replacementReviewURLs)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarLeading) {
-                                    Button("Cancel") { cancelReplacementReview() }
-                                }
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    Button("Continue to confirmation") {
-                                        proceedingFromReplacementReview = true
-                                        self.replacementReviewURLs = nil
-                                        showingReplacementConfirmation = true
+                // The stores go on the presented view, so the branch is wrapped
+                // in a `Group`: `.kagiEnvironment()` after an `if` statement
+                // would apply to the statement, and the type checker reports
+                // that much later as "unable to type-check in reasonable time".
+                Group {
+                    if let replacementReviewURLs {
+                        NavigationStack {
+                            IPAInspectionView(packageURLs: replacementReviewURLs)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarLeading) {
+                                        Button("Cancel") { cancelReplacementReview() }
                                     }
-                                    .disabled(!replacementReviewEligible)
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Continue to confirmation") {
+                                            proceedingFromReplacementReview = true
+                                            self.replacementReviewURLs = nil
+                                            showingReplacementConfirmation = true
+                                        }
+                                        .disabled(!replacementReviewEligible)
+                                    }
                                 }
-                            }
+                        }
                     }
                 }
+                .kagiEnvironment()
             }
         .confirmationDialog(
             "Replace the existing Library package?",
@@ -619,6 +626,31 @@ private struct DownloadRow: View {
                 Text(diagnostic.recovery)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if let operation = item.installOperation {
+                LabeledContent("Stage", value: operation.state.title)
+                    .font(.caption)
+                LabeledContent("Evidence", value: operation.report.detail)
+                    .font(.caption)
+                if let obstacle = operation.obstacle {
+                    Text(obstacle.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.warning)
+                    ForEach(obstacle.guidance.prefix(2), id: \.self) { step in
+                        Text(step)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if let recovery = operation.recovery {
+                    Text(recovery.action.title)
+                        .font(.caption.weight(.medium))
+                }
+                if let recovery = operation.recovery, operation.state == .failed {
+                    Text(recovery.retryNote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
             if let expectedBundleIdentifier = item.expectedBundleIdentifier,
                 let expectedVersion = item.expectedVersion

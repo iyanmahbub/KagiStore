@@ -1,0 +1,205 @@
+//
+//  AppleDeveloperPortalSessionTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import XCTest
+
+@testable import KagiStoreKit
+
+/// The portal's answer is a verdict, and the verdict decides what the app does
+/// next: carry on, retry with a fresh machine identity, or ask the user to sign
+/// in again. These tests pin the classification and the thrown failure, because
+/// mis-reading 1100 as an ordinary refusal is what leaves a person staring at
+/// Apple's raw sentence with no way forward.
+final class AppleDeveloperPortalSessionTests: XCTestCase {
+    // MARK: - Classification
+
+    func testMissingResultCodeIsSuccess() {
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.ResultCode.verdict(
+                resultCode: nil, userMessage: nil, fallbackMessage: "refused"),
+            .success)
+    }
+
+    func testZeroResultCodeIsSuccess() {
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.ResultCode.verdict(
+                resultCode: 0, userMessage: "ignored", fallbackMessage: "refused"),
+            .success)
+    }
+
+    func testExpiredSessionIsClassifiedApartFromOtherRefusals() {
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.ResultCode.verdict(
+                resultCode: 1100,
+                userMessage: "Your session has expired. Please log in.",
+                fallbackMessage: "refused"),
+            .sessionExpired)
+        XCTAssertTrue(AppleDeveloperPortalClient.ResultCode.isSessionExpired(1100))
+        XCTAssertFalse(AppleDeveloperPortalClient.ResultCode.isSessionExpired(0))
+        XCTAssertFalse(AppleDeveloperPortalClient.ResultCode.isSessionExpired(nil))
+    }
+
+    func testEveryOtherCodeKeepsApplesOwnSentence() {
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.ResultCode.verdict(
+                resultCode: 5804,
+                userMessage: "An App ID with Identifier 'a.b' is not available.",
+                fallbackMessage: "refused"),
+            .rejected("An App ID with Identifier 'a.b' is not available."))
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.ResultCode.verdict(
+                resultCode: 9400, userMessage: nil, fallbackMessage: "refused with 9400"),
+            .rejected("refused with 9400"))
+    }
+
+    func testExpiredSessionHasOneUserFacingSentence() {
+        XCTAssertEqual(
+            AppleDeveloperPortalClient.Failure.sessionExpired.errorDescription,
+            "Session Expired — Sign In Again")
+        XCTAssertEqual(AppleDeveloperPortalClient.Failure.sessionExpiredMessage, "Session Expired — Sign In Again")
+    }
+
+    func testRetryBudgetIsExactlyOne() {
+        XCTAssertEqual(AppleDeveloperPortalClient.sessionRefreshAttempts, 1)
+    }
+
+    // MARK: - Transport
+
+    func testPortalAnswerOf1100ThrowsSessionExpiredNotARejection() async throws {
+        let transport = PortalStubTransport(resultCode: 1100, message: "Your session has expired. Please log in.")
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.appIDs(
+                session: try Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("A refused token must not be reported as a successful read")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(failure, .sessionExpired)
+        }
+    }
+
+    func testPortalAnswerOfZeroReturnsThePayload() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["appIds": [["identifier": "com.example.app", "appIdId": "app-1", "name": "Example"]]])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let appIDs = try await client.appIDs(
+            session: try Self.session(), anisette: Self.anisette(), teamIdentifier: "TEAM123456")
+        XCTAssertEqual(appIDs.map(\.identifier), ["com.example.app"])
+        XCTAssertEqual(appIDs.first?.appIDID, "app-1")
+    }
+
+    func testRequestCarriesThePortalIdentityHeaders() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["devices": []])
+        let client = AppleDeveloperPortalClient(client: transport)
+        _ = try await client.devices(
+            session: try Self.session(), anisette: Self.anisette(), teamIdentifier: "TEAM123456")
+        let request = try XCTUnwrap(transport.requests.first)
+        let url = try XCTUnwrap(request.url?.absoluteString)
+        XCTAssertTrue(url.hasPrefix("https://developerservices2.apple.com/services/QH65B2/ios/listDevices.action"))
+        XCTAssertTrue(url.contains("clientId=XABBG36SBA"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Apple-GS-Token"), "apple-xcode-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Apple-I-Identity-Id"), "portal-adsid-9")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Apple-App-Info"), "com.apple.gs.xcode.auth")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "text/x-xml-plist")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-MMe-Client-Info"), "<MacBookPro18,3>")
+    }
+
+    func testBodyCarriesTheProtocolFields() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["devices": []])
+        let client = AppleDeveloperPortalClient(client: transport)
+        _ = try await client.devices(
+            session: try Self.session(), anisette: Self.anisette(), teamIdentifier: "TEAM123456")
+        let body = try XCTUnwrap(transport.requests.first?.httpBody)
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(plist["protocolVersion"] as? String, "QH65B2")
+        XCTAssertEqual(plist["clientId"] as? String, "XABBG36SBA")
+        XCTAssertNotNil(plist["requestId"] as? String)
+        XCTAssertEqual(plist["teamId"] as? String, "TEAM123456")
+    }
+
+    // MARK: - Fixtures
+
+    private static func session() throws -> AppleIDNativeSession {
+        // GrandSlam and the portal share one DSID; the session initializer
+        // rejects anything else, so the fixture is the real shape.
+        let identifier = try AppleIDAccountIdentifier(adsid: "portal-adsid-9")
+        return try AppleIDNativeSession(
+            email: "expired@example.test",
+            grandSlamCredentials: try AppleIDGrandSlamCredentials(
+                accountIdentifier: identifier,
+                idmsToken: "apple-idms-token",
+                sessionKey: Data(repeating: 0x11, count: 32),
+                sessionCookie: Data("session-cookie".utf8)),
+            portalCredentials: try AppleDeveloperPortalCredentials(
+                accountIdentifier: identifier,
+                developerToken: "apple-xcode-token"),
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: ["scnt": "csrf"])
+    }
+
+    private static func anisette() -> AnisetteHeaderBundle {
+        AnisetteHeaderBundle(
+            clientInfo: "<MacBookPro18,3>",
+            userAgent: "Xcode/27.0",
+            headers: ["X-Apple-I-MD": "machine-identity", "X-Apple-I-MD-M": "machine-id"])
+    }
+}
+
+/// Answers every portal request with one fixed property list.
+private final class PortalStubTransport: HTTPClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private let body: Data
+    private var recordedRequests: [URLRequest] = []
+
+    init(resultCode: Int, message: String?, payload: [String: Any] = [:]) {
+        var plist = payload
+        plist["resultCode"] = resultCode
+        if let message { plist["userString"] = message }
+        self.body =
+            (try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0))
+            ?? Data()
+    }
+
+    var requests: [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedRequests
+    }
+
+    private func answer(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        lock.lock()
+        recordedRequests.append(request)
+        lock.unlock()
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+        return (body, response)
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        answer(for: request)
+    }
+
+    func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse) {
+        answer(for: request)
+    }
+
+    func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
+        answer(for: request).1
+    }
+
+    func bytes(
+        for request: URLRequest, limit: Int64?,
+        onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+    ) async throws -> HTTPURLResponse {
+        let (data, response) = answer(for: request)
+        onChunk(data, Int64(data.count), Int64(data.count))
+        return response
+    }
+}

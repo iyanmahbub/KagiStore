@@ -1,0 +1,56 @@
+{
+  "name": "KagiStore — sideloading on the device",
+  "short_name": "KagiStore",
+  "description": "Install, sign and manage apps on the iPhone itself: sources, certificates, four signing backends, JIT tools and verification.",
+  "id": "/",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#4A5CF2",
+  "lang": "en",
+  "dir": "auto",
+  "categories": [
+    "utilities",
+    "developer",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "assets/app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/favicon.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Step 1: Install",
+      "url": "install.html"
+    },
+    {
+      "name": "Verify a package",
+      "url": "verify.html"
+    },
+    {
+      "name": "Build a link",
+      "url": "links.html"
+    },
+    {
+      "name": "Error numbers",
+      "url": "help.html#errors"
+    }
+  ]
+}

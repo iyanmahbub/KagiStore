@@ -42,7 +42,8 @@ struct ImportView: View {
         .navigationTitle("Import")
         .fileImporter(
             isPresented: $showingImporter,
-            allowedContentTypes: [.archive, .data], allowsMultipleSelection: false
+            allowedContentTypes: PackageFileTypes.importable + [.data],
+            allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task { await environment.importSelection(from: url) }

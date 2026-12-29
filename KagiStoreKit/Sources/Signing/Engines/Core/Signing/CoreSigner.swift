@@ -8,7 +8,7 @@ import Foundation
 
 /// The composite Core selection runs Native first. It may use Standard only
 /// when Native's declared capabilities reject the request before either
-/// engine starts; runtime, authorization, signing, and verification failures
+/// backend starts; runtime, authorization, signing, and verification failures
 /// are terminal. Capability fallback is also governed by the caller's
 /// `SigningConfiguration.allowFallback` policy.
 public struct CoreSigner: CodeSigner {
@@ -43,8 +43,8 @@ public struct CoreSigner: CodeSigner {
         #endif
     }
 
-    /// Runs one compatible engine. Standard is transitioned to only after a
-    /// pre-execution Native capability rejection; a thrown engine error never
+    /// Runs one compatible backend. Standard is transitioned to only after a
+    /// pre-execution Native capability rejection; a thrown backend error never
     /// triggers a second signing attempt. Kept internal so the transition and
     /// reporting policy can be tested independently of cryptographic signing.
     static func runHybrid(

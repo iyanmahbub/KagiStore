@@ -1,0 +1,306 @@
+{
+  "generated_from": "build.PAGES",
+  "pages": [
+    {
+      "slug": "index",
+      "title": "KagiStore",
+      "description": "KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.",
+      "section": "Overview",
+      "href": "index.html"
+    },
+    {
+      "slug": "download",
+      "title": "Download KagiStore",
+      "description": "Download the signed package or build from source, and check which distribution channel your Apple account can use.",
+      "section": "Download",
+      "href": "download.html"
+    },
+    {
+      "slug": "install",
+      "title": "Install KagiStore",
+      "description": "Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.",
+      "section": "Install",
+      "href": "install.html"
+    },
+    {
+      "slug": "wizard",
+      "title": "Installation wizard",
+      "description": "Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.",
+      "section": "Install",
+      "href": "wizard.html"
+    },
+    {
+      "slug": "bootstrapper",
+      "title": "No-PC setup",
+      "description": "Pair an iOS 27 device from the phone itself with a six-digit code, fetch the package in a-Shell or iSH, and sign in without a computer.",
+      "section": "Install",
+      "href": "bootstrapper.html"
+    },
+    {
+      "slug": "ota-install",
+      "title": "OTA install",
+      "description": "Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.",
+      "section": "Install",
+      "href": "ota-install.html"
+    },
+    {
+      "slug": "assisted",
+      "title": "Computer-assisted installation",
+      "description": "The Mac build route, the pairing record a computer can make once, and an honest table of what Windows and Linux can and cannot do here.",
+      "section": "Install",
+      "href": "assisted.html"
+    },
+    {
+      "slug": "pairing",
+      "title": "Pairing",
+      "description": "Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.",
+      "section": "Install",
+      "href": "pairing.html"
+    },
+    {
+      "slug": "direct-connection",
+      "title": "Direct Connection",
+      "description": "The no-VPN install path, generated from the same registry the app reads, with the transport it needs and the reason it stays unavailable.",
+      "section": "Install",
+      "href": "direct-connection.html"
+    },
+    {
+      "slug": "provisioning",
+      "title": "Provisioning profiles",
+      "description": "Read a .mobileprovision in the browser, and see the three facts — App ID, certificate, devices — that have to agree before signing.",
+      "section": "Signing & Developer",
+      "href": "provisioning.html"
+    },
+    {
+      "slug": "appids",
+      "title": "App IDs",
+      "description": "Apple's rolling App ID limit, the ledger that reports the next free slot, and how a bundle identifier is pinned to one Apple ID.",
+      "section": "Signing & Developer",
+      "href": "appids.html"
+    },
+    {
+      "slug": "entitlements",
+      "title": "Entitlements",
+      "description": "How entitlements are read, what a profile can grant, and why a capability is refused at signing instead of being dropped silently.",
+      "section": "Signing & Developer",
+      "href": "entitlements.html"
+    },
+    {
+      "slug": "account",
+      "title": "Apple Account",
+      "description": "How KagiStore signs in to Apple with SRP-6a and GrandSlam, keeps the password off the wire, and keeps anisette separate from identity.",
+      "section": "Signing & Developer",
+      "href": "account.html"
+    },
+    {
+      "slug": "certificates",
+      "title": "Certificates and provisioning profiles",
+      "description": "What a certificate proves, what a profile allows, and how KagiStore refuses a mismatch before it writes anything.",
+      "section": "Signing & Developer",
+      "href": "certificates.html"
+    },
+    {
+      "slug": "signing",
+      "title": "Signing",
+      "description": "Four signing backends behind one contract: preparation, matching, signing, verification and an atomic commit, with no silent switching.",
+      "section": "Signing & Developer",
+      "href": "signing.html"
+    },
+    {
+      "slug": "livecontainer",
+      "title": "LiveContainer",
+      "description": "KagiStore has no LiveContainer integration in this build; here is what the registry records and what an integration would require.",
+      "section": "Tools & Help",
+      "href": "livecontainer.html"
+    },
+    {
+      "slug": "jit",
+      "title": "JIT",
+      "description": "What JIT needs, what the audited projects document, and why this build reports it as unavailable instead of faking a switch.",
+      "section": "Tools & Help",
+      "href": "jit.html"
+    },
+    {
+      "slug": "capabilities",
+      "title": "Capabilities",
+      "description": "Install, sources, signing, certificates, refresh, devices, tools and data: what this build does on the device, what needs a companion, and what iOS does not permit.",
+      "section": "Overview",
+      "href": "capabilities.html"
+    },
+    {
+      "slug": "devices",
+      "title": "Device connection",
+      "description": "What a pairing record proves, what it does not, and which device capabilities this build actually has.",
+      "section": "Signing & Developer",
+      "href": "devices.html"
+    },
+    {
+      "slug": "compatibility",
+      "title": "KagiStore compatibility",
+      "description": "The minimum iOS version, supported device families, signature lifetimes and every installation method with its actual status.",
+      "section": "Overview",
+      "href": "compatibility.html"
+    },
+    {
+      "slug": "releases",
+      "title": "KagiStore releases",
+      "description": "Release history for KagiStore with channel, status and artifact checksums.",
+      "section": "Discover",
+      "href": "releases.html"
+    },
+    {
+      "slug": "backup",
+      "title": "Backup and restore",
+      "description": "What a KagiStore backup carries, how it is sealed, what a wrong passphrase does, and the limits the container states instead of discovering.",
+      "section": "Manage",
+      "href": "backup.html"
+    },
+    {
+      "slug": "diagnostics",
+      "title": "Diagnostics",
+      "description": "Run the setup checks that measure something real, and see which answers need the app rather than the tab.",
+      "section": "Tools & Help",
+      "href": "diagnostics.html"
+    },
+    {
+      "slug": "troubleshooting",
+      "title": "Troubleshooting",
+      "description": "Start from what you see: install failures, signing errors, pairing problems and catalogue gaps, each with the smallest step that can change it.",
+      "section": "Tools & Help",
+      "href": "troubleshooting.html"
+    },
+    {
+      "slug": "developer",
+      "title": "Developer centre",
+      "description": "Every file the site, the app and the release workflow read, the command that refuses a stale one, and the URL scheme those files describe.",
+      "section": "Signing & Developer",
+      "href": "developer.html"
+    },
+    {
+      "slug": "docs",
+      "title": "KagiStore documentation",
+      "description": "How KagiStore is put together: architecture, the four signing backends, installation channels, sources and the security boundary.",
+      "section": "Tools & Help",
+      "href": "docs.html"
+    },
+    {
+      "slug": "apps",
+      "title": "Apps and games",
+      "description": "The default feed rendered as a searchable catalogue, with the digest rule that decides whether a row can be offered for download at all.",
+      "section": "Discover",
+      "href": "apps.html"
+    },
+    {
+      "slug": "games",
+      "title": "Games",
+      "description": "The games view of the catalogue: a title appears here because its source says so, with the same digest and signing rules as any other app.",
+      "section": "Discover",
+      "href": "games.html"
+    },
+    {
+      "slug": "collections",
+      "title": "Collections",
+      "description": "Paste a source document and see the collections and categories it declares, with broken references named instead of hidden.",
+      "section": "Discover",
+      "href": "collections.html"
+    },
+    {
+      "slug": "sources",
+      "title": "KagiStore sources",
+      "description": "How to add a source feed to KagiStore, the JSON shape it reads, and what is validated before an app enters your catalog.",
+      "section": "Discover",
+      "href": "sources.html"
+    },
+    {
+      "slug": "library",
+      "title": "Library and refresh",
+      "description": "What the Library's rows mean, the evidence behind each one, and how a refresh keeps an app's data while a certificate can still end it.",
+      "section": "Manage",
+      "href": "library.html"
+    },
+    {
+      "slug": "faq",
+      "title": "KagiStore FAQ",
+      "description": "Answers to the first questions about iOS signing, provisioning profile lifetimes, free-account limits and distribution availability.",
+      "section": "Tools & Help",
+      "href": "faq.html"
+    },
+    {
+      "slug": "support",
+      "title": "KagiStore support",
+      "description": "Where to report a bug, ask a question or recover from a failed install.",
+      "section": "Tools & Help",
+      "href": "support.html"
+    },
+    {
+      "slug": "signer",
+      "title": "OTA signer",
+      "description": "Inspect a provisioning profile, build an over-the-air manifest for any package, and read the certificate list the signing pipeline publishes.",
+      "section": "Install",
+      "href": "signer.html"
+    },
+    {
+      "slug": "loopback",
+      "title": "Pairing",
+      "description": "What each iOS version allows, the two loopback profiles, and a DNS configuration profile you can generate and remove yourself.",
+      "section": "Install",
+      "href": "loopback.html"
+    },
+    {
+      "slug": "shortcuts",
+      "title": "Shortcuts",
+      "description": "Every deep link KagiStore answers, written out with the action it opens, ready to paste into a Shortcut.",
+      "section": "Tools & Help",
+      "href": "shortcuts.html"
+    },
+    {
+      "slug": "security",
+      "title": "Security and privacy",
+      "description": "Three destinations for data, the keychain rules behind each credential, and the things this app deliberately does not protect you from.",
+      "section": "Overview",
+      "href": "security.html"
+    },
+    {
+      "slug": "terms",
+      "title": "Terms",
+      "description": "What the GPL-3.0 licence allows, what your Apple ID obliges you to, and the one paragraph that describes what this project does with data: nothing.",
+      "section": "Overview",
+      "href": "terms.html"
+    },
+    {
+      "slug": "verify",
+      "title": "Verify",
+      "description": "Compute a package's SHA-256 in the browser, compare it with a published digest, and read what the match does and does not prove.",
+      "section": "Tools & Help",
+      "href": "verify.html"
+    },
+    {
+      "slug": "inspector",
+      "title": "Manifest and profile inspector",
+      "description": "Drop a provisioning profile, an OTA manifest or a source feed into a page that parses it in the tab and reports what it actually claims.",
+      "section": "Tools & Help",
+      "href": "inspector.html"
+    },
+    {
+      "slug": "links",
+      "title": "Links",
+      "description": "Build a kagistore:// link with its parameters, get a chat-safe address for the same destination, and copy either one.",
+      "section": "Tools & Help",
+      "href": "links.html"
+    },
+    {
+      "slug": "open",
+      "title": "Open",
+      "description": "The forwarding page chat clients can link to when they refuse a custom scheme.",
+      "section": "Tools & Help",
+      "href": "open.html"
+    },
+    {
+      "slug": "help",
+      "title": "Help",
+      "description": "What -29004, -20970, Portal 1100, Developer Mode and enterprise trust mean, plus the site checks this browser can run.",
+      "section": "Tools & Help",
+      "href": "help.html"
+    }
+  ]
+}

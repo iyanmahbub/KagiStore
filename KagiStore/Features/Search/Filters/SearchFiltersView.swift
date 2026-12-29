@@ -25,9 +25,13 @@ struct SearchFiltersView: View {
     @Binding var installedOnly: Bool
     @Binding var sourceFilter: URL?
     @Binding var categoryFilter: AppCategory?
+    @Binding var developerFilter: String?
+    @Binding var releaseTrackFilter: String?
     @Binding var compatibilityFilter: SearchCompatibilityFilter
     let sources: [AppSource]
     let categories: [AppCategory]
+    let developers: [String]
+    let releaseTracks: [String]
     var showsCatalogFilters = true
 
     var body: some View {
@@ -46,6 +50,24 @@ struct SearchFiltersView: View {
                     }
                     if let categoryFilter, !categories.contains(categoryFilter) {
                         Text(LocalizedStringKey(categoryFilter.displayName)).tag(Optional(categoryFilter))
+                    }
+                }
+                Picker("Developer", selection: $developerFilter) {
+                    Text("All developers").tag(nil as String?)
+                    ForEach(developers, id: \.self) { developer in
+                        Text(developer).tag(Optional(developer))
+                    }
+                    if let developerFilter, !developers.contains(developerFilter) {
+                        Text(developerFilter).tag(Optional(developerFilter))
+                    }
+                }
+                Picker("Release track", selection: $releaseTrackFilter) {
+                    Text("All releases").tag(nil as String?)
+                    ForEach(releaseTracks, id: \.self) { track in
+                        Text(track == "stable" ? "Stable" : track.capitalized).tag(Optional(track))
+                    }
+                    if let releaseTrackFilter, !releaseTracks.contains(releaseTrackFilter) {
+                        Text(releaseTrackFilter.capitalized).tag(Optional(releaseTrackFilter))
                     }
                 }
                 Picker("Source", selection: $sourceFilter) {

@@ -18,6 +18,10 @@ public struct AppVersion: Codable, Hashable, Sendable {
     public let links: [AppDownloadLink]
     /// The smallest OS version this build supports, when published.
     public let minOSVersion: String?
+    /// The newest OS version the publisher says this build supports, when it says.
+    /// Apple does not enforce this the way it enforces `minOSVersion`, so a feed
+    /// that declares it is telling a person something a storefront should repeat.
+    public let maxOSVersion: String?
     /// Optional release track, for example `beta` or `nightly`.
     /// Stable releases use `nil` so feeds without tracks keep their old identity.
     public let channel: String?
@@ -26,6 +30,7 @@ public struct AppVersion: Codable, Hashable, Sendable {
         versionString: String, date: Date? = nil,
         localizedDescription: String? = nil,
         links: [AppDownloadLink], minOSVersion: String? = nil,
+        maxOSVersion: String? = nil,
         channel: String? = nil
     ) {
         self.versionString = versionString
@@ -33,6 +38,7 @@ public struct AppVersion: Codable, Hashable, Sendable {
         self.localizedDescription = localizedDescription
         self.links = links
         self.minOSVersion = minOSVersion
+        self.maxOSVersion = maxOSVersion
         let normalizedChannel = channel?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.channel =
             normalizedChannel?.isEmpty == false && normalizedChannel != "stable"
@@ -52,6 +58,8 @@ public struct AppVersion: Codable, Hashable, Sendable {
         case versionDescription
         case links
         case minOSVersion
+        case maxOSVersion
+        case maximumOSVersion
         case channel
         case track
         case downloadURL
@@ -77,6 +85,9 @@ public struct AppVersion: Codable, Hashable, Sendable {
             try container.decodeIfPresent(String.self, forKey: .localizedDescription)
             ?? container.decodeIfPresent(String.self, forKey: .versionDescription)
         self.minOSVersion = try container.decodeIfPresent(String.self, forKey: .minOSVersion)
+        self.maxOSVersion =
+            try container.decodeIfPresent(String.self, forKey: .maxOSVersion)
+            ?? container.decodeIfPresent(String.self, forKey: .maximumOSVersion)
         let rawChannel =
             try container.decodeIfPresent(String.self, forKey: .channel)
             ?? container.decodeIfPresent(String.self, forKey: .track)
@@ -114,6 +125,7 @@ public struct AppVersion: Codable, Hashable, Sendable {
         try container.encodeIfPresent(localizedDescription, forKey: .localizedDescription)
         try container.encode(links, forKey: .links)
         try container.encodeIfPresent(minOSVersion, forKey: .minOSVersion)
+        try container.encodeIfPresent(maxOSVersion, forKey: .maxOSVersion)
         try container.encodeIfPresent(channel, forKey: .channel)
     }
 

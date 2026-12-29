@@ -313,6 +313,32 @@ public struct AppStoreConnectAPI: Sendable {
         }
     }
 
+    /// Lists registered App IDs without filtering, up to `limit`.
+    ///
+    /// One page only: the caller is told when the page came back full rather
+    /// than being handed a silently truncated list as if it were everything.
+    public func bundleIdentifiers(limit: Int = 200) async throws -> [AppStoreConnectBundleID] {
+        let boundedLimit = min(max(limit, 1), 200)
+        let data = try await request(
+            path: "/v1/bundleIds",
+            query: [("limit", String(boundedLimit))],
+            method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return items.compactMap(Self.decodeBundleIdentifier)
+    }
+
+    /// Deletes one App ID. Apple answers 204 with no body, so there is nothing
+    /// to decode and nothing to report beyond the exception a refusal throws.
+    public func deleteBundleIdentifier(resourceID: String) async throws {
+        guard Self.isSafeResourceIdentifier(resourceID) else {
+            throw AppStoreConnectAPIError.invalidResourceIdentifier
+        }
+        _ = try await request(
+            path: "/v1/bundleIds/\(resourceID)", query: [], method: "DELETE")
+    }
+
     /// Enables the App Groups capability on an existing App ID. This does not
     /// create or assign an App Group identifier; Apple's public API does not
     /// expose those separate Developer Portal operations.

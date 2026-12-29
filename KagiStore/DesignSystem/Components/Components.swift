@@ -19,10 +19,19 @@ struct SectionHeader: View {
                 .font(.title3.weight(.semibold))
             Spacer()
             if let actionTitle, let action {
-                Button(action: action) { Text(LocalizedStringKey(actionTitle)) }
-                    .font(.subheadline)
+                Button(action: action) {
+                    Text(LocalizedStringKey(actionTitle))
+                        .font(.subheadline)
+                }
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityLabel(LocalizedStringKey(actionTitle))
             }
         }
+        // A consistent header rhythm across Today, Apps, Games and shared
+        // editorial shelves, including headers without a trailing action.
+        .frame(minHeight: 44, alignment: .center)
     }
 }
 

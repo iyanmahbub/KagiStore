@@ -37,6 +37,12 @@ extension SourceCatalog {
         /// Featured releases dated in the preceding 30 days; future dates are
         /// excluded. This is a release shelf, not a claim that an app is new.
         public let newAndNoteworthy: [Entry]
+        /// Stable shelf projections with the hero removed, prepared once per catalog snapshot.
+        public let featuredExcludingHero: [Entry]
+        public let recentExcludingHero: [Entry]
+        public let newAndNoteworthyExcludingHero: [Entry]
+        /// Featured entries left after the hero and dated release shelf are removed.
+        public let featuredShelf: [Entry]
 
         static let empty = Editorial(entries: [], referenceDate: .distantPast)
 
@@ -48,15 +54,17 @@ extension SourceCatalog {
                 if left != right { return left > right }
                 return lhs.app.name.localizedCaseInsensitiveCompare(rhs.app.name) == .orderedAscending
             }
+            let selectedHero: Hero?
             if let entry = Self.artworkCandidate(in: featured) {
-                hero = Hero(entry: entry, kind: .featured)
+                selectedHero = Hero(entry: entry, kind: .featured)
             } else if let entry = Self.artworkCandidate(in: recent) {
-                hero = Hero(entry: entry, kind: .recent)
+                selectedHero = Hero(entry: entry, kind: .recent)
             } else if let entry = Self.artworkCandidate(in: entries) {
-                hero = Hero(entry: entry, kind: .catalog)
+                selectedHero = Hero(entry: entry, kind: .catalog)
             } else {
-                hero = nil
+                selectedHero = nil
             }
+            self.hero = selectedHero
             self.featured = featured
             self.recent = recent
             var publisherEntries: [String: (name: String, entries: [Entry])] = [:]
@@ -79,9 +87,27 @@ extension SourceCatalog {
                     return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
                 }
             let cutoff = referenceDate.addingTimeInterval(-30 * 24 * 60 * 60)
-            self.newAndNoteworthy = recent.filter { entry in
+            let newAndNoteworthy = recent.filter { entry in
                 guard entry.app.featured == true, let date = entry.newestVersion?.date else { return false }
                 return date >= cutoff && date <= referenceDate
+            }
+            self.newAndNoteworthy = newAndNoteworthy
+            let heroIdentifier = selectedHero?.entry.app.bundleIdentifier
+            let featuredExcludingHero = featured.filter {
+                $0.app.bundleIdentifier != heroIdentifier
+            }
+            let recentExcludingHero = recent.filter {
+                $0.app.bundleIdentifier != heroIdentifier
+            }
+            let noteworthyExcludingHero = newAndNoteworthy.filter {
+                $0.app.bundleIdentifier != heroIdentifier
+            }
+            let noteworthyIdentifiers = Set(noteworthyExcludingHero.map(\.app.bundleIdentifier))
+            self.featuredExcludingHero = featuredExcludingHero
+            self.recentExcludingHero = recentExcludingHero
+            self.newAndNoteworthyExcludingHero = noteworthyExcludingHero
+            self.featuredShelf = featuredExcludingHero.filter {
+                !noteworthyIdentifiers.contains($0.app.bundleIdentifier)
             }
         }
 

@@ -44,9 +44,15 @@ public struct SigningRequest: Sendable {
     /// User-reviewed profile UUID by target bundle ID. Every assignment is
     /// revalidated against the current identity/profile set by strict signing.
     public let profileAssignments: [String: String]
-    /// Optional sink for structured progress events. The signing
-    /// engines report every stage transition here; pass `nil` for
-    /// silent operation.
+    /// Whether the identity comes from a free Apple Account.
+    ///
+    /// A paid package routinely asks for capabilities a personal team is never
+    /// issued. When this is true the preparation step removes those before the
+    /// entitlement policy runs, so the refusal that reaches the user is about a
+    /// real problem rather than about a capability money would have bought.
+    public let freeAppleAccount: Bool
+    /// Optional sink for structured progress events. The signing backends
+    /// report every stage transition here; pass `nil` for silent operation.
     public let progressHandler: (@Sendable (SigningProgress) -> Void)?
 
     public init(
@@ -63,6 +69,7 @@ public struct SigningRequest: Sendable {
         appGroups: Set<String>? = nil,
         extensionProfiles: [ProvisioningProfile] = [],
         profileAssignments: [String: String] = [:],
+        freeAppleAccount: Bool = false,
         progressHandler: (@Sendable (SigningProgress) -> Void)? = nil
     ) {
         self.inputURL = inputURL
@@ -80,6 +87,7 @@ public struct SigningRequest: Sendable {
         self.appGroups = appGroups
         self.extensionProfiles = extensionProfiles
         self.profileAssignments = profileAssignments
+        self.freeAppleAccount = freeAppleAccount
         self.progressHandler = progressHandler
     }
 

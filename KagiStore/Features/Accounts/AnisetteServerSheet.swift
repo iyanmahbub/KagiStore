@@ -23,6 +23,10 @@ struct AnisetteServerSheet: View {
     @State private var deviceIdentifier: String?
     @State private var errorMessage: String?
     @State private var isChecking = false
+    /// What is known about this endpoint right now. The status is computed from
+    /// the checks above rather than assumed, so a stale or plain-HTTP address is
+    /// named before a sign-in fails on it.
+    @State private var health = AnisetteHealthReport(serverURL: nil)
     @State private var showingScanner = false
 
     private var savedServerURLs: [String] {
@@ -96,6 +100,10 @@ struct AnisetteServerSheet: View {
                                 .font(.caption2.monospaced())
                                 .textSelection(.enabled)
                         }
+                        LabeledContent("Health", value: health.status().title)
+                        Text(health.status().detail)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     } header: {
                         Text("Connection diagnostics")
                     }
@@ -103,6 +111,9 @@ struct AnisetteServerSheet: View {
                 if let errorMessage {
                     Section {
                         Text(errorMessage).font(.footnote).foregroundStyle(Theme.danger)
+                        if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                            Text(remedy).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Section {
@@ -177,12 +188,22 @@ struct AnisetteServerSheet: View {
             let headers = try await provider.headers()
             latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
             headerCount = headers.count
+            health = AnisetteHealthReport(
+                serverURL: serverURL,
+                lastSuccessAt: Date.now,
+                lastAttemptReachedServer: true)
             let record = AnisetteRecordVault.load(
                 serverURL: serverURL,
                 vault: environment.credentialVault)
             deviceIdentifier = record?.identifierBase64
         } catch {
             errorMessage = error.localizedDescription
+            let reached = !(error is URLError)
+            health = AnisetteHealthReport(
+                serverURL: serverURL,
+                lastSuccessAt: health.lastSuccessAt,
+                lastFailure: error.localizedDescription,
+                lastAttemptReachedServer: reached)
         }
     }
 

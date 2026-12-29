@@ -29,6 +29,7 @@ enum AppDetailsPublicationSelection {
 /// App detail sheet: description, versions, and install entry points.
 struct AppDetailsView: View {
     let app: StoreApp
+    private let embedsNavigationStack: Bool
 
     @EnvironmentObject private var sourceStore: SourceStore
     @EnvironmentObject private var libraryStore: LibraryStore
@@ -45,10 +46,17 @@ struct AppDetailsView: View {
     @State private var isDownloadingForLibrary = false
     @State private var showPackageOptions = false
     @State private var isDescriptionExpanded = false
-    @State private var selectedRecommendation: StoreApp?
+    /// The inspector's reading of this app's retained package, when there is
+    /// one. `nil` means nothing has been inspected, never "clean".
+    @State private var inspectedBundle: AppBundleInfo?
 
-    init(app: StoreApp, initialSourceFeedURL: URL? = nil) {
+    init(
+        app: StoreApp,
+        initialSourceFeedURL: URL? = nil,
+        embedsNavigationStack: Bool = true
+    ) {
         self.app = app
+        self.embedsNavigationStack = embedsNavigationStack
         _selectedSourceFeedURL = State(initialValue: initialSourceFeedURL)
     }
 
@@ -104,7 +112,18 @@ struct AppDetailsView: View {
         return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
     }
 
+    /// The publisher's whole window, not only its floor: a build published for
+    /// an older iOS installs here and then misbehaves, and saying so is the
+    /// difference between a warning and a surprise.
+    private var compatibilityVerdict: StoreCompatibility.Verdict {
+        StoreCompatibility.evaluate(
+            minimumOSVersion: chosenVersion.minOSVersion,
+            maximumOSVersion: chosenVersion.maxOSVersion,
+            deviceVersion: currentOSVersion)
+    }
+
     private var compatibilitySummary: String {
+        if let warning = compatibilityVerdict.warning { return warning }
         guard let minimumOS = chosenVersion.minOSVersion else {
             return "Minimum iOS version not published"
         }
@@ -272,78 +291,105 @@ struct AppDetailsView: View {
         Set(AppManagementActionResolver.resolve(managementFacts).map(\.action))
     }
 
+    @ViewBuilder
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    metadataSection
-                    if !app.screenshots.isEmpty {
-                        screenshotsSection
-                    }
-                    if let latestAppHistory {
-                        acquisitionSection(latestAppHistory)
-                    }
-                    if let description = app.appDescription, !description.isEmpty {
-                        descriptionSection(description)
-                    }
-                    versionsSection
-                    if let releaseNotes = chosenVersion.localizedDescription,
-                        !releaseNotes.isEmpty
-                    {
-                        whatsNewSection(releaseNotes)
-                    }
-                    if !appNews.isEmpty {
-                        appNewsSection
-                    }
-                    if !developerApps.isEmpty {
-                        developerAppsSection
-                    }
-                    if !recommendations.isEmpty {
-                        recommendationsSection
-                    }
-                    sourcesSection
-                }
-                .padding()
+        if embedsNavigationStack {
+            NavigationStack {
+                detailContent
             }
-            .screenBackground()
-            .navigationTitle(app.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showPackageOptions = true
-                    } label: {
-                        Label("Package options", systemImage: "slider.horizontal.3")
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(
-                                packageOptionsStore.isCustomized
-                                    ? Theme.accent : Color.secondary)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $showPackageOptions) {
-                PackageOptionsSheet()
-            }
-            .sheet(item: $selectedRecommendation) { recommendation in
-                AppDetailsView(app: recommendation)
-            }
-            .safeAreaInset(edge: .bottom) {
-                installBar
-            }
-            .onAppear {
-                selectedVersion = app.latestVersion
-            }
-            .onChange(of: selectedVersion?.versionString) { _, _ in
-                selectedPublicationID = nil
-            }
+        } else {
+            detailContent
         }
     }
 
+    private var detailContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                metricsSection
+                metadataSection
+                capabilitiesSection
+                if !app.screenshots.isEmpty {
+                    screenshotsSection
+                }
+                if let latestAppHistory {
+                    acquisitionSection(latestAppHistory)
+                }
+                if let description = app.appDescription, !description.isEmpty {
+                    descriptionSection(description)
+                }
+                versionsSection
+                if let releaseNotes = chosenVersion.localizedDescription,
+                    !releaseNotes.isEmpty
+                {
+                    whatsNewSection(releaseNotes)
+                }
+                if !appNews.isEmpty {
+                    appNewsSection
+                }
+                if !developerApps.isEmpty {
+                    developerAppsSection
+                }
+                if !recommendations.isEmpty {
+                    recommendationsSection
+                }
+                sourcesSection
+            }
+            .padding()
+        }
+        .screenBackground()
+        .navigationTitle(app.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showPackageOptions = true
+                } label: {
+                    Label("Package options", systemImage: "slider.horizontal.3")
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(
+                            packageOptionsStore.isCustomized
+                                ? Theme.accent : Color.secondary)
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .sheet(isPresented: $showPackageOptions) {
+            PackageOptionsSheet()
+            .kagiEnvironment()
+        }
+        .safeAreaInset(edge: .bottom) {
+            installBar
+        }
+        .onAppear {
+            selectedVersion = app.latestVersion
+        }
+        // Reading the retained package is inspection work, not layout: it
+        // happens in a task, for apps that actually have a package, and a
+        // failure leaves the card saying "not inspected" instead of failing
+        // the screen.
+        .task(id: retainedPackageURL) {
+            guard let url = retainedPackageURL else {
+                inspectedBundle = nil
+                return
+            }
+            inspectedBundle = await libraryStore.inspectPackageInBackground(at: url)
+        }
+        .onChange(of: selectedVersion?.versionString) { _, _ in
+            selectedPublicationID = nil
+        }
+}
+
     // MARK: - Sections
+
+    /// The Library's copy of this app, matched on bundle identifier.
+    private var libraryEntry: LibraryEntry? {
+        libraryStore.entries.first { $0.bundleIdentifier == app.bundleIdentifier }
+    }
+
+    private var retainedPackageURL: URL? { libraryEntry?.packageURL }
 
     private var header: some View {
         HStack(spacing: 16) {
@@ -373,8 +419,170 @@ struct AppDetailsView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            Spacer()
+            Spacer(minLength: 8)
+            acquirePill
         }
+    }
+
+    /// The pillar control, where Apple keeps it: in the header beside the name.
+    ///
+    /// It reads the same `AppManagementFacts` as the rest of the page, so the
+    /// pill and the state list below can never tell two different stories.
+    private var acquirePill: StoreAcquirePill {
+        StoreAcquirePill(phase: acquirePhase, title: isSelectedVersionUpdate ? "UPDATE" : "GET") {
+            if acquirePhase == .open {
+                dismiss()
+            } else {
+                startInstall()
+            }
+        }
+    }
+
+    private var acquirePhase: StoreAcquirePill.Phase {
+        let facts = managementFacts
+        if facts.canOpen || facts.deviceConfirmedInstalled
+            || managementSnapshot.contains(.deviceConfirmedInstalled)
+        {
+            return .open
+        }
+        if isInstalling || isDownloadingForLibrary
+            || managementSnapshot.contains(.downloading)
+            || managementSnapshot.contains(.signingInProgress)
+        {
+            // The ring follows the transfer's own byte counter when the queue
+            // has one for this app; before the first sample arrives it stays a
+            // spinner rather than drawing a ring at an invented angle.
+            return .working(progress: liveDownloadFraction)
+        }
+        return .get
+    }
+
+    /// This app's own transfer, as a fraction in `0...1`.
+    ///
+    /// Matching is by the package identity the queue recorded — the expected
+    /// bundle identifier for an install job, or the Library identifier once it
+    /// has landed — so another app's download can never move this ring.
+    private var liveDownloadFraction: Double? {
+        let identifier = app.bundleIdentifier
+        let candidates = downloadStore.items.filter { item in
+            item.state.isActive
+                && (item.expectedBundleIdentifier == identifier
+                    || item.libraryBundleIdentifier == identifier)
+        }
+        guard let item = candidates.first else { return nil }
+        return item.installProgress?.fraction ?? item.state.fraction
+    }
+
+    // MARK: - Facts
+
+    /// The metrics Apple keeps under the app's name.
+    private var metricsSection: some View {
+        let version = chosenVersion.versionString
+        let size = selectedSourceCandidate?.link.size
+        let checksum = selectedSourceCandidate?.link.checksum ?? chosenVersion.preferredLink?.checksum
+        let hasChecksum = !(checksum ?? "").isEmpty
+        let metrics: [StoreMetricsStrip.Metric] = [
+            .init(label: "Version", value: version),
+            .init(label: "Size", value: size.map { Theme.byteCount($0) } ?? "Not published"),
+            .init(
+                label: "SHA-256",
+                value: hasChecksum ? "Published" : "Not published",
+                detail: hasChecksum ? Self.shortDigest(checksum) : nil,
+                isWarning: !hasChecksum),
+            .init(
+                label: "Sources",
+                value: sources.count == 1 ? "1 source" : "\(sources.count) sources"),
+        ]
+        return StoreMetricsStrip(metrics: metrics)
+    }
+
+    private static func shortDigest(_ digest: String?) -> String? {
+        guard let digest, digest.count >= 16, VerifiedArchiveHash.isWellFormed(digest) else {
+            return nil
+        }
+        return "\(digest.prefix(8))…\(digest.suffix(8))"
+    }
+
+    /// App Privacy's shape, filled from the inspector when a package exists and
+    /// from the feed when it does not.
+    private var capabilitiesSection: some View {
+        let report = inspectedBundle
+        let minimumOS = report?.minimumOSVersion ?? chosenVersion.minOSVersion
+        let linkedLibraries = report?.linkedLibraries?.count ?? 0
+        let extensions = report?.extensions.count ?? 0
+        var rows: [StoreCapabilitiesCard.Row] = []
+
+        rows.append(
+            .init(
+                title: "Escape scan",
+                value: linkedLibraries > 0
+                    ? "\(linkedLibraries) injected librar\(linkedLibraries == 1 ? "y" : "ies") linked outside the system paths. The gate runs again before install."
+                    : (report == nil
+                        ? "Not inspected yet. The escape gate runs on the package before any install."
+                        : "No injected libraries outside the system paths were found."),
+                systemImage: "lock.shield.fill",
+                source: report == nil ? .policy : .inspected,
+                isWarning: linkedLibraries > 0))
+
+        rows.append(
+            .init(
+                title: "Bundle extensions",
+                value: report == nil
+                    ? "Unknown until the package is inspected."
+                    : (extensions == 0
+                        ? "None: a single app bundle."
+                        : "\(extensions) nested extension\(extensions == 1 ? "" : "s") signed with the app."),
+                systemImage: "square.stack.3d.up.fill",
+                source: report == nil ? .feed : .inspected))
+
+        rows.append(
+            .init(
+                title: "Minimum iOS",
+                value: minimumOS ?? "Not published by the feed or the package.",
+                systemImage: "iphone.gen3",
+                source: minimumOS == nil ? .feed : (report?.minimumOSVersion != nil ? .inspected : .feed),
+                isWarning: minimumOS == nil))
+
+        let encryptionVerdict: String
+        var encryptionIsWarning = false
+        switch report?.isEncrypted {
+        case .some(true):
+            encryptionVerdict = "FairPlay-encrypted: the scan cannot read inside, and sealing needs a decrypted copy."
+            encryptionIsWarning = true
+        case .some(false):
+            encryptionVerdict = "Not encrypted; the binaries were readable."
+        case .none:
+            encryptionVerdict = "Unknown until the package is inspected."
+        }
+        rows.append(
+            .init(
+                title: "Encryption",
+                value: encryptionVerdict,
+                systemImage: "checkmark.seal.fill",
+                source: report == nil ? .feed : .inspected,
+                isWarning: encryptionIsWarning))
+
+        let liveContainerVerdict: String
+        switch report?.isEncrypted {
+        case .some(false):
+            liveContainerVerdict = "Compatible: LiveContainer runs unencrypted guest apps."
+        case .some(true):
+            liveContainerVerdict = "Not covered: LiveContainer cannot run a FairPlay-encrypted binary."
+        case .none:
+            liveContainerVerdict = "Unknown until the package is inspected."
+        }
+        rows.append(
+            .init(
+                title: "LiveContainer",
+                value: liveContainerVerdict,
+                systemImage: "shippingbox.and.arrow.backward.fill",
+                source: report == nil ? .feed : .inspected))
+
+        return StoreCapabilitiesCard(
+            rows: rows,
+            footnote: report == nil
+                ? "Import this app into your Library to read its entitlements, extensions, encryption and linked libraries."
+                : nil)
     }
 
     private var metadataSection: some View {
@@ -393,6 +601,9 @@ struct AppDetailsView: View {
                 LabeledContent(
                     "Selected source",
                     value: selectedSourceCandidate?.source.name ?? "No exact publication")
+                LabeledContent(
+                    "Available from",
+                    value: sources.count == 1 ? "1 source" : "\(sources.count) sources")
                 LabeledContent("Build number", value: "Not published in supported feed metadata")
                 if let size = selectedSourceCandidate?.link.size {
                     LabeledContent("Download size", value: Theme.byteCount(size))
@@ -565,8 +776,9 @@ struct AppDetailsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(developerApps, id: \.app.bundleIdentifier) { entry in
-                        Button {
-                            selectedRecommendation = entry.app
+                        NavigationLink {
+                            AppDetailsView(app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false)
+                                .kagiEnvironment()
                         } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 AppIconView(url: entry.app.iconURL, size: 62)
@@ -589,14 +801,27 @@ struct AppDetailsView: View {
         sourceStore.catalog.relatedEntries(for: app, limit: 8)
     }
 
+    /// Keep the current publisher context when a recommended app is also
+    /// available from that feed; otherwise prefer another feed already used
+    /// by this app before falling back to the catalog's stable source order.
+    private func preferredSourceFeedURL(for entry: SourceCatalog.Entry) -> URL? {
+        guard !entry.sources.isEmpty else { return nil }
+        if let selectedSourceFeedURL, entry.sources.contains(selectedSourceFeedURL) {
+            return selectedSourceFeedURL
+        }
+        let currentSourceIDs = Set(sources.map(\.id))
+        return entry.sources.first(where: currentSourceIDs.contains) ?? entry.sources.first
+    }
+
     private var recommendationsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "You Might Also Like")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
                     ForEach(recommendations, id: \.app.bundleIdentifier) { entry in
-                        Button {
-                            selectedRecommendation = entry.app
+                        NavigationLink {
+                            AppDetailsView(app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false)
+                                .kagiEnvironment()
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 AppIconView(url: entry.app.iconURL, size: 64)
@@ -819,7 +1044,7 @@ struct AppDetailsView: View {
         let libraryOrigin = selectedSourceCandidate.map { LibraryEntry.Origin.source($0.source.id) }
         let provenance = selectedSourceProvenance
         Task {
-            await downloadStore.enqueueDownload(
+            let refusal = await downloadStore.enqueueDownload(
                 url: link.url,
                 title: "Download · \(app.name) · \(chosenVersion.versionString)",
                 expectedChecksum: link.checksum,
@@ -831,6 +1056,9 @@ struct AppDetailsView: View {
                     ? app.bundleIdentifier : nil,
                 expectedVersion: isSelectedVersionUpdate
                     ? chosenVersion.versionString : nil)
+            if let refusal {
+                sourceStore.noteDownloadRefusal(title: app.name, refusal: refusal)
+            }
             isDownloadingForLibrary = false
             dismiss()
         }
@@ -847,9 +1075,9 @@ struct AppDetailsView: View {
             channel: deliveryChannel,
             entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: custom.installEdits,
-            injections: custom.injections,
+            injections: custom.injections(forBundleIdentifier: app.bundleIdentifier),
             injectionOptions: custom.injectionOptions,
             appGroups: custom.installAppGroups,
             expectedChecksum: link.checksum,

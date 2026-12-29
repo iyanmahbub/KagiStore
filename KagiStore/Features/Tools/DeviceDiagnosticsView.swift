@@ -49,6 +49,7 @@ struct DeviceDiagnosticsView: View {
                 LabeledContent("Recent server requests", value: "\(environment.installServer.recentEvents.count)")
                 NavigationLink {
                     AnyView(ActivityView())
+                        .kagiEnvironment()
                 } label: {
                     Label("Activity and redacted logs", systemImage: "list.bullet.rectangle")
                 }
