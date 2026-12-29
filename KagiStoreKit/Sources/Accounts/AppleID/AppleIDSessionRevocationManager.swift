@@ -8,6 +8,18 @@
 import CryptoKit
 import Foundation
 
+/// A privacy-safe local record of a user-requested session invalidation.
+public struct AppleIDSessionRevocationAuditEvent: Sendable, Equatable {
+    public enum Reason: String, Sendable {
+        case userSignOut
+        case accountRemoval
+    }
+
+    public let scopeFingerprint: String
+    public let occurredAt: Date
+    public let reason: Reason
+}
+
 /// In-memory generation fence for native Apple account operations.
 ///
 /// A local sign-out invalidates the account and email generations before
@@ -20,6 +32,7 @@ import Foundation
 /// session. Generations are intentionally process-local and never persisted.
 public actor AppleIDSessionRevocationManager {
     private var generations: [String: UInt64] = [:]
+    private var auditEvents: [AppleIDSessionRevocationAuditEvent] = []
 
     public init() {}
 
@@ -32,10 +45,26 @@ public actor AppleIDSessionRevocationManager {
     /// stale immediately, including those whose network request cannot be
     /// cancelled by the underlying transport.
     @discardableResult
-    public func invalidate(_ scope: String) -> UInt64 {
+    public func invalidate(
+        _ scope: String,
+        reason: AppleIDSessionRevocationAuditEvent.Reason = .userSignOut,
+        at date: Date = .now
+    ) -> UInt64 {
         let next = (generations[scope] ?? 0) &+ 1
         generations[scope] = next
+        auditEvents.append(AppleIDSessionRevocationAuditEvent(
+            scopeFingerprint: Self.auditIdentifier(for: scope),
+            occurredAt: date,
+            reason: reason))
+        if auditEvents.count > 32 {
+            auditEvents.removeFirst(auditEvents.count - 32)
+        }
         return next
+    }
+
+    /// Recent local audit metadata; raw account identifiers are never retained.
+    public func recentAuditEvents() -> [AppleIDSessionRevocationAuditEvent] {
+        auditEvents
     }
 
     public func isCurrent(_ generation: UInt64, for scope: String) -> Bool {
