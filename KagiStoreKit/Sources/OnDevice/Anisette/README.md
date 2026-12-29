@@ -76,9 +76,9 @@ After reviewing the fingerprint out-of-band, provision the private seed to
 GitHub without copying it into the repository:
 
 ```sh
-gh secret set ANISETTE_CATALOG_SIGNING_KEY_BASE64 \\\
+gh secret set ANISETTE_CATALOG_SIGNING_KEY_BASE64 \
   < ~/.config/kagistore/anisette-signing/anisette-catalog-ed25519.private.b64
-gh variable set ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64 \\\
+gh variable set ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64 \
   --body "$(cat ~/.config/kagistore/anisette-signing/anisette-catalog-ed25519.public.b64)"
 gh variable set ANISETTE_CATALOG_KEY_ID --body "kagistore-anisette-2026-12"
 gh variable set ANISETTE_CATALOG_SIGNING_ENABLED --body "true"
