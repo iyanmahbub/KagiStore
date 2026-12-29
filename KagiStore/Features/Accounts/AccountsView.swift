@@ -125,6 +125,18 @@ struct AccountsView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+            Text(
+                "Apple does not publish a verified remote-revocation API for this GrandSlam session. Removing it below deletes this device's saved credentials only."
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            if let accountSecurityURL = URL(string: "https://account.apple.com/") {
+                Link(destination: accountSecurityURL) {
+                    Label("Manage Apple Account security", systemImage: "arrow.up.right.square")
+                        .font(.caption.weight(.medium))
+                }
+            }
+
             let accountIdentifier = session.grandSlamCredentials.accountIdentifier.adsid
             let selectedTeam = signingStore.nativeAppleTeamIdentifier(for: session)
             let material = signingStore.nativeAppleSigningMaterialSummary(for: session)
