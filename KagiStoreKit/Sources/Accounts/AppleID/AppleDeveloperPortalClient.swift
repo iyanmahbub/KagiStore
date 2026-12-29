@@ -615,23 +615,25 @@ public struct AppleDeveloperPortalClient: Sendable {
     /// that remedy, so the screen can offer it next to the certificate.
     @discardableResult
     public func revokeCertificate(
-        certificateID: String,
+        certificateID: String? = nil,
         serialNumber: String? = nil,
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> Bool {
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
-        let normalized = certificateID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else {
-            throw Failure.invalidInput("A certificate identifier is required to revoke it.")
+        let normalizedID = certificateID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedSerial = serialNumber?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalizedID?.isEmpty == false || normalizedSerial?.isEmpty == false else {
+            throw Failure.invalidInput("A certificate ID or serial number is required to revoke it.")
         }
-        var body: [String: Any] = [
-            "teamId": team,
-            "certificateId": normalized,
-        ]
-        if let serialNumber, !serialNumber.isEmpty {
-            body["serialNumber"] = serialNumber
+        var body: [String: Any] = ["teamId": team]
+        // The QH65B2 development-certificate action identifies the certificate
+        // by serial number. Use the ID only for older inventory rows without one.
+        if let normalizedSerial, !normalizedSerial.isEmpty {
+            body["serialNumber"] = normalizedSerial
+        } else if let normalizedID, !normalizedID.isEmpty {
+            body["certificateId"] = normalizedID
         }
         let response = try await perform(
             action: "revokeDevelopmentCert.action",
