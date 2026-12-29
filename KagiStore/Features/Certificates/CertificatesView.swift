@@ -560,6 +560,16 @@ struct CertificatesView: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button {
+                            if let request = signingStore.pendingCertificateRequest {
+                                exportedCertificateRequest = ExportedCertificateRequestDocument(
+                                    data: request.csrDER)
+                            }
+                        } label: {
+                            Label("Export CSR again", systemImage: "square.and.arrow.up")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .accessibilityIdentifier("certificates.csr.exportAgain")
+                        Button {
                             isImportingIssuedCertificate = true
                         } label: {
                             Label("Import issued certificate", systemImage: "square.and.arrow.down")
