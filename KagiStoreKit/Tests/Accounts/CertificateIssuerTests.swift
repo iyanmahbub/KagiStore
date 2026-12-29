@@ -18,6 +18,16 @@ final class CertificateIssuerTests: XCTestCase {
         XCTAssertTrue(csr.suffix(4).elementsEqual([0x03, 0x02, 0x00, 0xAA]))
     }
 
+    func testECSubjectPublicKeyInfoContainsAlgorithmAndCurveIdentifiers() throws {
+        let publicPoint = Data([0x04] + Array(repeating: 0x11, count: 64))
+        let spki = CertificateIssuer.subjectPublicKeyInfo(publicKeyBytes: publicPoint)
+
+        XCTAssertEqual(spki.first, 0x30)
+        XCTAssertNotNil(spki.range(of: Data([0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01])))
+        XCTAssertNotNil(spki.range(of: Data([0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07])))
+        XCTAssertTrue(spki.suffix(publicPoint.count).elementsEqual(publicPoint))
+    }
+
     func testCSRPEMEnvelopeIsSuitableForPortalSubmission() throws {
         let request = CertificateIssuer.PendingRequest(
             csrDER: Data([0x30, 0x00]),
