@@ -76,6 +76,7 @@ final class ConnectionHealerModel: ObservableObject {
     /// Walks the checklist from the top, in order.
     func run() async {
         guard !isRunning else { return }
+        lastRunFinished = false
         isRunning = true
         switchedTo = nil
         latencies = []
@@ -106,9 +107,12 @@ final class ConnectionHealerModel: ObservableObject {
 
     /// Re-runs only the network check after the user joins a network.
     func recheckNetwork() async {
+        guard !isRunning else { return }
+        lastRunFinished = false
         FirstPathObserver.shared.invalidate()
         checklist[.network].settle(.running, detail: "Checking the network…")
         checklist[.network] = await networkProbe()
+        lastRunFinished = true
     }
 }
 
