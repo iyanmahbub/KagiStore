@@ -130,6 +130,17 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         )
         self.assertIsNotNone(message)
 
+    def test_wizard_does_not_claim_direct_installation_is_available(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "KagiStore" / "App" / "Onboarding" / "OnboardingWizardView.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("offers the installation handoffs supported by this build", source)
+        self.assertIn("KagiStore is ready to use", source)
+        self.assertIn("Direct device installation remains unavailable", source)
+        self.assertNotIn("installs on this iPhone.", source)
+        self.assertNotIn('Label("Setup is complete"', source)
+
     def test_interrupted_wizard_step_is_persisted_and_path_validated(self) -> None:
         root = Path(__file__).resolve().parents[2]
         view = (root / "KagiStore/App/Onboarding/OnboardingWizardView.swift").read_text(encoding="utf-8")
