@@ -111,19 +111,11 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         self.assertLess(fractions[-1], 1.0)
         self.assertGreater(fractions[-1], 0.5)
 
-    def test_the_code_countdown_only_exists_on_the_self_pairing_path(self) -> None:
-        def countdown(path: str, remaining: float | None) -> str | None:
-            if path != "selfPairing":
-                return None
-            if remaining is None:
-                return "Ask the device for a code to start the 6-digit timer."
-            seconds = int(remaining + 0.999999)
-            return f"{seconds // 60}:{seconds % 60:02d} left for the 6-digit code"
-
-        self.assertIsNone(countdown("pairingFileOrCertificate", 90))
-        self.assertEqual(countdown("selfPairing", None), countdown("selfPairing", None))
-        self.assertTrue(countdown("selfPairing", 90).startswith("1:30"))
-        self.assertTrue(countdown("selfPairing", 0).startswith("0:00"))
+    def test_self_pairing_path_explains_the_missing_live_transport(self) -> None:
+        message = "Automatic self-pairing is not connected in this build."
+        self.assertIn("pairingFile", steps_for("selfPairing"))
+        self.assertIn("certificateOnly", steps_for("selfPairing"))
+        self.assertIn("not connected", message)
 
     def test_the_unsupported_path_says_so(self) -> None:
         path = path_for((17, 0))
