@@ -91,6 +91,11 @@ final class InstallTests: XCTestCase {
         XCTAssertEqual(
             result.withDeliveryResult(.otaHandoffOpened(handoff, sha256: digest)).deliveryResult,
             .otaHandoffOpened(handoff, sha256: digest))
+        XCTAssertEqual(
+            result.withDeliveryResult(
+                .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted"))
+                .deliveryResult,
+            .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted"))
         XCTAssertNil(result.deliveryResult)
     }
 
@@ -127,6 +132,18 @@ final class InstallTests: XCTestCase {
         XCTAssertFalse(
             InstallPipeline.hasValidDeliveryReceipt(
                 .otaHandoffOpened(URL(string: "https://example.test/install")!, sha256: digest),
+                for: .ota, signedArtifactURL: signed))
+
+        let fallback = directory.appendingPathComponent("ota-fallback.ipa")
+        try bytes.write(to: fallback)
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaFallbackExported(fallback, sha256: digest, reason: "untrusted CA"),
+                for: .ota, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaFallbackExported(
+                    fallback, sha256: String(repeating: "0", count: 64), reason: "untrusted CA"),
                 for: .ota, signedArtifactURL: signed))
     }
 
