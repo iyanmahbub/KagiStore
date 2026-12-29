@@ -411,20 +411,49 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         }
     }
 
-    func testEmptyPortalInventoriesDoNotProveTeamMembership() async throws {
-        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": [], "devices": []])
+    func testDeviceRegistrationReadsInventoryBeforeAddingAndUsesNormalizedUDID() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["devices": []])
         let client = AppleDeveloperPortalClient(client: transport)
-        do {
-            _ = try await client.readTeamInventory(
-                teamIdentifier: "TEAM123456",
-                session: Self.session(),
-                anisette: Self.anisette())
-            XCTFail("An empty inventory cannot prove team membership")
-        } catch let failure as AppleDeveloperPortalClient.Failure {
-            guard case .malformed = failure else { return XCTFail("Unexpected failure: \(failure)") }
-        }
+        let registered = try await client.registerDevice(
+            udid: "00112233-4455-6677-8899-AABBCCDDEEFF",
+            name: "My iPhone",
+            session: Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertTrue(registered)
         XCTAssertEqual(transport.requests.count, 2)
-        XCTAssertTrue(inventory.hasInventoryEvidence)
+        let addRequest = try XCTUnwrap(transport.requests.last)
+        XCTAssertTrue(try XCTUnwrap(addRequest.url?.absoluteString).contains("/services/QH65B2/ios/addDevice.action"))
+        let body = try XCTUnwrap(addRequest.httpBody)
+        let payload = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(payload["deviceNumber"] as? String, "00112233445566778899AABBCCDDEEFF")
+        XCTAssertEqual(payload["name"] as? String, "My iPhone")
+        XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
+    }
+
+    func testDeviceRegistrationIsIdempotentForAnExistingUDID() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "devices": [[
+                    "deviceNumber": "00112233445566778899AABBCCDDEEFF",
+                    "deviceName": "Already registered",
+                ]],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let registered = try await client.registerDevice(
+            udid: "00112233445566778899AABBCCDDEEFF",
+            name: "My iPhone",
+            session: Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertFalse(registered)
+        XCTAssertEqual(transport.requests.count, 1)
     }
 
     func testEmptyPortalInventoriesRemainSelectedButAreNotReportedAsVerified() async throws {
