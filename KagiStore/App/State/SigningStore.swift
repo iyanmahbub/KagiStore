@@ -8,7 +8,7 @@ import Foundation
 import SwiftUI
 import KagiStoreKit
 
-private struct StoredSigningIdentity: Codable, Sendable {
+struct StoredSigningIdentity: Codable, Sendable {
     let label: String
     /// Imported PKCS#12 credentials. Nil only for a native CSR-issued identity.
     let p12Base64: String?
@@ -557,7 +557,10 @@ final class SigningStore: ObservableObject {
                         profileData?.base64EncodedString()
                             ?? matchingEntry?.profileBase64
                             ?? Data().base64EncodedString()),
-                    certificateFingerprint: identity.stableReference))
+                    certificateFingerprint: identity.stableReference,
+                    issuedCertificateDERBase64: nil,
+                    issuedChainDERBase64: nil,
+                    issuedKeychainTagBase64: nil))
             guard stored.count <= 64 else { throw VaultError.unexpectedData }
             let encodedIndex = try JSONEncoder().encode(stored)
             guard encodedIndex.count <= 16 * 1_048_576,
@@ -753,7 +756,10 @@ final class SigningStore: ObservableObject {
                     p12Base64: certificate.p12.base64EncodedString(),
                     password: certificate.password,
                     profileBase64: (certificate.profile ?? Data()).base64EncodedString(),
-                    certificateFingerprint: identity.stableReference),
+                    certificateFingerprint: identity.stableReference,
+                    issuedCertificateDERBase64: nil,
+                    issuedChainDERBase64: nil,
+                    issuedKeychainTagBase64: nil),
                 profile: profile,
                 profileData: certificate.profile)
         }
