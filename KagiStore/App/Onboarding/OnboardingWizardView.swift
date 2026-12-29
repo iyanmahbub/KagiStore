@@ -82,6 +82,36 @@ struct OnboardingWizardView: View {
             .sheet(item: $exportedFile) { document in
                 ShareSheet(items: [document.text])
             }
+            .fileImporter(
+                isPresented: $showingPairingImporter,
+                allowedContentTypes: [.data],
+                allowsMultipleSelection: false
+            ) { result in
+                handlePairingImport(result)
+            }
+            .confirmationDialog(
+                "Replace the stored pairing record?",
+                isPresented: Binding(
+                    get: { pairingStore.pendingReplacement != nil },
+                    set: { if !$0 { pairingStore.cancelReplacement() } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Replace Stored Record", role: .destructive) {
+                    pairingStore.confirmReplacement()
+                    pairingImportMessage = pairingStore.errorMessage
+                        ?? "The pairing record was replaced. No live device session was created."
+                }
+                Button("Keep Existing Record", role: .cancel) {
+                    pairingStore.cancelReplacement()
+                    pairingImportMessage = "The existing pairing record was kept."
+                }
+            } message: {
+                Text("A different credential for this device is already stored. Replace it only if you trust the selected file.")
+            }
+            .task {
+                await pairingStore.reload()
+            }
         }
     }
 
@@ -127,6 +157,24 @@ struct OnboardingWizardView: View {
             transferServerSection
         case .finish:
             finishSection
+        }
+    }
+
+    private func handlePairingImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            pairingStore.importFrom(url)
+            if pairingStore.pendingReplacement != nil {
+                pairingImportMessage = "A different pairing credential for this device is already stored. Confirm whether to replace it."
+            } else if let error = pairingStore.errorMessage {
+                pairingImportMessage = error
+            } else {
+                pairingImportMessage = "Pairing record validated and stored. It does not create a live device session in this build."
+            }
+        case .failure(let error):
+            let nsError = error as NSError
+            guard nsError.code != NSUserCancelledError else { return }
+            pairingImportMessage = "The pairing file could not be selected. Try again."
         }
     }
 
@@ -198,8 +246,9 @@ struct OnboardingWizardView: View {
             .font(.callout)
             .foregroundStyle(.secondary)
 
-            Text("You can still continue setup with a pairing record created on a computer, "
-                + "or import a developer certificate you already own.")
+            Text("You can import a pairing record created by a supported desktop utility, "
+                + "but this build only validates and stores it. Direct device operations are not available. "
+                + "You can also import a developer certificate you already own.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
 
@@ -217,26 +266,45 @@ struct OnboardingWizardView: View {
 
     private var pairingFileSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Import the pairing record your computer produced for this device. "
-                + "KagiStore keeps it for the rest of the first launch and reuses it for "
-                + "renewals.")
+            Text("Choose the pairing record created for this device by a supported desktop utility. "
+                + "KagiStore validates the record and stores its credential in the device-only Keychain.")
                 .font(.callout)
-            Text("Supported files: .plist pairing records, exported by a signing tool that "
-                + "was paired with this device.")
+            Text("Importing a record does not authenticate a live session, enable app listing or installation, "
+                + "or make certificate renewal available in this build.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Button {
+                showingPairingImporter = true
+            } label: {
+                Label("Choose Pairing File", systemImage: "doc.badge.plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("onboarding.pairing-import")
+            if !pairingStore.records.isEmpty {
+                Label("\(pairingStore.records.count) pairing record(s) stored; none is an active connection.",
+                    systemImage: "checkmark.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("onboarding.pairing-stored")
+            }
+            if let message = pairingImportMessage ?? pairingStore.errorMessage {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(pairingStore.errorMessage == nil ? .secondary : .orange)
+                    .accessibilityIdentifier("onboarding.pairing-import-result")
+            }
         }
     }
 
     private var certificateOnlySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Without a pairing record, the first install goes through the local HTTPS "
-                + "server: KagiStore publishes a manifest on this phone and opens it with the "
-                + "device's own installer.")
+            Text("Certificate-only setup is available after KagiStore is already installed. "
+                + "It lets you import and validate a provisioning profile and signing identity you already own; "
+                + "it does not bootstrap the app or create a device connection.")
                 .font(.callout)
             Label(
-                "The certificate-only route cannot install a freshly signed package; it "
-                    + "installs the profile you already have.",
+                "The local HTTPS server is an optional post-install handoff. It is not a first-install route, "
+                    + "and this mode does not issue certificates or profiles.",
                 systemImage: "info.circle")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -300,9 +368,9 @@ struct OnboardingWizardView: View {
 
     private var transferServerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Drop a package from your computer's browser straight into the app. "
-                + "The server listens on this phone's network and asks for the password you "
-                + "set here.")
+            Text("After KagiStore is installed, upload a package from a computer's browser "
+                + "to this iPhone. The server listens on this phone's network and asks for the "
+                + "password you set here.")
                 .font(.callout)
             Text("Port \(LocalFileTransferServer().port) — HTTP upload and WebDAV, so Finder "
                 + "can mount the same folder.")
@@ -315,8 +383,9 @@ struct OnboardingWizardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Setup is complete", systemImage: "checkmark.circle")
                 .font(.headline)
-            Text("Add a source, or open the store with the feed KagiStore ships. Apps you "
-                + "install appear under My Apps with an expiry badge.")
+            Text("Add a source or browse the bundled feed. Apps installed through a supported "
+                + "handoff appear in Library with their available lifecycle information. Direct device "
+                + "installation remains unavailable until a live transport is integrated.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
