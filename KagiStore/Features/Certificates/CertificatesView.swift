@@ -550,14 +550,20 @@ struct CertificatesView: View {
                         .font(.caption.weight(.semibold))
                     if signingStore.pendingCertificateRequest == nil {
                         Button {
+                            var createdRequest: CertificateIssuer.PendingRequest?
                             do {
                                 let request = try CertificateIssuer.makeRequest(
                                     commonName: "Apple Development",
                                     teamIdentifier: portalTeamIdentifier)
+                                createdRequest = request
                                 try signingStore.savePendingCertificateRequest(request)
                                 exportedCertificateRequest = ExportedCertificateRequestDocument(
                                     data: request.csrDER)
                             } catch {
+                                if let createdRequest {
+                                    try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                                        applicationTag: createdRequest.keychainApplicationTag)
+                                }
                                 signingStore.lastError =
                                     "Could not create a certificate request: " + error.localizedDescription
                             }
