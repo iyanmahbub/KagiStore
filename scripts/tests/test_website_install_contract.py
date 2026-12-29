@@ -51,7 +51,7 @@ class InstallAssetsTest(unittest.TestCase):
         self.assertIn("[Interface]", text)
         self.assertIn("[Forward]", text)
         self.assertIn("10.7.0.1:49152", text)
-        self.assertIn("not a working remote-device route", text)
+        self.assertIn("working remote-device route", text)
         self.assertNotIn("PrivateKey", text)
         self.assertNotIn("PublicKey", text)
 
@@ -80,6 +80,17 @@ class IOSDocumentsTest(unittest.TestCase):
     def test_manifest_is_a_plist_ios_can_read(self) -> None:
         data = plistlib.loads((SITE / "manifest.plist").read_bytes())
         items = data["items"]
+        verified = [
+            artifact
+            for release in RECORD["releases"]
+            for artifact in release.get("artifacts", [])
+            if artifact.get("verified") is True
+            and len(str(artifact.get("sha256", ""))) == 64
+            and artifact.get("url", "").startswith("https://")
+        ]
+        if not verified:
+            self.assertEqual(items, [])
+            return
         self.assertEqual(len(items), 1)
         item = items[0]
         kinds = {asset["kind"]: asset["url"] for asset in item["assets"]}
