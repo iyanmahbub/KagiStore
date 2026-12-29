@@ -397,6 +397,33 @@ public struct AppleDeveloperPortalClient: Sendable {
             name: (entry?["name"] as? String) ?? name)
     }
 
+    /// Deletes an App ID from the selected team. The caller must present an
+    /// explicit destructive confirmation because deletion can affect existing
+    /// provisioning profiles and future signing for that bundle identifier.
+    @discardableResult
+    public func deleteAppID(
+        appID: AppID,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> Bool {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard !appID.appIDID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            BundleIdentifierPolicy.isValid(appID.identifier)
+        else {
+            throw Failure.invalidInput("The selected App ID is invalid.")
+        }
+        _ = try await perform(
+            action: "deleteAppId.action",
+            body: [
+                "teamId": team,
+                "appIdId": appID.appIDID,
+            ],
+            session: session,
+            anisette: anisette)
+        return true
+    }
+
     /// Submits a KagiStore-generated PKCS#10 request exactly once and returns
     /// Apple's request identifier for durable retry state.
     public func submitDevelopmentCertificateRequest(
