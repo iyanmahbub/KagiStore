@@ -43,6 +43,15 @@ struct CertificatesView: View {
     @State private var isRegisteringAppID = false
     @State private var pendingPortalAppIDRemoval: AppleDeveloperPortalClient.AppID?
     @State private var pendingPortalCertificateRevocation: AppleDeveloperPortalClient.DevelopmentCertificate?
+    @State private var portalAppGroupIdentifier = ""
+    @State private var portalAppGroupName = ""
+    @State private var isCreatingPortalAppGroup = false
+    @State private var pendingPortalAppGroupRemoval: AppleDeveloperPortalClient.AppGroup?
+    @State private var pendingPortalAppGroupRename: AppleDeveloperPortalClient.AppGroup?
+    @State private var portalAppGroupRenameName = ""
+    @State private var appGroupAssignmentTarget: AppleDeveloperPortalClient.AppID?
+    @State private var selectedAppGroupIDs: Set<String> = []
+    @State private var showAppGroupAssignment = false
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -310,6 +319,109 @@ struct CertificatesView: View {
                 }
             } message: {
                 Text("Apple will remove \(pendingPortalAppIDRemoval?.identifier ?? "this bundle identifier"). Existing profiles that depend on it may stop working. This cannot be undone here.")
+            }
+            .confirmationDialog(
+                "Delete this App Group?",
+                isPresented: Binding(
+                    get: { pendingPortalAppGroupRemoval != nil },
+                    set: { if !$0 { pendingPortalAppGroupRemoval = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete App Group", role: .destructive) {
+                    guard let group = pendingPortalAppGroupRemoval,
+                        let teamIdentifier = portalTeamIdentifier
+                    else {
+                        pendingPortalAppGroupRemoval = nil
+                        return
+                    }
+                    Task {
+                        _ = await signingStore.deletePortalAppGroup(
+                            group, teamIdentifier: teamIdentifier)
+                    }
+                    pendingPortalAppGroupRemoval = nil
+                }
+                Button("Cancel", role: .cancel) { pendingPortalAppGroupRemoval = nil }
+            } message: {
+                Text("Deleting \(pendingPortalAppGroupRemoval?.identifier ?? "this App Group") can break apps and extensions that rely on its shared container. This cannot be undone.")
+            }
+            .alert(
+                "Rename App Group",
+                isPresented: Binding(
+                    get: { pendingPortalAppGroupRename != nil },
+                    set: { if !$0 { pendingPortalAppGroupRename = nil } })
+            ) {
+                TextField("Name", text: $portalAppGroupRenameName)
+                Button("Save") {
+                    guard let group = pendingPortalAppGroupRename,
+                        let teamIdentifier = portalTeamIdentifier
+                    else { pendingPortalAppGroupRename = nil; return }
+                    Task {
+                        _ = await signingStore.renamePortalAppGroup(
+                            group, name: portalAppGroupRenameName,
+                            teamIdentifier: teamIdentifier)
+                    }
+                    pendingPortalAppGroupRename = nil
+                }
+                Button("Cancel", role: .cancel) { pendingPortalAppGroupRename = nil }
+            } message: {
+                Text("The App Group identifier remains unchanged.")
+            }
+            .sheet(isPresented: $showAppGroupAssignment) {
+                NavigationStack {
+                    List {
+                        if let target = appGroupAssignmentTarget {
+                            Section("App ID") {
+                                Text(target.identifier)
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                            }
+                        }
+                        Section("App Groups") {
+                            ForEach(signingStore.portalAppGroups) { group in
+                                Toggle(isOn: Binding(
+                                    get: { selectedAppGroupIDs.contains(group.applicationGroup) },
+                                    set: { selected in
+                                        if selected {
+                                            selectedAppGroupIDs.insert(group.applicationGroup)
+                                        } else {
+                                            selectedAppGroupIDs.remove(group.applicationGroup)
+                                        }
+                                    }
+                                )) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(group.name)
+                                        Text(group.identifier)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("App Group Access")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { showAppGroupAssignment = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save") {
+                                guard let target = appGroupAssignmentTarget,
+                                    let teamIdentifier = portalTeamIdentifier
+                                else { showAppGroupAssignment = false; return }
+                                let selected = signingStore.portalAppGroups.filter {
+                                    selectedAppGroupIDs.contains($0.applicationGroup)
+                                }
+                                Task {
+                                    _ = await signingStore.assignPortalAppGroups(
+                                        selected, to: target, teamIdentifier: teamIdentifier)
+                                }
+                                showAppGroupAssignment = false
+                            }
+                            .disabled(signingStore.isRefreshingPortalUsage)
+                        }
+                    }
+                }
             }
             .confirmationDialog(
                 "Revoke this Apple development certificate?",
@@ -630,6 +742,104 @@ struct CertificatesView: View {
                     }
                 }
                 .accessibilityIdentifier("certificates.appID.inventory")
+            }
+            if let portalTeamIdentifier {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("App Groups")
+                            .font(.caption.weight(.semibold))
+                        Spacer()
+                        Text("\(signingStore.portalAppGroups.count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    TextField("group.com.example.shared", text: $portalAppGroupIdentifier)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                        .accessibilityIdentifier("certificates.appGroups.identifier")
+                    TextField("Display name", text: $portalAppGroupName)
+                        .font(.caption)
+                        .accessibilityIdentifier("certificates.appGroups.name")
+                    Button {
+                        let identifier = portalAppGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !identifier.isEmpty, !isCreatingPortalAppGroup else { return }
+                        isCreatingPortalAppGroup = true
+                        Task {
+                            _ = await signingStore.createPortalAppGroup(
+                                identifier: identifier,
+                                name: portalAppGroupName.isEmpty ? identifier : portalAppGroupName,
+                                teamIdentifier: portalTeamIdentifier)
+                            isCreatingPortalAppGroup = false
+                            if signingStore.portalUsageError == nil {
+                                portalAppGroupIdentifier = ""
+                                portalAppGroupName = ""
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isCreatingPortalAppGroup { ProgressView().controlSize(.small) }
+                            Text(isCreatingPortalAppGroup ? "Adding App Group…" : "Add App Group")
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .disabled(isCreatingPortalAppGroup || signingStore.isRefreshingPortalUsage
+                        || portalAppGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("certificates.appGroups.add")
+                    if signingStore.portalAppGroups.isEmpty {
+                        Text("No App Groups are registered on the selected team.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(signingStore.portalAppGroups) { group in
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(group.name)
+                                        .font(.caption)
+                                    Text(group.identifier)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                                Spacer(minLength: 4)
+                                Button {
+                                    pendingPortalAppGroupRename = group
+                                    portalAppGroupRenameName = group.name
+                                } label: {
+                                    Image(systemName: "pencil")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Rename App Group \(group.identifier)")
+                                Button(role: .destructive) {
+                                    pendingPortalAppGroupRemoval = group
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Delete App Group \(group.identifier)")
+                            }
+                        }
+                    }
+                    if !signingStore.portalAppIDs.isEmpty {
+                        Menu {
+                            ForEach(signingStore.portalAppIDs) { appID in
+                                Button(appID.identifier) {
+                                    appGroupAssignmentTarget = appID
+                                    selectedAppGroupIDs = []
+                                    showAppGroupAssignment = true
+                                }
+                            }
+                        } label: {
+                            Label("Assign groups to App ID…", systemImage: "rectangle.3.group")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .disabled(signingStore.isRefreshingPortalUsage || signingStore.portalAppGroups.isEmpty)
+                        .accessibilityIdentifier("certificates.appGroups.assign")
+                    }
+                }
+                .accessibilityIdentifier("certificates.appGroups.inventory")
             }
             if let portalTeamIdentifier {
                 VStack(alignment: .leading, spacing: 8) {
