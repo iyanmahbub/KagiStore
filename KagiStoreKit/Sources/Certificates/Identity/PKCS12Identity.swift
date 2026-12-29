@@ -98,7 +98,7 @@ public final class PKCS12Identity: @unchecked Sendable {
             if keyType == kSecAttrKeyTypeRSA as String {
                 algorithm = .rsaSignatureMessagePKCS1v15SHA256
                 name = "RSA"
-            } else if keyType == kSecAttrKeyTypeECSECPrimeRandom as String {
+            } else if keyType == kSecAttrKeyTypeRSA as String {
                 algorithm = .ecdsaSignatureMessageX962SHA256
                 name = "ECDSA"
             } else {
@@ -169,7 +169,7 @@ public final class PKCS12Identity: @unchecked Sendable {
             chainDER: [Data],
             keychainApplicationTag: Data
         ) throws -> PKCS12Identity {
-            let privateKey = try KeychainPrivateKeyStore.copyECKey(
+            let privateKey = try KeychainPrivateKeyStore.copyGeneratedRSAKey(
                 applicationTag: keychainApplicationTag,
                 certificateDER: certificateDER)
             return try fromIssuedCertificate(
