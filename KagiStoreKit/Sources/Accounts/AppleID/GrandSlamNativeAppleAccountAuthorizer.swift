@@ -58,6 +58,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         else {
             throw AppleIDServiceError.invalidInput("Apple ID, password, or GrandSlam service URL is invalid.")
         }
+        let emailGeneration = await sessionRevocation.generation(for: "email:" + cleanEmail.lowercased())
         let (gsServiceURL, urlBag) = try await loadURLBag(
             serviceURL: configuredService,
             anisette: anisette)
@@ -67,7 +68,6 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let result = try await exchange.perform(request)
         try Task.checkCancellation()
         let credentials = try Self.credentials(from: result)
-        let emailGeneration = await sessionRevocation.generation(for: "email:" + cleanEmail.lowercased())
         let accountKey = "account:" + credentials.accountIdentifier.adsid
         let accountGeneration = await sessionRevocation.generation(for: accountKey)
 
