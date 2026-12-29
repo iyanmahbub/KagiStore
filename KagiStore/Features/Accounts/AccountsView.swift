@@ -20,6 +20,9 @@ struct AccountsView: View {
     @State private var verifyingNativeTeamFor: String?
     @State private var refreshingNativeTeamsFor: String?
     @State private var refreshingNativeSessionFor: String?
+    @State private var nativeDeviceUDIDDrafts: [String: String] = [:]
+    @State private var nativeDeviceNameDrafts: [String: String] = [:]
+    @State private var registeringNativeDeviceFor: String?
     @State private var showingAnisetteSheet = false
     @State private var showingNativeRemovalConfirmation = false
     @State private var nativeSessionPendingRemoval: AppleIDNativeSession?
@@ -198,6 +201,73 @@ struct AccountsView: View {
                 }
                 .disabled(verifyingNativeTeamFor != nil || (nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "").isEmpty)
                 if let selectedTeam {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Register a device")
+                            .font(.caption.weight(.semibold))
+                        TextField(
+                            "Device UDID",
+                            text: Binding(
+                                get: { nativeDeviceUDIDDrafts[accountIdentifier] ?? "" },
+                                set: { nativeDeviceUDIDDrafts[accountIdentifier] = $0 }
+                            )
+                        )
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                        .accessibilityIdentifier("accounts.native.deviceUDID")
+                        TextField(
+                            "Device name",
+                            text: Binding(
+                                get: { nativeDeviceNameDrafts[accountIdentifier] ?? "KagiStore Device" },
+                                set: { nativeDeviceNameDrafts[accountIdentifier] = $0 }
+                            )
+                        )
+                        .font(.caption)
+                        Button {
+                            registeringNativeDeviceFor = accountIdentifier
+                            Task {
+                                let registered = await signingStore.registerPortalDevice(
+                                    udid: nativeDeviceUDIDDrafts[accountIdentifier] ?? "",
+                                    name: nativeDeviceNameDrafts[accountIdentifier] ?? "KagiStore Device",
+                                    teamIdentifier: selectedTeam,
+                                    for: session)
+                                if registered {
+                                    nativeDeviceUDIDDrafts[accountIdentifier] = ""
+                                }
+                                registeringNativeDeviceFor = nil
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if registeringNativeDeviceFor == accountIdentifier {
+                                    ProgressView().controlSize(.small)
+                                }
+                                Text(registeringNativeDeviceFor == accountIdentifier
+                                    ? "Registering device…"
+                                    : "Register device with Apple")
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                        .disabled(
+                            registeringNativeDeviceFor != nil
+                                || (nativeDeviceUDIDDrafts[accountIdentifier] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("accounts.native.registerDevice")
+                        if accountIdentifier == signingStore.activeNativeAppleAccountIdentifier,
+                            !signingStore.portalDevices.isEmpty
+                        {
+                            Text("Registered devices")
+                                .font(.caption.weight(.semibold))
+                            ForEach(signingStore.portalDevices) { device in
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(device.name)
+                                        .font(.caption)
+                                    Text(device.udid)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                    }
                     let usage = AppleIDAppIDUsageLedger.status(teamIdentifier: selectedTeam)
                     if signingStore.nativeAppleTeamHasInventoryEvidence[accountIdentifier] == true {
                         Label("Team access confirmed · \(selectedTeam)", systemImage: "checkmark.seal.fill")
