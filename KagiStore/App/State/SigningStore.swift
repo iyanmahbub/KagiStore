@@ -1647,7 +1647,11 @@ final class SigningStore: ObservableObject {
         }
 
         do {
-            let result = try await requestTask.value
+            let result = try await withTaskCancellationHandler {
+                try await requestTask.value
+            } onCancel: {
+                requestTask.cancel()
+            }
             try Task.checkCancellation()
             guard isNativeAppleSessionAvailable(accountID) else {
                 throw AppleIDServiceError.sessionInvalidated
