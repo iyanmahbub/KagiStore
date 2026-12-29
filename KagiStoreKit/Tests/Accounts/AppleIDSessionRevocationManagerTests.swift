@@ -14,12 +14,15 @@ final class AppleIDSessionRevocationManagerTests: XCTestCase {
         let scope = "account:test-account"
         let captured = await manager.generation(for: scope)
 
-        XCTAssertTrue(await manager.isCurrent(captured, for: scope))
+        let initiallyCurrent = await manager.isCurrent(captured, for: scope)
+        XCTAssertTrue(initiallyCurrent)
         let next = await manager.invalidate(scope)
 
+        let oldIsCurrent = await manager.isCurrent(captured, for: scope)
+        let newIsCurrent = await manager.isCurrent(next, for: scope)
         XCTAssertEqual(next, captured &+ 1)
-        XCTAssertFalse(await manager.isCurrent(captured, for: scope))
-        XCTAssertTrue(await manager.isCurrent(next, for: scope))
+        XCTAssertFalse(oldIsCurrent)
+        XCTAssertTrue(newIsCurrent)
     }
 
     func testInvalidatingOneAccountDoesNotInvalidateAnother() async {
@@ -31,8 +34,10 @@ final class AppleIDSessionRevocationManagerTests: XCTestCase {
 
         await manager.invalidate(first)
 
-        XCTAssertFalse(await manager.isCurrent(firstGeneration, for: first))
-        XCTAssertTrue(await manager.isCurrent(secondGeneration, for: second))
+        let firstIsCurrent = await manager.isCurrent(firstGeneration, for: first)
+        let secondIsCurrent = await manager.isCurrent(secondGeneration, for: second)
+        XCTAssertFalse(firstIsCurrent)
+        XCTAssertTrue(secondIsCurrent)
     }
 
     func testAuditIdentifierDoesNotExposeScope() {
