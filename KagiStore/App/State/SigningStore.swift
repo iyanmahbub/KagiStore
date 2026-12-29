@@ -1550,6 +1550,68 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Registers a device for a specific saved native Apple session and
+    /// selected team. Existing UDIDs are treated as an idempotent success;
+    /// Apple's inventory is refreshed after the operation.
+    @discardableResult
+    func registerPortalDevice(
+        udid: String,
+        name: String,
+        teamIdentifier: String,
+        for requestedSession: AppleIDNativeSession
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        let accountIdentifier = requestedSession.grandSlamCredentials.accountIdentifier
+        guard nativeAppleSessions.contains(where: {
+            $0.grandSlamCredentials.accountIdentifier == accountIdentifier
+        }) else {
+            nativeAppleTeamErrors[accountIdentifier.adsid] = "That Apple Account session is no longer available."
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: requestedSession) == teamIdentifier else {
+            nativeAppleTeamErrors[accountIdentifier.adsid] = "Select and verify this Developer Program team before registering a device."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            let didRegister = try await portalAction(session: requestedSession) { session, anisette in
+                try await self.developerPortal.registerDevice(
+                    udid: udid,
+                    name: name,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            let inventory = try await portalAction(session: requestedSession) { session, anisette in
+                try await self.developerPortal.readTeamInventory(
+                    teamIdentifier: teamIdentifier,
+                    session: session,
+                    anisette: anisette)
+            }
+            if activeNativeAppleAccountIdentifier == accountIdentifier.adsid {
+                portalAppIDs = inventory.appIDs
+                portalDevices = inventory.devices
+                portalUsageUpdatedAt = Date()
+                portalUsageError = nil
+            }
+            nativeAppleTeamHasInventoryEvidence[accountIdentifier.adsid] = inventory.hasInventoryEvidence
+            nativeAppleTeamErrors[accountIdentifier.adsid] = nil
+            lastError = nil
+            log.info("signing", didRegister
+                ? "registered device \(AppleDeveloperPortalClient.normalizedUDID(udid))"
+                : "device was already registered \(AppleDeveloperPortalClient.normalizedUDID(udid))")
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            nativeAppleTeamErrors[accountIdentifier.adsid] = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
+            return false
+        } catch {
+            nativeAppleTeamErrors[accountIdentifier.adsid] = error.localizedDescription
+            return false
+        }
+    }
+
     /// Revokes one certificate the signed-in Apple ID issued.
     ///
     /// Subject to the same session handling as every other portal call: one
