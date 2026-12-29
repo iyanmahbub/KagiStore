@@ -821,12 +821,29 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session,
             anisette: anisette,
             teamIdentifier: teamIdentifier)
+        return try await teamProvisioningProfile(
+            appID: appID,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: teamIdentifier)
+    }
+
+    /// Downloads the team provisioning profile for an already-registered App ID
+    /// without creating or changing the App ID itself.
+    public func teamProvisioningProfile(
+        appID: AppID,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> Data {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard (Self.isPortalResourceIdentifier(appID.appIDID)
+                || appID.appIDID.caseInsensitiveCompare(appID.identifier) == .orderedSame),
+            BundleIdentifierPolicy.isValid(appID.identifier)
+        else { throw Failure.invalidInput("The selected App ID is invalid.") }
         let response = try await perform(
             action: "downloadTeamProvisioningProfile.action",
-            body: [
-                "teamId": team,
-                "appIdId": appID.appIDID,
-            ],
+            body: ["teamId": team, "appIdId": appID.appIDID],
             session: session,
             anisette: anisette)
         guard let profile = response["provisioningProfile"] as? [String: Any] else {
@@ -836,9 +853,6 @@ public struct AppleDeveloperPortalClient: Sendable {
         if let data = profile["encodedProfile"] as? Data {
             encoded = data
         } else if let base64 = profile["encodedProfile"] as? String {
-            // Apple may wrap base64 in line breaks, but other non-base64
-            // characters must not be silently discarded. A permissive decoder
-            // can turn a corrupted response into a different valid profile.
             let compact = base64.filter { !$0.isWhitespace }
             encoded = Data(base64Encoded: String(compact))
         } else {
@@ -846,9 +860,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
         guard let encoded, !encoded.isEmpty,
             encoded.count <= ProvisioningProfile.maximumImportSize
-        else {
-            throw Failure.malformed("the answer carried no valid provisioning profile data")
-        }
+        else { throw Failure.malformed("the answer carried no valid provisioning profile data") }
         return encoded
     }
 
@@ -856,15 +868,13 @@ public struct AppleDeveloperPortalClient: Sendable {
     /// The CMS signature, team, bundle identifier and validity are verified
     /// before any entitlement is used as an assignment baseline.
     public func appGroupIdentifiers(
-        bundleIdentifier: String,
-        appName: String,
+        appID: AppID,
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> [String] {
-        let data = try await developmentProfile(
-            bundleIdentifier: bundleIdentifier,
-            appName: appName,
+        let data = try await teamProvisioningProfile(
+            appID: appID,
             session: session,
             anisette: anisette,
             teamIdentifier: teamIdentifier)
@@ -877,7 +887,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         guard profile.isValid(),
             profile.signatureVerified,
             profile.matches(teamIdentifier: teamIdentifier),
-            profile.covers(bundleIdentifier: bundleIdentifier)
+            profile.covers(bundleIdentifier: appID.identifier)
         else {
             throw Failure.malformed("the App ID profile is not a verified grant for this team and bundle identifier")
         }
