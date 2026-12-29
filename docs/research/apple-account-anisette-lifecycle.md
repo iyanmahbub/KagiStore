@@ -19,7 +19,19 @@ This document records the native Apple Account boundary used by KagiStore. It is
 5. If the portal token has a parseable JWT `exp` claim, KagiStore refuses to send a token already known to be expired and offers re-authentication. URL-safe base64 JWT payloads are decoded correctly.
 6. If expiry is unknown, KagiStore does not invent a lifetime; Apple's portal response remains authoritative. A portal `1100` refusal gets one retry with a regenerated Anisette identity, then the account is marked for sign-in again.
 
-A full silent Apple Account refresh and remote Apple sign-out/revocation remain unavailable. Apple credentials are not refreshed by reusing a stored password, and the existing session is not overwritten by a failed re-authentication.
+A full silent Apple Account refresh remains unavailable. Apple credentials are not refreshed by reusing a stored password, and the existing session is not overwritten by a failed re-authentication.
+
+### Remote revocation boundary
+
+KagiStore's native Apple login is GrandSlam plus an Xcode Developer Portal token. It is not Sign in with Apple OAuth. Apple's documented `/auth/revoke` endpoint revokes Sign in with Apple access/refresh tokens associated with an app client; KagiStore's GrandSlam session does not contain those token types or a matching Sign in with Apple client authorization. Calling that endpoint with an IDMS token, developer token, session cookie or session key would be a protocol error and is not implemented.
+
+The inspected reference repositories do not supply a remote GrandSlam logout contract:
+- SideInstaller and iLoaderX expose local account-session forgetting/removal; their certificate revoke operations revoke a certificate serial, not an Apple ID session.
+- AltLoad's revoke operation is certificate-slot revocation; it is not session revocation.
+- BariStore's `revoke` operation also revokes a development certificate by serial.
+- No verified Apple Developer Portal or GrandSlam endpoint for revoking this native session was found.
+
+Accordingly, `revokeSessionRemotely` remains fail-closed with `remoteRevocationUnavailable`. The account UI links to Apple's account security page for manual account/device security management, but does not claim that this action revokes a particular GrandSlam token. Local Keychain removal is separately available and must not be labelled remote revocation.
 
 ## Developer team selection
 
