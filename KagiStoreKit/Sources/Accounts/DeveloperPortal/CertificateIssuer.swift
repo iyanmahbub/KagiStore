@@ -109,6 +109,22 @@ public enum CertificateIssuer {
             certificateDER: certificateDER)
     }
 
+    /// Converts a portal-issued certificate into the signing identity
+    /// consumed by the existing signing pipeline. The CSR's private key is
+    /// resolved from Keychain and matched against the certificate first.
+    public static func makeSigningIdentity(
+        for request: PendingRequest,
+        issuedCertificate: IssuedCertificate
+    ) throws -> PKCS12Identity {
+        let privateKey = try matchingPrivateKey(
+            for: request,
+            certificateDER: issuedCertificate.certificateDER)
+        return try PKCS12Identity.fromIssuedCertificate(
+            certificateDER: issuedCertificate.certificateDER,
+            chainDER: issuedCertificate.chainDER,
+            privateKey: privateKey)
+    }
+
     /// Fails closed until KagiStore has an authenticated Apple Developer
     /// Portal contract. A relay `AccountSession.sessionToken` is never sent to
     /// an arbitrary issuer URL. Local key generation and CSR creation remain
