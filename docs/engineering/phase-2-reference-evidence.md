@@ -17,7 +17,7 @@ This note records the reference-source findings used to close the implementation
 3. **RSA CSR compatibility.** AltLoad's certificate request path uses RSA/SHA-256. KagiStore's generated request has therefore been changed to a device-only RSA-2048 Keychain key. The PKCS#10 encoder now builds RSA SubjectPublicKeyInfo, proper X.501 Name RDN sequences, the context-specific empty attributes field, and a DER BIT STRING signature.
 4. **Key binding and persistence.** The returned certificate is accepted only when its public key matches the generated Keychain private key and its team matches the selected team. The private key is not serialized into app storage. Certificate DER, chain and opaque Keychain tag are persisted for restore.
 5. **Anisette identity.** KagiStore now supplies a stable non-zero serial header to both v3 and legacy Anisette request paths, with regression coverage.
-6. **PEM handling.** CSR export now uses the PEM envelope expected by the portal; the automated submission uses the same encoder.
+6. **PEM handling.** CSR export now uses the PEM envelope expected by the portal; the automated submission uses the same encoder. A final source review also corrected the envelope delimiters to contain actual LF line endings (rather than literal backslash-n characters); the regression assertion now checks the actual PEM framing.
 
 ## KagiStore implementation locations
 
