@@ -52,9 +52,8 @@ public struct AnisetteGenerator: Sendable {
     public static let defaultServerURL = AnisetteServerCatalog.defaultURL
     /// The release catalog is fetched over HTTPS and trusted only after its
     /// detached Ed25519 signature verifies against the app-pinned production key.
-    public static let serverManifestURL: URL? = URL(
-        string: "https://raw.githubusercontent.com/iyanmahbub/KagiStore/dev/docs/website/data/anisette-catalog.json"
-    )
+    /// Disabled until an authentic production Ed25519 key is pinned.
+    public static let serverManifestURL: URL? = nil
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
