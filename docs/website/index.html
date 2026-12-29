@@ -105,10 +105,10 @@
         <span class="release-state" data-hero-release-state>Unverified</span>
       </p>
       <h1>Your sources, your certificates, <span class="grad">your device</span>.</h1>
-      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog, signs packages with the certificate you control, and installs on the iPhone itself — no subscription, no account of ours in the middle, no computer needed on iOS 27 or later.">
-        KagiStore merges the app feeds you choose into one catalog, signs packages with
-        the certificate you control, and installs on the iPhone itself — no subscription,
-        no account of ours in the middle, no computer needed on iOS 27 or later.
+      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog and provides signing tools and the installation handoffs supported by this build. No subscription or project account is required.">
+        KagiStore merges the app feeds you choose into one catalog and provides signing tools
+        and the installation handoffs supported by this build. No subscription or project
+        account is required.
       </p>
       <div class="hero-actions cta-row">
         <a class="button primary" href="#install" data-i18n="ctaInstall" data-i18n-fallback="Install on iPhone">Install on iPhone</a>
@@ -122,7 +122,7 @@
       </p>
       <ul class="hero-chips">
         <li class="hero-chip" data-i18n="chipBackends" data-i18n-fallback="4 signing backends"><strong>4</strong> signing backends</li>
-        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="0 computers needed on iOS 27"><strong>0</strong> computers needed on iOS 27</li>
+        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="Supported first-install routes">Supported first-install routes</li>
         <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="iOS 17.4 and later">iOS <strong>17.4</strong> and later</li>
         <li class="hero-chip" data-i18n="chipVault" data-i18n-fallback="on-device AES-256 vault">on-device AES-256 vault</li>
       </ul>
@@ -154,7 +154,7 @@
         <button class="phone-tab" type="button" role="tab" id="phone-tab-backends"
           aria-controls="phone-panel-backends" aria-selected="false" tabindex="-1" data-phone-stage="backends">Signing Backends</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-pairing"
-          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">No-PC Pairing</button>
+          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">Pairing status</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-library"
           aria-controls="phone-panel-library" aria-selected="false" tabindex="-1" data-phone-stage="library">Library</button>
       </div>
@@ -172,7 +172,7 @@
               width="320" height="640" decoding="async">
             <img id="phone-panel-pairing" data-phone-panel="pairing" role="tabpanel" hidden
               aria-labelledby="phone-tab-pairing"
-              src="assets/showcase/pairing.svg" alt="Pairing without a computer: a six-digit code on the device."
+              src="assets/showcase/pairing.svg" alt="Pairing record status and the unavailable live device transport."
               width="320" height="640" decoding="async">
             <img id="phone-panel-library" data-phone-panel="library" role="tabpanel" hidden
               aria-labelledby="phone-tab-library"
@@ -635,6 +635,116 @@
         <p class="cta-row"><a class="button small ghost" href="verify.html">SHA-256 verifier</a></p>
       </article>
     </div>
+  </div>
+</section>
+<section class="section alt" id="preview">
+  <div class="shell">
+    <p class="eyebrow">Product tour</p>
+    <h2>Four screens, on a phone you can tap through</h2>
+    <p class="section-lead">
+      The storefront, the four signing backends, pairing status and connection limits, and the
+      library that keeps track of what expires. Choose a tab; the phone stage changes
+      with it, and the notes underneath say what the screen does and what it refuses
+      to claim.
+    </p>
+    <div class="stage" data-preview-stage>
+      <div class="stage-tabs" role="tablist" aria-label="App screens">
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-storefront"
+          aria-controls="stage-panel-storefront" aria-selected="true" data-stage="storefront">Storefront</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-backends"
+          aria-controls="stage-panel-backends" aria-selected="false" tabindex="-1" data-stage="backends">4 Signing Backends</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-pairing"
+          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">Pairing status</button>
+        <button class="stage-tab" type="button" role="tab" id="stage-tab-library"
+          aria-controls="stage-panel-library" aria-selected="false" tabindex="-1" data-stage="library">Library</button>
+      </div>
+      <div class="stage-body">
+        <div class="stage-phone" aria-hidden="true">
+          <div class="stage-phone-screen">
+            <img data-stage-image src="assets/showcase/storefront.svg" alt="" width="320" height="640" loading="lazy" decoding="async">
+          </div>
+          <div class="stage-phone-notch"></div>
+        </div>
+        <div class="stage-copy">
+          <article id="stage-panel-storefront" role="tabpanel" aria-labelledby="stage-tab-storefront" data-stage-panel="storefront">
+            <h3>Storefront</h3>
+            <p>
+              Every source you follow, merged by bundle identifier: one row per app,
+              every publisher listed, the checksum the source declared shown before
+              the download starts.
+            </p>
+          </article>
+          <article id="stage-panel-backends" role="tabpanel" aria-labelledby="stage-tab-backends" data-stage-panel="backends" hidden>
+            <h3>4 Signing Backends</h3>
+            <p>
+              Auto, Core, Native and Standard behind one contract. Auto inspects the
+              package and picks; the plan is shown before anything is written, and the
+              live log names the stage that stopped.
+            </p>
+          </article>
+          <article id="stage-panel-pairing" role="tabpanel" aria-labelledby="stage-tab-pairing" data-stage-panel="pairing" hidden>
+            <h3>Pairing status</h3>
+            <p>
+              iOS 27 exposes a remote-pairing service, but KagiStore's live remote-pairing
+              transport is not connected. Imported records can be validated and stored;
+              they do not authenticate a session. The loopback responder is local-only.
+            </p>
+          </article>
+          <article id="stage-panel-library" role="tabpanel" aria-labelledby="stage-tab-library" data-stage-panel="library" hidden>
+            <h3>Library</h3>
+            <p>
+              Installed apps, the signing backend that produced each, profile expiry,
+              and the storage each container is using. Refresh and offload sit one
+              level down, and neither one lies about what it did.
+            </p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="advisor">
+  <div class="shell">
+    <p class="eyebrow">Setup advisor</p>
+    <h2>Three answers, one route</h2>
+    <p class="section-lead">
+      These three questions decide almost every install outcome. Answer them and the
+      recommended path is marked below; nothing is uploaded and nothing is stored.
+    </p>
+    <form class="advisor" data-wizard novalidate>
+      <fieldset>
+        <legend>Your iOS version</legend>
+        <label><input type="radio" name="ios" value="27" checked> iOS 27 or later</label>
+        <label><input type="radio" name="ios" value="264"> iOS 26.4 to 26.7</label>
+        <label><input type="radio" name="ios" value="174"> iOS 17.4 to 26.3</label>
+      </fieldset>
+      <fieldset>
+        <legend>Your network</legend>
+        <label><input type="radio" name="network" value="wifi" checked> Wi-Fi</label>
+        <label><input type="radio" name="network" value="mobile"> Mobile data</label>
+      </fieldset>
+      <fieldset>
+        <legend>Your credential</legend>
+        <label><input type="radio" name="credential" value="free" checked> Free Apple ID</label>
+        <label><input type="radio" name="credential" value="paid"> Paid Apple ID</label>
+        <label><input type="radio" name="credential" value="enterprise"> Enterprise .p12 certificate</label>
+      </fieldset>
+      <p class="advisor-result" data-wizard-result role="status" aria-live="polite">Reading the registry&hellip;</p>
+      <div class="advisor-route" data-wizard-body hidden>
+        <h3 data-wizard-title></h3>
+        <p data-wizard-summary></p>
+        <ul class="checks" data-wizard-requires></ul>
+        <ol class="steps compact" data-wizard-route></ol>
+        <p class="fineprint" data-wizard-proves></p>
+        <p class="fineprint" data-wizard-recovery></p>
+        <p><a class="button small ghost" href="install.html" data-wizard-doc>Full instructions</a></p>
+      </div>
+      <div data-wizard-alternatives hidden>
+        <h3>Other routes that fit</h3>
+        <ul class="checks" data-wizard-alt></ul>
+      </div>
+    </form>
   </div>
 </section>
 <section class="section alt" id="status">
