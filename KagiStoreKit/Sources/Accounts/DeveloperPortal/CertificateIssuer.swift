@@ -38,6 +38,23 @@ public enum CertificateIssuer {
         #if canImport(Security)
             let publicKeyDER: Data
         #endif
+
+        /// Reconstructs a pending request from its non-secret metadata after
+        /// relaunch. The private key remains in Keychain under this tag.
+        public init(
+            csrDER: Data,
+            commonName: String,
+            teamIdentifier: String,
+            keychainApplicationTag: Data
+        ) {
+            self.csrDER = csrDER
+            self.commonName = commonName
+            self.teamIdentifier = teamIdentifier
+            self.keychainApplicationTag = keychainApplicationTag
+            #if canImport(Security)
+                self.publicKeyDER = Data()
+            #endif
+        }
     }
 
     /// The issuer's reply: the certificate chain for the pending request.
