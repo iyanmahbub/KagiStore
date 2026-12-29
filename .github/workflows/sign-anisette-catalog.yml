@@ -34,6 +34,8 @@ jobs:
       - name: Sign catalog with the pinned production key
         env:
           ANISETTE_CATALOG_SIGNING_KEY_BASE64: ${{ secrets.ANISETTE_CATALOG_SIGNING_KEY_BASE64 }}
+          ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64: ${{ vars.ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64 }}
+          ANISETTE_CATALOG_KEY_ID: ${{ vars.ANISETTE_CATALOG_KEY_ID }}
         run: python scripts/sign_anisette_catalog.py
       - name: Commit refreshed signed catalog
         run: |
