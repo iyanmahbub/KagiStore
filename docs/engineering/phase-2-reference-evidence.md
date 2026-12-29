@@ -225,3 +225,23 @@ A previous draft briefly contained an unverified public-key constant. It was rem
 **Not production-enabled:** the repository owner must generate/provision an Ed25519 keypair in a trusted environment, pin the public key in \`AnisetteCatalogTrust.trustedPublicKeys\`, store the matching private key as the GitHub Actions secret \`ANISETTE_CATALOG_SIGNING_KEY_BASE64\`, then enable the workflow variable. Until then, \`serverManifestURL\` remains nil and the catalog is not fetched or trusted. This is an intentional fail-closed state, not a completed production pin.
 
 These two boundaries cannot be honestly marked complete without, respectively, an Apple-supported GrandSlam revocation contract and a real owner-controlled signing keypair. XCTest/Xcode/CI/device validation has not been run.
+
+
+## Phase 2 completion pass — local revocation race closure and owner key provisioning
+
+The implementation was extended after the earlier security-boundary review:
+
+- Native sign-in now captures the account/email generation before network authentication and checks it after GrandSlam, 2FA and Developer Portal token exchanges.
+- Keychain persistence now performs a post-write generation check. If sign-out races the write, the just-written session is removed before the operation returns; this closes the check-then-save reentrancy window.
+- The Accounts store tracks active account-scoped Anisette/Developer Portal tasks. Removing an Apple session first tombstones the account and cancels those tasks; cancellation is propagated into the child request task. Results are checked again against the live session set before being returned to UI callers.
+- The sign-in sheet already cancels its active task on dismissal; native authorization checks cancellation after Anisette URL-bag retrieval, GrandSlam exchange, 2FA execution and Developer Portal token refresh.
+- Added `scripts/provision_anisette_signing_key.py`, which creates an owner-controlled Ed25519 keypair outside the repository by default, writes the private seed with mode 0600, writes the public key separately, prints only the public key and SHA-256 fingerprint, and refuses to overwrite an existing keypair. Added tests for key matching and overwrite refusal.
+- The Anisette README now documents first-time key generation, safe GitHub secret/variable provisioning, signed-app Info.plist requirements, and bounded old/new key rotation.
+
+### Remaining external prerequisites — not a code omission
+
+- **GrandSlam remote revoke:** no supported Apple contract has been established. KagiStore's remote-revoke API intentionally remains unavailable. The local revocation/cancellation lifecycle is implemented, but it must not be described as server-side logout.
+- **Production Anisette key pinning:** trust loading, signer validation, workflow gating, key generation and rotation are implemented. The actual trust root is still absent until the owner runs the provisioning helper, puts the public key and HTTPS catalog URL into the signed app Info.plist, stores the matching private seed in GitHub Actions secret `ANISETTE_CATALOG_SIGNING_KEY_BASE64`, sets the public-key and key-ID repository variables, and explicitly enables signing. No private key was generated or stored by this implementation session.
+- **Validation:** XCTest, Xcode build, Python test suite, GitHub Actions and physical-device validation have not been executed in this pass. Test source is present but is not evidence of passing tests.
+
+Accordingly, Phase 2's application-side implementation is substantially complete, but production trust activation and platform validation remain blocked by the owner-controlled and Apple-platform prerequisites above.
