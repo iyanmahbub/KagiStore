@@ -769,8 +769,41 @@ final class SigningStore: ObservableObject {
             }
 
             let anisette = try await currentAnisetteBundle()
-            let issued = try await developerPortal.issueDevelopmentCertificate(
+            if !request.submissionAttempted {
+                // Persist the ambiguous in-flight state before contacting Apple.
+                // If the response is lost or the app exits, a retry searches the
+                // inventory instead of submitting a duplicate CSR.
+                request = request.withPortalSubmission(requestID: nil, attempted: true)
+                try savePendingCertificateRequest(request)
+                do {
+                    let requestID = try await developerPortal.submitDevelopmentCertificateRequest(
+                        request: request,
+                        session: session,
+                        anisette: anisette,
+                        teamIdentifier: team)
+                    request = request.withPortalSubmission(
+                        requestID: requestID,
+                        attempted: true)
+                    try savePendingCertificateRequest(request)
+                } catch let portalFailure as AppleDeveloperPortalClient.Failure {
+                    switch portalFailure {
+                    case .invalidInput, .rejected, .sessionExpired, .serviceBusy:
+                        // These are explicit pre-acceptance refusals. A later
+                        // user retry may safely submit again after the remedy.
+                        request = request.withPortalSubmission(
+                            requestID: nil,
+                            attempted: false)
+                        try? savePendingCertificateRequest(request)
+                    case .noSession, .transport, .malformed:
+                        // The request may have reached Apple. Keep attempted=true.
+                        break
+                    }
+                    throw portalFailure
+                }
+            }
+            let issued = try await developerPortal.resolveDevelopmentCertificate(
                 request: request,
+                requestID: request.portalRequestID,
                 session: session,
                 anisette: anisette,
                 teamIdentifier: team)
