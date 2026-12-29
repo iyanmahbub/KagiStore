@@ -1,8 +1,8 @@
 import Foundation
 import XCTest
-@testable import KagiStoreKit
-
 #if canImport(Network) && canImport(Security)
+import Network
+@testable import KagiStoreKit
 final class RemotePairingQUICConnectionFactoryTests: XCTestCase {
     func testRawPublicKeyPinRequiresExactMatch() {
         let expected = Data(repeating: 0xA5, count: 65)
