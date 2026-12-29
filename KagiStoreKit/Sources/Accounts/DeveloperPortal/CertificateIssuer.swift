@@ -61,6 +61,17 @@ public enum CertificateIssuer {
         }
     }
 
+    /// Encodes the DER request in the PEM envelope expected by the
+    /// Apple Developer Portal's `csrContent` field and certificate upload UI.
+    public static func pemEncodedRequest(_ request: PendingRequest) -> Data {
+        let base64 = request.csrDER.base64EncodedString(
+            options: [.lineLength64Characters, .endLineWithLineFeed])
+        let pem = "-----BEGIN CERTIFICATE REQUEST-----\\n"
+            + base64
+            + "-----END CERTIFICATE REQUEST-----\\n"
+        return Data(pem.utf8)
+    }
+
     /// Generates a key pair and builds the CSR for `commonName`.
     public static func makeRequest(
         commonName: String,
