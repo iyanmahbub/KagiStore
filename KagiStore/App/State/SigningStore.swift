@@ -1905,8 +1905,7 @@ final class SigningStore: ObservableObject {
         do {
             let groups = try await portalAction(session: session) { session, anisette in
                 try await self.developerPortal.appGroupIdentifiers(
-                    bundleIdentifier: appID.identifier,
-                    appName: appID.name,
+                    appID: appID,
                     session: session,
                     anisette: anisette,
                     teamIdentifier: teamIdentifier)
