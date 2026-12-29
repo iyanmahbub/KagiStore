@@ -31,7 +31,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 
 | Area | Existing implementation | Phase 4 status |
 |---|---|---|
-| OTA | Local HTTPS install server, generated OTA manifest, CA trust preflight, signed-package inspection and itms-services handoff. | Implemented at source level; device acceptance not verified. |
+| OTA | Local HTTPS install server, generated OTA manifest, CA trust preflight, signed-package inspection and itms-services handoff. The server now retains up to eight token-scoped package handoffs so an OTA and a LiveContainer fetch do not overwrite one another. | Implemented at source level; device acceptance not verified. |
 | Export fallback | Atomic export, collision-safe naming, copied-byte SHA-256 verification and read-only publication. | Implemented at source level. |
 | Pairing | Lockdown/RemotePairing record import/export, device-only credential storage, Bonjour discovery, Pair-Verify state machine, encrypted RPPairing control channel and listener negotiation. | Protocol components exist; production app flow is not wired end to end. |
 | VPN | Keychain-backed loopback identity, Noise responder, IPv4 reflection, WireGuard-compatible profile generation. Added a Pairing-screen control to start/stop the responder and share its profile. | Local loopback setup is exposed. It is not a general VPN, remote-device bridge, or installation transport. |
@@ -39,15 +39,15 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 | RSD | Strict RSD handshake payload catalogue parser. | Incomplete: RemoteXPC framing, authenticated RSD network client and service connection are absent. |
 | Device services | Validated InstallationProxy/Misagent/AFC request/response contracts and operation coordinator. | Incomplete: no concrete production DeviceServiceChannel is connected to an authenticated RSD service. |
 | Direct/device-to-device install | TunnelDeviceLink intentionally fails closed and advertises no capabilities. | Not implemented. |
-| LiveContainer | Generic signer share-sheet and Files handoff exist. | No dedicated LiveContainer adapter; no unverified URL scheme is assumed. |
+| LiveContainer | LiveContainerBridge models the three variants and URL handoff. This pass adds a dedicated Installation screen action, allowlisted scheme detection, package inspection, trusted local-HTTPS serving, safe URLComponents query encoding, and a callback to KagiStore. | Integrated at source level; actual guest installation and callback behavior still require physical-device verification. |
 | Installation verification | Pipeline distinguishes signing/export/OTA handoff from confirmed device installation. | Source-level lifecycle exists; remote installed-app listing is unavailable without a concrete service channel. |
 
 ## Changes in this Phase 4 pass
 
-- Added KagiStore/Features/Devices/LoopbackVPNSection.swift.
-- Integrated the section into the Pairing screen.
-- The user can start/stop the Keychain-backed local responder and share its generated WireGuard-compatible profile through the system share sheet.
-- The UI explicitly states that the profile is local-only, contains a private client key, and does not enable remote-device installation.
+- Added KagiStore/Features/Devices/LoopbackVPNSection.swift and integrated it into the Pairing screen. The user can start/stop the Keychain-backed local responder and share its generated WireGuard-compatible profile through the system share sheet; the UI states that it is local-only and does not enable remote-device installation.
+- Added KagiStore/Features/Installation/LiveContainerHandoffSection.swift and integrated it into Installation. It checks installed LiveContainer variants, inspects the selected IPA, requires trusted local HTTPS, stages the package, and opens the selected container's install URL.
+- Hardened LiveContainerBridge URL construction with URLComponents, rejects credential-bearing HTTPS URLs and unsafe callback schemes, and restores the v1/v2/v3 variants in newest-first selection order.
+- Updated InstallServer to retain up to eight token-scoped packages, preventing a new OTA/LiveContainer handoff from silently replacing a different active package. Added routing and URL-boundary regression tests.
 
 ## Remaining blockers — do not mark Phase 4 complete yet
 
@@ -56,5 +56,5 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 3. **RSD/RemoteXPC:** implement framing, handshake, service opening and peer/service identity validation. The catalogue parser alone is not a network client.
 4. **AFC/InstallationProxy/Misagent:** implement concrete service channels, staged package transfer, install operation status/cancellation, profile operations and post-install reconciliation.
 5. **Device-to-device:** wire discovery → authenticated peer verification → tunnel → RSD → service authorization → install → result verification. No step may infer trust from discovery metadata.
-6. **LiveContainer:** add a dedicated adapter only against a documented, versioned handoff contract. Until then, use the generic share sheet/Files route and do not claim direct LiveContainer installation.
+6. **LiveContainer verification:** run the new handoff on supported LiveContainer v1/v2/v3 builds, confirm the exact install URL contract and guest-app result, and verify callback/recovery behavior. KagiStore currently records only that iOS opened the container URL; it does not claim the guest app was installed.
 7. **Validation:** run Swift/XCTest and an Xcode build on an Apple-platform runner, then test with two physical iOS devices and the required entitlements. No such run is claimed in this pass.
