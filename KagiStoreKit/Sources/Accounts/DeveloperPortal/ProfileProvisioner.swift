@@ -77,7 +77,7 @@ public enum ProfileProvisioner {
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard BundleIdentifierPolicy.isValid(bundleIdentifier),
             !request.wildcard,
-            request.deviceUDIDs.count <= 100
+            request.deviceUDIDs.isEmpty
         else {
             throw ProvisionError.badResponse
         }
