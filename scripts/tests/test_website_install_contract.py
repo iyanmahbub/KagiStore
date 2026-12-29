@@ -124,7 +124,7 @@ class LandingPageTest(unittest.TestCase):
 
     def test_matrix_states_every_supported_release(self) -> None:
         for row in ("iOS 27 and later", "iOS 26.4 – 26.x", "iOS 17.4 – 26.3",
-                    "Earlier than iOS 17.4"):
+                    "iOS 17.0 – 17.3", "Earlier than iOS 17.0"):
             with self.subTest(row=row):
                 self.assertIn(row, self.page)
 
