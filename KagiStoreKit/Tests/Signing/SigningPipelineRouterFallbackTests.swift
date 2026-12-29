@@ -58,7 +58,7 @@ final class SigningPipelineRouterFallbackTests: XCTestCase {
         ])
         do {
             _ = try await router.sign(
-                Self.requestFixture(), requiring: .baseline, allowFallback: true)
+                try Self.requestFixture(), requiring: .baseline, allowFallback: true)
             XCTFail("Unknown execution state must be terminal")
         } catch {
             XCTAssertTrue(error.localizedDescription.contains("ambiguous backend failure"))
@@ -87,10 +87,36 @@ final class SigningPipelineRouterFallbackTests: XCTestCase {
         XCTAssertEqual(second, 1)
     }
 
-    private static func requestFixture() -> SigningRequest {
-        // The adapters do not inspect the request; a minimal fixture is not
-        // constructible without real identity/profile objects, so this helper
-        // is intentionally unreachable in the test harness.
-        fatalError("Router adapter tests use a request fixture supplied by the test target")
+    private static func requestFixture() throws -> SigningRequest {
+        let fixtureURL = try TestFixtures.pkcs12URL(in: Bundle(for: Self.self))
+        let identity = try PKCS12Identity.importFrom(
+            Data(contentsOf: fixtureURL), password: TestFixtures.pkcs12Password)
+        let team = identity.teamIdentifier ?? "TEAM123456"
+        let entitlements: [String: Any] = [
+            "application-identifier": "\(team).com.example.router",
+            "com.apple.developer.team-identifier": team,
+        ]
+        let entitlementsData = try PropertyListSerialization.data(
+            fromPropertyList: entitlements, format: .binary, options: 0)
+        let profile = ProvisioningProfile(
+            name: "Router test profile",
+            uuid: "ROUTER-TEST-PROFILE",
+            teamName: "Test Team",
+            teamIdentifiers: [team],
+            applicationIdentifierPrefixes: [team],
+            appName: "Router test",
+            creationDate: Date(timeIntervalSinceNow: -60),
+            expirationDate: Date(timeIntervalSinceNow: 3_600),
+            entitlementsData: entitlementsData,
+            developerCertificates: [identity.certificateDER],
+            provisionedDevices: nil,
+            provisionsAllDevices: false,
+            rawData: Data("router-test-profile".utf8),
+            signatureVerified: true)
+        return SigningRequest(
+            inputURL: URL(fileURLWithPath: "/tmp/router-input.ipa"),
+            outputURL: URL(fileURLWithPath: "/tmp/router-output.ipa"),
+            identity: identity,
+            profile: profile)
     }
 }
