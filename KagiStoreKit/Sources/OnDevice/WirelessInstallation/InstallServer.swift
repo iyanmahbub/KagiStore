@@ -59,6 +59,9 @@ public final class InstallServer: @unchecked Sendable {
     private var plainListener: NWListener?
     private var connections: [NWConnection] = []
     private var package: ServedPackage?
+    private var packagesByToken: [String: ServedPackage] = [:]
+    private var packageTokenOrder: [String] = []
+    private let maximumRetainedPackages = 8
     private var eventLog: [Event] = []
 
     public init() {}
@@ -104,7 +107,17 @@ public final class InstallServer: @unchecked Sendable {
 
     /// Publishes the package for the next install requests.
     public func serve(_ served: ServedPackage) {
-        queue.sync { package = served }
+        queue.sync {
+            if packagesByToken[served.token] == nil {
+                packageTokenOrder.append(served.token)
+            }
+            packagesByToken[served.token] = served
+            package = served
+            while packageTokenOrder.count > maximumRetainedPackages {
+                let expiredToken = packageTokenOrder.removeFirst()
+                packagesByToken.removeValue(forKey: expiredToken)
+            }
+        }
     }
 
     /// Stops serving and closes every connection.
@@ -120,6 +133,8 @@ public final class InstallServer: @unchecked Sendable {
         connections.forEach { $0.cancel() }
         connections.removeAll()
         package = nil
+        packagesByToken.removeAll()
+        packageTokenOrder.removeAll()
     }
 
     private func makeListener(
@@ -235,15 +250,11 @@ public final class InstallServer: @unchecked Sendable {
         String(target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
     }
 
-    private static func isAuthorized(
-        target: String,
-        served: ServedPackage?
-    ) -> Bool {
-        guard let served else { return false }
+    private static func requestToken(_ target: String) -> String? {
         let segments = target.split(
             separator: "?", maxSplits: 1,
             omittingEmptySubsequences: false)
-        guard segments.count == 2 else { return false }
+        guard segments.count == 2 else { return nil }
         var tokens: [String] = []
         for item in segments[1].split(
             separator: "&",
@@ -253,10 +264,29 @@ public final class InstallServer: @unchecked Sendable {
                 separator: "=", maxSplits: 1,
                 omittingEmptySubsequences: false)
             guard pair.first == "token" else { continue }
-            guard pair.count == 2 else { return false }
+            guard pair.count == 2, !pair[1].isEmpty else { return nil }
             tokens.append(String(pair[1]))
         }
-        return tokens.count == 1 && tokens[0] == served.token
+        return tokens.count == 1 ? tokens[0] : nil
+    }
+
+    static func selectServedPackage(
+        target: String, from packages: [String: ServedPackage]
+    ) -> ServedPackage? {
+        guard let token = requestToken(target) else { return nil }
+        return packages[token]
+    }
+
+    private static func isAuthorized(
+        target: String,
+        served: ServedPackage?
+    ) -> Bool {
+        guard let served else { return false }
+        return requestToken(target) == served.token
+    }
+
+    private func packageForRequest(_ target: String) -> ServedPackage? {
+        Self.selectServedPackage(target: target, from: packagesByToken)
     }
 
     private func handle(_ connection: NWConnection, request: Data) {
@@ -294,10 +324,9 @@ public final class InstallServer: @unchecked Sendable {
                     .trimmingCharacters(in: .whitespaces)
             }.first
         let path = Self.requestPath(target)
+        let served = packageForRequest(target)
         if path == "/app.ipa" {
-            guard Self.isAuthorized(target: target, served: package),
-                let served = package
-            else {
+            guard let served else {
                 respond(
                     connection, path: path, status: 403,
                     body: Data("Forbidden".utf8),
@@ -309,7 +338,7 @@ public final class InstallServer: @unchecked Sendable {
                 rangeHeader: rangeHeader, headOnly: method == "HEAD")
             return
         }
-        let routed = Self.route(target: target, served: package)
+        let routed = Self.route(target: target, served: served)
         respond(
             connection, path: routed.path, status: routed.status,
             body: method == "HEAD" ? Data() : routed.body,
