@@ -84,10 +84,25 @@ public struct SigningPipelineRouter: Sendable {
         }
         var failures: [String] = []
         for adapter in capable {
+            try Task.checkCancellation()
             do {
                 return try await adapter.sign(request)
             } catch {
-                failures.append("\(adapter.backend.rawValue): \(error.localizedDescription)")
+                if Task.isCancelled || error is CancellationError
+                    || (error as? StoreError) == .cancelled {
+                    throw CancellationError()
+                }
+                // A second backend may only start when the first explicitly
+                // reports a pre-execution capability rejection. A generic
+                // error or an executed backend is terminal: its write state
+                // is unknown or already mutated.
+                guard let preflight = error as? SigningRunFailure,
+                    preflight.executedBackend == nil
+                else {
+                    throw error
+                }
+                failures.append(
+                    "\(adapter.backend.rawValue): " + preflight.failures.joined(separator: "; "))
             }
         }
         throw SigningPipelineRoutingError.allBackendsFailed(failures)
