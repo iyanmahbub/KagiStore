@@ -18,7 +18,7 @@ import KagiStoreKit
 struct OnboardingPathPlan: Equatable {
     /// How the app will reach the device for the first time.
     enum Path: String, Equatable, CaseIterable {
-        /// iOS 27 and later: `SelfPairingSession` over the network.
+        /// iOS 27 and later: the system pairing service exists; the app transport is not wired yet.
         case selfPairing
         /// iOS 17.4–26: a pairing record import, or certificate-only HTTPS.
         case pairingFileOrCertificate
