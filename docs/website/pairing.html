@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pairing — a six-digit code on iOS 27, one file before it</title>
-<meta name="description" content="Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.">
+<title>Pairing records and transport status — KagiStore</title>
+<meta name="description" content="Pairing-record import, validation and the current limits of live device transport in KagiStore.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -99,7 +99,7 @@
 <main id="main">
 <section class="page-head">
   <p class="eyebrow">Pairing</p>
-  <h1>One code on iOS 27, one file before it</h1>
+  <h1>Pairing records are not a live connection</h1>
   <p class="lead">
     Pairing is how a device agrees to talk to something that is not Apple. iOS 27
     asks for a six-digit code on the phone itself; iOS 17.4 to 26.x needs a record
@@ -110,37 +110,12 @@
 
 <section class="section" id="self">
   <div class="shell">
-    <h2>iOS 27 and later: the phone pairs itself</h2>
-    <ol class="steps">
-      <li>
-        <h3>Start the pairing request in KagiStore</h3>
-        <p>
-          Profile Hub &rsaquo; Device centre &rsaquo; Pair this device. The app shows a
-          six-digit code and waits.
-        </p>
-        <p class="fineprint">You should see: the code, and a note that the request is pending.</p>
-      </li>
-      <li>
-        <h3>Confirm the code on the device</h3>
-        <p>
-          The system asks whether to trust the computer that requested pairing. The
-          "computer" is the app itself, over the loopback address.
-        </p>
-        <p class="fineprint">You should see: a trust prompt naming the code you were shown.</p>
-      </li>
-      <li>
-        <h3>Keep the record</h3>
-        <p>
-          Once confirmed, the pairing record is stored in the device-only keychain.
-          Export it only when you mean to move it.
-        </p>
-        <p class="fineprint">You should see: Device centre lists the device with the date it paired.</p>
-      </li>
-    </ol>
-    <p class="notice">
-      If the prompt never appears, the request did not reach the device: check that
-      KagiStore is in the foreground and that a loopback profile is not redirecting
-      127.0.0.1. <a href="loopback.html">Loopback explains the port layout</a>.
+    <h2>iOS 27 and later: system capability, app transport pending</h2>
+    <p>
+      iOS exposes the remote-pairing service, but KagiStore does not currently start
+      and complete a live pairing exchange with it. The onboarding screen therefore
+      does not offer a working six-digit pairing action. Use a supported first-install
+      route instead; pairing cannot sign or install KagiStore.
     </p>
   </div>
 </section>
@@ -163,7 +138,7 @@
           trusted for this one step.
         </p>
         <p class="fineprint">
-          <a href="bootstrapper.html">The computerless page</a> covers the console;
+          <a href="bootstrapper.html">The terminal handoff page</a> explains the console;
           <a href="assisted.html">computer-assisted</a> covers what a Mac adds.
         </p>
       </article>
