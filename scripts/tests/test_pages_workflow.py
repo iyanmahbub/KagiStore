@@ -101,7 +101,7 @@ class PagesWorkflowTests(unittest.TestCase):
                         "test_publish_release.py", "test_release_workflow.py"):
             self.assertIn(pattern, self.text)
         self.assertLess(self.text.index("test_pages_workflow.py"),
-                        self.text.index("scripts/check_pages_artifacts.py"))
+                        self.text.index("- name: Check the built site as an artifact"))
 
     def test_the_gate_can_only_be_skipped_with_a_reason(self) -> None:
         self.assertIn("inputs.override_validation && inputs.override_reason == ''", self.text)
