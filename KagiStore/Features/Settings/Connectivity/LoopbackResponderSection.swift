@@ -9,9 +9,8 @@ import SwiftUI
 
 /// Settings › Local loopback tunnel.
 ///
-/// One toggle for a real socket, the two profile files a tunnel client needs, and
-/// the responder's own status text — including the port conflict case, which is
-/// the only failure a user can clear themselves.
+/// One toggle for the local UDP responder and profile templates. The responder is
+/// a diagnostic endpoint only; it does not provide remote device installation.
 struct LoopbackResponderSection: View {
     @StateObject private var model = LoopbackResponderModel()
 
