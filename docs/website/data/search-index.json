@@ -25,14 +25,14 @@
     {
       "slug": "wizard",
       "title": "Installation wizard",
-      "description": "Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.",
+      "description": "Answer twelve questions and the site filters data/installation-methods.json down to routes whose prerequisites are actually met.",
       "section": "Install",
       "href": "wizard.html"
     },
     {
       "slug": "bootstrapper",
-      "title": "No-PC setup",
-      "description": "Pair an iOS 27 device from the phone itself with a six-digit code, fetch the package in a-Shell or iSH, and sign in without a computer.",
+      "title": "Computerless handoff",
+      "description": "Use a-Shell or iSH to fetch a verified IPA and hand it to a signing app already installed. The terminal does not sign or install the app.",
       "section": "Install",
       "href": "bootstrapper.html"
     },

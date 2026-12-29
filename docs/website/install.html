@@ -747,7 +747,7 @@
       <ul class="method-requires"><li>paid membership</li><li>a registered device UDID</li><li>an Apple Distribution certificate with its private key</li><li>an Ad Hoc profile that includes the device and certificate</li><li>an HTTPS host for the package and manifest</li></ul>
       <ol class="method-steps"><li>Build the manifest with scripts/ota_manifest.py so software-package names the IPA.</li><li>Publish the package and the manifest over HTTPS.</li><li>Open the itms-services link in Safari and confirm the prompt.</li><li>Check the home screen rather than the prompt for the result.</li></ol>
       <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
-      <p class="method-proves"><strong>What it proves:</strong> The registered device receives a package signed by the team's Ad Hoc profile. No pairing record or authenticated device transport is used.
+      <p class="method-proves"><strong>What it proves:</strong> The registered device receives a package signed by the team's Ad Hoc profile. No pairing record or authenticated device transport is used.</p>
       <p class="fineprint"><strong>If it fails:</strong> Rebuild the manifest against the same package; verify the published SHA-256 before retrying.</p>
       <details class="method-guide" data-method-guide>
       <summary>Steps, expected results and recovery</summary>

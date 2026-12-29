@@ -13,7 +13,7 @@
 //     to the cached overview.
 "use strict";
 
-const CACHE = "kagistore-b8e79c48e0bc";
+const CACHE = "kagistore-acd6963fdcff";
 const PRECACHE = [
   "index.html",
   "download.html",
