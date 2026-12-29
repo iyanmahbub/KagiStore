@@ -7,8 +7,8 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-KEY_ID = "kagistore-anisette-2026-12"
-PINNED_PUBLIC_KEY_BASE64 = ""  # Configure only with the identical app-pinned production public key.
+KEY_ID = os.environ.get("ANISETTE_CATALOG_KEY_ID", "kagistore-anisette-2026-12")
+PINNED_PUBLIC_KEY_BASE64 = os.environ.get("ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64", "")
 MAX_SERVERS = 32
 CATALOG_LIFETIME = timedelta(hours=36)
 
@@ -93,10 +93,16 @@ def load_pinned_private_key(encoded: str) -> Ed25519PrivateKey:
     if len(raw) != 32:
         raise ValueError("The Anisette catalog Ed25519 private key must be exactly 32 bytes.")
     if not PINNED_PUBLIC_KEY_BASE64:
-        raise ValueError("No production public key is pinned in KagiStore; signing is intentionally disabled.")
+        raise ValueError("No production public key was provisioned through ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64.")
+    try:
+        pinned_public_key = base64.b64decode(PINNED_PUBLIC_KEY_BASE64, validate=True)
+    except Exception as exc:
+        raise ValueError("ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64 is not valid base64.") from exc
+    if len(pinned_public_key) != 32:
+        raise ValueError("The pinned Anisette Ed25519 public key must be exactly 32 bytes.")
     key = Ed25519PrivateKey.from_private_bytes(raw)
-    if key.public_key().public_bytes_raw() != base64.b64decode(PINNED_PUBLIC_KEY_BASE64, validate=True):
-        raise ValueError("The supplied private key does not match the public key pinned in KagiStore.")
+    if key.public_key().public_bytes_raw() != pinned_public_key:
+        raise ValueError("The supplied private key does not match the owner-provisioned public key.")
     return key
 
 def create_signed_catalog(payload: dict, private_key: Ed25519PrivateKey, now: datetime) -> dict:
