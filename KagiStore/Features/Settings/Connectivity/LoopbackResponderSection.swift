@@ -7,12 +7,12 @@
 import KagiStoreKit
 import SwiftUI
 
-/// Settings › Local loopback tunnel.
+/// Settings › Local UDP responder.
 ///
 /// One toggle for the local UDP responder and profile templates. The responder is
 /// a diagnostic endpoint only; it does not provide remote device installation.
 struct LoopbackResponderSection: View {
-    @StateObject private var model = LoopbackResponderModel()
+    @ObservedObject private var model = LoopbackResponderModel.shared
 
     private var statusColor: Color {
         switch model.status {
