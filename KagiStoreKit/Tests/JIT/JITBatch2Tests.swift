@@ -170,6 +170,41 @@ final class LiveContainerBridgeTests: XCTestCase {
             "kagistore")
     }
 
+    func testNestedHTTPSPackageURLRemainsOneQueryValue() throws {
+        let packageURL = try XCTUnwrap(
+            URL(string: "https://127.0.0.1:47616/app.ipa?token=abc123"))
+        let handoff = try bridge.handoff(
+            archiveURL: packageURL,
+            installedSchemes: [LiveContainerBridge.Variant.v3.scheme])
+        let url = try XCTUnwrap(handoff.url)
+        let components = try XCTUnwrap(
+            URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(
+            components.queryItems?.first(where: { $0.name == "url" })?.value,
+            packageURL.absoluteString)
+    }
+
+    func testCredentialBearingHTTPSAndUnsafeCallbackAreRefused() throws {
+        let credentialURL = try XCTUnwrap(
+            URL(string: "https://user:secret@example.com/app.ipa"))
+        XCTAssertThrowsError(
+            try bridge.handoff(
+                archiveURL: credentialURL,
+                installedSchemes: [LiveContainerBridge.Variant.v1.scheme])
+        ) { error in
+            XCTAssertEqual(error as? LiveContainerBridge.Failure, .handoffURLUnavailable)
+        }
+
+        XCTAssertThrowsError(
+            try bridge.handoff(
+                archiveURL: archive,
+                installedSchemes: [LiveContainerBridge.Variant.v1.scheme],
+                callbackScheme: "kagistore&unexpected=true")
+        ) { error in
+            XCTAssertEqual(error as? LiveContainerBridge.Failure, .handoffURLUnavailable)
+        }
+    }
+
     func testMissingContainersAndNonIPAsAreRefused() {
         XCTAssertThrowsError(try bridge.handoff(archiveURL: archive, installedSchemes: [])) {
             error in
