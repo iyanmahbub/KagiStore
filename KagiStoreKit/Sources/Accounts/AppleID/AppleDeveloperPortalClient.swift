@@ -468,7 +468,7 @@ public struct AppleDeveloperPortalClient: Sendable {
             }
         }
         throw Failure.malformed(
-            "Apple accepted certificate request \\(requestID), but its matching certificate was not yet present in the team inventory. The request was not submitted again.")
+            "Apple accepted certificate request \(requestID), but its matching certificate was not yet present in the team inventory. The request was not submitted again.")
     }
 
     /// Revokes one certificate the account issued.
