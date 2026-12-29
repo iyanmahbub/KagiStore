@@ -46,6 +46,22 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         XCTAssertNil(AnisetteGenerator.serverManifestURL)
     }
 
+    func testManifestURLRequiresPinnedTrustAndHTTPS() throws {
+        let key = Data(repeating: 0x42, count: 32)
+        let dictionary: [String: Any] = [
+            AnisetteGenerator.serverManifestInfoPlistKey: "https://catalog.example.test/anisette.json"
+        ]
+        XCTAssertEqual(
+            AnisetteGenerator.serverManifestURL(from: dictionary, trustedPublicKeys: ["root": key])?.absoluteString,
+            "https://catalog.example.test/anisette.json")
+        XCTAssertNil(AnisetteGenerator.serverManifestURL(from: dictionary, trustedPublicKeys: [:]))
+
+        let insecure: [String: Any] = [
+            AnisetteGenerator.serverManifestInfoPlistKey: "http://catalog.example.test/anisette.json"
+        ]
+        XCTAssertNil(AnisetteGenerator.serverManifestURL(from: insecure, trustedPublicKeys: ["root": key]))
+    }
+
     func testTrustStoreSupportsOverlappingKeysDuringRotation() throws {
         let oldKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
         let newKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
