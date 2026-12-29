@@ -40,6 +40,7 @@ struct CertificatesView: View {
     @State private var appIDReport: AppIDSlotReport?
     @State private var profileBundleIdentifier = ""
     @State private var isProvisioningProfile = false
+    @State private var isRegisteringAppID = false
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -643,6 +644,26 @@ struct CertificatesView: View {
                         .autocorrectionDisabled()
                         .font(.caption.monospaced())
                         .accessibilityIdentifier("certificates.profile.bundleIdentifier")
+                    Button {
+                        let bundleID = profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !bundleID.isEmpty, !isRegisteringAppID else { return }
+                        isRegisteringAppID = true
+                        Task {
+                            _ = await signingStore.registerPortalAppID(
+                                bundleIdentifier: bundleID,
+                                displayName: bundleID,
+                                teamIdentifier: portalTeamIdentifier)
+                            isRegisteringAppID = false
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isRegisteringAppID { ProgressView().controlSize(.small) }
+                            Text(isRegisteringAppID ? "Registering…" : "Register App ID")
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .disabled(isRegisteringAppID || isProvisioningProfile || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("certificates.appID.register")
                     Button {
                         let bundleID = profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !bundleID.isEmpty, !isProvisioningProfile else { return }
