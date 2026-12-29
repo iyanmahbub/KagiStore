@@ -7,12 +7,6 @@
 import Foundation
 
 /// What one service attempt produced, in a form the caller can record honestly.
-///
-/// The coordinator deliberately does not own install state: `InstallQueue` already
-/// models jobs and their states, and a second enum saying the same thing is how an
-/// app ends up telling the user two different stories. What this type adds is the
-/// part the queue cannot know — whether a device confirmed the operation, and which
-/// capabilities the session actually demonstrated.
 public struct DeviceServiceAttempt: Equatable, Sendable {
     public enum Outcome: Equatable, Sendable {
         case installed(bundleIdentifier: String)
@@ -23,8 +17,6 @@ public struct DeviceServiceAttempt: Equatable, Sendable {
     }
 
     public let outcome: Outcome
-    /// Only what this attempt demonstrated. An install proves the install capability;
-    /// nothing else.
     public let observedCapabilities: DeviceRegistry.Capabilities
     public let completedAt: Date
 
@@ -36,18 +28,6 @@ public struct DeviceServiceAttempt: Equatable, Sendable {
 }
 
 /// Runs service requests over an authorised channel, with deadlines and cancellation.
-///
-/// The rules it enforces, all of which exist because the alternative is a UI that
-/// says "installed" when a socket closed:
-///
-/// * Nothing runs without a `DeviceSessionAuthorization`, which cannot be forged.
-/// * The response must be the *shape* the request asked for. An `installed` answer to
-///   a profile install is a malformed response, not a success.
-/// * A timeout or cancellation is a failure with its own error; neither is retried
-///   silently.
-/// * Progress is reported only at stage boundaries, because this layer has no real
-///   byte counts to report. Inventing a percentage would be a nicer lie than no
-///   number at all.
 public struct DeviceServiceCoordinator: Sendable {
     private let channel: any DeviceServiceChannel
     private let authorization: DeviceSessionAuthorization
@@ -63,22 +43,17 @@ public struct DeviceServiceCoordinator: Sendable {
         self.now = now
     }
 
-    /// Sends one request and returns what the device confirmed.
-    ///
-    /// `onProgress` is called with existing `InstallProgress` values so the caller can
-    /// feed the queue it already has.
+    /// Sends one validated request and returns only what the device confirmed.
     public func perform(
         _ request: DeviceServiceRequest,
         onProgress: @Sendable (InstallProgress) -> Void = { _ in }
     ) async throws -> DeviceServiceAttempt {
+        try request.validate()
         try authorization.checkAuthorization(for: request)
 
         let stage: InstallStage = switch request.operation {
-        case .installPackage: .delivering
+        case .installPackage, .removeApplication, .installProfile, .copyFile: .delivering
         case .listApplications: .inspecting
-        case .removeApplication: .delivering
-        case .installProfile: .delivering
-        case .copyFile: .delivering
         }
         onProgress(
             InstallProgress(stage: stage, fraction: InstallProgress.fraction(for: stage)))
@@ -109,47 +84,76 @@ public struct DeviceServiceCoordinator: Sendable {
 
     // MARK: - Response shape
 
-    /// Checks that the device answered the question that was asked.
     static func validated(
         _ response: DeviceServiceResponse, for request: DeviceServiceRequest
     ) throws -> DeviceServiceAttempt.Outcome {
         switch (request.operation, response.payload) {
         case (.installPackage(let expected, _), .installed(let bundleIdentifier)):
+            guard DeviceServiceRequest.isValidBundleIdentifier(bundleIdentifier) else {
+                throw DeviceServiceError.malformedResponse("the installed bundle identifier is invalid")
+            }
             if let expected, expected != bundleIdentifier {
                 throw DeviceServiceError.malformedResponse(
-                    "installed \(bundleIdentifier), not \(expected)")
+                    "installed \\(bundleIdentifier), not \\(expected)")
             }
             return .installed(bundleIdentifier: bundleIdentifier)
+
         case (.listApplications, .applications(let applications)):
-            // A list with a blank identifier is an answer that cannot be used.
-            if applications.contains(where: { $0.bundleIdentifier.trimmingCharacters(in: .whitespaces).isEmpty }) {
-                throw DeviceServiceError.malformedResponse("an application has no identifier")
+            guard applications.count <= 10_000 else {
+                throw DeviceServiceError.malformedResponse("the application list exceeds its limit")
+            }
+            var identifiers = Set<String>()
+            for application in applications {
+                guard DeviceServiceRequest.isValidBundleIdentifier(application.bundleIdentifier),
+                    identifiers.insert(application.bundleIdentifier).inserted
+                else {
+                    throw DeviceServiceError.malformedResponse(
+                        "the application list contains an invalid or duplicate identifier")
+                }
+                guard Self.isBoundedDisplayText(application.name, maximumBytes: 256),
+                    Self.isBoundedDisplayText(application.version, maximumBytes: 128)
+                else {
+                    throw DeviceServiceError.malformedResponse("application metadata is invalid")
+                }
             }
             return .applications(applications)
+
         case (.removeApplication(let expected), .removed(let bundleIdentifier)):
-            if expected != bundleIdentifier {
+            guard DeviceServiceRequest.isValidBundleIdentifier(bundleIdentifier),
+                expected == bundleIdentifier
+            else {
                 throw DeviceServiceError.malformedResponse(
-                    "removed \(bundleIdentifier), not \(expected)")
+                    "the device did not confirm removal of the requested application")
             }
             return .removed(bundleIdentifier: bundleIdentifier)
+
         case (.installProfile, .profileInstalled(let identifier)):
-            if identifier.trimmingCharacters(in: .whitespaces).isEmpty {
-                throw DeviceServiceError.malformedResponse("the profile has no identifier")
+            guard Self.isBoundedDisplayText(identifier, maximumBytes: 256),
+                !identifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                throw DeviceServiceError.malformedResponse("the profile identifier is invalid")
             }
             return .profileInstalled(profileIdentifier: identifier)
+
         case (.copyFile(let path, _), .fileCopied(let copied)):
-            if path != copied {
-                throw DeviceServiceError.malformedResponse("copied to \(copied), not \(path)")
+            guard copied == path else {
+                throw DeviceServiceError.malformedResponse("the device confirmed a different file path")
             }
             return .fileCopied(devicePath: copied)
+
         default:
             throw DeviceServiceError.malformedResponse(
-                "answer \(response.payload) does not fit \(request.operation)")
+                "the answer does not match the requested operation")
         }
     }
 
-    /// The capability a completed operation actually demonstrated — never the set the
-    /// session was authorised for.
+    private static func isBoundedDisplayText(_ value: String?, maximumBytes: Int) -> Bool {
+        guard let value else { return true }
+        return value.utf8.count <= maximumBytes
+            && !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+    }
+
+    /// Only capabilities demonstrated by the completed operation are recorded.
     static func capabilities(demonstratedBy request: DeviceServiceRequest) -> DeviceRegistry.Capabilities {
         var capabilities = DeviceRegistry.Capabilities()
         switch request.operation {
@@ -163,18 +167,20 @@ public struct DeviceServiceCoordinator: Sendable {
 
     // MARK: - Deadline
 
-    /// Runs `operation`, failing with `.timedOut` once `seconds` have passed.
-    ///
-    /// The losing branch is cancelled rather than abandoned, so a channel that is
-    /// still holding a socket is told to stop.
+    /// Runs an operation with a bounded deadline. The request contract limits callers
+    /// to 0.1...120 seconds; this lower-level guard also protects direct callers.
     static func awaitingDeadline<T: Sendable>(
         seconds: TimeInterval,
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        try await withThrowingTaskGroup(of: T.self) { group in
+        guard seconds.isFinite, seconds >= 0.1, seconds <= 120 else {
+            throw DeviceServiceError.invalidRequest("deadline must be between 0.1 and 120 seconds")
+        }
+        try Task.checkCancellation()
+        return try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await operation() }
             group.addTask {
-                try await Task.sleep(nanoseconds: UInt64(max(seconds, 0) * 1_000_000_000))
+                try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 throw DeviceServiceError.timedOut(seconds: seconds)
             }
             defer { group.cancelAll() }
@@ -188,9 +194,6 @@ public struct DeviceServiceCoordinator: Sendable {
 
 extension DeviceRegistry {
     /// Records a completed attempt against the device it was made with.
-    ///
-    /// A failure is recorded by its timestamp alone: `record` never clears a
-    /// capability a real session proved, and never grants one on a failed attempt.
     public mutating func record(
         attempt result: DeviceServiceAttempt, for deviceID: String, succeeded: Bool
     ) {
