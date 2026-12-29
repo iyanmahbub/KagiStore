@@ -50,6 +50,32 @@ final class NativeAppleAccountAuthorizerTests: XCTestCase {
         XCTAssertGreaterThan(AppleIDTwoFactorChallengePolicy.lifetime, 0)
     }
 
+    func testPortalTokenExpiryIsHonoredOnlyWhenAppleProvidedIt() throws {
+        let unknown = try AppleDeveloperPortalCredentials(
+            accountIdentifier: AppleIDAccountIdentifier(adsid: "unknown-expiry"),
+            developerToken: "opaque-token")
+        XCTAssertFalse(unknown.isExpired(at: Date(timeIntervalSince1970: 9_999_999_999)))
+
+        let expired = try AppleDeveloperPortalCredentials(
+            accountIdentifier: AppleIDAccountIdentifier(adsid: "known-expiry"),
+            developerToken: "opaque-token",
+            expiresAt: Date(timeIntervalSince1970: 1_000))
+        XCTAssertTrue(expired.isExpired(at: Date(timeIntervalSince1970: 1_001)))
+        XCTAssertFalse(expired.isExpired(at: Date(timeIntervalSince1970: 999)))
+    }
+
+    func testJWTExpiryParserAcceptsBase64URLPayloadsAndRejectsMalformedClaims() {
+        let payload = Data("{\"exp\":2000000000}".utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        XCTAssertEqual(
+            GrandSlamNativeAppleAccountAuthorizer.expiration(from: "header.\(payload).signature"),
+            Date(timeIntervalSince1970: 2_000_000_000))
+        XCTAssertNil(GrandSlamNativeAppleAccountAuthorizer.expiration(from: "not-a-jwt"))
+        XCTAssertNil(GrandSlamNativeAppleAccountAuthorizer.expiration(from: "a.eyJleHAiOiJub3QtYS1udW1iZXIifQ.c"))
+    }
+
     func testAppleIdentityAndPortalTokensRejectHeaderInjection() throws {
         XCTAssertThrowsError(try AppleIDAccountIdentifier(adsid: "adsid\r\nAuthorization: forged"))
         let identifier = try AppleIDAccountIdentifier(adsid: "apple-adsid")

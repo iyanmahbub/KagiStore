@@ -68,6 +68,21 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
 
     // MARK: - Transport
 
+    func testLocallyExpiredDeveloperTokenIsRejectedBeforeTransport() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.appIDs(
+                session: try Self.session(expiresAt: Date(timeIntervalSince1970: 1)),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("A known-expired token must not be sent to Apple")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(failure, .sessionExpired)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     func testPortalAnswerOf1100ThrowsSessionExpiredNotARejection() async throws {
         let transport = PortalStubTransport(resultCode: 1100, message: "Your session has expired. Please log in.")
         let client = AppleDeveloperPortalClient(client: transport)
@@ -126,7 +141,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private static func session() throws -> AppleIDNativeSession {
+    private static func session(expiresAt: Date? = nil) throws -> AppleIDNativeSession {
         // GrandSlam and the portal share one DSID; the session initializer
         // rejects anything else, so the fixture is the real shape.
         let identifier = try AppleIDAccountIdentifier(adsid: "portal-adsid-9")
@@ -139,7 +154,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                 sessionCookie: Data("session-cookie".utf8)),
             portalCredentials: try AppleDeveloperPortalCredentials(
                 accountIdentifier: identifier,
-                developerToken: "apple-xcode-token"),
+                developerToken: "apple-xcode-token", expiresAt: expiresAt),
             serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
             sessionHeaders: ["scnt": "csrf"])
     }
