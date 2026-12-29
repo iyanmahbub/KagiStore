@@ -493,8 +493,8 @@
     },
     {
       "id": "pairing-file-import",
-      "name": "Computer-generated pairing file",
-      "summary": "Generate a pairing record on a computer and import it so KagiStore can address that device.",
+      "name": "Imported pairing record",
+      "summary": "Import and validate a pairing record. The record is stored, but this build has no live transport that can use it.",
       "channel": null,
       "status": "available",
       "ios": {
@@ -502,8 +502,7 @@
       },
       "requires": [
         "KagiStore already installed",
-        "a computer able to write a pairing record for the device",
-        "the pairing file"
+        "a pairing record created by a supported pairing utility"
       ],
       "computer": [
         "macos",
@@ -512,13 +511,13 @@
       ],
       "pairing": "lockdown",
       "account": "none",
-      "proves": "KagiStore holds a pairing record whose identifier matches the device. It does not authenticate a session.",
+      "proves": "KagiStore holds a structurally valid pairing record whose identifier matches the device. It does not authenticate a session or enable direct installation.",
       "steps": [
-        "Generate the pairing record on the computer for the connected device.",
+        "Create a pairing record with a supported desktop pairing utility.",
         "In KagiStore, open Devices and import the pairing file.",
-        "Confirm the device appears with its trust level and identifier."
+        "Confirm the record's device identifier and import status. No live device session is created."
       ],
-      "recovery": "An unreadable or mismatched record is refused by name rather than stored.",
+      "recovery": "An unreadable or mismatched record is refused by name rather than stored. A record from an erased or restored device must be recreated.",
       "doc": "install.html#pairing",
       "validation": {
         "implemented": true,
@@ -540,35 +539,35 @@
         "packageAvailable": false
       },
       "guide": {
-        "outcome": "KagiStore holds a pairing record for this device and Device centre shows it with the date it was captured.",
+        "outcome": "KagiStore stores a pairing record for the named device and Device centre shows its identifier and import date. It does not show the device as connected.",
         "actions": [
           {
-            "do": "On a computer, write a pairing record for the device — the terminal scripts in this repository do it, and so do the usual desktop tools.",
-            "expect": "A <code>.mobiledevicepairing</code> (or <code>.plist</code>) file exists, named after the device.",
-            "ifFails": "If the tool cannot see the device, unlock it and accept 'Trust This Computer'; a locked device cannot be paired."
+            "do": "On a computer, use a supported pairing utility to write a pairing record for the connected device.",
+            "expect": "A .mobiledevicepairing or supported pairing plist exists and identifies the device.",
+            "ifFails": "If the tool cannot see the device, unlock it and accept Trust This Computer; a locked device cannot be paired."
           },
           {
-            "do": "Move the file to the iPhone with AirDrop or Files, then import it in KagiStore &rsaquo; Device centre &rsaquo; Import pairing file.",
+            "do": "Move the file to the iPhone with AirDrop or Files, then import it in KagiStore › Device centre › Import pairing file.",
             "expect": "The record is parsed, its device identifier is shown, and the import reports success without claiming a connection.",
             "ifFails": "A record for a different device is refused by identifier; a truncated file is refused by length."
           },
           {
-            "do": "Open the file once in KagiStore to reuse it for authenticated actions.",
-            "expect": "Device centre offers the actions this record permits, and nothing more.",
-            "ifFails": "If the device has been erased or restored, the record is dead — make a new one; an old record can never be re-paired."
+            "do": "Review the imported record in Device centre.",
+            "expect": "The record is listed as stored and validated. Direct device operations remain unavailable until an authenticated transport is implemented.",
+            "ifFails": "If the device has been erased or restored, the record is stale; create and import a new one."
           }
         ],
         "verify": [
           "Device centre shows the pairing record's device identifier and the date it was imported.",
-          "A connection attempt reports its own outcome; a failure is shown as a failure, never as a paired device."
+          "The app does not mark the device connected or offer direct installation from this record alone."
         ],
         "warnings": [
           "A pairing record is a credential for this device. Keep it in Files or Keychain, not in a shared folder, and delete copies you no longer need.",
-          "iOS 27 pairs itself from the phone; older versions need this file once per device."
+          "iOS 27 exposes a remote-pairing service, but KagiStore's live transport is not connected in this build."
         ],
         "limits": [
-          "Needs KagiStore already installed and a computer able to see the device once.",
-          "The record does not grant Developer Portal access and cannot renew a certificate."
+          "Needs KagiStore already installed and a supported pairing utility to create the record.",
+          "The record does not authenticate a session, enable app listing or direct installation, grant Developer Portal access, or renew a certificate."
         ]
       },
       "accountEligibility": "none"
