@@ -98,7 +98,7 @@ struct OnboardingWizardView: View {
                     .foregroundStyle(.orange)
             }
             if let banner = handoff.banner {
-                Label(banner, systemImage: "checkmark.seal")
+                Label(banner, systemImage: "info.circle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("onboarding.handoff")
