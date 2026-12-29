@@ -3,8 +3,8 @@
     "schema_version": 1,
     "generated_at_utc": "2026-12-29T18:00:00Z",
     "expires_at_utc": "2026-12-31T06:00:00Z",
-    "key_id": "kagistore-anisette-2026-01",
+    "key_id": "kagistore-anisette-2026-12",
     "servers": []
   },
-  "signature_base64": "IrNA6b52628vw1ErXuoyjo6DCjwwS3TTzIzill0NIP+HIdLEfvxR+xNXG6yuYqIzSiboN+/IBQ9jDwFNN7w/BQ=="
+  "signature_base64": "zMEUN+TFdp91YKIzlf04oDx0rNwbZVfapFoQ6H0s9v5iwHVAVBXKo5gXxNCqMXvDqvVBBlSHwU7UU7FMkHTVBw=="
 }
