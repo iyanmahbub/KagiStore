@@ -40,13 +40,13 @@ struct OnboardingPathPlan: Equatable {
                     + "pairing record or a certificate-only setup path for now."
             case .pairingFileOrCertificate:
                 return
-                    "This iOS version does not answer the pairing service, so KagiStore needs "
-                    + "a pairing record produced elsewhere, or a certificate-only install over "
-                    + "the local HTTPS route. Both keep working after the first launch."
+                    "This iOS version does not answer the system remote-pairing service. A pairing record "
+                    + "can be imported and inspected, but the live device transport is not connected. "
+                    + "Certificate-only signing remains available when its profile and identity are valid."
             case .unsupported:
                 return
-                    "KagiStore signs on the device and needs at least iOS 17.4 for the "
-                    + "certificate APIs it uses. This version cannot complete a first install."
+                    "KagiStore can run on this iOS version, but its on-device signing setup needs iOS "
+                    + "17.4 or later. Use an external signer or computer-based route for installation."
             }
         }
     }
@@ -107,7 +107,7 @@ struct OnboardingPathPlan: Equatable {
     let path: Path
     let steps: [Step]
 
-    /// The oldest iOS version this build can complete a first install on.
+    /// The oldest iOS version supported by KagiStore's on-device signing setup.
     static let minimumOnDeviceSigningVersion: (major: Int, minor: Int) = (17, 4)
     /// The first version that answers the remote-pairing service itself.
     static let selfPairingVersion: (major: Int, minor: Int) = (27, 0)
@@ -116,7 +116,7 @@ struct OnboardingPathPlan: Equatable {
     init(iOSVersionMajor: Int, minor: Int) {
         if Self.atLeast(major: iOSVersionMajor, minor: minor, Self.selfPairingVersion) {
             path = .selfPairing
-        } else if Self.atLeast(major: iOSVersionMajor, minor: minor, Self.minimumSupportedVersion) {
+        } else if Self.atLeast(major: iOSVersionMajor, minor: minor, Self.minimumOnDeviceSigningVersion) {
             path = .pairingFileOrCertificate
         } else {
             path = .unsupported
@@ -213,7 +213,7 @@ struct OnboardingPathPlan: Equatable {
         guard !isSupported else { return nil }
         return
             "This device runs an iOS version KagiStore cannot sign on. The store, sources "
-            + "and file transfer still work; signing needs iOS \(Self.minimumSupportedVersion.major)."
-            + "\(Self.minimumSupportedVersion.minor) or later."
+            + "and file transfer still work; signing needs iOS \(Self.minimumOnDeviceSigningVersion.major)."
+            + "\(Self.minimumOnDeviceSigningVersion.minor) or later."
     }
 }
