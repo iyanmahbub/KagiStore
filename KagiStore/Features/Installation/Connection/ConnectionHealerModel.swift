@@ -13,10 +13,10 @@ import Network
 
 /// Runs the four connection checks in order and performs the fix the user picks.
 ///
-/// Each check is a real measurement, not a guess: reachability comes from a path
-/// monitor, the pairing verdict from the records that were actually imported, the
-/// tunnel from a TCP connect to the responder's port, and the Anisette latency
-/// from the same provider call a sign-in makes, timed. A failure never aborts the
+/// Each check reports only the evidence it actually measures: network path availability
+/// comes from a path monitor, pairing checks inspect imported records, the tunnel check
+/// tests the local loopback listener (not the remote device), and Anisette latency comes
+/// from the same timed provider call a sign-in makes. A failure never aborts the
 /// run — the remaining checks still report, because "no network" and "no server"
 /// have different fixes and a person should see both.
 ///
