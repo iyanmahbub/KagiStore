@@ -96,7 +96,7 @@ The following repositories were checked against their current default-branch tre
 - **Anisette compatibility:** the current source set independently documents the need to keep Anisette client-info and user-agent aligned with the identity provider, preserve identity continuity per endpoint/ADI family, and distinguish a failed server from an Apple authentication refusal. KagiStore already has endpoint-scoped identity records, persistent endpoint health and strict signed-catalog verification. The production catalog remains disabled until a real public key is independently verified and pinned; no key or community endpoint was invented.
 - **GrandSlam and 2FA:** SideInstaller, AltLoad, Quill and SayoSign corroborate the staged SRP authentication and trusted-device/SMS verification workflow. KagiStore already implements native GrandSlam, challenge-bound 2FA state and Keychain-backed native sessions. Expired GrandSlam sessions still require interactive sign-in.
 - **Portal inventory and writes:** SideInstaller's QH65B2 deleteAppId action confirms the missing App ID deletion operation. KagiStore now implements it with a destructive confirmation, validates the selected App ID against the latest portal inventory, binds the write to the selected team/session, and refreshes Apple's App ID/device inventory after success.
-- **Certificate lifecycle:** the references distinguish certificate inventory and server-side revocation from local certificate removal and OCSP status. KagiStore already has local identity/profile lifecycle and verified OCSP checks, plus a native portal revoke operation. The current UI does not expose a complete remote certificate inventory/revocation manager; this is not represented as complete.
+- **Certificate lifecycle:** the references distinguish certificate inventory and server-side revocation from local certificate removal and OCSP status. KagiStore now reads the team's development-certificate inventory, displays public certificate metadata, and exposes explicit serial-number-based portal revocation. Local identity removal remains separate from remote revocation. Distribution-certificate inventory/issuance and broader profile CRUD are not claimed.
 - **Scope guard:** App Groups and the full App Store Connect JSON:API profile CRUD exposed by SideSign are broader than the locked Phase 2 minimum. KagiStore has not claimed those operations. The implemented native profile route remains the app-specific development-profile download path; wildcard and caller-selected device-subset profile requests fail closed rather than being silently rewritten.
 
 ## App ID deletion implementation added after the expanded audit
@@ -111,3 +111,18 @@ SideInstaller's delete_app_id implementation confirms the QH65B2 action name and
 Commits: d5656b2 (portal operation), ebb1aba (store workflow), 5610b60 (confirmed UI), 7ab9b40 / 5df5a58 (request test and async assertion correction).
 
 This operation is source-reviewed and committed, but its live Apple acceptance and the XCTest remain unverified.
+
+## Remote development-certificate inventory and revocation
+
+The expanded source audit identified certificate inventory and server-side revocation as separate lifecycle operations in SideInstaller and SideSign. KagiStore now:
+
+- Reads the selected team's development-certificate inventory through the same QH65B2 listAllDevelopmentCerts action already used for CSR resolution.
+- Parses only public metadata (certificate ID, serial number, name, status, platform and expiry). It never downloads or stores a private key from the portal.
+- Rejects certificate rows that have neither a stable certificate ID nor a serial number, so the UI cannot present an unaddressable record as actionable.
+- Displays the remote inventory separately from locally imported signing identities and local OCSP status.
+- Requires explicit confirmation before server-side revocation and sends the serial number when available, matching the inspected QH65B2 contract. After success it refreshes the remote inventory.
+- Keeps local identity removal and Apple-side revocation as separate actions.
+
+Commits: 7693087 (typed inventory), 74361cc (store inventory refresh), b5e6c10 / ea60088 / 0d3efe8 (revocation refresh and serial-number contract), 713f021 (UI), ca59ae4 (regression tests).
+
+The new XCTest cases are authored but not executed. Live Apple portal acceptance remains unverified. Distribution certificate issuance/inventory is not included in this development-certificate workflow.
