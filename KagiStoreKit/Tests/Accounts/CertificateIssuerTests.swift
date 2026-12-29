@@ -1,0 +1,50 @@
+//
+//  CertificateIssuerTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import XCTest
+@testable import KagiStoreKit
+#if canImport(Security)
+    import Security
+#endif
+
+final class CertificateIssuerTests: XCTestCase {
+    #if canImport(Security)
+        func testGeneratedCSRKeysHaveDistinctDeviceOnlyKeychainTags() throws {
+            let first = try CertificateIssuer.makeRequest(
+                commonName: "KagiStore Development",
+                teamIdentifier: "TEAM123456")
+            let second = try CertificateIssuer.makeRequest(
+                commonName: "KagiStore Development",
+                teamIdentifier: "TEAM123456")
+            defer {
+                try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                    applicationTag: first.keychainApplicationTag)
+                try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                    applicationTag: second.keychainApplicationTag)
+            }
+
+            XCTAssertNotEqual(first.keychainApplicationTag, second.keychainApplicationTag)
+            XCTAssertNotEqual(first.csrDER, second.csrDER)
+
+            for request in [first, second] {
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassKey,
+                    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                    kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+                    kSecAttrApplicationTag as String: request.keychainApplicationTag,
+                    kSecReturnAttributes as String: true,
+                    kSecMatchLimit as String: kSecMatchLimitOne,
+                ]
+                var result: CFTypeRef?
+                XCTAssertEqual(SecItemCopyMatching(query as CFDictionary, &result), errSecSuccess)
+                let attributes = result as? [String: Any]
+                XCTAssertEqual(
+                    attributes?[kSecAttrAccessible as String] as? String,
+                    kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+            }
+        }
+    #endif
+}
