@@ -1685,7 +1685,7 @@ final class SigningStore: ObservableObject {
     /// Subject to the same session handling as every other portal call: one
     /// retry with a regenerated machine identity, then the re-auth prompt.
     func revokePortalCertificate(
-        certificateID: String,
+        certificateID: String? = nil,
         serialNumber: String? = nil,
         teamIdentifier: String
     ) async -> Bool {
@@ -1718,7 +1718,9 @@ final class SigningStore: ObservableObject {
                 } catch {
                     portalUsageError = "Certificate was revoked, but the portal inventory could not be refreshed: \(error.localizedDescription)"
                 }
-                log.notice("signing", "revoked certificate \(certificateID) on the developer portal")
+                log.notice(
+                    "signing",
+                    "revoked certificate \(serialNumber ?? certificateID ?? "unknown") on the developer portal")
             }
             return revoked
         } catch let failure as AppleDeveloperPortalClient.Failure {
