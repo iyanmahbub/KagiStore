@@ -256,6 +256,12 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertIn("An existing signer and a verified package", html)
 
 
+
+    def test_wizard_treats_unverified_install_facts_as_not_ready(self):
+        html = build.render(next(page for page in build.PAGES if page.slug == "wizard"))
+        self.assertIn("answer no", html)
+        self.assertIn("SHA-256 digest alone do not", html)
+
     def test_wizard_package_handoff_is_gated_by_the_verified_release_registry(self):
         html = build.render(next(page for page in build.PAGES if page.slug == "wizard"))
         self.assertIn("data-release-gated-download", html)
