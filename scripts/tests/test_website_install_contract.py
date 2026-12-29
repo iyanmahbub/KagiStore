@@ -36,19 +36,22 @@ class InstallAssetsTest(unittest.TestCase):
                 self.assertEqual((SITE / root_name).read_bytes(),
                                  (SITE / "profiles" / profile_name).read_bytes())
 
-    def test_loopback_yaml_routes_the_bridge_the_app_dials(self) -> None:
+    def test_loopback_yaml_is_a_template_not_a_device_route(self) -> None:
         text = read("loopback.yaml")
         self.assertIn("mixed-port: 51820", text)
         self.assertIn("bind-address: 127.0.0.1", text)
         self.assertIn("server: 10.7.0.1", text)
         self.assertIn("port: 49152", text)
         self.assertIn("allow-lan: false", text)
+        self.assertIn("Template only", text)
+        self.assertIn("no authenticated device service", text)
 
     def test_wireguard_profile_does_not_pretend_to_hold_keys(self) -> None:
         text = read("Loopback.conf")
         self.assertIn("[Interface]", text)
         self.assertIn("[Forward]", text)
         self.assertIn("10.7.0.1:49152", text)
+        self.assertIn("not a working remote-device route", text)
         self.assertNotIn("PrivateKey", text)
         self.assertNotIn("PublicKey", text)
 
