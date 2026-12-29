@@ -42,6 +42,7 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var isCreatingProfile = false
     @State private var profileStatus: String?
     @State private var pendingRemoteProfileDeletion: AppStoreConnectProfile?
+    @State private var pendingRemoteCertificateRevocation: AppStoreConnectCertificate?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
     @State private var showingDiscardDistributionRequest = false
@@ -155,6 +156,32 @@ struct AppStoreConnectAPIKeyView: View {
                     .disabled(isCreatingProfile)
 
                 if !remoteCertificates.isEmpty {
+                    Section("Apple certificate inventory") {
+                        ForEach(remoteCertificates) { certificate in
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(certificate.displayName)
+                                        .font(.subheadline)
+                                    Text("\(certificate.certificateType.rawValue) · \(certificate.serialNumber ?? certificate.resourceID)")
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                    if let expiry = certificate.expirationDate {
+                                        Text("Expires \(Theme.shortDate(expiry))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    pendingRemoteCertificateRevocation = certificate
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Revoke certificate \(certificate.displayName)")
+                            }
+                        }
+                    }
                     Section("Certificates") {
                         ForEach(remoteCertificates.filter {
                             $0.certificateType == (selectedProfileType == .iOSDevelopment
@@ -314,6 +341,22 @@ struct AppStoreConnectAPIKeyView: View {
             case .success(let url): importKey(from: url)
             case .failure(let error): status = "The .p8 file could not be imported: \(error.localizedDescription)"
             }
+        }
+        .confirmationDialog(
+            "Revoke this certificate from Apple?",
+            isPresented: Binding(
+                get: { pendingRemoteCertificateRevocation != nil },
+                set: { if !$0 { pendingRemoteCertificateRevocation = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Revoke certificate", role: .destructive) {
+                guard let certificate = pendingRemoteCertificateRevocation else { return }
+                Task { await revokeRemoteCertificate(certificate) }
+                pendingRemoteCertificateRevocation = nil
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apps and provisioning profiles that depend on this certificate may no longer be refreshable. This action cannot be undone.")
         }
         .confirmationDialog(
             "Delete this provisioning profile from Apple?",
@@ -522,6 +565,19 @@ struct AppStoreConnectAPIKeyView: View {
             }
             profileStatus = "Ready: the verified Apple profile was imported into KagiStore."
             await loadProfileResources()
+        } catch {
+            profileStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func revokeRemoteCertificate(_ certificate: AppStoreConnectCertificate) async {
+        do {
+            let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            try await api.revokeCertificate(resourceID: certificate.resourceID)
+            remoteCertificates.removeAll { $0.resourceID == certificate.resourceID }
+            selectedProfileCertificateIDs.remove(certificate.resourceID)
+            profileStatus = "Ready: the certificate was revoked at Apple."
         } catch {
             profileStatus = error.localizedDescription
         }
