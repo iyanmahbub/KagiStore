@@ -2131,10 +2131,6 @@
   "use strict";
 
   var RELEASE_DATA = "data/releases.json";
-  //: The live record. A release is published on GitHub before this site is rebuilt,
-  //: so the page asks GitHub first and falls back to the committed record: a reader
-  //: sees the new version the moment it exists, and an offline build still works.
-  var RELEASE_API = "https://api.github.com/repos/iyanmahbub/KagiStore/releases/latest";
   var VERIFIED = "verified";
 
   /* ------------------------------------------------------------ branding */
@@ -2529,41 +2525,6 @@
 
   /* ------------------------------------------------------- live release feed */
 
-  // GitHub answers with a release object; the page renders one record shape, so the
-  // translation happens once, here. An asset is "verified" only when GitHub itself
-  // reports a sha256 digest for it — the same rule the committed record applies.
-  function releaseFromGitHub(payload) {
-    if (!payload || typeof payload.tag_name !== "string") { return null; }
-    var assets = Array.isArray(payload.assets) ? payload.assets : [];
-    var artifacts = assets.map(function (asset) {
-      var digest = typeof asset.digest === "string" ? asset.digest : "";
-      var sha256 = /^sha256:([0-9a-f]{64})$/i.test(digest) ? digest.split(":")[1].toLowerCase() : "";
-      var name = text(asset.name, "artifact");
-      var kind = /\.ipa$/i.test(name) ? "ipa"
-        : /\.plist$/i.test(name) ? "manifest"
-        : /\.(tipa|zip)$/i.test(name) ? "archive" : "other";
-      return {
-        name: name,
-        kind: kind,
-        url: typeof asset.browser_download_url === "string" ? asset.browser_download_url : "",
-        sha256: sha256,
-        verified: sha256.length === 64,
-        size: typeof asset.size === "number" ? asset.size : 0
-      };
-    });
-    var summary = typeof payload.body === "string" ? payload.body.split("\n")[0].trim() : "";
-    return {
-      version: payload.tag_name.replace(/^v/i, ""),
-      build: String(payload.id || payload.target_commitish || ""),
-      status: artifacts.length && artifacts.every(function (item) { return item.verified; })
-        ? VERIFIED : "published",
-      publishedAt: typeof payload.published_at === "string" ? payload.published_at : "",
-      summary: summary || "Published on GitHub.",
-      source: "api.github.com",
-      artifacts: artifacts
-    };
-  }
-
   function hydrateReleaseChips(release) {
     fillHeroBadge(release);
     fillReleaseCard(release);
@@ -2646,20 +2607,12 @@
           return response.json();
         });
     };
-    var live = function () {
-      return fetch(RELEASE_API, { cache: "no-cache", headers: { Accept: "application/vnd.github+json" } })
-        .then(function (response) {
-          if (!response.ok) { throw new Error("no published release"); }
-          return response.json();
-        })
-        .then(function (payload) {
-          var release = releaseFromGitHub(payload);
-          if (!release) { throw new Error("unexpected release shape"); }
-          return { releases: [release] };
-        });
-    };
-    live()
-      .catch(local)
+    // The committed release registry is the authority for installability.
+    // GitHub's asset SHA-256 proves byte integrity only; it does not prove that
+    // the IPA's Apple code signature or provisioning profile was accepted.
+    // Only the publisher workflow, after its macOS verification gate, may set
+    // status=verified in this registry.
+    local()
       .then(function (data) {
         var releases = (data && Array.isArray(data.releases)) ? data.releases : [];
         hydrateReleaseChips(releases.length ? releases[0] : null);

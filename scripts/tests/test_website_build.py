@@ -210,6 +210,27 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertNotIn("ipaURL", opening)
         self.assertIn('href="releases.html"', opening)
 
+
+    def test_github_asset_digest_alone_never_marks_a_release_verified(self):
+        script = (SITE_ROOT / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertNotIn("releaseFromGitHub", script)
+        self.assertIn("committed release registry is the authority", script)
+        self.assertIn("local()", script)
+
+    def test_computerless_bootstrapper_gates_package_download_on_verified_release(self):
+        html = build.render(
+            next(page for page in build.PAGES if page.slug == "bootstrapper"))
+        self.assertIn("data-release-gated-download", html)
+        self.assertIn("data-release-gated-note", html)
+        self.assertNotIn("releases/latest/download/KagiStore.ipa", html)
+        self.assertIn("GitHub asset URL alone is not proof", html)
+
+    def test_computerless_copy_requires_an_existing_signer_and_package(self):
+        html = build.render(
+            next(page for page in build.PAGES if page.slug == "bootstrapper"))
+        self.assertIn("A terminal can fetch and inspect files", html)
+        self.assertIn("An existing signer and a verified package", html)
+
     def test_the_site_script_only_promotes_verified_artifacts(self):
         script = (SITE_ROOT / "assets" / "site.js").read_text(encoding="utf-8")
         self.assertIn("verifiedIpa", script)

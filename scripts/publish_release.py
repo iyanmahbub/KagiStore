@@ -275,6 +275,7 @@ def apply_release(
     )
     artifact = {
         "name": url.rsplit("/", 1)[-1] or measurement.name,
+        "kind": "ipa",
         "url": url,
         "sha256": measurement.sha256,
         "sizeBytes": measurement.size_bytes,

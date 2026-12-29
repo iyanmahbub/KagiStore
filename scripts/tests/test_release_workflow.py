@@ -88,6 +88,18 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn(
             "releases/latest/download/${IPA_FILENAME}", self.text)
 
+
+    def test_the_manifest_url_is_pinned_to_the_same_tag_as_the_ipa(self):
+        self.assertIn("releases/download/${GITHUB_REF_NAME}/manifest.plist", self.text)
+        self.assertNotIn("releases/latest/download/manifest.plist", self.text)
+
+    def test_the_ipa_is_verified_before_checksum_and_upload(self):
+        self.assertIn('scripts/verify_adhoc_ipa.sh "build/$IPA_FILENAME"', self.text)
+        names = step_names(self.text)
+        self.assertLess(
+            names.index("Verify Apple code signature and Ad Hoc profile"),
+            names.index("Compute checksum and size"))
+
     def test_the_release_never_bypasses_the_build_script(self):
         # A direct xcodebuild call here would skip signature verification.
         self.assertNotIn("xcodebuild archive", self.text)

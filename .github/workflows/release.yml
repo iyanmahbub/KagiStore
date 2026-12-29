@@ -66,7 +66,7 @@ jobs:
           if [[ "${{ steps.version.outputs.publish }}" == "true" ]]; then
             MANIFEST_ARGUMENTS=(
               --package-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${IPA_FILENAME}"
-              --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/manifest.plist"
+              --manifest-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/manifest.plist"
             )
           fi
           ./scripts/build_ipa.sh \
@@ -111,6 +111,11 @@ jobs:
           [[ "$SEEN_SHARE" == true ]] || { echo "::error::the share extension is missing from the package"; exit 1; }
           [[ "$SEEN_WIDGETS" == true ]] || { echo "::error::the widget extension is missing from the package"; exit 1; }
           echo "identities: $APP_ID, $SHARE_BUNDLE_ID, $WIDGETS_BUNDLE_ID"
+
+      - name: Verify Apple code signature and Ad Hoc profile
+        env:
+          IPA_FILENAME: ${{ steps.version.outputs.ipa_filename }}
+        run: scripts/verify_adhoc_ipa.sh "build/$IPA_FILENAME" "app.kagistore.ios"
 
       - name: Compute checksum and size
         id: digest

@@ -169,6 +169,7 @@ class PublishReleaseTests(unittest.TestCase):
         artifact = entry["artifacts"][0]
         self.assertEqual(artifact["url"], GOOD_URL)
         self.assertEqual(artifact["name"], "KagiStore.ipa")
+        self.assertEqual(artifact["kind"], "ipa")
         self.assertTrue(artifact["verified"])
         self.assertEqual(len(artifact["sha256"]), 64)
         self.assertEqual(published["releases"][0]["summary"], "Earlier entry that must survive publishing.")

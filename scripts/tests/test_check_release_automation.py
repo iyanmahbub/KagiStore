@@ -69,6 +69,7 @@ class WorkflowPreflightTests(unittest.TestCase):
         automation.check_triggers(found)
         automation.check_permissions(found)
         automation.check_asset_discovery(found)
+        automation.check_package_verification(found)
         automation.check_publisher_arguments(found)
         automation.check_site_integration(found)
         automation.check_metadata(found)

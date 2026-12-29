@@ -4358,11 +4358,12 @@ COMBO_BODY = combo_section()
 BOOTSTRAP = """
 <section class="page-head">
   <p class="eyebrow">No computer</p>
-  <h1>Set up KagiStore from a terminal on the iPhone</h1>
+  <h1>Prepare a KagiStore handoff from a terminal</h1>
   <p class="lead">
-    iOS 27 answers the remote-pairing service itself, so a first install no longer
-    needs a Mac. This page is the whole loop: get the package onto the phone,
-    pair it, and sign in — using a terminal app and Safari.
+    A terminal can fetch and inspect files, but it cannot sign or install an app.
+    Use this guide only when a trusted signing app is already installed and the
+    release registry offers a verified KagiStore IPA. iOS 27 self-pairing does not
+    remove either prerequisite.
   </p>
 </section>
 
@@ -4395,11 +4396,12 @@ BOOTSTRAP = """
         </p>
       </article>
       <article class="card">
-        <h3>A signing identity</h3>
+        <h3>An existing signer and a verified package</h3>
         <p>
-          An Apple ID (free accounts hold three apps for seven days) or a
-          <code>.p12</code> you already own. KagiStore never asks for a password it
-          stores in plain text.
+          A trusted signing app must already be installed, and Releases must list
+          a verified KagiStore <code>.ipa</code>. A terminal app is neither a signer
+          nor an installer. With a free Apple ID, the signer applies its own
+          seven-day signing limit.
         </p>
       </article>
     </div>
@@ -4418,12 +4420,20 @@ BOOTSTRAP = """
         </p>
       </li>
       <li>
-        <h3>Download the package</h3>
-        <pre><code>curl -L -o KagiStore.ipa \
-  "https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa"</code></pre>
-        <p>
-          The file lands in the folder you picked. <code>-L</code> is required: GitHub
-          answers with a redirect.
+        <h3>Get a verified package</h3>
+        <p data-release-status>
+          No verified package is published yet. Check the release registry before
+          downloading; a GitHub asset URL alone is not proof of a trusted signature.
+        </p>
+        <p class="button-row">
+          <a class="button primary is-disabled" href="releases.html"
+             data-release-gated-download aria-disabled="true">
+            <span data-release-gated-label>Check release status</span>
+          </a>
+        </p>
+        <p class="fineprint" data-release-gated-note>
+          The link becomes a download only after the release pipeline verifies the
+          Apple code signature, Ad Hoc profile, and SHA-256 digest.
         </p>
       </li>
       <li>
@@ -5272,9 +5282,9 @@ WIZARD = """
   <div class="shell">
     <h2>If you have no computer and a free Apple ID</h2>
     <p class="section-lead">
-      This is the case the other projects start with, so it is the case this page
-      answers first. Nothing below needs a Mac, a developer membership or a pairing
-      file on a current iPhone.
+      A no-computer first install is possible only if a trusted signing app is
+      already installed and a verified KagiStore IPA is available. Without either,
+      there is no self-install route; the wizard will say so.
     </p>
     <div class="grid three">
       <article class="card">

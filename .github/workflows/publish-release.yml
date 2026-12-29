@@ -50,11 +50,14 @@ concurrency:
 jobs:
   publish:
     name: Measure and record
-    runs-on: ubuntu-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch || 'main' }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -99,13 +102,23 @@ jobs:
       - name: Use the supplied test package
         id: test_asset
         if: ${{ inputs.asset_path }}
+        env:
+          INPUT_ASSET_PATH: ${{ inputs.asset_path }}
         run: |
           set -euo pipefail
-          if [[ ! -f "${{ inputs.asset_path }}" ]]; then
-            echo "::error title=No test package::inputs.asset_path names a file that is not in the checkout."
-            exit 1
-          fi
-          echo "name=$(basename "${{ inputs.asset_path }}")" >> "$GITHUB_OUTPUT"
+          SOURCE=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve(strict=True))' "$INPUT_ASSET_PATH")
+          ROOT=$(python3 -c 'from pathlib import Path; import os; print(Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True))')
+          python3 - "$SOURCE" "$ROOT" <<'PY'
+          from pathlib import Path
+          import sys
+          source, root = map(Path, sys.argv[1:])
+          if not source.is_relative_to(root) or not source.is_file():
+              raise SystemExit("test package must be a regular file inside the checkout")
+          PY
+          NAME=$(basename "$SOURCE")
+          mkdir -p build
+          cp -- "$SOURCE" "build/$NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Download the package
         if: ${{ !inputs.asset_path }}
@@ -135,6 +148,11 @@ jobs:
             exit 1
           fi
           echo "identity: $APP_ID"
+
+      - name: Verify Apple code signature and Ad Hoc profile
+        env:
+          NAME: ${{ steps.asset.outputs.name || steps.test_asset.outputs.name }}
+        run: scripts/verify_adhoc_ipa.sh "build/$NAME" "app.kagistore.ios"
 
       - name: Measure and record the release
         env:

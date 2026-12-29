@@ -39,9 +39,9 @@
       "doc": "install.html#development",
       "validation": {
         "implemented": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "device_verified": false,
-        "evidence": ""
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
       },
       "stage": "first",
       "handoff": {
@@ -125,9 +125,9 @@
       "doc": "install.html#testflight",
       "validation": {
         "implemented": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "device_verified": false,
-        "evidence": ""
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
       },
       "stage": "first",
       "handoff": {
@@ -209,9 +209,9 @@
       "doc": "install.html#ota",
       "validation": {
         "implemented": true,
-        "unit_tested": false,
+        "unit_tested": true,
         "device_verified": false,
-        "evidence": ""
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
       },
       "stage": "first",
       "handoff": {

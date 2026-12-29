@@ -163,6 +163,42 @@ def check_publisher_arguments(problems: list[str]) -> None:
             problems.append(f"scripts/publish_release.py no longer offers {flag}")
 
 
+
+def check_package_verification(problems: list[str]) -> None:
+    text = read("publish-release.yml")
+    if not text:
+        return
+    if "runs-on: macos-26" not in text:
+        problems.append("publish-release.yml must use macOS to verify Apple code signatures")
+    if "scripts/verify_adhoc_ipa.sh" not in text:
+        problems.append("publish-release.yml never runs the Apple signature/profile verifier")
+    if 'cp -- "$SOURCE" "build/$NAME"' not in text:
+        problems.append("the controlled test asset is not staged into build/ before verification")
+    if "is_relative_to(root)" not in text:
+        problems.append("the controlled test asset path is not confined to the checkout")
+    verifier = REPO_ROOT / "scripts" / "verify_adhoc_ipa.sh"
+    if not verifier.is_file():
+        problems.append("scripts/verify_adhoc_ipa.sh is missing")
+    else:
+        body = verifier.read_text(encoding="utf-8")
+        for needle, message in (
+            ("codesign --verify --deep --strict", "the IPA verifier does not validate the Apple code signature"),
+            ("security cms -D -i", "the IPA verifier does not decode the embedded profile"),
+            ("DeveloperCertificates", "the IPA verifier does not match the signing certificate to the profile"),
+            ("ProvisionedDevices", "the IPA verifier does not require a device-scoped Ad Hoc profile"),
+            ("get-task-allow", "the IPA verifier does not reject development profiles"),
+        ):
+            if needle not in body:
+                problems.append(message)
+    release = read("release.yml")
+    if release and "releases/latest/download/manifest.plist" in release:
+        problems.append("release.yml points a tag-specific IPA at the moving latest manifest")
+    if release and "releases/download/${GITHUB_REF_NAME}/manifest.plist" not in release:
+        problems.append("release.yml does not pin the OTA manifest to the package's release tag")
+    if release and "scripts/verify_adhoc_ipa.sh" not in release:
+        problems.append("release.yml publishes without running the Apple signature/profile verifier")
+
+
 def check_site_integration(problems: list[str]) -> None:
     text = read("publish-release.yml")
     if not text:
@@ -281,6 +317,7 @@ def run_checks(remote: bool) -> int:
     check_ota_pipeline(problems)
     check_permissions(problems)
     check_asset_discovery(problems)
+    check_package_verification(problems)
     check_publisher_arguments(problems)
     check_site_integration(problems)
     check_metadata(problems)
