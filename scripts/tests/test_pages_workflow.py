@@ -85,6 +85,16 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("Upload the committed website snapshot before regeneration", self.text)
         self.assertIn("Upload the generated website snapshot for reconciliation", self.text)
 
+
+    def test_installation_and_release_regressions_run_before_site_artifact_validation(self) -> None:
+        self.assertIn("Run installation, website and release regression tests", self.text)
+        for pattern in ("test_route_plan.py", "test_check_installation_routes.py",
+                        "test_website_build.py", "test_check_release_automation.py",
+                        "test_publish_release.py", "test_release_workflow.py"):
+            self.assertIn(pattern, self.text)
+        self.assertLess(self.text.index("test_pages_workflow.py"),
+                        self.text.index("scripts/check_pages_artifacts.py"))
+
     def test_the_gate_can_only_be_skipped_with_a_reason(self) -> None:
         self.assertIn("inputs.override_validation && inputs.override_reason == ''", self.text)
         self.assertIn("exit 1", self.text)

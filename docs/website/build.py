@@ -5307,6 +5307,10 @@ WIZARD = """
       there is no self-install route; the wizard will say so.
     </p>
     <p class="fineprint">
+      A matching route confirms only the declared prerequisites; it is not an
+      installation receipt. Confirm that KagiStore appears on the Home Screen.
+    </p>
+    <p class="fineprint">
       If you cannot independently confirm a build, profile, certificate/private key,
       or HTTPS package host, answer no. Account type and a SHA-256 digest alone do not
       establish installation readiness.

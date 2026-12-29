@@ -264,6 +264,12 @@ class DownloadOfferTests(unittest.TestCase):
 
 
 
+
+    def test_wizard_distinguishes_route_readiness_from_install_success(self):
+        html = build.render(next(page for page in build.PAGES if page.slug == "wizard"))
+        self.assertIn("installation receipt", html)
+        self.assertIn("appears on the Home Screen", html)
+
     def test_wizard_treats_unverified_install_facts_as_not_ready(self):
         html = build.render(next(page for page in build.PAGES if page.slug == "wizard"))
         self.assertIn("answer no", html)

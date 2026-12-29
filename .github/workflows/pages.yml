@@ -116,6 +116,21 @@ jobs:
       - name: Check shared site data
         if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_site_data.py
+      - name: Run installation, website and release regression tests
+        if: ${{ !inputs.override_validation }}
+        run: |
+          set -euo pipefail
+          for pattern in \
+            test_route_plan.py \
+            test_check_installation_routes.py \
+            test_website_build.py \
+            test_check_release_automation.py \
+            test_publish_release.py \
+            test_release_workflow.py \
+            test_pages_workflow.py \
+            test_check_repo.py; do
+            python3 -m unittest discover -s scripts/tests -p "$pattern" -v
+          done
       # The artifact check is the one that looks at what will actually be served:
       # links, assets, sitemap coverage and digest shape.
       - name: Check the built site as an artifact
