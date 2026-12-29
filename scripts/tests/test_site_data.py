@@ -411,6 +411,19 @@ class AnisetteRulesTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+class PairingRouteTruthfulnessTests(unittest.TestCase):
+    def test_pairing_import_is_not_described_as_a_live_device_session(self):
+        entry = next(
+            item for item in METHODS["methods"]
+            if item["id"] == "pairing-file-import"
+        )
+        copy_text = json.dumps(entry, ensure_ascii=False)
+        self.assertIn("does not authenticate a session", entry["proves"])
+        self.assertIn("live transport is not connected", copy_text)
+        self.assertNotIn("iOS 27 pairs itself", copy_text)
+        self.assertNotIn("terminal scripts in this repository do it", copy_text)
+
+
 class CompatibilityTests(unittest.TestCase):
     """The compatibility page may only repeat what the build settings say."""
 
@@ -538,3 +551,6 @@ class StageAndHandoffTests(unittest.TestCase):
         del body["handoff"]
         found = checker.check_methods(document(body), CHANNELS, SLUGS)
         self.assertTrue(any("must declare handoff routing" in p for p in found))
+
+if __name__ == "__main__":
+    unittest.main()
