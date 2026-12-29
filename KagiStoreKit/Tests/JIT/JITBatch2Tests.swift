@@ -161,8 +161,13 @@ final class LiveContainerBridgeTests: XCTestCase {
         XCTAssertEqual(handoff.variant, .v2)
         let url = try XCTUnwrap(handoff.url)
         XCTAssertTrue(url.absoluteString.hasPrefix("livecontainer://install?url="))
-        XCTAssertTrue(url.absoluteString.contains("Example%201.2.ipa"), url.absoluteString)
-        XCTAssertTrue(url.absoluteString.contains("callback=kagistore"), url.absoluteString)
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(
+            components.queryItems?.first(where: { $0.name == "url" })?.value,
+            archive.absoluteString)
+        XCTAssertEqual(
+            components.queryItems?.first(where: { $0.name == "callback" })?.value,
+            "kagistore")
     }
 
     func testMissingContainersAndNonIPAsAreRefused() {
