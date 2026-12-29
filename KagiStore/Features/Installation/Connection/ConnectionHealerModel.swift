@@ -135,6 +135,7 @@ enum AnisetteEndpointBookmark {
 /// The measurements behind each check. Kept apart from the model so the model has
 /// no sockets in it and the probes can be read in one place.
 @MainActor
+@MainActor
 enum ConnectionProbes {
     /// Reachability with an interface name.
     static func network() async -> ConnectionCheck {
