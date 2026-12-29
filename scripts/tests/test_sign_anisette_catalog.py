@@ -28,11 +28,30 @@ class SignAnisetteCatalogTests(unittest.TestCase):
         self.assertEqual(body["generated_at_utc"], "2026-12-30T12:00:00Z")
         self.assertEqual(body["expires_at_utc"], "2027-01-02T00:00:00Z")
 
-    def test_rejects_unpinned_private_key(self):
+    def test_rejects_missing_owner_pinned_public_key(self):
         other = Ed25519PrivateKey.generate()
         encoded = base64.b64encode(other.private_bytes_raw()).decode("ascii")
-        with self.assertRaisesRegex(ValueError, "does not match"):
-            signer.load_pinned_private_key(encoded)
+        previous = signer.PINNED_PUBLIC_KEY_BASE64
+        try:
+            signer.PINNED_PUBLIC_KEY_BASE64 = ""
+            with self.assertRaisesRegex(ValueError, "No production public key"):
+                signer.load_pinned_private_key(encoded)
+        finally:
+            signer.PINNED_PUBLIC_KEY_BASE64 = previous
+
+    def test_rejects_private_key_that_does_not_match_owner_pinned_public_key(self):
+        pinned = Ed25519PrivateKey.generate()
+        other = Ed25519PrivateKey.generate()
+        encoded = base64.b64encode(other.private_bytes_raw()).decode("ascii")
+        previous = signer.PINNED_PUBLIC_KEY_BASE64
+        try:
+            signer.PINNED_PUBLIC_KEY_BASE64 = base64.b64encode(
+                pinned.public_key().public_bytes_raw()
+            ).decode("ascii")
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                signer.load_pinned_private_key(encoded)
+        finally:
+            signer.PINNED_PUBLIC_KEY_BASE64 = previous
 
     def test_rejects_insecure_or_incomplete_server_entries(self):
         invalid = {
