@@ -17,10 +17,10 @@ import Foundation
 /// the transport is the app's own `HTTPClient` so DNS pinning and size limits
 /// apply as they do everywhere else.
 ///
-/// What it does *not* do is invent anything Apple never documented: no CSR
-/// generation, no certificate renewal. Those need the private key that lives in
-/// the Keychain and a signing service; listing, registering and downloading are
-/// complete here, and the failure cases say which part declined.
+/// Certificate requests use a device-only RSA key and a PKCS#10 CSR; the
+/// issued leaf is accepted only after its public key matches that Keychain key.
+/// Certificate renewal is intentionally not automatic: a replacement requires
+/// a new CSR and the portal's certificate quota/revocation policy.
 public struct AppleDeveloperPortalClient: Sendable {
     /// A team returned by the Developer Portal's account-level listTeams action.
     public struct Team: Sendable, Equatable, Identifiable {
