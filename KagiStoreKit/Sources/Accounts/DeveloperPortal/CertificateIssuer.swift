@@ -88,9 +88,9 @@ public enum CertificateIssuer {
     public static func pemEncodedRequest(_ request: PendingRequest) -> Data {
         let base64 = request.csrDER.base64EncodedString(
             options: [.lineLength64Characters, .endLineWithLineFeed])
-        let pem = "-----BEGIN CERTIFICATE REQUEST-----\\n"
+        let pem = "-----BEGIN CERTIFICATE REQUEST-----\n"
             + base64
-            + "-----END CERTIFICATE REQUEST-----\\n"
+            + "-----END CERTIFICATE REQUEST-----\n"
         return Data(pem.utf8)
     }
 
