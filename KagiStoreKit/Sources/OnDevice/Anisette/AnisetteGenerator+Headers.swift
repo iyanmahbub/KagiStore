@@ -42,8 +42,6 @@ extension AnisetteGenerator {
                 let candidateKey = AnisetteServerCatalog.canonicalServerURL(candidate.absoluteString)?.absoluteString
                     ?? candidate.absoluteString
                 let candidateRecord = existingRecordsByServer[candidateKey]
-                    ?? (AnisetteServerCatalog.canReuseIdentity(from: candidate, to: candidate)
-                        ? existingRecord : nil)
                 let output = try await headers(
                     serverURL: candidate,
                     existingRecord: candidateRecord,

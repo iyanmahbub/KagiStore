@@ -46,11 +46,16 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
                 }
             })
             : [:]
-        let result = try await generator.headers(
-            serverURL: endpoint ?? URL(string: "https://auto.invalid")!,
-            existingRecord: existing,
-            deviceName: deviceName,
-            existingRecordsByServer: perServerRecords)
+        let result = try await (isAutomatic
+            ? generator.headersFromCandidates(
+                selection: "auto",
+                existingRecord: nil,
+                deviceName: deviceName,
+                existingRecordsByServer: perServerRecords)
+            : generator.headers(
+                serverURL: endpoint!,
+                existingRecord: existing,
+                deviceName: deviceName))
         guard let resultURL = result.serverURL ?? endpoint else {
             throw AnisetteGenerator.GenerationError.invalidServerURL
         }
