@@ -145,6 +145,18 @@ class LandingPageTest(unittest.TestCase):
         self.assertNotIn("No-PC terminal bootstrap", self.page)
         self.assertNotIn("No computer at any point on iOS 27", self.page)
 
+    def test_every_install_guide_respects_the_live_transport_boundary(self) -> None:
+        install = read("install.html")
+        wizard = read("wizard.html")
+        bootstrapper = read("bootstrapper.html")
+        pairing = read("pairing.html")
+        self.assertIn("live device transport", install)
+        self.assertIn("live transport is not connected", wizard)
+        self.assertIn("does not sign or install an app", bootstrapper)
+        self.assertIn("not connected end to end", pairing)
+        self.assertNotIn("phone pairs itself", install)
+        self.assertNotIn("asks for a six-digit code on the phone itself", pairing)
+
     def test_pairing_copy_does_not_claim_a_live_transport(self) -> None:
         self.assertIn("live remote-pairing transport is not connected", self.page)
         self.assertNotIn("phone pairs with itself from a six-digit code", self.page)
