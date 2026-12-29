@@ -578,7 +578,7 @@ struct CertificatesView: View {
                                     data: CertificateIssuer.pemEncodedRequest(request))
                             } catch {
                                 if let createdRequest {
-                                    try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(
+                                    try? KeychainPrivateKeyStore.deleteGeneratedKey(
                                         applicationTag: createdRequest.keychainApplicationTag)
                                 }
                                 signingStore.lastError =
