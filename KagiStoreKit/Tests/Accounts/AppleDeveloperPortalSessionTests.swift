@@ -139,6 +139,43 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(plist["teamId"] as? String, "TEAM123456")
     }
 
+    func testNativeProfileProvisioningRejectsUnsupportedWildcardWithoutTransport() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
+        let portal = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await ProfileProvisioner.request(
+                .init(bundleIdentifier: "com.example.app", displayName: "Example", wildcard: true),
+                session: Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456",
+                portal: portal)
+            XCTFail("Wildcard profile requests are not implemented by this route")
+        } catch let failure as ProfileProvisioner.ProvisionError {
+            XCTAssertEqual(failure, .badResponse)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testNativeProfileProvisioningRejectsExplicitDeviceScopeWithoutTransport() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
+        let portal = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await ProfileProvisioner.request(
+                .init(
+                    bundleIdentifier: "com.example.app",
+                    displayName: "Example",
+                    deviceUDIDs: ["00112233445566778899AABBCCDDEEFF"]),
+                session: Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456",
+                portal: portal)
+            XCTFail("Explicit device-scoped requests must not be silently widened")
+        } catch let failure as ProfileProvisioner.ProvisionError {
+            XCTAssertEqual(failure, .badResponse)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     // MARK: - Fixtures
 
     private static func session(expiresAt: Date? = nil) throws -> AppleIDNativeSession {
