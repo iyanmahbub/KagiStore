@@ -209,6 +209,29 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2)
     }
 
+    func testAppIDDeletionUsesTeamAndPortalAppIDIdentifiers() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: [:])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let appID = AppleDeveloperPortalClient.AppID(
+            appIDID: "portal-app-id-42",
+            identifier: "com.example.legacy",
+            name: "Legacy App")
+
+        XCTAssertTrue(try await client.deleteAppID(
+            appID: appID,
+            session: Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456"))
+        XCTAssertEqual(transport.requests.count, 1)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertTrue(request.url?.absoluteString.contains("/services/QH65B2/ios/deleteAppId.action") == true)
+        let body = try XCTUnwrap(request.httpBody)
+        let payload = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
+        XCTAssertEqual(payload["appIdId"] as? String, "portal-app-id-42")
+    }
+
     func testMalformedAppIDInventoryDoesNotMasqueradeAsAnEmptyTeam() async throws {
         let transport = PortalStubTransport(
             resultCode: 0,
