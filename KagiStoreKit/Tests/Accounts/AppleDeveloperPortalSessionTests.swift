@@ -97,6 +97,62 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         }
     }
 
+    func testAppGroupInventoryUsesAppleApplicationGroupListContract() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0, message: nil,
+            payload: [
+                "applicationGroupList": [[
+                    "applicationGroup": "group-resource-1",
+                    "identifier": "group.com.example.shared",
+                    "name": "Shared Container",
+                ]],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let groups = try await client.appGroups(
+            session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups[0].applicationGroup, "group-resource-1")
+        XCTAssertEqual(groups[0].identifier, "group.com.example.shared")
+        XCTAssertTrue(transport.requests[0].url?.absoluteString.contains("listApplicationGroups.action") == true)
+    }
+
+    func testAppGroupCreationReusesExistingIdentifierWithoutDuplicateWrite() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0, message: nil,
+            payload: [
+                "applicationGroupList": [[
+                    "applicationGroup": "group-resource-2",
+                    "identifier": "group.com.example.shared",
+                    "name": "Existing",
+                ]],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let group = try await client.createAppGroup(
+            identifier: "GROUP.COM.EXAMPLE.SHARED", name: "New Name",
+            session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(group.applicationGroup, "group-resource-2")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testAppGroupIdentifierValidationFailsBeforeNetwork() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil)
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.createAppGroup(
+                identifier: "com.example.shared", name: "Shared",
+                session: try Self.session(), anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("App Group identifiers must use the group. namespace")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            guard case .invalidInput = failure else {
+                return XCTFail("Expected invalid input, got \(failure)")
+            }
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     func testAccountLevelTeamListUsesUnscopedPortalActionAndClassifiesMembership() async throws {
         let transport = PortalStubTransport(
             resultCode: 0,
