@@ -137,7 +137,7 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("offers the installation handoffs supported by this build", source)
         self.assertIn("KagiStore is ready to use", source)
-        self.assertIn("Direct device installation remains unavailable", source)
+        self.assertIn("installation remains unavailable until a live transport is integrated", source)
         self.assertNotIn("installs on this iPhone.", source)
         self.assertNotIn('Label("Setup is complete"', source)
 
