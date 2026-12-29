@@ -154,7 +154,12 @@ class OnboardingPathMirrorTests(unittest.TestCase):
             Path(__file__).resolve().parents[2]
             / "KagiStore" / "App" / "Onboarding" / "OnboardingWizardView.swift"
         ).read_text(encoding="utf-8")
+        self.assertIn("import UniformTypeIdentifiers", source)
+        self.assertIn("@EnvironmentObject private var pairingStore: PairingStore", source)
+        self.assertIn("@State private var showingPairingImporter = false", source)
+        self.assertIn("@State private var pairingImportMessage: String?", source)
         self.assertIn(".fileImporter(", source)
+        self.assertIn("allowedContentTypes: [.propertyList]", source)
         self.assertIn("pairingStore.importFrom(url)", source)
         self.assertIn("pairingStore.confirmReplacement()", source)
         self.assertIn("does not create a live device session", source)
