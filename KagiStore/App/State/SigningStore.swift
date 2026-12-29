@@ -168,6 +168,7 @@ final class SigningStore: ObservableObject {
     /// Apple ID session. Empty until the user asks for a refresh.
     @Published private(set) var portalAppIDs: [AppleDeveloperPortalClient.AppID] = []
     @Published private(set) var portalDevices: [AppleDeveloperPortalClient.Device] = []
+    @Published private(set) var portalCertificates: [AppleDeveloperPortalClient.DevelopmentCertificate] = []
     @Published private(set) var portalUsageUpdatedAt: Date?
     @Published private(set) var portalUsageError: String?
     /// When Apple's portal asked KagiStore to pause, the deadline the countdown
@@ -1426,15 +1427,18 @@ final class SigningStore: ObservableObject {
         isRefreshingPortalUsage = true
         defer { isRefreshingPortalUsage = false }
         do {
-            let (appIDs, devices) = try await portalAction(session: session) { session, anisette in
+            let (appIDs, devices, certificates) = try await portalAction(session: session) { session, anisette in
                 let appIDs = try await self.developerPortal.appIDs(
                     session: session, anisette: anisette, teamIdentifier: normalizedTeam)
                 let devices = try await self.developerPortal.devices(
                     session: session, anisette: anisette, teamIdentifier: normalizedTeam)
-                return (appIDs, devices)
+                let certificates = try await self.developerPortal.developmentCertificates(
+                    session: session, anisette: anisette, teamIdentifier: normalizedTeam)
+                return (appIDs, devices, certificates)
             }
             portalAppIDs = appIDs
             portalDevices = devices
+            portalCertificates = certificates
             portalUsageUpdatedAt = Date()
             portalUsageError = nil
             expiredAppleAccountEmail = nil
@@ -1857,6 +1861,7 @@ final class SigningStore: ObservableObject {
             activeNativeAppleAccountIdentifier = identifier.adsid
             portalAppIDs = []
             portalDevices = []
+            portalCertificates = []
             portalUsageUpdatedAt = nil
             portalUsageError = nil
             lastError = nil
