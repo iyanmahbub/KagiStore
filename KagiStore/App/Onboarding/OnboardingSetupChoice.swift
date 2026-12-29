@@ -39,15 +39,6 @@ struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
     static func available(for plan: OnboardingPathPlan) -> [OnboardingSetupChoice] {
         guard plan.isSupported else { return [] }
         var choices: [OnboardingSetupChoice] = []
-        if plan.path == .selfPairing {
-            choices.append(
-                OnboardingSetupChoice(
-                    kind: .selfPairing,
-                    title: "No-PC self-pairing",
-                    explanation: "Pair this iPhone with itself. No computer is needed at "
-                        + "any point, and the six-digit code is the whole handshake.",
-                    leadsTo: .selfPairing))
-        }
         choices.append(
             OnboardingSetupChoice(
                 kind: .pairingFile,
@@ -68,7 +59,7 @@ struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
     /// The offer the plan takes by default, so the wizard can mark it.
     static func recommended(for plan: OnboardingPathPlan) -> Kind? {
         switch plan.path {
-        case .selfPairing: return .selfPairing
+        case .selfPairing: return .pairingFile
         case .pairingFileOrCertificate: return .pairingFile
         case .unsupported: return nil
         }
