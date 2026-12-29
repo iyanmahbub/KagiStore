@@ -283,6 +283,43 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(transport.requests.first?.url?.path, "/v1/certificates/certificate-44")
     }
 
+    func testProfileReadRequestsCMSPayloadForExactResource() async throws {
+        let response = Data(
+            #"{"data":{"id":"profile-99","type":"profiles","attributes":{"name":"Release","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":"MDA="}}}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, response)])
+        let api = try makeAPI(transport: transport)
+        let profile = try await api.profile(resourceID: "profile-99")
+        XCTAssertEqual(profile.resourceID, "profile-99")
+        XCTAssertEqual(profile.profileContent, Data("00".utf8))
+        XCTAssertEqual(transport.requests.first?.httpMethod, "GET")
+        XCTAssertEqual(transport.requests.first?.url?.path, "/v1/profiles/profile-99")
+        XCTAssertTrue(transport.requests.first?.url?.absoluteString.contains("fields%5Bprofiles%5D=") == true
+            || transport.requests.first?.url?.absoluteString.contains("fields[profiles]=") == true)
+    }
+
+    func testProfileProvisionerRequiresExplicitDeviceIDsForDeviceScopedTypes() async throws {
+        let transport = StubASCTransport(responses: [])
+        let api = try makeAPI(transport: transport)
+        let request = ProfileProvisioner.ProfileRequest(
+            bundleIdentifier: "com.example.app",
+            displayName: "Development",
+            deviceUDIDs: [],
+            wildcard: false)
+        do {
+            _ = try await ProfileProvisioner.request(
+                request, api: api,
+                bundleIDResourceID: "bundle-1",
+                certificateResourceIDs: ["certificate-1"],
+                deviceResourceIDs: [],
+                profileType: .iOSDevelopment,
+                teamIdentifier: "TEAM123456")
+            XCTFail("Development profiles must specify their device set")
+        } catch let error as ProfileProvisioner.ProvisionError {
+            XCTAssertEqual(error, .badResponse)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     func testProfileInventoryDecodesMetadataAndCMSContent() async throws {
         let payload = Data([0x30, 0x03, 0x02, 0x01, 0x01])
         let encoded = payload.base64EncodedString()
