@@ -55,8 +55,17 @@ public struct AnisetteGenerator: Sendable {
     /// also present. No endpoint or trust key is supplied by downloaded data.
     public static let serverManifestInfoPlistKey = "KagiStoreAnisetteCatalogURL"
     public static var serverManifestURL: URL? {
-        guard !AnisetteCatalogTrust.trustedPublicKeys.isEmpty,
-            let raw = Bundle.main.object(forInfoDictionaryKey: serverManifestInfoPlistKey) as? String,
+        serverManifestURL(
+            from: Bundle.main.infoDictionary,
+            trustedPublicKeys: AnisetteCatalogTrust.trustedPublicKeys)
+    }
+
+    public static func serverManifestURL(
+        from infoDictionary: [String: Any]?,
+        trustedPublicKeys: [String: Data]
+    ) -> URL? {
+        guard !trustedPublicKeys.isEmpty,
+            let raw = infoDictionary?[serverManifestInfoPlistKey] as? String,
             let components = URLComponents(string: raw),
             components.scheme?.lowercased() == "https",
             components.host?.isEmpty == false,
