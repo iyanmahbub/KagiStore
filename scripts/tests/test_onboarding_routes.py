@@ -1,19 +1,20 @@
 """Mirror of the first-launch onboarding plan.
 
 The Swift side is `KagiStore/App/Onboarding/OnboardingPathPlan.swift`. It decides,
-before anything is shown, which path a phone takes — iOS 27+ pairs itself,
+before anything is shown, which path a phone takes — iOS 27+ exposes a pairing service but the app transport is not connected,
 17.4–26 imports a pairing record or uses the certificate-only route, older
-versions are told plainly that they cannot sign — and which steps that path
+versions can run the app but cannot use on-device signing — and which steps that path
 contains. Getting this wrong sends a user down a flow that cannot finish, so the
 decision is mirrored here.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 import unittest
 
 SELF_PAIRING = (27, 0)
-MINIMUM_SUPPORTED = (17, 4)
+MINIMUM_ON_DEVICE_SIGNING = (17, 4)
 LOOPBACK_ADDRESS = "127.0.0.1"
 LOOPBACK_PORT = 51820
 LOOPBACK_UPSTREAM = ("10.7.0.1", 49152)
@@ -40,7 +41,7 @@ def at_least(version: tuple[int, int], floor: tuple[int, int]) -> bool:
 def path_for(version: tuple[int, int]) -> str:
     if at_least(version, SELF_PAIRING):
         return "selfPairing"
-    if at_least(version, MINIMUM_SUPPORTED):
+    if at_least(version, MINIMUM_ON_DEVICE_SIGNING):
         return "pairingFileOrCertificate"
     return "unsupported"
 
@@ -112,10 +113,13 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         self.assertGreater(fractions[-1], 0.5)
 
     def test_self_pairing_path_explains_the_missing_live_transport(self) -> None:
-        message = "Automatic self-pairing is not connected in this build."
+        swift_source = (
+            Path(__file__).resolve().parents[2]
+            / "KagiStore" / "App" / "Onboarding" / "OnboardingPathPlan.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("Automatic self-pairing is not connected in this build.", swift_source)
         self.assertIn("pairingFile", steps_for("selfPairing"))
         self.assertIn("certificateOnly", steps_for("selfPairing"))
-        self.assertIn("not connected", message)
 
     def test_the_unsupported_path_says_so(self) -> None:
         path = path_for((17, 0))
