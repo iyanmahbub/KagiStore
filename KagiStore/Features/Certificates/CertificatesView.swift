@@ -42,6 +42,7 @@ struct CertificatesView: View {
     @State private var isProvisioningProfile = false
     @State private var isRegisteringAppID = false
     @State private var pendingPortalAppIDRemoval: AppleDeveloperPortalClient.AppID?
+    @State private var pendingPortalCertificateRevocation: AppleDeveloperPortalClient.DevelopmentCertificate?
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -310,6 +311,34 @@ struct CertificatesView: View {
             } message: {
                 Text("Apple will remove \(pendingPortalAppIDRemoval?.identifier ?? "this bundle identifier"). Existing profiles that depend on it may stop working. This cannot be undone here.")
             }
+            .confirmationDialog(
+                "Revoke this Apple development certificate?",
+                isPresented: Binding(
+                    get: { pendingPortalCertificateRevocation != nil },
+                    set: { if !$0 { pendingPortalCertificateRevocation = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Revoke Certificate", role: .destructive) {
+                    guard let certificate = pendingPortalCertificateRevocation,
+                        let teamIdentifier = portalTeamIdentifier
+                    else {
+                        pendingPortalCertificateRevocation = nil
+                        return
+                    }
+                    Task {
+                        _ = await signingStore.revokePortalCertificate(
+                            certificateID: certificate.certificateID,
+                            serialNumber: certificate.serialNumber,
+                            teamIdentifier: teamIdentifier)
+                    }
+                    pendingPortalCertificateRevocation = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingPortalCertificateRevocation = nil
+                }
+            } message: {
+                Text("Apple will revoke this certificate. Apps signed with it may no longer be refreshable. This action cannot be undone.")
+            }
         }
     }
 
@@ -349,6 +378,7 @@ struct CertificatesView: View {
                 accountSection
                 identitiesSection
                 appIDQuotaCard
+                portalCertificatesSection
                 handoffSection
                 profilesSection
             }
@@ -1378,6 +1408,69 @@ struct CertificatesView: View {
         }
         pendingExportP12 = stored.p12
         pendingExportPassword = stored.password
+    }
+
+    @ViewBuilder
+    private var portalCertificatesSection: some View {
+        if signingStore.nativeAppleSession != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeader(title: "Apple development certificates")
+                Text("Certificates currently registered with the selected Developer Portal team.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if signingStore.portalCertificates.isEmpty {
+                    Text(signingStore.portalUsageUpdatedAt == nil
+                        ? "Refresh the portal inventory to check for existing certificates."
+                        : "No development certificates were returned for this team.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .cardStyle()
+                }
+                ForEach(signingStore.portalCertificates) { certificate in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "checkmark.seal")
+                            .foregroundStyle(Theme.accent)
+                            .padding(.top, 2)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(certificate.name)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                            Text([
+                                certificate.platform,
+                                certificate.status,
+                                certificate.serialNumber.map { "Serial \($0)" } ?? "Serial unavailable"
+                            ].joined(separator: " · "))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                            if let expiration = certificate.expirationDate {
+                                Text("Expires \(expiration.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption2)
+                                    .foregroundStyle(expiration > Date() ? Theme.warning : Theme.danger)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Button(role: .destructive) {
+                            pendingPortalCertificateRevocation = certificate
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.caption)
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(
+                            signingStore.isRefreshingPortalUsage
+                                || portalTeamIdentifier == nil)
+                        .accessibilityLabel("Revoke certificate \(certificate.name)")
+                    }
+                    .padding(10)
+                    .background(
+                        Theme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+                }
+            }
+            .cardStyle()
+            .accessibilityIdentifier("certificates.portalCertificates")
+        }
     }
 
     private var profilesSection: some View {
