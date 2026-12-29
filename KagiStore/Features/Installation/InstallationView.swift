@@ -56,7 +56,7 @@ struct InstallationView: View {
                     Text("Before you install")
                 } footer: {
                     Text(
-                        "If an install fails, run the connection check first: it measures the network, the pairing record, the loopback tunnel and the Anisette server, and offers the fix for the one that failed."
+                        "If a handoff or signing operation fails, run the connection check first: it measures network-path availability, stored pairing-record state, the local UDP responder self-test and the Anisette endpoint. It does not verify a remote device connection."
                     )
                 }
 
