@@ -52,11 +52,12 @@ public enum CertificateIssuer {
         teamIdentifier: String
     ) throws -> PendingRequest {
         #if canImport(Security)
+            let keychainApplicationTag = Data("kagistore.csr.\(UUID().uuidString)".utf8)
             let attributes: [String: Any] = [
                 kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
                 kSecAttrKeySizeInBits as String: 256,
                 kSecAttrIsPermanent as String: true,
-                kSecAttrApplicationTag as String: Data("kagistore.csr.\(UUID().uuidString)".utf8),
+                kSecAttrApplicationTag as String: keychainApplicationTag,
                 kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             ]
             var error: Unmanaged<CFError>?
@@ -86,7 +87,6 @@ public enum CertificateIssuer {
                 throw IssuerError.requestEncodingFailed
             }
             let csr = assembleCSR(info: info, signature: signature as Data)
-            let keychainApplicationTag = attributes[kSecAttrApplicationTag as String] as! Data
             return PendingRequest(
                 csrDER: csr, commonName: commonName,
                 teamIdentifier: teamIdentifier,
