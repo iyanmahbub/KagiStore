@@ -1,0 +1,44 @@
+import base64, importlib.util, unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey, Ed25519PrivateKey
+
+SCRIPT = Path(__file__).resolve().parents[1] / "sign_anisette_catalog.py"
+SPEC = importlib.util.spec_from_file_location("sign_anisette_catalog", SCRIPT)
+signer = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(signer)
+
+class SignAnisetteCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        self.payload = {"schema_version": 1, "key_id": signer.KEY_ID, "servers": []}
+
+    def test_canonical_payload_is_sorted_and_compact(self):
+        self.assertEqual(signer.canonical_payload_bytes({"z": 1, "a": "https://example.test"}),
+                         b'{"a":"https://example.test","z":1}')
+
+    def test_signed_envelope_verifies_and_has_bounded_lifetime(self):
+        private = Ed25519PrivateKey.generate()
+        envelope = signer.create_signed_catalog(self.payload, private, self.now)
+        body = envelope["payload"]
+        signature = base64.b64decode(envelope["signature_base64"], validate=True)
+        Ed25519PublicKey.from_public_bytes(private.public_key().public_bytes_raw()).verify(
+            signature, signer.canonical_payload_bytes(body))
+        self.assertEqual(body["generated_at_utc"], "2026-12-30T12:00:00Z")
+        self.assertEqual(body["expires_at_utc"], "2027-01-02T00:00:00Z")
+
+    def test_rejects_unpinned_private_key(self):
+        other = Ed25519PrivateKey.generate()
+        encoded = base64.b64encode(other.private_bytes_raw()).decode("ascii")
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            signer.load_pinned_private_key(encoded)
+
+    def test_rejects_wrong_key_id_and_oversized_catalog(self):
+        with self.assertRaisesRegex(ValueError, "key_id"):
+            signer.validate_payload({**self.payload, "key_id": "attacker-key"})
+        with self.assertRaisesRegex(ValueError, "at most"):
+            signer.validate_payload({**self.payload, "servers": [{}] * 33})
+
+if __name__ == "__main__":
+    unittest.main()
