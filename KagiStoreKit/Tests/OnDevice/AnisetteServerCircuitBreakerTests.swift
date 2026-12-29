@@ -88,7 +88,7 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
     }
 
     func testRawTimeoutIsNotAttributedToAnisetteServerWithoutEndpointContext() async throws {
-        let suite = "KagiStore.AnisetteCircuitBreaker.\\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -102,7 +102,7 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
     }
 
     func testPersistedFailureKeyDoesNotContainTheCustomServerAddress() async throws {
-        let suite = "KagiStore.AnisetteCircuitBreaker.\\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
