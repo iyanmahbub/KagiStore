@@ -70,6 +70,19 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
     }
 
+    /// A development certificate currently listed by Apple's team portal.
+    /// Private keys are never returned by this inventory operation.
+    public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
+        public let certificateID: String?
+        public let serialNumber: String?
+        public let name: String
+        public let status: String
+        public let platform: String
+        public let expirationDate: Date?
+
+        public var id: String { certificateID ?? serialNumber ?? name }
+    }
+
     /// A team is considered selectable only after both read-only inventory
     /// operations accepted the signed-in account's native portal token.
     public struct TeamInventory: Sendable, Equatable {
@@ -253,6 +266,45 @@ public struct AppleDeveloperPortalClient: Sendable {
             appIDs: appIDs,
             devices: devices,
             hasInventoryEvidence: !appIDs.isEmpty || !devices.isEmpty)
+    }
+
+    /// Lists development certificates visible to the selected team.
+    /// The result contains public metadata only; certificate private keys remain
+    /// device-local and are never requested from Apple.
+    public func developmentCertificates(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> [DevelopmentCertificate] {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        let response = try await perform(
+            action: "listAllDevelopmentCerts.action",
+            body: ["teamId": team],
+            session: session,
+            anisette: anisette)
+        guard let entries = response["certificates"] as? [[String: Any]] else {
+            throw Failure.malformed("the certificate inventory contained no certificate list")
+        }
+        return try entries.map { entry in
+            let certificateID = (entry["certificateId"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let serialNumber = (entry["serialNumber"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (certificateID?.isEmpty == false) || (serialNumber?.isEmpty == false) else {
+                throw Failure.malformed("a development certificate entry contained no certificate ID or serial number")
+            }
+            let certificateType = entry["certificateType"] as? [String: Any]
+            return DevelopmentCertificate(
+                certificateID: certificateID?.isEmpty == false ? certificateID : nil,
+                serialNumber: serialNumber?.isEmpty == false ? serialNumber : nil,
+                name: (entry["name"] as? String)
+                    ?? (entry["machineName"] as? String) ?? "Apple Development",
+                status: (entry["status"] as? String)
+                    ?? (entry["statusCode"].map { String(describing: $0) } ?? "Unknown"),
+                platform: (entry["certificatePlatform"] as? String)
+                    ?? (certificateType?["platform"] as? String) ?? "Unknown",
+                expirationDate: entry["expirationDate"] as? Date)
+        }
     }
 
     /// Every device the team has registered.
