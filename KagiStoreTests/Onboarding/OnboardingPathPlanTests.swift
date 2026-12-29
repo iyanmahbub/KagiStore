@@ -16,7 +16,8 @@ final class OnboardingPathPlanTests: XCTestCase {
         let plan = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
         XCTAssertEqual(plan.path, .selfPairing)
         XCTAssertTrue(plan.steps.contains(.selfPairing))
-        XCTAssertFalse(plan.steps.contains(.pairingFile))
+        XCTAssertTrue(plan.steps.contains(.pairingFile))
+        XCTAssertTrue(plan.steps.contains(.certificateOnly))
         XCTAssertTrue(plan.isSupported)
         XCTAssertNil(plan.blockedExplanation)
     }
@@ -52,6 +53,7 @@ final class OnboardingPathPlanTests: XCTestCase {
         let plan = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
         XCTAssertEqual(plan.step(after: .welcome), .devicePath)
         XCTAssertEqual(plan.step(after: .account), .transferServer)
+        XCTAssertEqual(plan.step(after: .selfPairing), .pairingFile)
         XCTAssertNil(plan.step(after: .finish))
     }
 
