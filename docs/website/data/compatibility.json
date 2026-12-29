@@ -1,11 +1,13 @@
 {
   "schema": 1,
-  "updated": "2026-12-26",
+  "updated": "2026-12-29",
   "ios": {
     "minimum": "17.0",
     "expiry_warning_days": 7,
     "verified_versions": [],
-    "note": "The deployment target in project.yml is the only place the minimum is set; this file copies it so the site cannot drift, and scripts/check_site_data.py refuses a mismatch. No iOS version is listed as verified, because no device run has been recorded."
+    "note": "The deployment target in project.yml is the only place the minimum is set; this file copies it so the site cannot drift, and scripts/check_site_data.py refuses a mismatch. No iOS version is listed as verified, because no device run has been recorded.",
+    "signing_minimum": "17.4",
+    "signing_note": "KagiStore can launch on iOS 17.0, but its on-device signing and first-install setup require iOS 17.4 or later. The signing minimum is enforced by OnboardingPathPlan.swift; it is not the app deployment target."
   },
   "devices": {
     "families": [
@@ -24,19 +26,58 @@
     }
   },
   "installation": [
-    {"id": "development-build", "status": "available"},
-    {"id": "testflight", "status": "available"},
-    {"id": "adhoc-ota", "status": "available"},
-    {"id": "local-ota-server", "status": "available"},
-    {"id": "export-ipa", "status": "available"},
-    {"id": "ipsw-sign-install", "status": "available"},
-    {"id": "pairing-file-import", "status": "available"},
-    {"id": "on-device-signer-handoff", "status": "available"},
-    {"id": "refresh-installed", "status": "available"},
-    {"id": "direct-device-install", "status": "unavailable"},
-    {"id": "livecontainer-host", "status": "unavailable"},
-    {"id": "livecontainer-ipa-handoff", "status": "unavailable"},
-    {"id": "jit-enable", "status": "unavailable"}
+    {
+      "id": "development-build",
+      "status": "available"
+    },
+    {
+      "id": "testflight",
+      "status": "available"
+    },
+    {
+      "id": "adhoc-ota",
+      "status": "available"
+    },
+    {
+      "id": "local-ota-server",
+      "status": "available"
+    },
+    {
+      "id": "export-ipa",
+      "status": "available"
+    },
+    {
+      "id": "ipsw-sign-install",
+      "status": "available"
+    },
+    {
+      "id": "pairing-file-import",
+      "status": "available"
+    },
+    {
+      "id": "on-device-signer-handoff",
+      "status": "available"
+    },
+    {
+      "id": "refresh-installed",
+      "status": "available"
+    },
+    {
+      "id": "direct-device-install",
+      "status": "unavailable"
+    },
+    {
+      "id": "livecontainer-host",
+      "status": "unavailable"
+    },
+    {
+      "id": "livecontainer-ipa-handoff",
+      "status": "unavailable"
+    },
+    {
+      "id": "jit-enable",
+      "status": "unavailable"
+    }
   ],
   "notes": [
     "This file answers one question: what does the software actually run on, and what has been checked on that hardware. The first half is enforced against the build settings; the second half is empty on purpose.",
