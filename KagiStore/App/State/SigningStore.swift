@@ -10,11 +10,16 @@ import KagiStoreKit
 
 private struct StoredSigningIdentity: Codable, Sendable {
     let label: String
-    let p12Base64: String
-    let password: String
+    /// Imported PKCS#12 credentials. Nil only for a native CSR-issued identity.
+    let p12Base64: String?
+    let password: String?
     let profileBase64: String
     /// Exact leaf-certificate fingerprint; optional for older Keychain indexes.
     let certificateFingerprint: String?
+    /// Non-secret certificate material and opaque Keychain tag for native-issued identities.
+    let issuedCertificateDERBase64: String? = nil
+    let issuedChainDERBase64: [String]? = nil
+    let issuedKeychainTagBase64: String? = nil
 }
 
 private struct StoredSigningAccount: Codable, Sendable {
@@ -304,15 +309,31 @@ final class SigningStore: ObservableObject {
                     [StoredSigningIdentity].self, from: indexData)
                 guard entries.count <= 64 else { throw VaultError.unexpectedData }
                 for entry in entries {
-                    guard let p12 = Data(base64Encoded: entry.p12Base64),
-                        p12.count <= 8 * 1_048_576
-                    else {
-                        warnings.append("A saved signing identity exceeded safe size limits and was skipped.")
-                        continue
-                    }
                     do {
-                        let identity = try PKCS12Identity.importFrom(
-                            p12, password: entry.password)
+                        let identity: PKCS12Identity
+                        if let p12Text = entry.p12Base64,
+                            let p12 = Data(base64Encoded: p12Text),
+                            p12.count <= 8 * 1_048_576,
+                            let password = entry.password {
+                            identity = try PKCS12Identity.importFrom(p12, password: password)
+                        } else if let certificateText = entry.issuedCertificateDERBase64,
+                            let certificateDER = Data(base64Encoded: certificateText),
+                            let tagText = entry.issuedKeychainTagBase64,
+                            let keychainTag = Data(base64Encoded: tagText),
+                            let chainTexts = entry.issuedChainDERBase64,
+                            chainTexts.count <= 8,
+                            let chain = Optional(chainTexts.compactMap(Data.init(base64Encoded:))) {
+                            guard chain.count == chainTexts.count else {
+                                throw VaultError.unexpectedData
+                            }
+                            identity = try PKCS12Identity.restoreIssuedCertificate(
+                                certificateDER: certificateDER,
+                                chainDER: chain,
+                                keychainApplicationTag: keychainTag)
+                        } else {
+                            warnings.append("A saved signing identity was incomplete and was skipped.")
+                            continue
+                        }
                         guard entry.certificateFingerprint == nil
                             || entry.certificateFingerprint?.lowercased() == identity.stableReference
                         else {
@@ -442,10 +463,23 @@ final class SigningStore: ObservableObject {
     /// Resolve legacy entries without a stored fingerprint by reopening the
     /// bounded PKCS#12 and binding the result to its actual leaf certificate.
     private func certificateFingerprint(for entry: StoredSigningIdentity) -> String? {
-        guard let p12 = Data(base64Encoded: entry.p12Base64),
+        let identity: PKCS12Identity
+        if let p12Text = entry.p12Base64,
+            let p12 = Data(base64Encoded: p12Text),
             p12.count <= PKCS12Identity.maximumImportSize,
-            let identity = try? PKCS12Identity.importFrom(p12, password: entry.password)
-        else { return nil }
+            let password = entry.password,
+            let imported = try? PKCS12Identity.importFrom(p12, password: password) {
+            identity = imported
+        } else if let certificateText = entry.issuedCertificateDERBase64,
+            let certificateDER = Data(base64Encoded: certificateText) {
+            // The fingerprint is certificate-derived; Keychain availability is
+            // checked during restore before the identity can enter memory.
+            return entry.certificateFingerprint?.lowercased()
+                == PKCS12Identity.fingerprint(for: certificateDER)
+                ? entry.certificateFingerprint?.lowercased() : nil
+        } else {
+            return nil
+        }
         let actualFingerprint = identity.stableReference
         guard entry.certificateFingerprint == nil
             || entry.certificateFingerprint?.lowercased() == actualFingerprint
