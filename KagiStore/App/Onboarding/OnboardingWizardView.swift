@@ -263,8 +263,11 @@ struct OnboardingWizardView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Loopback files")
+                Text("Local diagnostic profile templates")
                     .font(.caption.weight(.semibold))
+                Text("These files do not connect to another device or enable app installation. Live device transport is not connected in this build.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 ForEach(OnboardingPathPlan.loopbackFiles(), id: \.name) { file in
                     Button {
                         exportedFile = ExportedTextDocument(text: file.text, title: file.name)
