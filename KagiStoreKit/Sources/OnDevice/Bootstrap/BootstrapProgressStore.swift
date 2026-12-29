@@ -26,6 +26,7 @@ public final class BootstrapProgressStore {
         case noActiveCheckpoint
         case illegalTransition(from: BootstrapState, to: BootstrapState)
         case removalNotValidated
+        case invalidInitialState(BootstrapState)
     }
 
     private let defaults: UserDefaults
@@ -54,7 +55,7 @@ public final class BootstrapProgressStore {
 
     /// Creates the initial checkpoint exactly once. Repeated calls resume it.
     @discardableResult
-    public func startIfNeeded() throws -> BootstrapState {
+    public func startIfNeeded(initialState: BootstrapState = .install) throws -> BootstrapState {
         lock.lock()
         defer { lock.unlock() }
 
@@ -62,8 +63,11 @@ public final class BootstrapProgressStore {
             return checkpoint.state
         }
 
-        try writeCheckpoint(state: .install)
-        return .install
+        guard initialState == .install || initialState == .initialize else {
+            throw StoreError.invalidInitialState(initialState)
+        }
+        try writeCheckpoint(state: initialState)
+        return initialState
     }
 
     /// Persists a lifecycle transition after the caller has completed that step.
