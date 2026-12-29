@@ -544,6 +544,24 @@ struct CertificatesView: View {
                     .accessibilityIdentifier("certificates.appIDQuota.refresh")
                 }
             }
+            if !signingStore.portalAppIDs.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Registered App IDs")
+                        .font(.caption.weight(.semibold))
+                    ForEach(signingStore.portalAppIDs) { appID in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(appID.name)
+                                .font(.caption)
+                                .lineLimit(1)
+                            Text(appID.identifier)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("certificates.appID.inventory")
+            }
             if let portalTeamIdentifier {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple certificate")
