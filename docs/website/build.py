@@ -599,7 +599,7 @@ STAGE = """
     <p class="eyebrow">Product tour</p>
     <h2>Four screens, on a phone you can tap through</h2>
     <p class="section-lead">
-      The storefront, the four signing backends, pairing without a computer, and the
+      The storefront, the four signing backends, pairing status and connection limits, and the
       library that keeps track of what expires. Choose a tab; the phone stage changes
       with it, and the notes underneath say what the screen does and what it refuses
       to claim.
@@ -611,7 +611,7 @@ STAGE = """
         <button class="stage-tab" type="button" role="tab" id="stage-tab-backends"
           aria-controls="stage-panel-backends" aria-selected="false" tabindex="-1" data-stage="backends">4 Signing Backends</button>
         <button class="stage-tab" type="button" role="tab" id="stage-tab-pairing"
-          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">No-PC Pairing</button>
+          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">Pairing status</button>
         <button class="stage-tab" type="button" role="tab" id="stage-tab-library"
           aria-controls="stage-panel-library" aria-selected="false" tabindex="-1" data-stage="library">Library</button>
       </div>
@@ -640,11 +640,11 @@ STAGE = """
             </p>
           </article>
           <article id="stage-panel-pairing" role="tabpanel" aria-labelledby="stage-tab-pairing" data-stage-panel="pairing" hidden>
-            <h3>No-PC Pairing</h3>
+            <h3>Pairing status</h3>
             <p>
-              On iOS 27 the phone pairs with itself from a six-digit code; before it, a
-              pairing record made once is imported and reused. The loopback responder
-              answers on <code>127.0.0.1:51820</code>.
+              iOS 27 exposes a remote-pairing service, but KagiStore's live remote-pairing
+              transport is not connected. Imported records can be validated and stored;
+              they do not authenticate a session. The loopback responder is local-only.
             </p>
           </article>
           <article id="stage-panel-library" role="tabpanel" aria-labelledby="stage-tab-library" data-stage-panel="library" hidden>
@@ -719,10 +719,10 @@ HERO = """
         <span class="release-state" data-hero-release-state>Unverified</span>
       </p>
       <h1>Your sources, your certificates, <span class="grad">your device</span>.</h1>
-      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog, signs packages with the certificate you control, and installs on the iPhone itself — no subscription, no account of ours in the middle, no computer needed on iOS 27 or later.">
-        KagiStore merges the app feeds you choose into one catalog, signs packages with
-        the certificate you control, and installs on the iPhone itself — no subscription,
-        no account of ours in the middle, no computer needed on iOS 27 or later.
+      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog and provides signing tools and the installation handoffs supported by this build. No subscription or project account is required.">
+        KagiStore merges the app feeds you choose into one catalog and provides signing tools
+        and the installation handoffs supported by this build. No subscription or project
+        account is required.
       </p>
       <div class="hero-actions cta-row">
         <a class="button primary" href="#install" data-i18n="ctaInstall" data-i18n-fallback="Install on iPhone">Install on iPhone</a>
@@ -736,7 +736,7 @@ HERO = """
       </p>
       <ul class="hero-chips">
         <li class="hero-chip" data-i18n="chipBackends" data-i18n-fallback="4 signing backends"><strong>4</strong> signing backends</li>
-        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="0 computers needed on iOS 27"><strong>0</strong> computers needed on iOS 27</li>
+        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="First install needs a supported route">Supported first-install routes</li>
         <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="iOS 17.4 and later">iOS <strong>17.4</strong> and later</li>
         <li class="hero-chip" data-i18n="chipVault" data-i18n-fallback="on-device AES-256 vault">on-device AES-256 vault</li>
       </ul>
@@ -768,7 +768,7 @@ HERO = """
         <button class="phone-tab" type="button" role="tab" id="phone-tab-backends"
           aria-controls="phone-panel-backends" aria-selected="false" tabindex="-1" data-phone-stage="backends">Signing Backends</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-pairing"
-          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">No-PC Pairing</button>
+          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">Pairing status</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-library"
           aria-controls="phone-panel-library" aria-selected="false" tabindex="-1" data-phone-stage="library">Library</button>
       </div>
@@ -786,7 +786,7 @@ HERO = """
               width="320" height="640" decoding="async">
             <img id="phone-panel-pairing" data-phone-panel="pairing" role="tabpanel" hidden
               aria-labelledby="phone-tab-pairing"
-              src="assets/showcase/pairing.svg" alt="Pairing without a computer: a six-digit code on the device."
+              src="assets/showcase/pairing.svg" alt="Pairing record status and the unavailable live device transport."
               width="320" height="640" decoding="async">
             <img id="phone-panel-library" data-phone-panel="library" role="tabpanel" hidden
               aria-labelledby="phone-tab-library"
