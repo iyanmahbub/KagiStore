@@ -98,7 +98,7 @@ public final class PKCS12Identity: @unchecked Sendable {
             if keyType == kSecAttrKeyTypeRSA as String {
                 algorithm = .rsaSignatureMessagePKCS1v15SHA256
                 name = "RSA"
-            } else if keyType == kSecAttrKeyTypeRSA as String {
+            } else if keyType == kSecAttrKeyTypeECSECPrimeRandom as String {
                 algorithm = .ecdsaSignatureMessageX962SHA256
                 name = "ECDSA"
             } else {
