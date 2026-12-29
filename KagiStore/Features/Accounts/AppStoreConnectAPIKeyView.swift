@@ -31,6 +31,17 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var appGroupsEnabled = false
     @State private var identifierStatus: String?
     @State private var distributionStatus: String?
+    @State private var remoteCertificates: [AppStoreConnectCertificate] = []
+    @State private var remoteDevices: [AppStoreConnectDevice] = []
+    @State private var remoteProfiles: [AppStoreConnectProfile] = []
+    @State private var selectedProfileType: AppStoreConnectProfileType = .iOSDevelopment
+    @State private var selectedProfileCertificateIDs: Set<String> = []
+    @State private var selectedProfileDeviceIDs: Set<String> = []
+    @State private var profileName = ""
+    @State private var isLoadingProfileResources = false
+    @State private var isCreatingProfile = false
+    @State private var profileStatus: String?
+    @State private var pendingRemoteProfileDeletion: AppStoreConnectProfile?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
     @State private var showingDiscardDistributionRequest = false
@@ -120,8 +131,132 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("App ID and capability")
             } footer: {
-                Text("App ID registration and enabling the App Groups capability use Apple's documented API. The public API does not create or assign individual App Group identifiers; complete that separate step in Certificates, Identifiers & Profiles. This action does not create a provisioning profile or authorize an entitlement by itself.")
+                Text("App ID registration and enabling the App Groups capability use Apple's documented API. Individual App Group identifiers and assignments are managed separately through the native Developer Portal session in Certificates. Enabling the capability alone does not authorize an entitlement.")
             }
+            Section {
+                Button {
+                    Task { await loadProfileResources() }
+                } label: {
+                    if isLoadingProfileResources { ProgressView("Loading Apple resources…") }
+                    else { Text("Load certificates, devices and profiles") }
+                }
+                .disabled(!canUseSavedAPIKey || isLoadingProfileResources || isCreatingProfile)
+
+                Picker("Profile type", selection: $selectedProfileType) {
+                    ForEach(AppStoreConnectProfileType.allCases, id: \.self) { type in
+                        Text(type.rawValue.replacingOccurrences(of: "IOS_", with: "")
+                            .replacingOccurrences(of: "_", with: " ").capitalized)
+                            .tag(type)
+                    }
+                }
+                .disabled(isCreatingProfile)
+
+                TextField("Profile name", text: $profileName)
+                    .disabled(isCreatingProfile)
+
+                if !remoteCertificates.isEmpty {
+                    Section("Certificates") {
+                        ForEach(remoteCertificates.filter {
+                            $0.certificateType == (selectedProfileType == .iOSDevelopment
+                                ? .iOSDevelopment : .iOSDistribution)
+                        }) { certificate in
+                            Toggle(isOn: Binding(
+                                get: { selectedProfileCertificateIDs.contains(certificate.resourceID) },
+                                set: { selected in
+                                    if selected { selectedProfileCertificateIDs.insert(certificate.resourceID) }
+                                    else { selectedProfileCertificateIDs.remove(certificate.resourceID) }
+                                }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(certificate.displayName)
+                                    Text(certificate.serialNumber ?? certificate.resourceID)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if selectedProfileType.requiresDevices {
+                    if remoteDevices.isEmpty {
+                        Text("Load the team's registered devices before creating a Development or Ad Hoc profile.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Section("Devices included in this profile") {
+                            ForEach(remoteDevices) { device in
+                                Toggle(isOn: Binding(
+                                    get: { selectedProfileDeviceIDs.contains(device.id) },
+                                    set: { selected in
+                                        if selected { selectedProfileDeviceIDs.insert(device.id) }
+                                        else { selectedProfileDeviceIDs.remove(device.id) }
+                                    }
+                                )) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(device.name)
+                                        Text(device.udid)
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    Task { await createRemoteProfile() }
+                } label: {
+                    if isCreatingProfile { ProgressView("Creating profile…") }
+                    else { Text("Create and import provisioning profile") }
+                }
+                .disabled(!canUseSavedAPIKey || registeredBundleResourceID == nil
+                    || isCreatingProfile || isLoadingProfileResources
+                    || selectedProfileCertificateIDs.isEmpty
+                    || (selectedProfileType.requiresDevices && selectedProfileDeviceIDs.isEmpty)
+                    || profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                if let profileStatus {
+                    Text(profileStatus)
+                        .font(.footnote)
+                        .foregroundStyle(profileStatus.hasPrefix("Ready") ? Theme.success : Theme.warning)
+                }
+
+                if !remoteProfiles.isEmpty {
+                    Section("Apple profiles") {
+                        ForEach(remoteProfiles) { profile in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(profile.name)
+                                        .font(.subheadline)
+                                    Text("\(profile.profileType.rawValue) · \(profile.profileState)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    if let expiry = profile.expirationDate {
+                                        Text("Expires \(Theme.shortDate(expiry))")
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer()
+                                Button(role: .destructive) {
+                                    pendingRemoteProfileDeletion = profile
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Delete profile \(profile.name)")
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("Provisioning profiles")
+            } footer: {
+                Text("Development and Ad Hoc profiles require an explicit certificate and device set. App Store and In-House profiles do not include devices. Created CMS profiles are verified before being imported into KagiStore.")
+            }
+
             Section {
                 if let session = signingStore.nativeAppleSession,
                     let team = signingStore.nativeAppleTeamIdentifier(for: session) {
@@ -179,6 +314,22 @@ struct AppStoreConnectAPIKeyView: View {
             case .success(let url): importKey(from: url)
             case .failure(let error): status = "The .p8 file could not be imported: \(error.localizedDescription)"
             }
+        }
+        .confirmationDialog(
+            "Delete this provisioning profile from Apple?",
+            isPresented: Binding(
+                get: { pendingRemoteProfileDeletion != nil },
+                set: { if !$0 { pendingRemoteProfileDeletion = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete profile", role: .destructive) {
+                guard let profile = pendingRemoteProfileDeletion else { return }
+                Task { await deleteRemoteProfile(profile) }
+                pendingRemoteProfileDeletion = nil
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Apps using this profile may no longer be refreshable. The local imported profile is retained until you remove it separately.")
         }
         .confirmationDialog(
             "Discard the pending distribution certificate request?",
@@ -300,6 +451,91 @@ struct AppStoreConnectAPIKeyView: View {
             identifierStatus = "Ready: Apple's App Groups capability is enabled for this App ID."
         } catch {
             identifierStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func loadProfileResources() async {
+        isLoadingProfileResources = true
+        defer { isLoadingProfileResources = false }
+        do {
+            let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            async let development = api.certificates(certificateType: .iOSDevelopment)
+            async let distribution = api.certificates(certificateType: .iOSDistribution)
+            async let devices = api.devices(limit: 200)
+            async let profiles = api.profiles(profileType: selectedProfileType, limit: 200)
+            let (devCertificates, distCertificates, loadedDevices, loadedProfiles) =
+                try await (development, distribution, devices, profiles)
+            remoteCertificates = devCertificates + distCertificates
+            remoteDevices = loadedDevices
+            remoteProfiles = loadedProfiles
+            selectedProfileCertificateIDs = Set(
+                selectedProfileCertificateIDs.filter { id in
+                    remoteCertificates.contains(where: { $0.resourceID == id })
+                })
+            selectedProfileDeviceIDs = Set(
+                selectedProfileDeviceIDs.filter { id in
+                    remoteDevices.contains(where: { $0.id == id })
+                })
+            profileStatus = "Ready: Apple's profile resources were loaded."
+        } catch {
+            profileStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func createRemoteProfile() async {
+        guard let registeredBundleResourceID,
+            let session = signingStore.nativeAppleSession,
+            let team = signingStore.nativeAppleTeamIdentifier(for: session)
+        else {
+            profileStatus = "Register an App ID and select a verified Developer Program team first."
+            return
+        }
+        isCreatingProfile = true
+        defer { isCreatingProfile = false }
+        do {
+            let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            let selectedCertificates = remoteCertificates.filter {
+                selectedProfileCertificateIDs.contains($0.resourceID)
+            }
+            let selectedDevices = remoteDevices.filter {
+                selectedProfileDeviceIDs.contains($0.id)
+            }
+            let request = ProfileProvisioner.ProfileRequest(
+                bundleIdentifier: bundleIdentifier,
+                displayName: profileName,
+                deviceUDIDs: selectedDevices.map(\.udid),
+                wildcard: false)
+            let profile = try await ProfileProvisioner.request(
+                request,
+                api: api,
+                bundleIDResourceID: registeredBundleResourceID,
+                certificateResourceIDs: selectedCertificates.map(\.resourceID),
+                deviceResourceIDs: selectedDevices.map(\.id),
+                profileType: selectedProfileType,
+                teamIdentifier: team)
+            signingStore.importProfile(data: profile.rawData)
+            guard signingStore.profiles.contains(where: { $0.uuid == profile.uuid }) else {
+                throw StoreError.preconditionFailed(
+                    "Apple issued a verified profile, but KagiStore could not persist it.")
+            }
+            profileStatus = "Ready: the verified Apple profile was imported into KagiStore."
+            await loadProfileResources()
+        } catch {
+            profileStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func deleteRemoteProfile(_ profile: AppStoreConnectProfile) async {
+        do {
+            let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            try await api.deleteProfile(resourceID: profile.resourceID)
+            remoteProfiles.removeAll { $0.resourceID == profile.resourceID }
+            profileStatus = "Ready: the profile was deleted from Apple. The local copy was retained."
+        } catch {
+            profileStatus = error.localizedDescription
         }
     }
 
