@@ -11,6 +11,13 @@ import XCTest
 #endif
 
 final class CertificateIssuerTests: XCTestCase {
+    func testCSRUsesDERBitStringForSignature() throws {
+        let csr = CertificateIssuer.assembleCSR(
+            info: Data([0x30, 0x00]),
+            signature: Data([0xAA]))
+        XCTAssertTrue(csr.suffix(4).elementsEqual([0x03, 0x02, 0x00, 0xAA]))
+    }
+
     #if canImport(Security)
         func testGeneratedCSRKeysHaveDistinctDeviceOnlyKeychainTags() throws {
             let first = try CertificateIssuer.makeRequest(
