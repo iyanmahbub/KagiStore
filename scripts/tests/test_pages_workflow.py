@@ -42,6 +42,14 @@ class PagesWorkflowTests(unittest.TestCase):
         # validate and deploy both check out the requested ref.
         self.assertEqual(self.text.count("ref: ${{ inputs.ref || github.ref }}"), 2)
 
+
+    def test_route_and_release_regression_changes_trigger_site_validation(self) -> None:
+        for path in ("scripts/check_installation_routes.py",
+                     "scripts/check_release_automation.py",
+                     "scripts/publish_release.py", "scripts/verify_adhoc_ipa.sh",
+                     "scripts/check_repo.py", "scripts/tests/test_*.py"):
+            self.assertIn(path, self.text)
+
     def test_every_branch_can_deploy(self) -> None:
         # A deployable branch is a property of the environment, not of a list in
         # this file: no branch allowlist, and no preview fallback that would

@@ -139,11 +139,14 @@ class PlannerTests(unittest.TestCase):
             self.assertIn(result["method"]["id"], identifiers)
 
     def test_a_route_that_needs_developer_mode_is_refused_when_it_is_off(self) -> None:
-        # A development build cannot run on a device with Developer Mode off, so the
-        # planner must not recommend the Mac route on that answer.
-        result = plan({"goal": "first", "ios": "27", "computer": "macos",
-                       "account": "paid", "devMode": "off"})
-        self.assertNotEqual(result["method"]["id"], "development-build")
+        # The Mac route is explicitly refused when Developer Mode is off.
+        method = next(item for item in methods() if item["id"] == "development-build")
+        script = (
+            "const p = require('./docs/website/assets/route-plan.js');"
+            f"const m = {json.dumps(method)};"
+            "process.stdout.write(p.rejection(m, {goal:'first',ios:'27',computer:'macos',"
+            "account:'paid',appleId:'yes',devMode:'off'}));")
+        self.assertEqual(run(script), "developer-mode")
         with_mode = plan({"goal": "first", "ios": "27", "computer": "macos",
                           "account": "paid", "devMode": "on"})
         self.assertEqual(with_mode["method"]["id"], "development-build")

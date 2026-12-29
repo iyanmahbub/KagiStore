@@ -30,6 +30,12 @@ on:
     paths:
       - "docs/website/**"
       - "scripts/check_pages_artifacts.py"
+      - "scripts/check_installation_routes.py"
+      - "scripts/check_release_automation.py"
+      - "scripts/publish_release.py"
+      - "scripts/verify_adhoc_ipa.sh"
+      - "scripts/check_repo.py"
+      - "scripts/tests/test_*.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
     inputs:
