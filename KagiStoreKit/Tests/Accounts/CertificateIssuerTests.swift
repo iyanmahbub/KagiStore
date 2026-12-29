@@ -11,6 +11,21 @@ import XCTest
 #endif
 
 final class CertificateIssuerTests: XCTestCase {
+    func testCSRInfoUsesValidSubjectRDNsAndImplicitAttributes() throws {
+        let spki = CertificateIssuer.subjectPublicKeyInfo(
+            publicKeyBytes: Data([0x30, 0x00]))
+        let info = CertificateIssuer.certificationRequestInfo(
+            publicKeyDER: spki,
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456")
+
+        XCTAssertNotNil(info.range(of: Data([0x06, 0x03, 0x55, 0x04, 0x03])))
+        XCTAssertNotNil(info.range(of: Data([0x06, 0x03, 0x55, 0x04, 0x0B])))
+        XCTAssertNotNil(info.range(of: Data("Apple Development".utf8)))
+        XCTAssertNotNil(info.range(of: Data("TEAM123456".utf8)))
+        XCTAssertTrue(info.suffix(2).elementsEqual([0xA0, 0x00]))
+    }
+
     func testCSRUsesDERBitStringForSignature() throws {
         let csr = CertificateIssuer.assembleCSR(
             info: Data([0x30, 0x00]),
