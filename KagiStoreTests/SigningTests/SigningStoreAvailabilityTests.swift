@@ -97,6 +97,27 @@ final class SigningStoreAvailabilityTests: XCTestCase {
             first.identities.first?.stableReference)
     }
 
+    func testPendingCSRMetadataPersistsAcrossStoreReload() async throws {
+        let vault = InMemoryCredentialVault()
+        let first = SigningStore(vault: vault)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x03, 0x01, 0x01, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("kagistore.csr.test".utf8))
+
+        try first.savePendingCertificateRequest(request)
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertEqual(restored.pendingCertificateRequest?.csrDER, request.csrDER)
+        XCTAssertEqual(restored.pendingCertificateRequest?.teamIdentifier, request.teamIdentifier)
+        XCTAssertEqual(
+            restored.pendingCertificateRequest?.keychainApplicationTag,
+            request.keychainApplicationTag)
+    }
+
     func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
         let store = makeStore()
         importFixture(into: store)
