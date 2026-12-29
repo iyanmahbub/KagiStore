@@ -52,6 +52,7 @@ This note records the reference-source findings used to close the implementation
 
 - `CertificateIssuerTests`: RSA SubjectPublicKeyInfo, PKCS#10 subject/attributes, BIT STRING signature, PEM envelope and RSA-2048 device-only Keychain key.
 - `AppleDeveloperPortalSessionTests`: account-level team-list route/membership classification and CSR submit plus read-only certificate inventory polling.
+- `AppleDeveloperPortalSessionTests`: device registration reads inventory before writing, normalizes hyphenated UDIDs, and treats an already registered UDID idempotently; malformed App ID inventory and case-insensitive App ID reuse are also covered.
 - `AnisetteGeneratorTests`: stable serial header in v3 and legacy output.
 - `SigningStoreAvailabilityTests`: native-issued certificate metadata encoding and legacy identity-index decoding.
 
