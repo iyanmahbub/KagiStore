@@ -239,6 +239,13 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertIn("A terminal can fetch and inspect files", html)
         self.assertIn("An existing signer and a verified package", html)
 
+
+    def test_wizard_package_handoff_is_gated_by_the_verified_release_registry(self):
+        html = build.render(next(page for page in build.PAGES if page.slug == "wizard"))
+        self.assertIn("data-release-gated-download", html)
+        self.assertIn("data-release-gated-note", html)
+        self.assertIn("data-release-status", html)
+
     def test_the_site_script_only_promotes_verified_artifacts(self):
         script = (SITE_ROOT / "assets" / "site.js").read_text(encoding="utf-8")
         self.assertIn("verifiedIpa", script)

@@ -5285,6 +5285,19 @@ WIZARD = """
       already installed and a verified KagiStore IPA is available. Without either,
       there is no self-install route; the wizard will say so.
     </p>
+    <p data-release-status>
+      Checking the release registry for a verified KagiStore IPA.
+    </p>
+    <p class="button-row">
+      <a class="button primary is-disabled" href="releases.html"
+         data-release-gated-download aria-disabled="true">
+        <span data-release-gated-label>Check package availability</span>
+      </a>
+    </p>
+    <p class="fineprint" data-release-gated-note>
+      A GitHub asset digest alone is not proof of a valid Apple signature or
+      a profile that authorizes installation.
+    </p>
     <div class="grid three">
       <article class="card">
         <h3>1. A signer app signs KagiStore once</h3>
