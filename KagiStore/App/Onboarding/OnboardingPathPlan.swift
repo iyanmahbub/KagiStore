@@ -27,7 +27,7 @@ struct OnboardingPathPlan: Equatable {
 
         var title: String {
             switch self {
-            case .selfPairing: return "Pair from this iPhone"
+            case .selfPairing: return "Automatic pairing status"
             case .pairingFileOrCertificate: return "Pairing record or certificate"
             case .unsupported: return "Not supported on this iOS version"
             }
@@ -37,9 +37,9 @@ struct OnboardingPathPlan: Equatable {
             switch self {
             case .selfPairing:
                 return
-                    "iOS 27 answers the remote-pairing service itself. KagiStore asks the "
-                    + "device for a six-digit code, you type it here, and the app keeps the "
-                    + "pairing record it gets back."
+                    "This iOS version supports the system remote-pairing service, but the live "
+                    + "pairing transport is not connected in this build yet. Use an imported "
+                    + "pairing record or a certificate-only setup path for now."
             case .pairingFileOrCertificate:
                 return
                     "This iOS version does not answer the pairing service, so KagiStore needs "
@@ -142,7 +142,10 @@ struct OnboardingPathPlan: Equatable {
     static func steps(for path: Path) -> [Step] {
         switch path {
         case .selfPairing:
-            return [.welcome, .devicePath, .selfPairing, .transport, .account, .transferServer, .finish]
+            return [
+                .welcome, .devicePath, .selfPairing, .pairingFile, .certificateOnly,
+                .transport, .account, .transferServer, .finish,
+            ]
         case .pairingFileOrCertificate:
             return [
                 .welcome, .devicePath, .pairingFile, .certificateOnly, .transport, .account,
