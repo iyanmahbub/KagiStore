@@ -2010,14 +2010,13 @@ INDEX_BODY = """
       </article>
       <article class="bento-card">
         <span class="bento-icon" aria-hidden="true">&#10003;</span>
-        <h3>Pairing without a computer</h3>
+        <h3>Pairing status</h3>
         <p>
-          On iOS 27 the phone pairs with itself from a six-digit code. Before that, one
-          pairing file made elsewhere is imported and reused. Discovery is a unicast sweep
-          for <code>_remotepairing._tcp</code>, so a hotspot that blocks multicast still
-          answers address by address.
+          Pairing records can be imported, validated and stored. The live
+          RemotePairing/RSD transport is not connected, so no device session,
+          app listing or direct installation is claimed.
         </p>
-        <span class="bento-tag is-live">In this build</span>
+        <span class="bento-tag">Transport pending</span>
       </article>
       <article class="bento-card">
         <span class="bento-icon" aria-hidden="true">&#8644;</span>
