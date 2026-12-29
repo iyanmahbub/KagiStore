@@ -52,7 +52,7 @@ public struct AnisetteGenerator: Sendable {
     public static let defaultServerURL = AnisetteServerCatalog.defaultURL
     /// The migrated app configuration has no repository-feed endpoint contract. Callers may
     /// inject an explicitly configured manifest URL; automatic manifest discovery stays off.
-    public static let serverManifestURL: URL? = nil
+    public static let serverManifestURL: URL? = URL(string: "https://raw.githubusercontent.com/iyanmahbub/KagiStore/dev/docs/website/data/anisette-catalog.json")
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
