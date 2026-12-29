@@ -38,6 +38,8 @@ struct CertificatesView: View {
     @State private var selectedIdentityReference: String?
     /// Rebuilt in a task: the tracker reads and writes defaults.
     @State private var appIDReport: AppIDSlotReport?
+    @State private var profileBundleIdentifier = ""
+    @State private var isProvisioningProfile = false
 
     private enum LifecycleFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -482,12 +484,48 @@ struct CertificatesView: View {
                     .accessibilityIdentifier("certificates.appIDQuota.refresh")
                 }
             }
+            if let portalTeamIdentifier {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Request a development profile")
+                        .font(.caption.weight(.semibold))
+                    TextField("App bundle identifier", text: $profileBundleIdentifier)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                        .accessibilityIdentifier("certificates.profile.bundleIdentifier")
+                    Button {
+                        let bundleID = profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !bundleID.isEmpty, !isProvisioningProfile else { return }
+                        isProvisioningProfile = true
+                        Task {
+                            _ = await signingStore.provisionDevelopmentProfile(
+                                bundleIdentifier: bundleID,
+                                displayName: bundleID,
+                                teamIdentifier: portalTeamIdentifier)
+                            isProvisioningProfile = false
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isProvisioningProfile { ProgressView().controlSize(.small) }
+                            Text(isProvisioningProfile ? "Requesting…" : "Download profile")
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .disabled(isProvisioningProfile || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("certificates.profile.request")
+                }
+            } else {
+                Text("Verify a Developer Program Team ID for the active native Apple Account before requesting a profile.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
     /// The team a portal read would use: the selected account's preferred team.
     private var portalTeamIdentifier: String? {
-        signingStore.account?.preferredTeamIdentifier
+        guard let session = signingStore.nativeAppleSession else { return nil }
+        return signingStore.nativeAppleTeamIdentifier(for: session)
     }
 
     @MainActor
