@@ -847,7 +847,7 @@ struct CertificatesView: View {
                             Label("Assign groups to App ID…", systemImage: "rectangle.3.group")
                                 .font(.caption.weight(.semibold))
                         }
-                        .disabled(signingStore.isRefreshingPortalUsage || isLoadingAppGroupAssignment || signingStore.portalAppGroups.isEmpty)
+                        .disabled(signingStore.isRefreshingPortalUsage || isLoadingAppGroupAssignment)
                         .accessibilityIdentifier("certificates.appGroups.assign")
                     }
                 }
