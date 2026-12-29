@@ -135,6 +135,42 @@ public struct AppStoreConnectBundleIDCapability: Sendable, Equatable, Identifiab
     }
 }
 
+/// iOS signing certificate types supported by the App Store Connect API.
+public enum AppStoreConnectCertificateType: String, Sendable, CaseIterable {
+    case iOSDevelopment = "IOS_DEVELOPMENT"
+    case iOSDistribution = "IOS_DISTRIBUTION"
+}
+
+/// A certificate resource returned by App Store Connect. Certificate content
+/// is public X.509 data; the matching private key remains in the local Keychain.
+public struct AppStoreConnectCertificate: Sendable, Equatable, Identifiable {
+    public let resourceID: String
+    public let certificateType: AppStoreConnectCertificateType
+    public let name: String
+    public let displayName: String
+    public let serialNumber: String?
+    public let platform: String?
+    public let expirationDate: Date?
+    public let certificateContent: Data?
+
+    public var id: String { resourceID }
+
+    public init(
+        resourceID: String, certificateType: AppStoreConnectCertificateType,
+        name: String, displayName: String, serialNumber: String?,
+        platform: String?, expirationDate: Date?, certificateContent: Data?
+    ) {
+        self.resourceID = resourceID
+        self.certificateType = certificateType
+        self.name = name
+        self.displayName = displayName
+        self.serialNumber = serialNumber
+        self.platform = platform
+        self.expirationDate = expirationDate
+        self.certificateContent = certificateContent
+    }
+}
+
 /// Provisioning profile types exposed by Apple's documented App Store Connect API.
 public enum AppStoreConnectProfileType: String, Sendable, CaseIterable {
     case iOSDevelopment = "IOS_APP_DEVELOPMENT"
@@ -178,6 +214,7 @@ public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
     case invalidBundleIdentifier
     case invalidResourceIdentifier
     case invalidProfile
+    case invalidCertificate
     case malformedResponse
     case httpStatus(Int)
 
@@ -195,6 +232,8 @@ public enum AppStoreConnectAPIError: Error, LocalizedError, Equatable {
             "App Store Connect returned an invalid resource identifier."
         case .invalidProfile:
             "The provisioning profile request is invalid or Apple returned incomplete profile data."
+        case .invalidCertificate:
+            "The certificate request is invalid or Apple returned incomplete certificate data."
         case .malformedResponse:
             "App Store Connect returned an unreadable response."
         case .httpStatus(let status):
@@ -429,6 +468,100 @@ public struct AppStoreConnectAPI: Sendable {
             let items = root["data"] as? [[String: Any]]
         else { throw AppStoreConnectAPIError.malformedResponse }
         return items.compactMap(Self.decodeCapability)
+    }
+
+    /// Lists iOS development or distribution certificates, including the
+    /// public DER payload when Apple returns it.
+    public func certificates(
+        certificateType: AppStoreConnectCertificateType? = nil,
+        limit: Int = 200
+    ) async throws -> [AppStoreConnectCertificate] {
+        let boundedLimit = min(max(limit, 1), 200)
+        var query = [("limit", String(boundedLimit))]
+        if let certificateType {
+            query.append(("filter[certificateType]", certificateType.rawValue))
+        }
+        query.append(("fields[certificates]", "name,certificateType,displayName,serialNumber,platform,expirationDate,certificateContent"))
+        let data = try await request(path: "/v1/certificates", query: query, method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let items = root["data"] as? [[String: Any]]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return try items.map(Self.decodeCertificate)
+    }
+
+    /// Creates an iOS development or distribution certificate from a
+    /// caller-generated PKCS#10 CSR. The private key is never sent to Apple.
+    @discardableResult
+    public func createCertificate(
+        certificateType: AppStoreConnectCertificateType,
+        csrDER: Data
+    ) async throws -> AppStoreConnectCertificate {
+        guard !csrDER.isEmpty, csrDER.count <= 64 * 1_024 else {
+            throw AppStoreConnectAPIError.invalidCertificate
+        }
+        let body: [String: Any] = [
+            "data": [
+                "type": "certificates",
+                "attributes": [
+                    "certificateType": certificateType.rawValue,
+                    "csrContent": csrDER.base64EncodedString(),
+                ],
+            ]
+        ]
+        let data = try await request(
+            path: "/v1/certificates", query: [], method: "POST",
+            body: try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys]))
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let item = root["data"] as? [String: Any]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return try Self.decodeCertificate(item)
+    }
+
+    /// Revokes a certificate at Apple. Callers must obtain explicit user
+    /// confirmation because profiles referencing it may stop being usable.
+    public func revokeCertificate(resourceID: String) async throws {
+        guard Self.isSafeResourceIdentifier(resourceID) else {
+            throw AppStoreConnectAPIError.invalidResourceIdentifier
+        }
+        _ = try await request(path: "/v1/certificates/\(resourceID)", query: [], method: "DELETE")
+    }
+
+    private static func decodeCertificate(_ item: [String: Any]) throws -> AppStoreConnectCertificate {
+        guard item["type"] as? String == "certificates",
+            let id = item["id"] as? String, isSafeResourceIdentifier(id),
+            let attributes = item["attributes"] as? [String: Any],
+            let rawType = attributes["certificateType"] as? String,
+            let certificateType = AppStoreConnectCertificateType(rawValue: rawType),
+            let name = attributes["name"] as? String,
+            let displayName = attributes["displayName"] as? String
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        let expirationDate: Date?
+        if let rawDate = attributes["expirationDate"] as? String {
+            let formatter = ISO8601DateFormatter()
+            expirationDate = formatter.date(from: rawDate)
+                ?? {
+                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                    return formatter.date(from: rawDate)
+                }()
+            if expirationDate == nil { throw AppStoreConnectAPIError.malformedResponse }
+        } else {
+            expirationDate = nil
+        }
+        let certificateContent: Data?
+        if let encoded = attributes["certificateContent"] as? String {
+            guard let decoded = Data(base64Encoded: encoded), !decoded.isEmpty,
+                decoded.count <= 2 * 1_024 * 1_024
+            else { throw AppStoreConnectAPIError.malformedResponse }
+            certificateContent = decoded
+        } else {
+            certificateContent = nil
+        }
+        return AppStoreConnectCertificate(
+            resourceID: id, certificateType: certificateType,
+            name: name, displayName: displayName,
+            serialNumber: attributes["serialNumber"] as? String,
+            platform: attributes["platform"] as? String,
+            expirationDate: expirationDate, certificateContent: certificateContent)
     }
 
     /// Lists one bounded page of profiles. A full page is not represented as a
