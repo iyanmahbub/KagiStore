@@ -864,93 +864,6 @@ INSTALL_STEPS = """
           <strong>Clash Mi</strong> or <strong>WireGuard</strong> carries the loopback
           bridge from <code>127.0.0.1:51820</code> to <code>10.7.0.1:49152</code>.
         </p>
-""" + STORE_ROW + """
-        <p class="cta-row">
-          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
-          <a class="button small ghost" href="Loopback.conf" download>Download Loopback.conf</a>
-          <a class="button small ghost" href="loopback.yaml" download>Download loopback.yaml</a>
-        </p>
-        <p class="fineprint">
-          The one-tap link names the profile <em>KagiStore Loopback</em> and never
-          overwrites one you already have. Full detail on
-          <a href="loopback.html">the loopback page</a>.
-        </p>
-      </li>
-      <li>
-        <h3 data-i18n="step2Title" data-i18n-fallback="Turn on Developer Mode">Turn on Developer Mode</h3>
-        <p class="path-pill">
-          <span class="path-step">Settings</span>
-          <span class="path-arrow">&rsaquo;</span>
-          <span class="path-step">Privacy &amp; Security</span>
-          <span class="path-arrow">&rsaquo;</span>
-          <span class="path-step">Developer Mode</span>
-          <span class="path-arrow">&rarr; on &rarr; restart</span>
-        </p>
-        <p>
-          iOS asks for a restart before it grants the entitlement. On iOS 27 and later
-          the switch appears by itself once pairing starts, so you may only need to
-          confirm it.
-        </p>
-      </li>
-      <li>
-        <h3>Run kagiboot in a-Shell mini</h3>
-        <p>Paste this line, press return, and keep the terminal open:</p>
-        <pre class="code"><code id="install-primary-command">curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh</code></pre>
-        <p class="cta-row">
-          <button class="button small primary" type="button" data-copy-target="#install-primary-command">Copy the command</button>
-          <a class="button small ghost" href="kagiboot/install.sh">Read install.sh first</a>
-        </p>
-        <p class="fineprint">
-          If the site cannot be reached from your network, the same script is served
-          from the repository. This is the mirror, not a second installer:
-        </p>
-        <pre class="code"><code id="install-mirror-command">curl -fsSL https://raw.githubusercontent.com/iyanmahbub/KagiStore/arena/a12cfe26-kagistore/scripts/bootstrap/install.sh | sh</code></pre>
-        <p class="cta-row">
-          <button class="button small ghost" type="button" data-copy-target="#install-mirror-command">Copy the mirror command</button>
-        </p>
-        <p>The console answers the questions this step asks:</p>
-        <ul class="checks">
-          <li>A six-digit code in picture-in-picture — type it when KagiStore asks.</li>
-          <li>Your Apple ID, entered inside KagiStore. It talks to Apple directly.</li>
-          <li>The package this console measured, signed once and installed.</li>
-        </ul>
-        <h4>Command reference</h4>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr><th scope="col">Flag</th><th scope="col">What it does</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row"><code>--check</code></th><td>Reports the runtime and the console address, then exits without downloading anything.</td></tr>
-              <tr><th scope="row"><code>--ipa FILE</code></th><td>Uses a package already on the device instead of downloading one.</td></tr>
-              <tr><th scope="row"><code>--ipa-url URL</code></th><td>Downloads the package from a direct https address — useful when there is no release asset yet.</td></tr>
-              <tr><th scope="row"><code>--port 8848</code></th><td>Moves the console to another loopback port.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </li>
-      <li>
-        <h3>Trust the developer, then open KagiStore</h3>
-        <p class="path-pill">
-          <span class="path-step">Settings</span>
-          <span class="path-arrow">&rsaquo;</span>
-          <span class="path-step">General</span>
-          <span class="path-arrow">&rsaquo;</span>
-          <span class="path-step">VPN &amp; Device Management</span>
-          <span class="path-arrow">&rarr; Trust &rarr; Open</span>
-        </p>
-        <p>
-          The entry is named after the certificate Apple issued to you, not after this
-          project. After trusting it, open KagiStore from the Home Screen.
-        </p>
-        <p class="fineprint">
-          If the entry is missing, the signature did not complete — the number in
-          <a href="help.html">Help</a> names the reason.
-        </p>
-      </li>
-    </ol>
-  </div>
-</section>
 """
 
 INSTALL_STEP_HUB = """
@@ -3669,8 +3582,8 @@ def compatibility_body() -> str:
   <div class="shell">
     <h2>The build</h2>
     <dl class="method-facts">
-      <dt>Minimum iOS</dt><dd>17.0</dd>
-      <dt>On-device signing minimum</dt><dd>17.4</dd>
+      <dt>Minimum iOS</dt><dd>17.0+ (app runtime)</dd>
+      <dt>On-device signing minimum</dt><dd>17.4+</dd>
       <dt>Devices</dt><dd>iPhone and iPad</dd>
       <dt>Profile expiry warning</dt><dd>7 days before expiry</dd>
       <dt>Verified iOS versions</dt><dd>No recorded run. Nothing in this build has been marked verified on an iOS version, so the page lists none.</dd>
@@ -4989,7 +4902,7 @@ INSTALL_GUIDE = """
     <h2>Where your iOS version puts you</h2>
     <p class="section-lead">
       A pairing record is a credential, not a signing identity. iOS 27 exposes a
-      remote-pairing service, but KagiStore's live pairing transport is not connected
+      remote-pairing service, but KagiStore's live remote-pairing transport is not connected
       in this build. An imported record does not prove a live device connection.
     </p>
     <div class="table-wrap">
@@ -5040,9 +4953,9 @@ INSTALL_GUIDE = """
     <p class="eyebrow">First installation</p>
     <h2>What must be in place before KagiStore can install</h2>
     <p class="section-lead">
-      iOS will not install an unsigned IPA, and KagiStore cannot install itself.
-      A first install needs either a signing app already on the iPhone with a trusted
-      KagiStore IPA, or a computer-based signing route.
+      First install needs a signer or computer: iOS will not install an unsigned IPA,
+      and KagiStore cannot install itself. Use an existing on-device signer with a
+      trusted KagiStore IPA, or a supported computer-based signing route.
     </p>
     <div class="grid three">
       <article class="card">
@@ -5259,7 +5172,8 @@ INSTALL_GUIDE = """
         <p>
           The app's local UDP responder listens at <code>127.0.0.1:51820</code>.
           It performs a local Noise handshake self-test and reflects packets to itself;
-          it does not forward traffic to a second device or provide RemotePairing/RSD.
+          there is no forwarding or outbound connection to another device, and no
+          RemotePairing/RSD transport.
         </p>
         <p>
           Starting a profile or seeing a local listener is not proof of a device
@@ -5276,8 +5190,9 @@ INSTALL_GUIDE = """
           connected in this build.
         </p>
         <p>
-          Mobile data, a hotspot, or a loopback profile does not change that limit.
-          Do not treat a stored pairing record as a connected device.
+          Direct link and authenticated device discovery are not available in this
+          build. Mobile data, a hotspot, or a loopback profile does not change that
+          limit; do not treat a stored pairing record as a connected device.
         </p>
       </details>
       <details>
