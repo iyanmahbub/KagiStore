@@ -1,0 +1,64 @@
+# Phase 3 — Unified Signing Engine: reference evidence and implementation map
+
+This record covers the 14 KagiStore signing reference repositories previously selected by the project. Their workflows and engineering lessons inform KagiStore's own design; no third-party implementation code is copied or adapted. The implementation remains KagiStore-owned and uses Apple platform APIs and independently authored code.
+
+## Reference snapshots
+
+The SHAs below are the recorded repository tree snapshots used by the earlier source-evidence pass. They are retained so the review can be reproduced against the same source state.
+
+| Reference | Tree SHA | Phase 3 review focus |
+| --- | --- | --- |
+| BariStore | `068828d45fb95052b9afba6e83bc3da55b6a2e5e` | Bundle staging, certificate/private-key association, code-signing orchestration, ZIP output and signing tests. |
+| SideInstaller | `2a805e1c0082d5e759e549acdfb5a8d9def2cd5c` | Mach-O editing, code-signature tests, entitlements, tweak injection, certificate/profile handling and nested bundle workflows. |
+| AltLoad | `62a0a5f483a3405fbedbd679057c44ecc85ec859` | Rust signing/Mach-O core, entitlement preparation, certificate selection and app-side signing integration. |
+| iLoaderX | `37b6bf720ff2facd875ed1e162f078c781339dc9` | Mach-O editor, signing teams, certificate/profile UI, tweak injector and code-signature regression tests. |
+| Feather | `dcd33d8483120d6c59cf20add4993e9920c39226` | Signing workflow, certificate inspection, dylib/framework selection and user-configurable signing options. |
+| RyukSign | `ab42e0b7d726de95a8e51cd0926a1fc25a399aa9` | Signing orchestration, batch signing, presets, tweak lifecycle, signing logs and certificate status. |
+| Ksign | `c14dedc0c9dadb669021cce83435b14f781b8412` | Signing handler, certificate storage, Mach-O utilities, tweak/framework management and package output. |
+| KorSign | `f20892f43177476ef769b2ac76fc038f87d963ec` | Signing and archive-preparation gates, install-state integration, certificate storage and signing diagnostics. |
+| Odysseus | `6ec6d6062ed6ccc3460fdb6b16323c03dbcc4cbd` | Signing/authentication boundaries and the implications of its separately licensed components. |
+| SignOs | `a424b3542590ebab0ec46f6bfaf458556f2b11cb` | Signing handler, Mach-O utilities, certificate reader, tweak/framework options and signing configuration. |
+| Quill | `7bb3257c0c241fe45172be82fcc3d92c46e10cc8` | Signing handler, Mach-O utilities, extension signing, tweak handling, entitlements reporting and signing history. |
+| NexStore | `d4c7fc15cf187de1f0704ed6d23b36236e614a16` | Signing handler, certificate status, Mach-O utilities, tweak/framework options and profile/certificate UX. |
+| DefianceSign | `f56aae30baab1cf32e8d78e29446af5212aa9668` | Signing and certificate storage, Mach-O utilities, archive preparation and shared signing workflow behavior. |
+| SayoSign | `69fb936b56992dc6d287c0fce56408de76374344` | Low-level CMS, Mach-O and signing core; Apple account/certificate interaction and signing tests. |
+
+## Cross-source engineering conclusions
+
+1. **One explicit request contract.** Signing inputs, selected identity, profile assignments, device scope, entitlement overrides, package edits, injections and progress reporting must travel together. KagiStore's `SigningRequest` is the shared contract.
+2. **Capability negotiation before mutation.** A backend must declare what it can perform. Unsupported work must be rejected before the archive is modified; backend names alone are not capability evidence.
+3. **Nested code is not optional.** Framework binaries, extension executables, helper Mach-O files and loose images need deterministic discovery and deepest-first signing. Extension and companion app bundles need their own authorization profile.
+4. **Profile authorization is cryptographic.** Team, App ID, certificate membership, device scope, entitlements, CMS trust and validity must agree. A plist that merely parses is not a signing authorization.
+5. **The signature is a structured object.** Mach-O load commands, FAT slices, CodeDirectory page hashes, special slots, DER/XML entitlements, requirements, CMS signer binding and resource seals must be checked independently.
+6. **Resource sealing is a package-wide invariant.** `_CodeSignature/CodeResources` must represent the staged resource set exactly, with safe path and symlink handling and bounded resource reads.
+7. **A failed write is not a fallback opportunity.** A second signer must never run against a package that may already have been mutated by the first signer. Fallback is safe only after a typed pre-execution rejection.
+8. **Diagnostics must preserve provenance.** Record requested backend, actual backend, failed stage, capability rejection and verification result without leaking private keys, passwords, raw account identifiers or UDIDs.
+
+## KagiStore implementation map
+
+| Phase 3 area | KagiStore implementation | State |
+| --- | --- | --- |
+| Unified request/configuration | `SigningRequest`, `SigningConfiguration`, `SigningCapabilities` | Implemented; platform validation pending |
+| Native / Standard / Core | `NativeSigner`, `StandardSigner`, `CoreSigner` | Implemented; real Apple signing acceptance not device-verified |
+| Auto routing | `AutoSigningPlan`, `AutoSigner`, `SignerSelector` | Implemented; fallback boundary hardened in this change |
+| Preflight authorization | `SigningEligibility`, `ProfileValidator`, `CertificateProvider`, `EntitlementsPolicy` | Implemented; live Apple/OCSP behavior not device-verified |
+| Nested bundle planning | `EmbeddedBinaryPlan`, `BundleSigningSupport`, per-target profile assignments | Implemented; device acceptance pending |
+| Mach-O / CodeDirectory | `MachOImage`, `MachOFatImage`, `CodeSignatureBuilder`, `SignatureVerifier` | Implemented; Xcode tests not run |
+| Resource seal | `CodeResourcesBuilder`, `CodeResourcesVerifier` | Implemented; archive fixture coverage exists, tests not run |
+| Output integrity | staged output commit, structural verification, deep signature verification | Implemented; production IPA acceptance pending |
+| Signing reports/history | `SigningReport`, `SigningHistoryRecord`, progress and failure diagnostics | Implemented; UX/device validation pending |
+| Recovery | certificate health/self-healing and actionable failure guidance | Implemented; requires fresh verified revocation evidence |
+
+## Changes made in this Phase 3 pass
+
+- Auto signing now falls back only when a candidate returns a typed `SigningRunFailure` with no executed backend. An unclassified error is treated as terminal because the package mutation state is unknown.
+- The generic signing-pipeline router now follows the same rule. Its explicit fallback option no longer retries another signer after an arbitrary runtime, signing, authorization or verification failure.
+- Added regression tests for both sides of that boundary: unclassified failure stops the chain; explicit pre-execution rejection may continue to the next capable backend.
+- Corrected the PKCS#12 diagnostic key-type branch so EC private keys are recognized as EC rather than being compared against the RSA key type twice.
+
+## Explicit non-claims
+
+- No third-party source code was copied or adapted.
+- These source snapshots are evidence for behavior and design comparison, not proof that every file in every repository was exhaustively reviewed.
+- The Swift/XCTest suite, Xcode build, physical-device signing/install and Apple-side acceptance have not been run in this remote-only pass. Tests are authored, not reported as passing.
+- A generated signature that passes KagiStore's own verifier is not a guarantee that iOS will accept or launch the IPA. That final claim requires real-device validation.
