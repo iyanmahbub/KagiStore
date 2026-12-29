@@ -64,6 +64,75 @@ final class AutoSigningPlanTests: XCTestCase {
                 required: SigningCapabilities(rawValue: 1 << 30)))
     }
 
+    func testAutoDoesNotRetryAnUnclassifiedRuntimeFailure() async {
+        actor Calls {
+            var values: [SigningBackendSelection] = []
+            func add(_ value: SigningBackendSelection) { values.append(value) }
+            func snapshot() -> [SigningBackendSelection] { values }
+        }
+        let calls = Calls()
+        let result = SigningResult(
+            outputURL: URL(fileURLWithPath: "/tmp/auto-router-test.ipa"),
+            bundleIdentifier: "com.example.auto",
+            signedImageCount: 1,
+            profileUUID: "profile",
+            duration: 0)
+        let plan = AutoSigningPlan(
+            backend: .native,
+            chain: [.native, .core, .standard],
+            required: .baseline,
+            reasons: [])
+        do {
+            _ = try await AutoSigner.execute(plan: plan) { backend in
+                await calls.add(backend)
+                if backend == .native {
+                    throw StoreError.signingFailed("ambiguous execution failure")
+                }
+                return result
+            }
+            XCTFail("An unclassified failure must be terminal")
+        } catch let failure as SigningRunFailure {
+            XCTAssertEqual(failure.executedBackend, .native)
+            XCTAssertEqual(failure.attemptedBackends, [.auto, .native])
+        } catch {
+            XCTFail("Unexpected error: \\(error)")
+        }
+        let attempted = await calls.snapshot()
+        XCTAssertEqual(attempted, [.native])
+    }
+
+    func testAutoContinuesOnlyAfterExplicitPreExecutionRejection() async throws {
+        actor Calls {
+            var values: [SigningBackendSelection] = []
+            func add(_ value: SigningBackendSelection) { values.append(value) }
+            func snapshot() -> [SigningBackendSelection] { values }
+        }
+        let calls = Calls()
+        let result = SigningResult(
+            outputURL: URL(fileURLWithPath: "/tmp/auto-router-test.ipa"),
+            bundleIdentifier: "com.example.auto",
+            signedImageCount: 1,
+            profileUUID: "profile",
+            duration: 0)
+        let plan = AutoSigningPlan(
+            backend: .native,
+            chain: [.native, .core, .standard],
+            required: .baseline,
+            reasons: [])
+        let execution = try await AutoSigner.execute(plan: plan) { backend in
+            await calls.add(backend)
+            if backend == .native {
+                throw SigningRunFailure(
+                    attemptedBackends: [.native],
+                    failures: ["capability negotiation rejected before execution"])
+            }
+            return result
+        }
+        XCTAssertEqual(execution.backend, .core)
+        let attempted = await calls.snapshot()
+        XCTAssertEqual(attempted, [.native, .core])
+    }
+
     func testEverySelectionHasAUserFacingSummary() {
         for selection in SigningBackendSelection.allCases {
             XCTAssertFalse(selection.summary.isEmpty, selection.rawValue)
