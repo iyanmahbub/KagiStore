@@ -271,19 +271,21 @@ final class DeviceTransportRouterTests: XCTestCase {
         XCTAssertEqual(decision.primary, .personalHotspot)
     }
 
-    func testTheLoopbackBridgeIsTheFallbackNotTheFirstChoice() {
+    func testLocalLoopbackResponderIsNeverOfferedAsDeviceTransport() {
         let decision = DeviceTransportRouter.route(
             .init(linkState: .ready(udid: "device"), loopbackProxyRunning: true))
-        XCTAssertEqual(decision.ordered, [.directWiFi, .loopbackProxy(.clash)])
+        XCTAssertEqual(decision.ordered, [.directWiFi])
+        XCTAssertTrue(decision.refusals.contains(.loopbackProxyNotAuthenticated))
+        XCTAssertFalse(decision.ordered.contains(.loopbackProxy(.clash)))
     }
 
-    func testWithoutASessionOnlyTheBridgeRemains() {
+    func testWithoutASessionALocalResponderDoesNotBecomeAnInstallRoute() {
         let decision = DeviceTransportRouter.route(
             .init(linkState: .disconnected, loopbackProxyRunning: true))
-        XCTAssertEqual(decision.primary, .loopbackProxy(.clash))
-        XCTAssertTrue(
-            decision.refusals.contains(.noAuthenticatedSession),
-            "the missing session is still explained: \(decision.refusals)")
+        XCTAssertNil(decision.primary)
+        XCTAssertTrue(decision.isEmpty)
+        XCTAssertTrue(decision.refusals.contains(.noAuthenticatedSession))
+        XCTAssertTrue(decision.refusals.contains(.loopbackProxyNotAuthenticated))
     }
 
     func testALocalServerIsOnlyOfferedForACertificateOnlyInstall() {
@@ -322,6 +324,7 @@ final class DeviceTransportRouterTests: XCTestCase {
             DeviceTransportRouter.Refusal.noAuthenticatedSession,
             .linkReported("x"),
             .loopbackProxyNotRunning,
+            .loopbackProxyNotAuthenticated,
             .localServerNotRunning,
             .localServerUntrusted,
             .installRequiresAuthenticatedSession,
@@ -352,7 +355,7 @@ final class DeviceTransportRouterTests: XCTestCase {
         XCTAssertTrue(text.contains("ListenPort = 51820"), text)
     }
 
-    func testTheClashFileIsAYAMLWithTheBridgeUpstream() {
+    func testTheClashFileIsATemplateForAnUnimplementedUpstream() {
         let text = LoopbackProxy.standard(.clash).configurationText()
         XCTAssertTrue(text.contains("mixed-port: 51820"), text)
         XCTAssertTrue(text.contains("bind-address: 127.0.0.1"), text)
@@ -360,6 +363,7 @@ final class DeviceTransportRouterTests: XCTestCase {
         XCTAssertTrue(
             text.contains("server: \(LoopbackTunnel.targetAddress)"), text)
         XCTAssertTrue(text.contains("port: \(LoopbackTunnel.servicePort)"), text)
+        XCTAssertFalse(DeviceTransportRouter.Route.loopbackProxy(.clash).canInstallSignedPackage)
     }
 
     func testTheHandoffURLIsAnItmsServicesManifest() {
