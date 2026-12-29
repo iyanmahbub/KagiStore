@@ -105,10 +105,10 @@
         <span class="release-state" data-hero-release-state>Unverified</span>
       </p>
       <h1>Your sources, your certificates, <span class="grad">your device</span>.</h1>
-      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog, signs packages with the certificate you control, and installs on the iPhone itself — no subscription, no account of ours in the middle, no computer needed on iOS 27 or later.">
-        KagiStore merges the app feeds you choose into one catalog, signs packages with
-        the certificate you control, and installs on the iPhone itself — no subscription,
-        no account of ours in the middle, no computer needed on iOS 27 or later.
+      <p class="lead" data-i18n="heroLead" data-i18n-fallback="KagiStore merges the app feeds you choose into one catalog and signs packages with an identity you control. First installation still needs a valid signing route: a computer or a signing app already installed on the iPhone.">
+        KagiStore merges the app feeds you choose into one catalog and signs packages with
+        an identity you control. First installation still needs a valid signing route:
+        a computer or a signing app already installed on the iPhone.
       </p>
       <div class="hero-actions cta-row">
         <a class="button primary" href="#install" data-i18n="ctaInstall" data-i18n-fallback="Install on iPhone">Install on iPhone</a>
@@ -122,7 +122,7 @@
       </p>
       <ul class="hero-chips">
         <li class="hero-chip" data-i18n="chipBackends" data-i18n-fallback="4 signing backends"><strong>4</strong> signing backends</li>
-        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="0 computers needed on iOS 27"><strong>0</strong> computers needed on iOS 27</li>
+        <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="First install needs a signer or computer">First install needs a signer or computer</li>
         <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="iOS 17.4 and later">iOS <strong>17.4</strong> and later</li>
         <li class="hero-chip" data-i18n="chipVault" data-i18n-fallback="on-device AES-256 vault">on-device AES-256 vault</li>
       </ul>
@@ -154,7 +154,7 @@
         <button class="phone-tab" type="button" role="tab" id="phone-tab-backends"
           aria-controls="phone-panel-backends" aria-selected="false" tabindex="-1" data-phone-stage="backends">Signing Backends</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-pairing"
-          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">No-PC Pairing</button>
+          aria-controls="phone-panel-pairing" aria-selected="false" tabindex="-1" data-phone-stage="pairing">Pairing status</button>
         <button class="phone-tab" type="button" role="tab" id="phone-tab-library"
           aria-controls="phone-panel-library" aria-selected="false" tabindex="-1" data-phone-stage="library">Library</button>
       </div>
@@ -172,7 +172,7 @@
               width="320" height="640" decoding="async">
             <img id="phone-panel-pairing" data-phone-panel="pairing" role="tabpanel" hidden
               aria-labelledby="phone-tab-pairing"
-              src="assets/showcase/pairing.svg" alt="Pairing without a computer: a six-digit code on the device."
+              src="assets/showcase/pairing.svg" alt="Pairing record import and connection status; live transport is not available in this build."
               width="320" height="640" decoding="async">
             <img id="phone-panel-library" data-phone-panel="library" role="tabpanel" hidden
               aria-labelledby="phone-tab-library"
@@ -232,31 +232,31 @@
     <p class="eyebrow">Compatibility</p>
     <h2>Where your iOS version puts you</h2>
     <p class="section-lead">
-      Pairing needs a trust file. iOS 27 and later can produce it on the device;
-      earlier releases need it once from a computer. Nothing below changes what
-      the app does — only how the first pairing starts.
+      A pairing record is a credential, not a signing identity. iOS 27 exposes a
+      remote-pairing service, but KagiStore's live pairing transport is not connected
+      in this build. An imported record does not prove a live device connection.
     </p>
     <div class="table-wrap">
       <table class="table">
-        <caption>First-time pairing by iOS release</caption>
+        <caption>Pairing support by iOS release</caption>
         <thead>
           <tr><th scope="col">iOS release</th><th scope="col">What you need</th><th scope="col">What the app does</th></tr>
         </thead>
         <tbody>
           <tr>
             <th scope="row">iOS 27 and later</th>
-            <td>Fully on-device. No computer at any point; pairing happens here.</td>
-            <td>Asks iOS for a pairing record, imports it, and signs and installs in the same pass.</td>
+            <td>The system service exists, but KagiStore's live pairing transport is not connected.</td>
+            <td>No self-pairing or installation is claimed in this build.</td>
           </tr>
           <tr>
             <th scope="row">iOS 26.4 – 26.x</th>
-            <td>One remote pairing file, created once on a computer or by a shell app.</td>
-            <td>Imports the file, then signs and installs on the device from then on.</td>
+            <td>A remote-pairing record may be imported from a supported tool.</td>
+            <td>Import validation is available; live device transport is not yet available.</td>
           </tr>
           <tr>
             <th scope="row">iOS 17.4 – 26.3</th>
-            <td>One lockdown pairing file from a computer, created once.</td>
-            <td>Imports the <code>.mobiledevicepairing</code> file through the same gate and installs on the device.</td>
+            <td>A lockdown pairing record created by a supported computer tool.</td>
+            <td>Import validation is available; live device transport is not yet available.</td>
           </tr>
           <tr>
             <th scope="row">Earlier than iOS 17.4</th>
@@ -267,9 +267,8 @@
       </table>
     </div>
     <p class="fineprint">
-      A pairing file is a credential. KagiStore accepts one from a link, a file
-      import or a paste, shows you what it is, and waits for your confirmation
-      before it changes anything.
+      A pairing file is a credential. Importing it stores and validates the record;
+      it does not mean KagiStore has connected to the device or installed an app.
     </p>
   </div>
 </section>
@@ -277,123 +276,89 @@
 <span class="section-anchor" id="install"></span>
 <section class="section" id="steps">
   <div class="shell">
-    <p class="eyebrow">Installation</p>
-    <h2 data-i18n="installTitle" data-i18n-fallback="Four steps, no computer">Four steps, no computer</h2>
+    <p class="eyebrow">First installation</p>
+    <h2>What must be in place before KagiStore can install</h2>
     <p class="section-lead">
-      On iOS 27 this is the whole procedure. On earlier releases, step 1 also
-      creates the pairing file a computer would otherwise have made.
+      iOS will not install an unsigned IPA, and KagiStore cannot install itself.
+      A first install needs either a signing app already on the iPhone with a trusted
+      KagiStore IPA, or a computer-based signing route.
     </p>
-    <div class="ios-switch" role="group" aria-label="Your iOS version" data-ios-advice-buttons>
-      <button class="segment" type="button" data-ios-band="27" aria-pressed="true"
-        data-advice="iOS 27 or later: nothing here needs a second device. The phone asks iOS for its own pairing record, and every step below happens on the phone.">iOS 27+</button>
-      <button class="segment" type="button" data-ios-band="26" aria-pressed="false"
-        data-advice="iOS 26.4 to 26.x: make one remote pairing file first, on a computer or from a shell app, and import it here. Everything after that is on the phone.">iOS 26.4 – 26.x</button>
-      <button class="segment" type="button" data-ios-band="17" aria-pressed="false"
-        data-advice="iOS 17.4 to 26.3: import a lockdown pairing record once, made on a computer, through the same gate. Signing and installing then stay on the phone.">iOS 17.4 – 26.3</button>
-      <button class="segment" type="button" data-ios-band="old" aria-pressed="false"
-        data-advice="Earlier than iOS 17.4: this build refuses before it starts, because the APIs it needs do not exist on that release.">Below 17.4</button>
+    <div class="grid three">
+      <article class="card">
+        <h3>iPhone only: existing signer</h3>
+        <p>
+          A signing app must already be installed and configured with your Apple ID,
+          and you must have a trusted KagiStore IPA. The signer performs the first
+          signature and installation; KagiStore takes over only after it launches.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Mac + free Apple ID</h3>
+        <p>
+          Build KagiStore with Xcode, select your Personal Team, enable Developer Mode,
+          and run it on the connected iPhone. A free development profile lasts seven
+          days and must be renewed.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Paid team + computer</h3>
+        <p>
+          Ad Hoc OTA needs a registered device UDID, a matching Apple Distribution
+          identity and profile, and an HTTPS package/manifest host. TestFlight needs
+          a paid membership, a Mac/Xcode upload and a processed build.
+        </p>
+      </article>
     </div>
-    <p class="ios-advice" id="ios-advice-banner" role="status" aria-live="polite">
-      iOS 27 or later: nothing here needs a second device. The phone asks iOS for its
-      own pairing record, and every step below happens on the phone.
+    <aside class="callout">
+      <p class="eyebrow">Current release status</p>
+      <h3>No verified KagiStore IPA is published in the release registry.</h3>
+      <p>
+        If you have no computer, no existing signer app and no trusted IPA, there is
+        no supported first-install route with a free Apple ID alone. Do not treat a
+        pairing file, loopback profile, download hash or terminal as a signing identity.
+      </p>
+      <p><a href="wizard.html">Check your exact prerequisites in the installation wizard</a>.</p>
+    </aside>
+    <h3>What the kagiboot helper does</h3>
+    <p>
+      kagiboot runs a local console, downloads and measures a package, and can prepare
+      a handoff. It does not create a certificate, sign an IPA, install KagiStore,
+      or bypass the first-install requirements above. Use it only when you already
+      have a valid route and package.
     </p>
-    <ol class="steps">
-      <li>
-        <h3 data-i18n="step1Title" data-i18n-fallback="Install a shell and a loopback client">Install a shell and a loopback client</h3>
-        <p>
-          Get <strong>a-Shell mini</strong> from the App Store — it gives you
-          <code>curl</code>, <code>sh</code> and a file sheet, with no jailbreak.
-          Then route the loopback bridge: the bridge forwards
-          <code>127.0.0.1:51820</code> on this device to <code>10.7.0.1:49152</code>,
-          which is the address the installer dials.
-        </p>
-        <div class="store-row">
-          <a class="store-button" href="https://apps.apple.com/app/a-shell-mini/id1543537943" rel="noopener">
-            <span class="store-kicker">Download on the</span>
-            <span class="store-name">App Store</span>
-            <span class="store-app">a-Shell mini</span>
-          </a>
-          <a class="store-button" href="https://apps.apple.com/app/clash-mi/id6743051619" rel="noopener">
-            <span class="store-kicker">Download on the</span>
-            <span class="store-name">App Store</span>
-            <span class="store-app">Clash Mi</span>
-          </a>
-          <a class="store-button" href="https://apps.apple.com/app/wireguard/id1441195209" rel="noopener">
-            <span class="store-kicker">Download on the</span>
-            <span class="store-name">App Store</span>
-            <span class="store-app">WireGuard</span>
-          </a>
-        </div>
-        <p class="cta-row">
-          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
-          <a class="button small ghost" href="Loopback.conf" download>Download WireGuard Loopback.conf</a>
-          <a class="button small ghost" href="loopback.yaml" download>Download loopback.yaml</a>
-        </p>
-        <p class="fineprint">
-          The action button hands the profile to Clash Mi in one tap, named
-          <em>KagiStore Loopback</em>, and never overwrites a profile you already
-          have. Prefer WireGuard? Download <code>Loopback.conf</code> and import it
-          there. Full detail on <a href="loopback.html">the loopback page</a>.
-        </p>
-      </li>
-      <li>
-        <h3 data-i18n="step2Title" data-i18n-fallback="Turn on Developer Mode">Turn on Developer Mode</h3>
-        <p>
-          Open <strong>Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode</strong>,
-          switch it on, and restart when iOS asks. The toggle only appears after
-          KagiStore or a developer tool has been installed once, and iOS demands a
-          restart before it grants the entitlement.
-        </p>
-        <p class="fineprint">
-          On iOS 27 and later the switch appears by itself as soon as pairing
-          starts, so you may only need to confirm it. Developer Mode is what lets a
-          locally signed app run at all on iOS 16 and later: leaving it off produces
-          a launch failure, not a signing error.
-        </p>
-      </li>
-      <li>
-        <h3 data-i18n="step3Title" data-i18n-fallback="Run the bootstrapper, then sign in">Run the bootstrapper, then sign in</h3>
-        <p>Open a-Shell mini, paste this line, and press return:</p>
-        <pre class="code"><code id="kagiboot-command">curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh</code></pre>
-        <p class="cta-row">
-          <button class="button small primary" type="button" data-copy-target="#kagiboot-command">Copy the command</button>
-          <a class="button small ghost" href="kagiboot/install.sh">Read install.sh first</a>
-        </p>
-        <p>
-          It finds a runtime, starts a console on port <code>8848</code> of this
-          device — <code>127.0.0.1:8848</code> in the browser — and does nothing
-          else. Open that page, then:
-        </p>
-        <p>
-          Approve the <strong>PiP pairing</strong> prompt — a six-digit code, shown
-          small in the corner, that the console asks you to read back. Type the six
-          digits. That code is the pairing handshake; it is not your Apple ID and it
-          expires when the console closes.
-        </p>
-        <p>
-          Then sign in with your Apple ID inside KagiStore, choose
-          <code>KagiStore.ipa</code>, and let it sign. Pairing, the certificate and
-          the finished package are handed over automatically — there is no second
-          upload and no copy of the profile to email around.
-        </p>
-      </li>
-      <li>
-        <h3 data-i18n="step4Title" data-i18n-fallback="Trust the developer, then open the app">Trust the developer, then open the app</h3>
-        <p>
-          Open <strong>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management</strong>,
-          choose the developer entry that carries your Apple ID, tap
-          <strong>Trust</strong>, and confirm. Then open KagiStore from the home screen.
-        </p>
-        <p class="fineprint">
-          The developer entry is named after the certificate Apple issued to you,
-          not after this project. If the entry is missing, the signature did not
-          complete — see the error codes below.
-        </p>
-      </li>
-    </ol>
+    <pre class="code"><code id="kagiboot-command">curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh</code></pre>
+    <p class="cta-row">
+      <button class="button small primary" type="button" data-copy-target="#kagiboot-command">Copy the helper command</button>
+      <a class="button small ghost" href="kagiboot/install.sh">Read install.sh first</a>
+      <a class="button small ghost" href="bootstrapper.html">What the helper can do</a>
+    </p>
+    <h3>Optional loopback tools for later connection work</h3>
+    <p>
+      These tools configure a local proxy or tunnel profile; they are not signing
+      apps and do not install KagiStore.
+    </p>
+    <div class="store-row">
+      <a class="store-button" href="https://apps.apple.com/app/a-shell-mini/id1543537943" rel="noopener">
+        <span class="store-kicker">Download on the</span><span class="store-name">App Store</span><span class="store-app">a-Shell mini</span>
+      </a>
+      <a class="store-button" href="https://apps.apple.com/app/clash-mi/id6743051619" rel="noopener">
+        <span class="store-kicker">Download on the</span><span class="store-name">App Store</span><span class="store-app">Clash Mi</span>
+      </a>
+      <a class="store-button" href="https://apps.apple.com/app/wireguard/id1441195209" rel="noopener">
+        <span class="store-kicker">Download on the</span><span class="store-name">App Store</span><span class="store-app">WireGuard</span>
+      </a>
+    </div>
+    <p class="cta-row">
+      <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
+      <a class="button small ghost" href="Loopback.conf" download>Download WireGuard Loopback.conf</a>
+      <a class="button small ghost" href="loopback.yaml" download>Download loopback.yaml</a>
+    </p>
+    <p class="fineprint">
+      The Clash Mi action adds the profile as KagiStore Loopback without overwriting
+      an existing profile. Full detail is on <a href="loopback.html">the loopback page</a>.
+    </p>
   </div>
 </section>
-
 <section class="section alt" id="routes">
   <div class="shell">
     <p class="eyebrow">Three ways in</p>
@@ -672,8 +637,8 @@
     <p class="eyebrow">Product tour</p>
     <h2>Four screens, on a phone you can tap through</h2>
     <p class="section-lead">
-      The storefront, the four signing backends, pairing without a computer, and the
-      library that keeps track of what expires. Choose a tab; the phone stage changes
+      The storefront, signing backends, pairing-record handling, and the library that
+      tracks expiry. Choose a tab; the phone stage changes
       with it, and the notes underneath say what the screen does and what it refuses
       to claim.
     </p>
@@ -684,7 +649,7 @@
         <button class="stage-tab" type="button" role="tab" id="stage-tab-backends"
           aria-controls="stage-panel-backends" aria-selected="false" tabindex="-1" data-stage="backends">4 Signing Backends</button>
         <button class="stage-tab" type="button" role="tab" id="stage-tab-pairing"
-          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">No-PC Pairing</button>
+          aria-controls="stage-panel-pairing" aria-selected="false" tabindex="-1" data-stage="pairing">Pairing status</button>
         <button class="stage-tab" type="button" role="tab" id="stage-tab-library"
           aria-controls="stage-panel-library" aria-selected="false" tabindex="-1" data-stage="library">Library</button>
       </div>
@@ -713,11 +678,11 @@
             </p>
           </article>
           <article id="stage-panel-pairing" role="tabpanel" aria-labelledby="stage-tab-pairing" data-stage-panel="pairing" hidden>
-            <h3>No-PC Pairing</h3>
+            <h3>Pairing status</h3>
             <p>
-              On iOS 27 the phone pairs with itself from a six-digit code; before it, a
-              pairing record made once is imported and reused. The loopback responder
-              answers on <code>127.0.0.1:51820</code>.
+              KagiStore can import and validate a pairing record. The live remote-pairing
+              and device transport path is not connected in this build, so an imported
+              record is not presented as a working connection.
             </p>
           </article>
           <article id="stage-panel-library" role="tabpanel" aria-labelledby="stage-tab-library" data-stage-panel="library" hidden>
@@ -984,7 +949,7 @@
           <ul>
           <li><a href="install.html">Install centre</a></li>
           <li><a href="wizard.html">Installation wizard</a></li>
-          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="bootstrapper.html">On-device handoff (signer required)</a></li>
           <li><a href="assisted.html">Computer-assisted</a></li>
           <li><a href="pairing.html">Pairing</a></li>
           <li><a href="loopback.html">Pairing and loopback</a></li>
