@@ -162,6 +162,36 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(request["teamId"] as? String, "TEAM123456")
     }
 
+    func testAppGroupRenameAndDeleteRequireCurrentInventoryEvidence() async throws {
+        let group = AppleDeveloperPortalClient.AppGroup(
+            applicationGroup: "group-resource-4",
+            identifier: "group.com.example.shared",
+            name: "Shared")
+        let inventory: [String: Any] = [
+            "applicationGroupList": [[
+                "applicationGroup": "group-resource-4",
+                "identifier": "group.com.example.shared",
+                "name": "Shared",
+            ]],
+        ]
+        let renameTransport = PortalSequenceStubTransport(responses: [inventory, [:]])
+        let renameClient = AppleDeveloperPortalClient(client: renameTransport)
+        try await renameClient.renameAppGroup(
+            group, name: "Shared Updated",
+            session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(renameTransport.requests.count, 2)
+        XCTAssertTrue(renameTransport.requests.last?.url?.path.contains("updateApplicationGroup.action") == true)
+
+        let deleteTransport = PortalSequenceStubTransport(responses: [inventory, [:]])
+        let deleteClient = AppleDeveloperPortalClient(client: deleteTransport)
+        try await deleteClient.deleteAppGroup(
+            group, session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(deleteTransport.requests.count, 2)
+        XCTAssertTrue(deleteTransport.requests.last?.url?.path.contains("deleteApplicationGroup.action") == true)
+    }
+
     func testAppGroupAssignmentUsesOnlyGroupsRegisteredToTheSelectedTeam() async throws {
         let transport = PortalSequenceStubTransport(responses: [
             ["appIds": [[
