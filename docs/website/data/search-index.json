@@ -4,7 +4,7 @@
     {
       "slug": "index",
       "title": "KagiStore",
-      "description": "KagiStore merges the app feeds you choose, signs packages with certificates you control, and installs on the iPhone itself.",
+      "description": "KagiStore merges the app feeds you choose, provides signing tools and supported installation handoffs on the iPhone.",
       "section": "Overview",
       "href": "index.html"
     },
@@ -31,29 +31,29 @@
     },
     {
       "slug": "bootstrapper",
-      "title": "Computerless handoff",
-      "description": "Use a-Shell or iSH to fetch a verified IPA and hand it to a signing app already installed. The terminal does not sign or install the app.",
+      "title": "On-device handoff",
+      "description": "Fetch and verify a KagiStore IPA before handing it to an existing on-device signer. The helper cannot sign or install the app.",
       "section": "Install",
       "href": "bootstrapper.html"
     },
     {
       "slug": "ota-install",
-      "title": "OTA install",
-      "description": "Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.",
+      "title": "OTA handoff",
+      "description": "Publish a verified signed manifest, hand off an existing package, and inspect local diagnostic profiles.",
       "section": "Install",
       "href": "ota-install.html"
     },
     {
       "slug": "assisted",
       "title": "Computer-assisted installation",
-      "description": "The Mac build route, the pairing record a computer can make once, and an honest table of what Windows and Linux can and cannot do here.",
+      "description": "The Mac build route, pairing-record import limits, and what Windows and Linux can and cannot do here.",
       "section": "Install",
       "href": "assisted.html"
     },
     {
       "slug": "pairing",
-      "title": "Pairing",
-      "description": "Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to 26.x, what the record can do, and how to check that pairing worked.",
+      "title": "Pairing records and transport status",
+      "description": "Pairing-record import, validation and the current limits of live device transport in KagiStore.",
       "section": "Install",
       "href": "pairing.html"
     },
@@ -241,8 +241,8 @@
     },
     {
       "slug": "loopback",
-      "title": "Pairing",
-      "description": "What each iOS version allows, the two loopback profiles, and a DNS configuration profile you can generate and remove yourself.",
+      "title": "Local loopback responder and profile templates",
+      "description": "What the local UDP responder and generated profile templates actually do, and what they do not provide.",
       "section": "Install",
       "href": "loopback.html"
     },
