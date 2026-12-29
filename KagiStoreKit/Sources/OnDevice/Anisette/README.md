@@ -24,11 +24,24 @@ catalog. Identity reuse across endpoints additionally requires the same declared
 ADI implementation and the same non-empty compatibility group. An unsigned
 catalog, a user-entered label, or a server response cannot establish compatibility.
 
-**No production catalog public key is currently pinned.** Therefore this contract
-does not make any remote catalog trusted or enable remote catalog endpoints by
-itself. The current user-configured endpoint path remains separate. Do not add
-community endpoints or enable cross-server identity reuse until the project
-reviews and pins a trust root through its normal release process.
+**Production trust root:** KagiStore pins Ed25519 key ID
+`kagistore-anisette-2026-01` in `AnisetteCatalogTrust`. The matching private
+key is not committed. Release automation reads it only from the
+`ANISETTE_CATALOG_SIGNING_KEY_BASE64` GitHub Actions secret and refuses to sign
+if its public key does not match the app-pinned key. The key fingerprint is
+`SHA-256 7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534`.
+
+The catalog is fetched from the stable `dev` release branch. Its signing
+workflow refreshes a 36-hour envelope daily. The initial catalog intentionally
+contains no public endpoints: KagiStore does not nominate unreviewed community
+Anisette servers. User-configured endpoints remain usable independently. Add a
+server only after its operator, ADI implementation, privacy behaviour and
+availability have been reviewed; then update the payload and sign it through
+the protected release secret.
+
+Key rotation requires shipping the new public key in the app before signing
+catalogs with its key ID. Retain the old key until every catalog signed by it
+has expired. Never place the private key in Git, app bundles, logs or artifacts.
 
 The machine-readable contract is
 `docs/website/data/anisette-catalog.schema.json`.
