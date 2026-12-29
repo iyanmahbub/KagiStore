@@ -178,7 +178,7 @@ struct AccountsView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-                if let portalError = signingStore.portalUsageError {
+                if let portalError = signingStore.nativeAppleTeamErrors[accountIdentifier] {
                     Text(portalError)
                         .font(.caption)
                         .foregroundStyle(Theme.danger)

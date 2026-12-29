@@ -62,9 +62,11 @@ final class AppleIDSessionVaultTests: XCTestCase {
             serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
             sessionHeaders: [:])
         try vault.save(secondSession)
+        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: secondIdentifier)
         try vault.setActive(secondIdentifier)
         XCTAssertEqual(vault.activeIdentifier(), secondIdentifier)
         try vault.remove(for: secondIdentifier)
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: secondIdentifier))
         XCTAssertEqual(vault.activeIdentifier(), identifier, "removing the selected account selects a remaining saved session")
 
         try vault.remove(for: identifier)

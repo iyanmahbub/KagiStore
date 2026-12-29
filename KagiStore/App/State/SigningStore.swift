@@ -55,6 +55,7 @@ final class SigningStore: ObservableObject {
     @Published private(set) var activeNativeAppleAccountIdentifier: String?
     /// Verified Developer Program team selection, keyed by the native Apple DSID.
     @Published private(set) var nativeAppleTeamIdentifiers: [String: String] = [:]
+    @Published private(set) var nativeAppleTeamErrors: [String: String] = [:]
     var nativeAppleSession: AppleIDNativeSession? {
         guard let activeNativeAppleAccountIdentifier else { return nil }
         return nativeAppleSessions.first {
@@ -991,7 +992,7 @@ final class SigningStore: ObservableObject {
         guard nativeAppleSessions.contains(where: {
             $0.grandSlamCredentials.accountIdentifier == accountIdentifier
         }) else {
-            portalUsageError = "That Apple Account session is no longer available."
+            nativeAppleTeamErrors[accountIdentifier.adsid] = "That Apple Account session is no longer available."
             return false
         }
         guard !isRefreshingPortalUsage else { return false }
@@ -999,7 +1000,7 @@ final class SigningStore: ObservableObject {
         do {
             team = try AppleDeveloperTeamIdentifier(rawTeamIdentifier)
         } catch {
-            portalUsageError = error.localizedDescription
+            nativeAppleTeamErrors[accountIdentifier.adsid] = error.localizedDescription
             return false
         }
 
@@ -1021,15 +1022,15 @@ final class SigningStore: ObservableObject {
                 portalDevices = inventory.devices
                 portalUsageUpdatedAt = Date()
             }
-            portalUsageError = nil
+            nativeAppleTeamErrors[accountIdentifier.adsid] = nil
             lastError = nil
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
-            portalUsageError = failure.errorDescription
+            nativeAppleTeamErrors[accountIdentifier.adsid] = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
             return false
         } catch {
-            portalUsageError = (error as? LocalizedError)?.errorDescription
+            nativeAppleTeamErrors[accountIdentifier.adsid] = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
             return false
         }
@@ -1294,6 +1295,7 @@ final class SigningStore: ObservableObject {
                 $0.grandSlamCredentials.accountIdentifier == identifier
             }
             nativeAppleTeamIdentifiers[identifier.adsid] = nil
+            nativeAppleTeamErrors[identifier.adsid] = nil
             activeNativeAppleAccountIdentifier = AppleIDSessionVault(vault: vault)
                 .activeIdentifier()?.adsid
                 ?? nativeAppleSessions.last?.grandSlamCredentials.accountIdentifier.adsid

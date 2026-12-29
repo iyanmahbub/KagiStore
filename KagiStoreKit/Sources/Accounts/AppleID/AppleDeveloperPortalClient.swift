@@ -178,6 +178,10 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session, anisette: anisette, teamIdentifier: team)
         let devices = try await devices(
             session: session, anisette: anisette, teamIdentifier: team)
+        guard !appIDs.isEmpty || !devices.isEmpty else {
+            throw Failure.malformed(
+                "Apple accepted the inventory requests but returned no App IDs or devices, so team membership could not be confirmed.")
+        }
         return TeamInventory(teamIdentifier: team, appIDs: appIDs, devices: devices)
     }
 
