@@ -80,7 +80,7 @@ final class ConnectionHealthCheckTests: XCTestCase {
             remedy: "Wait for a live device transport.")
         checklist[.tunnel].settle(
             .warning,
-            detail: "Local TCP listener responds; upstream device tunnel is unverified.",
+            detail: "Local UDP responder and in-process self-test respond; no remote device transport is connected.",
             remedy: "Confirm an authenticated device session separately.")
         checklist[.anisette].settle(.passed, detail: "Anisette endpoint responded.")
 
