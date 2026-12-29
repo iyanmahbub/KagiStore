@@ -31,7 +31,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 
 | Area | Existing implementation | Phase 4 status |
 |---|---|---|
-| OTA | Local HTTPS install server, generated OTA manifest, CA trust preflight, signed-package inspection and itms-services handoff. The server now retains up to eight token-scoped package handoffs so an OTA and a LiveContainer fetch do not overwrite one another. | Implemented at source level; device acceptance not verified. |
+| OTA | Local HTTPS install server, generated OTA manifest, CA trust preflight, signed-package inspection and itms-services handoff. The server now retains up to eight token-scoped package handoffs. If OTA preparation/opening fails, KagiStore verifies and atomically exports the signed IPA, then records a distinct fallback receipt. | Implemented at source level; device acceptance not verified. |
 | Export fallback | Atomic export, collision-safe naming, copied-byte SHA-256 verification and read-only publication. | Implemented at source level. |
 | Pairing | Lockdown/RemotePairing record import/export, device-only credential storage, Bonjour discovery, Pair-Verify state machine, encrypted RPPairing control channel and listener negotiation. | Protocol components exist; production app flow is not wired end to end. |
 | VPN | Keychain-backed loopback identity, Noise responder, IPv4 reflection, WireGuard-compatible profile generation. Added a Pairing-screen control to start/stop the responder and share its profile. | Local loopback setup is exposed. It is not a general VPN, remote-device bridge, or installation transport. |
