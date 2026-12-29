@@ -46,6 +46,37 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         XCTAssertNil(AnisetteGenerator.serverManifestURL)
     }
 
+    func testTrustStoreSupportsOverlappingKeysDuringRotation() throws {
+        let oldKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let newKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let configured = AnisetteCatalogTrust.trustedPublicKeys(from: [
+            AnisetteCatalogTrust.infoPlistKey: [
+                "kagistore-anisette-old": oldKey.base64EncodedString(),
+                "kagistore-anisette-new": newKey.base64EncodedString()
+            ]
+        ])
+
+        XCTAssertEqual(configured["kagistore-anisette-old"], oldKey)
+        XCTAssertEqual(configured["kagistore-anisette-new"], newKey)
+    }
+
+    func testTrustStoreRejectsMalformedOrOversizedKeySetsAsAWhole() {
+        let malformed = AnisetteCatalogTrust.trustedPublicKeys(from: [
+            AnisetteCatalogTrust.infoPlistKey: [
+                "good": Data(repeating: 1, count: 32).base64EncodedString(),
+                "bad": "not-base64"
+            ]
+        ])
+        XCTAssertTrue(malformed.isEmpty)
+
+        let oversized = Dictionary(uniqueKeysWithValues: (0...AnisetteCatalogTrust.maximumTrustedKeyCount).map {
+            ("key-\\($0)", Data(repeating: UInt8($0), count: 32).base64EncodedString())
+        })
+        XCTAssertTrue(AnisetteCatalogTrust.trustedPublicKeys(from: [
+            AnisetteCatalogTrust.infoPlistKey: oversized
+        ]).isEmpty)
+    }
+
     func testAcceptsCatalogOnlyWhenSignatureAndPinnedKeyMatch() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let (catalog, publicKey) = try makeSignedCatalog(
