@@ -434,7 +434,7 @@
     var captions = {
       storefront: "One row per app, merged from the sources you follow, with the checksum shown before the download starts.",
       backends: "The four signing backends. Auto names the engine it picked before anything is written.",
-      pairing: "No computer: a six-digit code, and the loopback responder on 127.0.0.1:51820.",
+      pairing: "Pairing records can be imported and inspected; a live device transport is not connected in this build.",
       library: "Installed apps, the backend that signed each, and the profile expiry date."
     };
     var caption = $("[data-phone-caption]");
