@@ -23,6 +23,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let anisette: AnisetteHeaderBundle
         let challenge: NativeAppleTwoFactorChallenge
         let createdAt: Date
+        let emailGeneration: UInt64
+        let accountGeneration: UInt64
         var state = NativeAppleTwoFactorStateMachine()
     }
 
@@ -31,6 +33,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     private var pending: [UUID: PendingSignIn] = [:]
     private var expiryTasks: [UUID: Task<Void, Never>] = [:]
     private var activeSignInAttempts = 0
+    private let sessionRevocation = AppleIDSessionRevocationManager()
 
     public init(vault: CredentialVault) {
         self.sessionVault = AppleIDSessionVault(vault: vault)
@@ -64,6 +67,9 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let result = try await exchange.perform(request)
         try Task.checkCancellation()
         let credentials = try Self.credentials(from: result)
+        let emailGeneration = await sessionRevocation.generation(for: "email:" + cleanEmail.lowercased())
+        let accountKey = "account:" + credentials.accountIdentifier.adsid
+        let accountGeneration = await sessionRevocation.generation(for: accountKey)
 
         if result.requiresTwoFactor {
             let delivery: AppleIDTwoFactorDelivery = result.authStatus == "secondaryAuth" ? .sms : .trustedDevice
@@ -77,6 +83,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 credentials: credentials)
             let triggeredHeaders = try await prepareTwoFactor(initialChallenge)
             try Task.checkCancellation()
+            try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+                accountKey: accountKey, accountGeneration: accountGeneration)
             let challenge = NativeAppleTwoFactorChallenge(
                 id: initialChallenge.id,
                 email: cleanEmail,
@@ -88,7 +96,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 credentials: credentials)
             pending[challenge.id] = PendingSignIn(
                 email: cleanEmail, password: password, serviceURL: gsServiceURL,
-                anisette: anisette, challenge: challenge, createdAt: .now)
+                anisette: anisette, challenge: challenge, createdAt: .now,
+                emailGeneration: emailGeneration, accountGeneration: accountGeneration)
             scheduleExpiry(for: challenge.id)
             return .verificationRequired(challenge)
         }
@@ -97,10 +106,14 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             credentials: credentials, serviceURL: gsServiceURL,
             anisette: anisette, sessionHeaders: result.sessionHeaders)
         try Task.checkCancellation()
+        try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+            accountKey: accountKey, accountGeneration: accountGeneration)
         let session = try AppleIDNativeSession(
             email: cleanEmail, grandSlamCredentials: credentials,
             portalCredentials: tokenResult.credentials, serviceURL: gsServiceURL,
             sessionHeaders: tokenResult.sessionHeaders)
+        try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+            accountKey: accountKey, accountGeneration: accountGeneration)
         try sessionVault.save(session)
         return .authorized(session)
     }
@@ -120,6 +133,10 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         var verificationAccepted = false
         do {
             var sessionHeaders = try await executeTwoFactor(context.challenge, code: code)
+            try await requireCurrentSession(email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: "account:" + context.challenge.credentials.accountIdentifier.adsid,
+                accountGeneration: context.accountGeneration)
             verificationAccepted = true
             _ = context.state.markVerified()
             clearPendingChallenge(challenge.id)
@@ -144,16 +161,26 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 // material rather than prompting the user to spend another code.
                 authenticated = challenge.credentials
             }
+            let accountKey = "account:" + authenticated.accountIdentifier.adsid
+            try await requireCurrentSession(email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
             let tokenResult = try await requestDeveloperToken(
                 credentials: authenticated,
                 serviceURL: context.serviceURL,
                 anisette: context.anisette,
                 sessionHeaders: sessionHeaders)
             try Task.checkCancellation()
+            try await requireCurrentSession(email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
             let session = try AppleIDNativeSession(
                 email: context.email, grandSlamCredentials: authenticated,
                 portalCredentials: tokenResult.credentials, serviceURL: context.serviceURL,
                 sessionHeaders: tokenResult.sessionHeaders)
+            try await requireCurrentSession(email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
             try sessionVault.save(session)
             return .authorized(session)
         } catch {
@@ -178,6 +205,16 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     public func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {
         clearPendingChallenge(challenge.id)
+    }
+
+    private func requireCurrentSession(
+        email: String, emailGeneration: UInt64,
+        accountKey: String, accountGeneration: UInt64
+    ) async throws {
+        let emailKey = "email:" + email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard await sessionRevocation.isCurrent(emailGeneration, for: emailKey),
+            await sessionRevocation.isCurrent(accountGeneration, for: accountKey)
+        else { throw AppleIDServiceError.sessionInvalidated }
     }
 
     private func clearPendingChallenge(_ identifier: UUID) {
@@ -228,11 +265,16 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         else {
             throw AppleIDServiceError.sessionRefreshUnavailable
         }
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        let generation = await sessionRevocation.generation(for: accountKey)
         let refreshed = try await requestDeveloperToken(
             credentials: session.grandSlamCredentials,
             serviceURL: session.serviceURL,
             anisette: anisette,
             sessionHeaders: session.sessionHeaders)
+        guard await sessionRevocation.isCurrent(generation, for: accountKey) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
         guard refreshed.credentials.accountIdentifier == session.grandSlamCredentials.accountIdentifier,
             !refreshed.credentials.developerToken.isEmpty
         else {
@@ -251,8 +293,15 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     /// Local removal deletes the native credentials for this account from
     /// Keychain. This is not a remote Apple account revoke operation.
     public func removeSessionLocally(_ session: AppleIDNativeSession) async throws {
+        let emailKey = "email:" + session.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        await sessionRevocation.invalidate(emailKey)
+        await sessionRevocation.invalidate(accountKey)
+        let expired = pending.compactMap { id, context in
+            context.email.caseInsensitiveCompare(session.email) == .orderedSame ? id : nil
+        }
+        for identifier in expired { clearPendingChallenge(identifier) }
         try sessionVault.remove(for: session.grandSlamCredentials.accountIdentifier)
-        pending = pending.filter { $0.value.email.caseInsensitiveCompare(session.email) != .orderedSame }
     }
 
     public func revokeSessionRemotely(_ session: AppleIDNativeSession) async throws {
