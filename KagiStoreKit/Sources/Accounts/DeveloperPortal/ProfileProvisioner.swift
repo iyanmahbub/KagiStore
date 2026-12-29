@@ -127,6 +127,8 @@ public enum ProfileProvisioner {
         guard BundleIdentifierPolicy.isValid(bundleIdentifier),
             !bundleIDResourceID.isEmpty,
             !certificateResourceIDs.isEmpty,
+            Set(certificateResourceIDs).count == certificateResourceIDs.count,
+            Set(deviceResourceIDs).count == deviceResourceIDs.count,
             profileType.requiresDevices
                 ? (!deviceResourceIDs.isEmpty && !request.deviceUDIDs.isEmpty
                     && deviceResourceIDs.count == request.deviceUDIDs.count)
