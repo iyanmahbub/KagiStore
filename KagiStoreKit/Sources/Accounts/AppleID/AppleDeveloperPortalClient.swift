@@ -425,7 +425,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         let waits: [Int] = [0, 2, 5]
         for (attempt, delay) in waits.enumerated() {
             if delay > 0 {
-                try await Task.sleep(for: .seconds(delay))
+                try await Task.sleep(for: .seconds(Int64(delay)))
             }
             try Task.checkCancellation()
             let inventory = try await perform(
