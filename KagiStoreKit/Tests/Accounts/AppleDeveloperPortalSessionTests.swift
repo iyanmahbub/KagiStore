@@ -136,6 +136,94 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
+    func testAppGroupCreationPostsTheAppleApplicationGroupContract() async throws {
+        let transport = PortalSequenceStubTransport(responses: [
+            ["applicationGroupList": []],
+            ["applicationGroup": [
+                "applicationGroup": "group-resource-3",
+                "identifier": "group.com.example.shared",
+                "name": "Shared",
+            ]],
+        ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let group = try await client.createAppGroup(
+            identifier: "group.com.example.shared", name: "Shared",
+            session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(group.applicationGroup, "group-resource-3")
+        XCTAssertEqual(transport.requests.map { $0.url?.path ?? "" }, [
+            "/services/QH65B2/ios/listApplicationGroups.action",
+            "/services/QH65B2/ios/addApplicationGroup.action",
+        ])
+        let body = try XCTUnwrap(transport.requests.last?.httpBody)
+        let request = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(request["identifier"] as? String, "group.com.example.shared")
+        XCTAssertEqual(request["teamId"] as? String, "TEAM123456")
+    }
+
+    func testAppGroupAssignmentUsesOnlyGroupsRegisteredToTheSelectedTeam() async throws {
+        let transport = PortalSequenceStubTransport(responses: [
+            ["appIds": [[
+                "appIdId": "app-resource-1",
+                "identifier": "com.example.app",
+                "name": "Example",
+            ]]],
+            ["applicationGroupList": [[
+                "applicationGroup": "group-resource-1",
+                "identifier": "group.com.example.shared",
+                "name": "Shared",
+            ]]],
+            [:],
+        ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let appID = AppleDeveloperPortalClient.AppID(
+            appIDID: "app-resource-1", identifier: "com.example.app", name: "Example")
+        let group = AppleDeveloperPortalClient.AppGroup(
+            applicationGroup: "group-resource-1",
+            identifier: "group.com.example.shared", name: "Shared")
+        try await client.assignAppGroups(
+            [group], to: appID,
+            session: try Self.session(), anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(transport.requests.count, 3)
+        XCTAssertTrue(transport.requests.last?.url?.path.contains("assignApplicationGroupToAppId.action") == true)
+        let body = try XCTUnwrap(transport.requests.last?.httpBody)
+        let request = try XCTUnwrap(PropertyListSerialization.propertyList(
+            from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(request["appIdId"] as? String, "app-resource-1")
+        XCTAssertEqual(request["applicationGroups"] as? [String], ["group-resource-1"])
+    }
+
+    func testAppGroupAssignmentRejectsForeignGroupBeforeWrite() async throws {
+        let transport = PortalSequenceStubTransport(responses: [
+            ["appIds": [[
+                "appIdId": "app-resource-1",
+                "identifier": "com.example.app",
+                "name": "Example",
+            ]]],
+            ["applicationGroupList": []],
+        ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let appID = AppleDeveloperPortalClient.AppID(
+            appIDID: "app-resource-1", identifier: "com.example.app", name: "Example")
+        let foreign = AppleDeveloperPortalClient.AppGroup(
+            applicationGroup: "foreign-group",
+            identifier: "group.com.other.shared", name: "Foreign")
+        do {
+            try await client.assignAppGroups(
+                [foreign], to: appID,
+                session: try Self.session(), anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("A group not present in the selected team's inventory must be rejected")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            guard case .invalidInput = failure else {
+                return XCTFail("Expected invalid input, got \(failure)")
+            }
+        }
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
     func testAppGroupIdentifierValidationFailsBeforeNetwork() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil)
         let client = AppleDeveloperPortalClient(client: transport)
@@ -751,6 +839,58 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
 }
 
 /// Answers every portal request with one fixed property list.
+private final class PortalSequenceStubTransport: HTTPClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var queuedBodies: [Data]
+    private var recordedRequests: [URLRequest] = []
+
+    init(responses: [[String: Any]]) {
+        queuedBodies = responses.map { payload in
+            var body = payload
+            body["resultCode"] = 0
+            return (try? PropertyListSerialization.data(
+                fromPropertyList: body, format: .xml, options: 0)) ?? Data()
+        }
+    }
+
+    var requests: [URLRequest] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedRequests
+    }
+
+    private func answer(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        lock.lock()
+        recordedRequests.append(request)
+        let body = queuedBodies.isEmpty ? Data() : queuedBodies.removeFirst()
+        lock.unlock()
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+        return (body, response)
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        answer(for: request)
+    }
+
+    func data(for request: URLRequest, maximumSize: Int64) async throws -> (Data, HTTPURLResponse) {
+        answer(for: request)
+    }
+
+    func metadata(for request: URLRequest) async throws -> HTTPURLResponse {
+        answer(for: request).1
+    }
+
+    func bytes(
+        for request: URLRequest, limit: Int64?,
+        onChunk: @escaping @Sendable (Data, Int64, Int64?) -> Void
+    ) async throws -> HTTPURLResponse {
+        let (data, response) = answer(for: request)
+        if !data.isEmpty { onChunk(data, Int64(data.count), Int64(data.count)) }
+        return response
+    }
+}
+
 private final class PortalStubTransport: HTTPClient, @unchecked Sendable {
     private let lock = NSLock()
     private let body: Data
