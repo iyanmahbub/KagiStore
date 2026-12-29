@@ -83,7 +83,7 @@ struct AccountsView: View {
             EmptyStateView(
                 icon: "person.crop.circle",
                 title: "No accounts yet",
-                message: "Sign in with an Apple ID to create a native Apple session. Developer Portal actions remain separately gated.")
+                message: "Sign in with an Apple ID to create a native Apple session. Team-specific portal actions require a native Apple session and a checked Team ID.")
         } else {
             ScrollView {
                 LazyVStack(spacing: 14) {
@@ -115,7 +115,7 @@ struct AccountsView: View {
                 }
             }
             Text(
-                "Native Apple session saved in Keychain. Verify a Developer Program team below; imported certificates and profiles are then matched against that account's selected team."
+                "Native Apple session saved in Keychain. Check a Developer Program team below; imported certificates and profiles are then matched against that account's selected team."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

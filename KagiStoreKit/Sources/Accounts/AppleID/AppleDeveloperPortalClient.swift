@@ -169,8 +169,8 @@ public struct AppleDeveloperPortalClient: Sendable {
 
     /// Reads both App IDs and devices for a user-supplied team ID. The QH65B2
     /// client has no verified team-list operation, so KagiStore does not
-    /// fabricate discovery. Non-empty inventory is evidence of access; empty
-    /// inventory is retained as an unconfirmed selection for a new team.
+    /// fabricate discovery. Non-empty inventory is evidence of access; an
+    /// empty inventory remains an unconfirmed selection for a new team.
     public func readTeamInventory(
         teamIdentifier: String,
         session: AppleIDNativeSession,

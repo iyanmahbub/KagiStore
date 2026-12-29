@@ -237,7 +237,7 @@ struct AppleIDSignInSheet: View {
                     Label(nativeSession.email, systemImage: "person.crop.circle.badge.checkmark")
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "Apple authentication is stored in the device Keychain. Team IDs are verified and selected per account from Accounts; KagiStore does not guess a team or treat imported certificate metadata as proof of membership."
+                        "Apple authentication is stored in the device Keychain. Team IDs are checked and selected per account from Accounts. Empty inventories remain unconfirmed; imported certificate metadata is only a suggestion, not proof of membership."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
