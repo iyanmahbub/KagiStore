@@ -13,7 +13,7 @@ import Foundation
 /// ANISETTE_CATALOG_SIGNING_KEY_BASE64 secret. Keep old public keys until every
 /// catalog they signed has expired before removing them from this map.
 public enum AnisetteCatalogTrust {
-    public static let productionKeyID = "kagistore-anisette-2026-01"
+    public static let productionKeyID = "kagistore-anisette-2026-12"
     private static let productionPublicKeyBase64 =
         "hZasMtyBzyDvSP6W2lea98OE0hR3P9OGZ4g61P2Mi1Q="
 
