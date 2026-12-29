@@ -142,10 +142,13 @@ public enum InstallDeliveryResult: Sendable, Equatable {
     case exported(URL, sha256: String)
     /// iOS accepted the OTA handoff URL for these exact signed bytes.
     case otaHandoffOpened(URL, sha256: String)
+    /// OTA was unavailable, so the exact signed bytes were verified and exported instead.
+    case otaFallbackExported(URL, sha256: String, reason: String)
 
     public var artifactSHA256: String {
         switch self {
-        case .exported(_, let sha256), .otaHandoffOpened(_, let sha256):
+        case .exported(_, let sha256), .otaHandoffOpened(_, let sha256),
+            .otaFallbackExported(_, let sha256, _):
             sha256
         }
     }
