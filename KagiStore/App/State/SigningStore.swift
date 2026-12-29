@@ -64,6 +64,8 @@ private struct SigningStoreLoadSnapshot: Sendable {
 final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
     @Published private(set) var pendingCertificateRequest: CertificateIssuer.PendingRequest?
+    @Published private(set) var pendingDistributionCertificateRequest: CertificateIssuer.PendingRequest?
+    @Published private(set) var isIssuingDistributionCertificate = false
     @Published private(set) var isIssuingDevelopmentCertificate = false
     @Published private(set) var identityRevision: UInt64 = 0
     @Published private(set) var profiles: [ProvisioningProfile] = []
@@ -464,6 +466,24 @@ final class SigningStore: ObservableObject {
                 submissionAttempted: record.submissionAttempted ?? (record.portalRequestID != nil))
         } else {
             pendingCertificateRequest = nil
+        }
+        if let blob = try? vault.readString(forKey: Self.pendingDistributionCertificateRequestKey),
+            let data = blob.data(using: .utf8),
+            data.count <= 128 * 1_024,
+            let record = try? JSONDecoder().decode(StoredPendingCertificateRequest.self, from: data),
+            let csr = Data(base64Encoded: record.csrDERBase64),
+            !csr.isEmpty, csr.count <= 64 * 1_024,
+            let tag = Data(base64Encoded: record.keychainApplicationTagBase64),
+            !tag.isEmpty, tag.count <= 256 {
+            pendingDistributionCertificateRequest = CertificateIssuer.PendingRequest(
+                csrDER: csr,
+                commonName: record.commonName,
+                teamIdentifier: record.teamIdentifier,
+                keychainApplicationTag: tag,
+                portalRequestID: record.portalRequestID,
+                submissionAttempted: record.submissionAttempted ?? (record.portalRequestID != nil))
+        } else {
+            pendingDistributionCertificateRequest = nil
         }
         identityRevision &+= 1
         profiles = snapshot.profiles
@@ -1456,6 +1476,133 @@ final class SigningStore: ObservableObject {
             portalUsageError = (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
         }
+    }
+
+    /// Persists a separate App Store Connect distribution CSR. Its ambiguous
+    /// submission state is isolated from the native development-certificate flow.
+    private func savePendingDistributionCertificateRequest(
+        _ request: CertificateIssuer.PendingRequest
+    ) throws {
+        guard !request.csrDER.isEmpty, request.csrDER.count <= 64 * 1_024,
+            !request.keychainApplicationTag.isEmpty,
+            request.keychainApplicationTag.count <= 256,
+            !request.teamIdentifier.isEmpty,
+            request.portalRequestID.map({ !$0.isEmpty && $0.count <= 256 }) ?? true,
+            request.portalRequestID == nil || request.submissionAttempted
+        else { throw VaultError.unexpectedData }
+        let record = StoredPendingCertificateRequest(
+            csrDERBase64: request.csrDER.base64EncodedString(),
+            commonName: request.commonName,
+            teamIdentifier: request.teamIdentifier,
+            keychainApplicationTagBase64: request.keychainApplicationTag.base64EncodedString(),
+            portalRequestID: request.portalRequestID,
+            submissionAttempted: request.submissionAttempted)
+        let data = try JSONEncoder().encode(record)
+        guard data.count <= 128 * 1_024,
+            let text = String(data: data, encoding: .utf8)
+        else { throw VaultError.unexpectedData }
+        try vault.store(string: text, forKey: Self.pendingDistributionCertificateRequestKey)
+        pendingDistributionCertificateRequest = request
+    }
+
+    private func clearPendingDistributionCertificateRequest(discardPrivateKey: Bool = false) {
+        if discardPrivateKey, let request = pendingDistributionCertificateRequest {
+            do {
+                try KeychainPrivateKeyStore.deleteGeneratedKey(
+                    applicationTag: request.keychainApplicationTag)
+            } catch {
+                lastError = "Could not remove the abandoned distribution CSR key: " + error.localizedDescription
+                return
+            }
+        }
+        do {
+            try vault.delete(forKey: Self.pendingDistributionCertificateRequestKey)
+            pendingDistributionCertificateRequest = nil
+        } catch VaultError.notFound {
+            pendingDistributionCertificateRequest = nil
+        } catch {
+            lastError = "Could not clear the pending distribution CSR: " + error.localizedDescription
+        }
+    }
+
+    private static let pendingDistributionCertificateRequestKey =
+        "appstoreconnect-distribution-certificate-pending-request"
+
+    /// Issues an iOS Distribution certificate with the saved App Store Connect
+    /// Team API key. The CSR and Keychain key are persisted before the POST;
+    /// retries after an ambiguous result only inspect Apple's inventory.
+    @discardableResult
+    func issueDistributionCertificateWithAppStoreConnect() async -> Bool {
+        guard !isIssuingDistributionCertificate else { return false }
+        guard let session = nativeAppleSession,
+            let team = nativeAppleTeamIdentifier(for: session)
+        else {
+            lastError = "Sign in with an Apple Account and select a verified Developer Program team before issuing a distribution certificate."
+            return false
+        }
+        isIssuingDistributionCertificate = true
+        defer { isIssuingDistributionCertificate = false }
+        do {
+            let key = try AppStoreConnectAPIKeyVault(vault: vault).load()
+            let api = AppStoreConnectAPI(apiKey: key)
+            var request: CertificateIssuer.PendingRequest
+            if let pendingDistributionCertificateRequest {
+                guard pendingDistributionCertificateRequest.teamIdentifier == team else {
+                    throw StoreError.preconditionFailed(
+                        "A distribution certificate request for another team is pending. Resolve or discard it before switching teams.")
+                }
+                request = pendingDistributionCertificateRequest
+            } else {
+                request = try CertificateIssuer.makeRequest(
+                    commonName: "Apple Distribution",
+                    teamIdentifier: team)
+                do {
+                    try savePendingDistributionCertificateRequest(request)
+                } catch {
+                    try? KeychainPrivateKeyStore.deleteGeneratedKey(
+                        applicationTag: request.keychainApplicationTag)
+                    throw error
+                }
+            }
+
+            if !request.submissionAttempted {
+                request = request.withPortalSubmission(requestID: nil, attempted: true)
+                try savePendingDistributionCertificateRequest(request)
+                let created = try await api.createCertificate(
+                    certificateType: .iOSDistribution,
+                    csrDER: request.csrDER)
+                if let der = created.certificateContent, !der.isEmpty {
+                    let issued = CertificateIssuer.IssuedCertificate(certificateDER: der)
+                    guard importIssuedCertificate(request: request, issuedCertificate: issued) else {
+                        throw StoreError.preconditionFailed(
+                            lastError ?? "The distribution certificate did not match its Keychain key.")
+                    }
+                    clearPendingDistributionCertificateRequest()
+                    return true
+                }
+            }
+
+            let inventory = try await api.certificates(certificateType: .iOSDistribution)
+            for certificate in inventory {
+                guard let der = certificate.certificateContent, !der.isEmpty else { continue }
+                let issued = CertificateIssuer.IssuedCertificate(certificateDER: der)
+                if importIssuedCertificate(request: request, issuedCertificate: issued) {
+                    clearPendingDistributionCertificateRequest()
+                    log.info("signing", "imported App Store Connect distribution certificate")
+                    return true
+                }
+            }
+            throw StoreError.preconditionFailed(
+                "Apple has not returned a distribution certificate matching the saved CSR key yet. KagiStore will inspect inventory again and will not submit a duplicate request.")
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Explicitly abandons a pending App Store Connect CSR and its device-only key.
+    func discardPendingDistributionCertificateRequest() {
+        clearPendingDistributionCertificateRequest(discardPrivateKey: true)
     }
 
     /// Runs a portal action, regenerating the machine identity once if Apple says
