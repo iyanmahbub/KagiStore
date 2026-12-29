@@ -183,7 +183,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let team = "PAID123456"
         for index in 0..<AppleIDAppIDUsageLedger.weeklyLimit {
             AppleIDAppIDUsageLedger.recordCreated(
-                bundleIdentifier: "com.example.previous\\(index)",
+                bundleIdentifier: "com.example.previous\(index)",
                 teamIdentifier: team)
         }
         XCTAssertFalse(AppleIDAppIDUsageLedger.status(teamIdentifier: team).canCreateAppID)
@@ -224,7 +224,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             XCTFail("An inventory without certificate content must not issue an identity")
         } catch let failure as AppleDeveloperPortalClient.Failure {
             guard case .malformed = failure else {
-                return XCTFail("Unexpected portal failure: \\(failure)")
+                return XCTFail("Unexpected portal failure: \(failure)")
             }
         }
 
