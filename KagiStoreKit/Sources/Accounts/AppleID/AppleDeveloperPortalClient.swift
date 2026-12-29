@@ -1033,7 +1033,7 @@ public struct AppleDeveloperPortalClient: Sendable {
     static func isAppGroupIdentifier(_ value: String) -> Bool {
         let components = value.split(separator: ".", omittingEmptySubsequences: false)
         guard value.utf8.count <= 255, components.count >= 3,
-            components[0].caseInsensitiveCompare("group") == .orderedSame
+            String(components[0]).caseInsensitiveCompare("group") == .orderedSame
         else { return false }
         return components.dropFirst().allSatisfy { component in
             !component.isEmpty && component.first != "-" && component.last != "-"
