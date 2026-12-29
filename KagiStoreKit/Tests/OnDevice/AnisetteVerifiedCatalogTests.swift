@@ -223,3 +223,27 @@ extension AnisetteVerifiedCatalogTests {
         XCTAssertNil(atExpiry)
     }
 }
+
+
+extension AnisetteVerifiedCatalogTests {
+    func testEndpointManifestCacheNeverOutlivesSignedCatalog() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cache = AnisetteEndpointManifestCache()
+        let endpoint = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+
+        await cache.store([endpoint], now: now, validUntil: now.addingTimeInterval(30))
+        XCTAssertEqual(await cache.value(now: now.addingTimeInterval(29)), [endpoint])
+        XCTAssertNil(await cache.value(now: now.addingTimeInterval(30)))
+        XCTAssertNil(await cache.value(now: now.addingTimeInterval(31)))
+    }
+
+    func testEndpointManifestCacheAlsoHonorsShorterLocalRefreshWindow() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let cache = AnisetteEndpointManifestCache()
+        let endpoint = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+
+        await cache.store([endpoint], now: now, validUntil: now.addingTimeInterval(8 * 60 * 60))
+        XCTAssertEqual(await cache.value(now: now.addingTimeInterval(6 * 60 * 60 - 1)), [endpoint])
+        XCTAssertNil(await cache.value(now: now.addingTimeInterval(6 * 60 * 60)))
+    }
+}

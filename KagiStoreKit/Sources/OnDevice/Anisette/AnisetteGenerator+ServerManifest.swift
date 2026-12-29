@@ -20,7 +20,6 @@ extension AnisetteGenerator {
             if usesDefaultTransport, let cached = await cache.value(now: .now) {
                 candidates = Self.merging(cached, with: fallback)
             } else if let liveCandidates = await fetchManifestCandidates(from: manifestURL) {
-                if usesDefaultTransport { await cache.store(liveCandidates, now: .now) }
                 candidates = Self.merging(liveCandidates, with: fallback)
             }
         }
@@ -129,7 +128,15 @@ extension AnisetteGenerator {
             }
             await AnisetteVerifiedCatalogCache.shared.store(verifiedCatalog)
             let candidates = Self.verifiedCandidates(from: verifiedCatalog)
-            return candidates.isEmpty ? nil : candidates
+            guard !candidates.isEmpty else { return nil }
+            if usesDefaultTransport {
+                await AnisetteEndpointManifestCache.shared.store(
+                    candidates,
+                    now: .now,
+                    validUntil: verifiedCatalog.expiresAt
+                )
+            }
+            return candidates
         } catch {
             return nil
         }
@@ -160,19 +167,32 @@ extension AnisetteGenerator {
 
 }
 
-private actor AnisetteEndpointManifestCache {
+actor AnisetteEndpointManifestCache {
     static let shared = AnisetteEndpointManifestCache()
 
     private var candidates: [URL] = []
     private var expiresAt = Date.distantPast
 
     func value(now: Date) -> [URL]? {
-        guard now < expiresAt, !candidates.isEmpty else { return nil }
+        guard now < expiresAt, !candidates.isEmpty else {
+            candidates = []
+            expiresAt = .distantPast
+            return nil
+        }
         return candidates
     }
 
-    func store(_ candidates: [URL], now: Date) {
+    /// The local cache lifetime is capped by the signed catalog's expiry.
+    /// A refresh interval can never extend the authority granted by the signature.
+    func store(_ candidates: [URL], now: Date, validUntil: Date) {
+        let localRefreshDeadline = now.addingTimeInterval(6 * 60 * 60)
+        let effectiveDeadline = min(localRefreshDeadline, validUntil)
+        guard effectiveDeadline > now else {
+            self.candidates = []
+            expiresAt = .distantPast
+            return
+        }
         self.candidates = candidates
-        expiresAt = now.addingTimeInterval(6 * 60 * 60)
+        expiresAt = effectiveDeadline
     }
 }
