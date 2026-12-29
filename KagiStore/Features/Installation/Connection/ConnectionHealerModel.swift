@@ -185,29 +185,31 @@ enum ConnectionProbes {
             remedy: "A pairing record alone cannot connect or install. Wait for the live device transport to be available.")
     }
 
-    /// A real TCP connect to the loopback responder.
+    /// Checks the local UDP responder and the Noise engine self-test.
+    /// This is a local diagnostic only, not a remote device connection.
     static func tunnel(loopback: LoopbackResponderModel) async -> ConnectionCheck {
-        let reachable = await TCPProbe.canConnect(host: "127.0.0.1", port: 51820, timeout: 2)
-        if reachable {
-            return ConnectionCheck(
-                kind: .tunnel,
-                verdict: .warning,
-                detail: "The local listener at 127.0.0.1:51820 accepts TCP. This does not verify the upstream device tunnel.",
-                remedy: "Confirm an authenticated device session separately; a local listener is not proof of device connectivity.")
-        }
-        if loopback.status.isRunning {
+        await loopback.refresh()
+        guard loopback.status.isRunning else {
             return ConnectionCheck(
                 kind: .tunnel,
                 verdict: .failed,
-                detail: "The loopback responder says it is running but its port does not answer.",
-                remedy: "Restart the loopback responder.")
+                detail: "The local UDP responder is not listening on 127.0.0.1:51820.",
+                remedy: "Start the local loopback responder, then run the check again.")
+        }
+        guard LoopbackTunnelProbe.handshakeRoundTrips else {
+            return ConnectionCheck(
+                kind: .tunnel,
+                verdict: .failed,
+                detail: "The local Noise handshake self-test failed.",
+                remedy: "Restart the local responder and inspect its diagnostic log.")
         }
         return ConnectionCheck(
             kind: .tunnel,
-            verdict: .failed,
-            detail: "The loopback tunnel is stopped, so nothing is listening on port 51820.",
-            remedy: "Start the loopback responder.")
+            verdict: .warning,
+            detail: "The local UDP responder is listening and its in-process Noise self-test passes. It does not connect to a remote device.",
+            remedy: "A separate authenticated RemotePairing/RSD transport is still required for device operations.")
     }
+
 
     struct AnisetteResult {
         let check: ConnectionCheck
@@ -359,36 +361,6 @@ private final class PathOnce: @unchecked Sendable {
     }
 }
 
-/// A TCP connect with a deadline, which is what "is anything listening" means.
-enum TCPProbe {
-    static func canConnect(host: String, port: UInt16, timeout: TimeInterval) async -> Bool {
-        guard let portValue = NWEndpoint.Port(rawValue: port) else { return false }
-        let connection = NWConnection(
-            host: NWEndpoint.Host(host), port: portValue, using: .tcp)
-        let queue = DispatchQueue(label: "com.kagistore.connectionprobe.tcp")
-        let result: Bool = await withCheckedContinuation { continuation in
-            let once = OutcomeOnce(continuation: continuation)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    once.resume(true)
-                    connection.cancel()
-                case .failed, .cancelled:
-                    once.resume(false)
-                default:
-                    break
-                }
-            }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) {
-                once.resume(false)
-                connection.cancel()
-            }
-        }
-        return result
-    }
-}
-
 /// The device name without importing UIKit at every call site.
 enum UIDeviceName {
     @MainActor static var current: String {
@@ -400,19 +372,3 @@ enum UIDeviceName {
     }
 }
 
-private final class OutcomeOnce: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Bool, Never>?
-
-    init(continuation: CheckedContinuation<Bool, Never>) {
-        self.continuation = continuation
-    }
-
-    func resume(_ value: Bool) {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
-        pending?.resume(returning: value)
-    }
-}
