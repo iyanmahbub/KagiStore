@@ -128,15 +128,26 @@ class LandingPageTest(unittest.TestCase):
             with self.subTest(row=row):
                 self.assertIn(row, self.page)
 
-    def test_four_steps_are_all_there(self) -> None:
-        self.assertIn("Four steps, no computer", self.page)
-        steps = self.page.split('<ol class="steps">', 1)[1].split("</ol>", 1)[0]
-        self.assertEqual(steps.count("<li>"), 4)
-        for expectation in ("a-Shell mini", "Developer Mode", "VPN &amp; Device Management",
-                            "curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh",
-                            "clashmi://install-config?url=", "six-digit"):
+    def test_first_install_routes_state_real_prerequisites(self) -> None:
+        for expectation in (
+            "First install needs a signer or computer",
+            "Existing on-device signer",
+            "Mac with Xcode",
+            "Ad Hoc OTA or TestFlight",
+            "no supported first-install route",
+            "kagiboot runs a local console",
+            "does not create a certificate",
+            "clashmi://install-config?url=",
+        ):
             with self.subTest(fragment=expectation):
-                self.assertIn(expectation, steps)
+                self.assertIn(expectation, self.page)
+        self.assertNotIn("Four steps, no computer", self.page)
+        self.assertNotIn("No-PC terminal bootstrap", self.page)
+        self.assertNotIn("No computer at any point on iOS 27", self.page)
+
+    def test_pairing_copy_does_not_claim_a_live_transport(self) -> None:
+        self.assertIn("live remote-pairing transport is not connected", self.page)
+        self.assertNotIn("phone pairs with itself from a six-digit code", self.page)
 
     def test_alternative_routes_are_addressable(self) -> None:
         self.assertIn('href="manifest.plist"', self.page)
