@@ -28,6 +28,8 @@ struct OnboardingWizardView: View {
     @EnvironmentObject private var pairingStore: PairingStore
     @State private var showingPairingImporter = false
     @State private var pairingImportMessage: String?
+    /// The last visited step survives an app termination during first setup.
+    @AppStorage("onboarding.current-step") private var persistedStepRawValue = ""
 
     private let plan: OnboardingPathPlan
     /// What the installer already left on this phone, read once at first launch.
@@ -116,6 +118,14 @@ struct OnboardingWizardView: View {
             }
             .task {
                 await pairingStore.reload()
+            }
+            .onAppear {
+                step = plan.resumedStep(
+                    savedRawValue: persistedStepRawValue,
+                    fallback: step)
+            }
+            .onChange(of: step) { _, nextStep in
+                persistedStepRawValue = nextStep.rawValue
             }
         }
     }
@@ -424,6 +434,7 @@ struct OnboardingWizardView: View {
         if let next = plan.step(after: step) {
             step = next
         } else {
+            persistedStepRawValue = ""
             onFinish()
         }
     }
