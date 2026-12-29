@@ -590,7 +590,7 @@ def check_compatibility(
         problems.append("compatibility.json claims an iOS version below the app's minimum")
 
     signing_minimum = ios.get("signing_minimum")
-    if not isinstance(signing_minimum, str) or not re.fullmatch(r"\\d+\\.\\d+", signing_minimum):
+    if not isinstance(signing_minimum, str) or not re.fullmatch(r"\d+\.\d+", signing_minimum):
         problems.append("compatibility.json ios.signing_minimum must look like 17.4")
     else:
         implemented_signing_minimum = signing_minimum_version()
@@ -598,7 +598,7 @@ def check_compatibility(
             problems.append(
                 f"compatibility.json claims signing minimum iOS {signing_minimum} "
                 f"but OnboardingPathPlan.swift requires {implemented_signing_minimum}")
-        if isinstance(minimum, str) and re.fullmatch(r"\\d+\\.\\d+", minimum):
+        if isinstance(minimum, str) and re.fullmatch(r"\d+\.\d+", minimum):
             if tuple(map(int, signing_minimum.split("."))) < tuple(map(int, minimum.split("."))):
                 problems.append("compatibility.json signing minimum is below the app runtime minimum")
 
