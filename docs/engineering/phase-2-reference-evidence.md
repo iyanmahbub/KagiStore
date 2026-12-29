@@ -201,3 +201,30 @@ KagiStore therefore:
 - The matching private-key handoff file was generated separately and must be added by the repository owner as the named GitHub Actions secret. It must never be committed or added to the IPA.
 
 The trust root and signing implementation are code-level complete. Scheduled catalog renewal remains pending the owner adding the GitHub Actions secret; XCTest, Python signing tests, CI, Xcode build and physical-device validation have not been run in this environment.
+
+## Phase 2 security boundary: Apple session revocation and Anisette production trust
+
+### GrandSlam / Developer Portal session revocation
+
+The native Apple account flow in KagiStore is GrandSlam/Developer Portal authentication, not Sign in with Apple OAuth. The inspected source repositories do not establish a supported remote revocation operation for the GrandSlam session credential. Apple's documented \`POST https://appleid.apple.com/auth/revoke\` endpoint revokes Sign in with Apple OAuth access/refresh tokens and requires the matching client ID and client-secret JWT; it does not accept GrandSlam session cookies or Developer Portal session material.
+
+KagiStore therefore:
+- Keeps \`revokeSessionRemotely\` fail-closed with an explicit unsupported-contract error.
+- Keeps local Keychain removal as a separate operation and does not label it remote revocation.
+- Does not send GrandSlam credentials to the Sign in with Apple OAuth endpoint.
+- Does not claim that deleting local session material terminates Apple's server-side session.
+
+Reference: [Apple Sign in with Apple token revocation](https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens) and [Apple TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple).
+
+### Anisette production signing-key pinning
+
+A previous draft briefly contained an unverified public-key constant. It was removed before treating the change as production trust. KagiStore now has:
+- Ed25519 signature verification and key-ID lookup infrastructure.
+- A release signing script that refuses to sign unless the private key matches the app-pinned public key.
+- A CI workflow gated behind the explicit \`ANISETTE_CATALOG_SIGNING_ENABLED\` repository variable.
+- Regression coverage that asserts the production catalog remains disabled while no trust root is provisioned.
+- No fabricated production public key and no committed private key.
+
+**Not production-enabled:** the repository owner must generate/provision an Ed25519 keypair in a trusted environment, pin the public key in \`AnisetteCatalogTrust.trustedPublicKeys\`, store the matching private key as the GitHub Actions secret \`ANISETTE_CATALOG_SIGNING_KEY_BASE64\`, then enable the workflow variable. Until then, \`serverManifestURL\` remains nil and the catalog is not fetched or trusted. This is an intentional fail-closed state, not a completed production pin.
+
+These two boundaries cannot be honestly marked complete without, respectively, an Apple-supported GrandSlam revocation contract and a real owner-controlled signing keypair. XCTest/Xcode/CI/device validation has not been run.
