@@ -789,7 +789,7 @@ final class SigningStore: ObservableObject {
                     try savePendingCertificateRequest(request)
                 } catch let portalFailure as AppleDeveloperPortalClient.Failure {
                     switch portalFailure {
-                    case .invalidInput(_), .rejected(_), .sessionExpired, .serviceBusy(_):
+                    case .noSession, .invalidInput(_), .rejected(_), .sessionExpired, .serviceBusy(_):
                         // These are explicit pre-acceptance refusals. A later
                         // user retry may safely submit again after the remedy.
                         request = request.withPortalSubmission(
