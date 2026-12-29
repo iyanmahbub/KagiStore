@@ -162,7 +162,7 @@ enum ConnectionProbes {
             kind: .network, verdict: .passed, detail: "A network path is available.")
     }
 
-    /// A pairing record that can actually authenticate a device.
+    /// Checks whether imported pairing records are structurally usable; it cannot authenticate a session.
     static func pairing(_ store: PairingStore) -> ConnectionCheck {
         guard !store.records.isEmpty else {
             return ConnectionCheck(
