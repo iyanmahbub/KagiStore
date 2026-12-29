@@ -1,0 +1,147 @@
+//
+//  AnisetteVerifiedCatalogTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+
+import CryptoKit
+import Foundation
+import XCTest
+@testable import KagiStoreKit
+
+final class AnisetteVerifiedCatalogTests: XCTestCase {
+    private func makeSignedCatalog(
+        servers: [AnisetteCatalogPayload.Server]? = nil,
+        generatedAt: Date,
+        expiresAt: Date,
+        keyID: String = "test-root"
+    ) throws -> (AnisetteSignedCatalog, Data) {
+        let key = Curve25519.Signing.PrivateKey()
+        let payload = AnisetteCatalogPayload(
+            generatedAtUTC: ISO8601DateFormatter().string(from: generatedAt),
+            expiresAtUTC: ISO8601DateFormatter().string(from: expiresAt),
+            keyID: keyID,
+            servers: servers ?? [
+                .init(
+                    id: "server-a",
+                    url: "https://anisette.example.test",
+                    protocolVersion: "v3",
+                    adiImplementation: "mac-adi-v3",
+                    compatibilityGroup: "mac-adi-v3",
+                    capabilities: ["client_info_v3", "provision_v3", "headers_v3"])
+            ])
+        let message = try AnisetteCatalogVerifier.canonicalPayloadData(for: payload)
+        let signature = try key.signature(for: message)
+        return (
+            AnisetteSignedCatalog(
+                payload: payload,
+                signatureBase64: signature.base64EncodedString()),
+            key.publicKey.rawRepresentation
+        )
+    }
+
+    func testAcceptsCatalogOnlyWhenSignatureAndPinnedKeyMatch() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (catalog, publicKey) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(-60),
+            expiresAt: now.addingTimeInterval(3_600))
+
+        XCTAssertNotNil(AnisetteCatalogVerifier.verify(
+            catalog, trustedPublicKeys: ["test-root": publicKey], now: now))
+        XCTAssertNil(AnisetteCatalogVerifier.verify(
+            catalog, trustedPublicKeys: [:], now: now))
+        XCTAssertNil(AnisetteCatalogVerifier.verify(
+            catalog, trustedPublicKeys: ["other-root": publicKey], now: now))
+    }
+
+    func testRejectsTamperingAfterSignatureWasCreated() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (catalog, publicKey) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(-60),
+            expiresAt: now.addingTimeInterval(3_600))
+        let altered = AnisetteCatalogPayload(
+            generatedAtUTC: catalog.payload.generatedAtUTC,
+            expiresAtUTC: catalog.payload.expiresAtUTC,
+            keyID: catalog.payload.keyID,
+            servers: [])
+        let tampered = AnisetteSignedCatalog(
+            payload: altered,
+            signatureBase64: catalog.signatureBase64)
+        XCTAssertNil(AnisetteCatalogVerifier.verify(
+            tampered, trustedPublicKeys: ["test-root": publicKey], now: now))
+    }
+
+    func testRejectsExpiredFutureAndOverlongCatalogs() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (expired, key) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(-7_200),
+            expiresAt: now.addingTimeInterval(-1))
+        XCTAssertNil(AnisetteCatalogVerifier.verify(expired, trustedPublicKeys: ["test-root": key], now: now))
+
+        let (future, futureKey) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(600),
+            expiresAt: now.addingTimeInterval(3_600))
+        XCTAssertNil(AnisetteCatalogVerifier.verify(future, trustedPublicKeys: ["test-root": futureKey], now: now))
+
+        let (longLived, longKey) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(-1),
+            expiresAt: now.addingTimeInterval(AnisetteCatalogVerifier.maximumCatalogAge + 1))
+        XCTAssertNil(AnisetteCatalogVerifier.verify(longLived, trustedPublicKeys: ["test-root": longKey], now: now))
+    }
+
+    func testRejectsInsecureEndpointsUnknownCapabilitiesAndDuplicateServers() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let invalidServers: [[AnisetteCatalogPayload.Server]] = [
+            [.init(id: "a", url: "http://anisette.example.test", protocolVersion: "v3",
+                   adiImplementation: "mac-adi", compatibilityGroup: "family",
+                   capabilities: ["client_info_v3", "provision_v3", "headers_v3"])],
+            [.init(id: "a", url: "https://anisette.example.test", protocolVersion: "v3",
+                   adiImplementation: "mac-adi", compatibilityGroup: nil,
+                   capabilities: ["client_info_v3", "provision_v3", "headers_v3", "arbitrary"])],
+            [
+                .init(id: "a", url: "https://anisette.example.test", protocolVersion: "v3",
+                      adiImplementation: "mac-adi", compatibilityGroup: nil,
+                      capabilities: ["client_info_v3", "provision_v3", "headers_v3"]),
+                .init(id: "b", url: "https://anisette.example.test", protocolVersion: "v3",
+                      adiImplementation: "mac-adi", compatibilityGroup: nil,
+                      capabilities: ["client_info_v3", "provision_v3", "headers_v3"])
+            ]
+        ]
+        for servers in invalidServers {
+            let (catalog, key) = try makeSignedCatalog(
+                servers: servers,
+                generatedAt: now.addingTimeInterval(-10),
+                expiresAt: now.addingTimeInterval(3_600))
+            XCTAssertNil(AnisetteCatalogVerifier.verify(
+                catalog, trustedPublicKeys: ["test-root": key], now: now))
+        }
+    }
+
+    func testCompatibilityGroupOnlyWorksInsideVerifiedCatalog() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let servers = [
+            AnisetteCatalogPayload.Server(
+                id: "one", url: "https://one.example.test", protocolVersion: "v3",
+                adiImplementation: "mac-adi-v3", compatibilityGroup: "mac-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"]),
+            AnisetteCatalogPayload.Server(
+                id: "two", url: "https://two.example.test", protocolVersion: "v3",
+                adiImplementation: "mac-adi-v3", compatibilityGroup: "mac-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"])
+        ]
+        let (catalog, key) = try makeSignedCatalog(
+            servers: servers,
+            generatedAt: now.addingTimeInterval(-10),
+            expiresAt: now.addingTimeInterval(3_600))
+        let verified = try XCTUnwrap(AnisetteCatalogVerifier.verify(
+            catalog, trustedPublicKeys: ["test-root": key], now: now))
+        let one = try XCTUnwrap(URL(string: "https://one.example.test"))
+        let two = try XCTUnwrap(URL(string: "https://two.example.test"))
+        XCTAssertTrue(verified.canReuseIdentity(from: one, to: two))
+        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
+            from: one, to: two,
+            sourceCompatibilityGroup: nil,
+            targetCompatibilityGroup: nil))
+    }
+}
