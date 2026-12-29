@@ -126,29 +126,58 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         message = (
             None
             if path != "unsupported"
-            else "This device runs an iOS version KagiStore cannot sign on."
+            else "On-device signing requires iOS 17.4 or later; KagiStore can still run on older app-target versions."
         )
         self.assertIsNotNone(message)
 
-    def test_loopback_files_describe_the_bridge_the_app_uses(self) -> None:
+    def test_loopback_files_are_diagnostic_templates_not_a_device_bridge(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "docs" / "website"
+        clash = (root / "loopback.yaml").read_text(encoding="utf-8")
+        wireguard = (root / "Loopback.conf").read_text(encoding="utf-8")
         endpoint = f"{LOOPBACK_ADDRESS}:{LOOPBACK_PORT}"
         host, port = LOOPBACK_UPSTREAM
-        clash = (
-            f"mixed-port: {LOOPBACK_PORT}\n"
-            f"bind-address: {LOOPBACK_ADDRESS}\n"
-            "allow-lan: false\n"
-        )
-        wireguard = (
-            "[Interface]\n"
-            f"ListenPort = {LOOPBACK_PORT}\n\n"
-            "[Forward]\n"
-            f"Endpoint = {host}:{port}\n"
-        )
+
         self.assertEqual(LOOPBACK_PORT, 51820)
-        self.assertIn(endpoint, f"Bridges {endpoint} on this device")
+        self.assertIn(f"mixed-port: {LOOPBACK_PORT}", clash)
+        self.assertIn(f"bind-address: {LOOPBACK_ADDRESS}", clash)
         self.assertIn("allow-lan: false", clash)
+        self.assertIn("Template only", clash)
+        self.assertIn("does not create a RemotePairing/RSD connection", clash)
+        self.assertIn(endpoint, f"Local responder listens on {endpoint}")
+        self.assertIn("This is not a WireGuard tunnel", wireguard)
         self.assertIn(f"Endpoint = {host}:{port}", wireguard)
-        self.assertIn(f"Bridges {endpoint}", f"Bridges {endpoint} on this device")
+        self.assertIn("No key material is generated here", wireguard)
+        self.assertNotIn("[Peer]", wireguard)
+
+    def test_onboarding_wizard_imports_and_validates_pairing_files(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "KagiStore" / "App" / "Onboarding" / "OnboardingWizardView.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn(".fileImporter(", source)
+        self.assertIn("pairingStore.importFrom(url)", source)
+        self.assertIn("pairingStore.confirmReplacement()", source)
+        self.assertIn("does not create a live device session", source)
+        self.assertNotIn("reuses it for", source)
+        self.assertNotIn("first install goes through the local HTTPS", source)
+
+    def test_settings_and_recovery_share_one_loopback_responder(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "KagiStore"
+        model = (root / "Features/Settings/Connectivity/LoopbackResponderModel.swift").read_text(encoding="utf-8")
+        settings = (root / "Features/Settings/Connectivity/LoopbackResponderSection.swift").read_text(encoding="utf-8")
+        recovery = (root / "Features/Installation/Connection/FixConnectionView.swift").read_text(encoding="utf-8")
+        self.assertIn("static let shared = LoopbackResponderModel()", model)
+        self.assertIn("LoopbackResponderModel.shared", settings)
+        self.assertIn("LoopbackResponderModel.shared", recovery)
+
+    def test_certificate_only_and_transfer_routes_are_post_install(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "KagiStore" / "App" / "Onboarding" / "OnboardingWizardView.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("after KagiStore is already installed", source)
+        self.assertIn("After KagiStore is installed", source)
+        self.assertNotIn("first install goes through the local HTTPS", source)
 
 
 if __name__ == "__main__":
