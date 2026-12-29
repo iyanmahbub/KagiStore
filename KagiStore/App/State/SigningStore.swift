@@ -17,9 +17,12 @@ private struct StoredSigningIdentity: Codable, Sendable {
     /// Exact leaf-certificate fingerprint; optional for older Keychain indexes.
     let certificateFingerprint: String?
     /// Non-secret certificate material and opaque Keychain tag for native-issued identities.
-    let issuedCertificateDERBase64: String? = nil
-    let issuedChainDERBase64: [String]? = nil
-    let issuedKeychainTagBase64: String? = nil
+    // Optional properties intentionally have no declaration-time defaults:
+    // synthesized Codable must include them in CodingKeys while decodeIfPresent
+    // keeps older index records backward-compatible.
+    let issuedCertificateDERBase64: String?
+    let issuedChainDERBase64: [String]?
+    let issuedKeychainTagBase64: String?
 }
 
 private struct StoredSigningAccount: Codable, Sendable {
