@@ -4420,7 +4420,8 @@ BOOTSTRAP = """
           A trusted signing app must already be installed, and Releases must list
           a verified KagiStore <code>.ipa</code>. A terminal app is neither a signer
           nor an installer. With a free Apple ID, the signer applies its own
-          seven-day signing limit.
+          seven-day signing limit. Never paste an Apple ID password or a two-factor
+          code into terminal commands.
         </p>
       </article>
     </div>

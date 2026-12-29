@@ -242,6 +242,13 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertIn("GitHub asset URL alone is not proof", html)
 
 
+
+    def test_terminal_handoff_warns_against_pasting_apple_credentials(self):
+        html = build.render(
+            next(page for page in build.PAGES if page.slug == "bootstrapper"))
+        self.assertIn("Never paste an Apple ID password", html)
+        self.assertIn("two-factor", html)
+
     def test_computerless_page_hands_the_ipa_to_the_existing_signer(self):
         html = build.render(
             next(page for page in build.PAGES if page.slug == "bootstrapper"))
