@@ -366,8 +366,8 @@ final class FirstInstallationStore: ObservableObject {
         // Reassessment is driven by the stores that hold the facts, so importing a
         // certificate or a pairing record changes the verdict without the user reloading
         // the screen.
-        // Three stores, three element types: each gets its own subscription rather
-        // than a merge that would need them to agree on one.
+        // Each source gets its own subscription rather than a merge that would need
+        // unrelated store publishers to agree on one element type.
         signing.$identities
             .dropFirst()
             .sink { [weak self] _ in self?.refresh() }
@@ -377,6 +377,10 @@ final class FirstInstallationStore: ObservableObject {
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
         signing.$accounts
+            .dropFirst()
+            .sink { [weak self] _ in self?.refresh() }
+            .store(in: &cancellables)
+        signing.$revocation
             .dropFirst()
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
