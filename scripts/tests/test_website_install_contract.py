@@ -188,6 +188,13 @@ class LandingPageTest(unittest.TestCase):
         self.assertIn("17.0+", self.page)
         self.assertIn("17.4+", self.page)
 
+    def test_bengali_install_copy_does_not_claim_computerless_first_install(self) -> None:
+        translations = json.loads(read("assets/i18n.json"))
+        bengali = next(item for item in translations["languages"] if item["code"] == "bn")["strings"]
+        self.assertIn("সাইনিং অ্যাপ বা কম্পিউটার দরকার", bengali["chipNoPc"])
+        self.assertNotIn("কম্পিউটারও লাগে না", bengali["heroLead"])
+        self.assertIn("সমর্থিত ইনস্টল হ্যান্ডঅফ", bengali["heroLead"])
+
     def test_pairing_copy_does_not_claim_a_live_transport(self) -> None:
         self.assertIn("live remote-pairing transport is not connected", self.page)
         self.assertNotIn("phone pairs with itself from a six-digit code", self.page)
