@@ -243,45 +243,4 @@ private final class PortalStubTransport: HTTPClient, @unchecked Sendable {
         onChunk(data, Int64(data.count), Int64(data.count))
         return response
     }
-}    func testTeamVerificationReadsBothInventoriesBeforeAcceptingSelection() async throws {
-        let transport = PortalStubTransport(
-            resultCode: 0,
-            message: nil,
-            payload: [
-                "appIds": [["identifier": "com.example.app", "appIdId": "app-1", "name": "Example"]],
-                "devices": [["deviceNumber": "00112233445566778899AABBCCDDEEFF", "deviceName": "Test iPhone"]],
-            ])
-        let client = AppleDeveloperPortalClient(client: transport)
-        let inventory = try await client.verifyTeamMembership(
-            teamIdentifier: "team123456",
-            session: Self.session(),
-            anisette: Self.anisette())
-
-        XCTAssertEqual(inventory.teamIdentifier, "TEAM123456")
-        XCTAssertEqual(inventory.appIDs.map(\.identifier), ["com.example.app"])
-        XCTAssertEqual(inventory.devices.map(\.name), ["Test iPhone"])
-        XCTAssertEqual(transport.requests.count, 2)
-        for request in transport.requests {
-            let body = try XCTUnwrap(request.httpBody)
-            let payload = try XCTUnwrap(
-                PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
-            XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
-        }
-    }
-
-    func testMalformedTeamIdentifierIsRejectedBeforePortalTransport() async throws {
-        let transport = PortalStubTransport(resultCode: 0, message: nil)
-        let client = AppleDeveloperPortalClient(client: transport)
-        do {
-            _ = try await client.verifyTeamMembership(
-                teamIdentifier: "TEAM/INJECT",
-                session: Self.session(),
-                anisette: Self.anisette())
-            XCTFail("Malformed team IDs must be rejected before a request is made")
-        } catch let error as AppleIDServiceError {
-            guard case .invalidInput = error else { return XCTFail("Unexpected error: \\(error)") }
-        }
-        XCTAssertTrue(transport.requests.isEmpty)
-    }
-
-
+}

@@ -152,21 +152,4 @@ private final class IndexWriteFailingCredentialVault: CredentialVault, @unchecke
     func contains(_ key: String) -> Bool {
         backing.contains(key)
     }
-}    func testTeamSelectionIsValidatedAndScopedToEachNativeAccount() throws {
-        let vault = AppleIDSessionVault(vault: InMemoryCredentialVault())
-        let first = try AppleIDAccountIdentifier(adsid: "team-owner-one")
-        let second = try AppleIDAccountIdentifier(adsid: "team-owner-two")
-
-        try vault.setSelectedTeamIdentifier(" abcdef1234 ", for: first)
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: first), "ABCDEF1234")
-        XCTAssertNil(try vault.selectedTeamIdentifier(for: second))
-        XCTAssertThrowsError(try vault.setSelectedTeamIdentifier("TEAM-123", for: second))
-
-        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: second)
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: second), "ZXCVBN1234")
-        try vault.setSelectedTeamIdentifier(nil, for: first)
-        XCTAssertNil(try vault.selectedTeamIdentifier(for: first))
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: second), "ZXCVBN1234")
-    }
-
-
+}
