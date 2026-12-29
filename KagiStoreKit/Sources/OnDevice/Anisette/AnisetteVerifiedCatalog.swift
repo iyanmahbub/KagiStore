@@ -8,12 +8,47 @@
 import CryptoKit
 import Foundation
 
-/// Production trust remains empty until the repository owner provisions a real
-/// Ed25519 keypair, pins its public key here, and stores the matching private
-/// key in the release secret manager. Never substitute a placeholder key.
+/// Production trust roots are injected into the signed app's Info.plist by
+/// the release owner. Public keys are not secrets; private signing keys never
+/// enter the app bundle. Multiple keys may coexist during a rotation window.
+/// An absent or malformed configuration returns an empty trust store.
 public enum AnisetteCatalogTrust {
-    public static let productionKeyID = "kagistore-anisette-production"
-    public static let trustedPublicKeys: [String: Data] = [:]
+    public static let infoPlistKey = "KagiStoreAnisetteTrustedPublicKeys"
+    public static let maximumTrustedKeyCount = 4
+
+    public static var trustedPublicKeys: [String: Data] {
+        trustedPublicKeys(from: Bundle.main.infoDictionary)
+    }
+
+    /// Parses only owner-provisioned Info.plist values. If any entry is invalid,
+    /// reject the entire set rather than silently running with partial trust.
+    public static func trustedPublicKeys(
+        from infoDictionary: [String: Any]?
+    ) -> [String: Data] {
+        guard let raw = infoDictionary?[infoPlistKey] as? [String: String],
+            !raw.isEmpty,
+            raw.count <= maximumTrustedKeyCount
+        else { return [:] }
+
+        var decoded: [String: Data] = [:]
+        for (keyID, encoded) in raw {
+            guard !keyID.isEmpty,
+                keyID.utf8.count <= 64,
+                keyID.unicodeScalars.allSatisfy({ $0.isASCII && !$0.properties.isWhitespace }),
+                let key = Data(base64Encoded: encoded, options: []),
+                key.count == 32
+            else { return [:] }
+            decoded[keyID] = key
+        }
+        return decoded
+    }
+
+    /// Fingerprints are safe to display in diagnostics; they reveal no private key.
+    public static var keyFingerprints: [String: String] {
+        trustedPublicKeys.mapValues { key in
+            SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined()
+        }
+    }
 }
 
 /// Signed catalog payload. The signature covers this exact logical payload,
