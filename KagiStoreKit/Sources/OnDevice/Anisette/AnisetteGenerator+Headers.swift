@@ -74,7 +74,8 @@ extension AnisetteGenerator {
             throw AppleIDAuthenticationError(
                 httpStatusCode: statusCode,
                 grandSlamCode: code,
-                reason: reason
+                reason: reason,
+                origin: .anisetteServer
             )
         }
         guard let info = Self.jsonObject(from: response.data),

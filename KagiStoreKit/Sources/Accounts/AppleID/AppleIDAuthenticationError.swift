@@ -10,6 +10,11 @@ import Foundation
 /// Structured GrandSlam/HTTP authentication failure used to distinguish account errors from
 /// Anisette endpoint failures without inspecting localized UI text.
 public struct AppleIDAuthenticationError: LocalizedError, Equatable, Sendable {
+    public enum Origin: String, Sendable, Equatable {
+        case appleService
+        case anisetteServer
+    }
+
     public enum Kind: String, Sendable, Equatable {
         case invalidCredentials
         case invalidVerificationCode
@@ -21,12 +26,21 @@ public struct AppleIDAuthenticationError: LocalizedError, Equatable, Sendable {
     }
 
     public let kind: Kind
+    /// Identifies which service produced the response so endpoint health policy
+    /// never mistakes an Apple account refusal for an Anisette server outage.
+    public let origin: Origin
     public let httpStatusCode: Int?
     /// Raw GrandSlam `ec` value, retained as text because servers may send symbolic values such as `bad_request`.
     public let grandSlamCode: String?
     public let reason: String?
 
-    public init(httpStatusCode: Int?, grandSlamCode: String?, reason: String?) {
+    public init(
+        httpStatusCode: Int?,
+        grandSlamCode: String?,
+        reason: String?,
+        origin: Origin = .appleService
+    ) {
+        self.origin = origin
         self.httpStatusCode = httpStatusCode
         self.grandSlamCode = grandSlamCode
         self.reason = reason

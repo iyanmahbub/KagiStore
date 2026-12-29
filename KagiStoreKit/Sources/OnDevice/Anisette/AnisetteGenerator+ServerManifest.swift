@@ -85,7 +85,8 @@ extension AnisetteGenerator {
                     let failure = AppleIDAuthenticationError(
                         httpStatusCode: response.statusCode,
                         grandSlamCode: grandSlamCode,
-                        reason: (payload?["error"] as? String) ?? (payload?["message"] as? String)
+                        reason: (payload?["error"] as? String) ?? (payload?["message"] as? String),
+                        origin: .anisetteServer
                     )
                     await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
                 }

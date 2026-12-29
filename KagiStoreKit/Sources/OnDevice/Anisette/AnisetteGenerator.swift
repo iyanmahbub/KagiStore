@@ -277,6 +277,11 @@ public struct AnisetteGenerator: Sendable {
         return "legacy"
     }
 
+    static func isAppleServiceHost(_ host: String) -> Bool {
+        let normalized = host.lowercased()
+        return normalized == "apple.com" || normalized.hasSuffix(".apple.com")
+    }
+
     func request(
         url: URL,
         method: String,
@@ -308,6 +313,11 @@ public struct AnisetteGenerator: Sendable {
         } catch {
             let nsError = error as NSError
             NSLog("Anisette \(route) request failed: \(nsError.domain) (\(nsError.code)).")
+            if let urlError = error as? URLError,
+                !Self.isAppleServiceHost(host)
+            {
+                throw AnisetteServerTransportError(urlErrorCode: urlError.errorCode)
+            }
             throw error
         }
     }

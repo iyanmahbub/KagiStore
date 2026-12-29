@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 
+import CryptoKit
 import Foundation
 
 /// Modular Anisette v3 machine-identity generation shared by every Free Apple ID flow.
@@ -106,15 +107,43 @@ public enum AnisetteServerCatalog {
         ?? URL(fileURLWithPath: "/")
 }
 
-/// Temporarily suppresses endpoints that have timed out or returned known rejection statuses.
+/// A timeout raised while talking to an Anisette endpoint (not to Apple).
+struct AnisetteServerTransportError: Error, Sendable, Equatable {
+    let urlErrorCode: Int
+}
+
+/// Temporarily suppresses unavailable Anisette endpoints and remembers that
+/// decision across launches. Stored keys are SHA-256 endpoint fingerprints;
+/// raw custom server URLs are not written to preferences.
 public actor AnisetteServerCircuitBreaker {
     public static let shared = AnisetteServerCircuitBreaker()
+    public static let defaultStorageKey = "app.kagistore.anisette.server-circuit-breaker.v1"
 
     private let cooldown: TimeInterval
-    private var unavailableUntil: [String: Date] = [:]
+    private let defaults: UserDefaults
+    private let storageKey: String
+    private var unavailableUntil: [String: Date]
 
-    public init(cooldown: TimeInterval = 60) {
+    public init(
+        cooldown: TimeInterval = 60,
+        defaults: UserDefaults = .standard,
+        storageKey: String = AnisetteServerCircuitBreaker.defaultStorageKey
+    ) {
         self.cooldown = max(1, cooldown)
+        self.defaults = defaults
+        self.storageKey = storageKey
+
+        let now = Date()
+        let stored = defaults.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
+        var restored: [String: Date] = [:]
+        for (key, timestamp) in stored where timestamp > now.timeIntervalSince1970 {
+            restored[key] = Date(timeIntervalSince1970: timestamp)
+        }
+        unavailableUntil = restored
+        if restored.count != stored.count {
+            let values = restored.mapValues(\.timeIntervalSince1970)
+            defaults.set(values, forKey: storageKey)
+        }
     }
 
     public func canAttempt(_ url: URL, now: Date = .now) -> Bool {
@@ -122,11 +151,12 @@ public actor AnisetteServerCircuitBreaker {
     }
 
     public func cooldownRemaining(for url: URL, now: Date = .now) -> TimeInterval {
-        let key = url.absoluteString
+        let key = Self.endpointFingerprint(url)
         guard let deadline = unavailableUntil[key] else { return 0 }
         let remaining = deadline.timeIntervalSince(now)
         if remaining <= 0 {
             unavailableUntil.removeValue(forKey: key)
+            persist(now: now)
             return 0
         }
         return remaining
@@ -142,23 +172,45 @@ public actor AnisetteServerCircuitBreaker {
         } else {
             duration = cooldown
         }
-        unavailableUntil[url.absoluteString] = now.addingTimeInterval(duration)
+        unavailableUntil[Self.endpointFingerprint(url)] = now.addingTimeInterval(duration)
+        persist(now: now)
     }
 
     public func recordSuccess(for url: URL) {
-        unavailableUntil.removeValue(forKey: url.absoluteString)
+        guard unavailableUntil.removeValue(forKey: Self.endpointFingerprint(url)) != nil else { return }
+        persist()
     }
 
     public static func isCircuitBreakingFailure(_ error: any Error) -> Bool {
         if let authenticationError = error as? AppleIDAuthenticationError {
+            guard authenticationError.origin == .anisetteServer else { return false }
             return authenticationError.httpStatusCode == 401
                 || authenticationError.httpStatusCode == 503
                 || authenticationError.grandSlamCode == "-80045"
         }
-        if let urlError = error as? URLError {
-            return urlError.code == .timedOut
+        if let transportError = error as? AnisetteServerTransportError {
+            return transportError.urlErrorCode == URLError.timedOut.rawValue
         }
         return false
+    }
+
+    private static func endpointFingerprint(_ url: URL) -> String {
+        let identity = AnisetteServerCatalog.canonicalServerURL(url.absoluteString)?.absoluteString
+            ?? url.absoluteString
+        let digest = SHA256.hash(data: Data(identity.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func persist(now: Date = .now) {
+        let live = unavailableUntil
+            .filter { $0.value > now }
+            .sorted { $0.value > $1.value }
+            .prefix(64)
+        let values = Dictionary(uniqueKeysWithValues: live.map {
+            ($0.key, $0.value.timeIntervalSince1970)
+        })
+        defaults.set(values, forKey: storageKey)
+        unavailableUntil = Dictionary(uniqueKeysWithValues: live.map { ($0.key, $0.value) })
     }
 }
 
