@@ -168,6 +168,24 @@ public enum KeychainPrivateKeyStore {
             }
         }
 
+        /// Deletes a pending CSR key regardless of whether it was generated
+        /// by the legacy EC flow or the current RSA-2048 flow.
+        public static func deleteGeneratedKey(applicationTag: Data) throws {
+            guard !applicationTag.isEmpty else { throw StoreError.invalidKey }
+            for keyType in [kSecAttrKeyTypeRSA, kSecAttrKeyTypeECSECPrimeRandom] {
+                let query: [String: Any] = [
+                    kSecClass as String: kSecClassKey,
+                    kSecAttrKeyType as String: keyType,
+                    kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+                    kSecAttrApplicationTag as String: applicationTag,
+                ]
+                let status = SecItemDelete(query as CFDictionary)
+                guard status == errSecSuccess || status == errSecItemNotFound else {
+                    throw StoreError.keychainStatus(status)
+                }
+            }
+        }
+
         /// Deletes one pending EC CSR key after issuance is rejected or cancelled.
         public static func deleteGeneratedECKey(applicationTag: Data) throws {
             let query: [String: Any] = [
@@ -242,6 +260,9 @@ public enum KeychainPrivateKeyStore {
             throw StoreError.platformUnavailable
         }
         public static func deleteGeneratedRSAKey(applicationTag: Data) throws {
+            throw StoreError.platformUnavailable
+        }
+        public static func deleteGeneratedKey(applicationTag: Data) throws {
             throw StoreError.platformUnavailable
         }
         public static func deleteGeneratedECKey(applicationTag: Data) throws {
