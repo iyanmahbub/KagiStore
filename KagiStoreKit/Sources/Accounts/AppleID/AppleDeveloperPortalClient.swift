@@ -337,11 +337,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             throw Failure.invalidInput("The certificate request does not belong to the selected team or is invalid.")
         }
 
-        let encodedCSR = request.csrDER.base64EncodedString(
-            options: [.lineLength64Characters, .endLineWithLineFeed])
-        let pemCSR = "-----BEGIN CERTIFICATE REQUEST-----\\n"
-            + encodedCSR
-            + "-----END CERTIFICATE REQUEST-----"
+        let pemCSR = String(
+            decoding: CertificateIssuer.pemEncodedRequest(request),
+            as: UTF8.self)
         let submitted = try await perform(
             action: "submitDevelopmentCSR.action",
             body: [
