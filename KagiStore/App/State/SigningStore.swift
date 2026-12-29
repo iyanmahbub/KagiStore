@@ -74,6 +74,7 @@ final class SigningStore: ObservableObject {
     @Published private(set) var activeNativeAppleAccountIdentifier: String?
     /// Verified Developer Program team selection, keyed by the native Apple DSID.
     @Published private(set) var nativeAppleTeamIdentifiers: [String: String] = [:]
+    @Published private(set) var nativeAppleTeams: [String: [AppleDeveloperPortalClient.Team]] = [:]
     /// Inventory evidence is session-scoped and must be refreshed after relaunch.
     @Published private(set) var nativeAppleTeamHasInventoryEvidence: [String: Bool] = [:]
     @Published private(set) var nativeAppleTeamErrors: [String: String] = [:]
@@ -1263,6 +1264,33 @@ final class SigningStore: ObservableObject {
     /// A team selection is committed only after both read-only portal inventory
     /// actions succeed for this exact native Apple session. No relay account
     /// token or unverified team-list response is involved.
+    /// Reads the account-level team list from Apple's Developer Portal.
+    /// Membership is reported as unknown when Apple omits membership evidence.
+    @discardableResult
+    func refreshNativeAppleTeams(for requestedSession: AppleIDNativeSession) async -> Bool {
+        let accountID = requestedSession.grandSlamCredentials.accountIdentifier.adsid
+        guard nativeAppleSessions.contains(where: {
+            $0.grandSlamCredentials.accountIdentifier.adsid == accountID
+        }) else {
+            nativeAppleTeamErrors[accountID] = "That Apple Account session is no longer available."
+            return false
+        }
+        do {
+            let anisette = try await currentAnisetteBundle()
+            let teams = try await developerPortal.teams(
+                session: requestedSession,
+                anisette: anisette)
+            nativeAppleTeams[accountID] = teams
+            nativeAppleTeamErrors[accountID] = nil
+            lastError = nil
+            return true
+        } catch {
+            nativeAppleTeamErrors[accountID] = error.localizedDescription
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     @discardableResult
     func checkAndSelectNativeAppleTeam(
         _ rawTeamIdentifier: String,
