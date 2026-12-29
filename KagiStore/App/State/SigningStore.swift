@@ -1558,6 +1558,62 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Deletes a team App ID after the user confirms the destructive action.
+    /// The portal inventory is refreshed before returning so the quota display
+    /// reflects Apple's result rather than a local optimistic removal.
+    @discardableResult
+    func deletePortalAppID(
+        _ appID: AppleDeveloperPortalClient.AppID,
+        teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            portalUsageError = "Select this Developer Program team for the active Apple Account before deleting an App ID."
+            return false
+        }
+        guard portalAppIDs.contains(where: {
+            $0.appIDID == appID.appIDID && $0.identifier == appID.identifier
+        }) else {
+            portalUsageError = "That App ID is no longer in the latest portal inventory. Refresh and try again."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            _ = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.deleteAppID(
+                    appID: appID,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            let inventory = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.readTeamInventory(
+                    teamIdentifier: teamIdentifier,
+                    session: session,
+                    anisette: anisette)
+            }
+            portalAppIDs = inventory.appIDs
+            portalDevices = inventory.devices
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            lastError = nil
+            log.notice("signing", "deleted App ID \(appID.identifier) from the developer portal")
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
     /// Registers a device for a specific saved native Apple session and
     /// selected team. Existing UDIDs are treated as an idempotent success;
     /// Apple's inventory is refreshed after the operation.
