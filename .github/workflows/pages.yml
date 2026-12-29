@@ -78,8 +78,25 @@ jobs:
         if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_repo.py
       - name: Check the committed pages match the builder
+        id: committed_pages
         if: ${{ !inputs.override_validation }}
+        continue-on-error: true
         run: python3 docs/website/build.py --check
+      - name: Generate a reconciliation artifact for stale committed pages
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        run: python3 docs/website/build.py
+      - name: Upload the generated website snapshot for reconciliation
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-website-${{ github.run_id }}
+          path: docs/website
+          retention-days: 1
+      - name: Refuse deployment while committed pages are stale
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        run: |
+          echo "::error title=Generated pages are stale::The regenerated website is attached as an artifact. Reconcile and commit it before deployment."
+          exit 1
       - name: Check the site's feeds match the release record
         if: ${{ !inputs.override_validation }}
         run: python3 scripts/sync_website_data.py --check

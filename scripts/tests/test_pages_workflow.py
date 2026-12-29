@@ -68,6 +68,16 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertLess(self.text.index("scripts/check_pages_artifacts.py"),
                         self.text.index("upload-pages-artifact"))
 
+
+    def test_stale_generated_pages_are_exported_but_never_pass_the_gate(self) -> None:
+        self.assertIn("id: committed_pages", self.text)
+        self.assertIn("continue-on-error: true", self.text)
+        self.assertIn("actions/upload-artifact@", self.text)
+        self.assertIn("generated-website-${{ github.run_id }}", self.text)
+        self.assertIn("steps.committed_pages.outcome == 'failure'", self.text)
+        self.assertIn("Refuse deployment while committed pages are stale", self.text)
+        self.assertIn("exit 1", self.text)
+
     def test_the_gate_can_only_be_skipped_with_a_reason(self) -> None:
         self.assertIn("inputs.override_validation && inputs.override_reason == ''", self.text)
         self.assertIn("exit 1", self.text)
