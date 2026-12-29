@@ -21,7 +21,9 @@ import Network
 /// have different fixes and a person should see both.
 ///
 /// The probes are stored, not baked in, so the screen can create the model before
-/// its environment objects exist and hand it the stores in `.task`. The default
+/// its environment objects exist and hand it the stores in `.task`. Pairing checks
+/// validate stored credentials only; a local loopback listener does not prove an
+/// authenticated upstream device session. The default
 /// probes answer "waiting": running an unconfigured model reports nothing rather
 /// than claiming a check passed.
 @MainActor
@@ -80,6 +82,7 @@ final class ConnectionHealerModel: ObservableObject {
         box.switchedTo = nil
         box.latencies = []
         checklist.reset()
+        FirstPathObserver.shared.invalidate()
         defer {
             isRunning = false
             lastRunFinished = true
@@ -103,6 +106,7 @@ final class ConnectionHealerModel: ObservableObject {
 
     /// Re-runs only the network check after the user joins a network.
     func recheckNetwork() async {
+        FirstPathObserver.shared.invalidate()
         checklist[.network].settle(.running, detail: "Checking the network…")
         checklist[.network] = await networkProbe()
     }
@@ -139,7 +143,7 @@ enum ConnectionProbes {
             return ConnectionCheck(
                 kind: .network,
                 verdict: .failed,
-                detail: "This device has no route to the internet.",
+                detail: "No usable network path is available on this device.",
                 remedy: "Join a Wi-Fi network or turn on Personal Hotspot.")
         }
         if path.isExpensive {
@@ -151,10 +155,10 @@ enum ConnectionProbes {
             )
         }
         if path.isWiFi {
-            return ConnectionCheck(kind: .network, verdict: .passed, detail: "Connected over Wi-Fi.")
+            return ConnectionCheck(kind: .network, verdict: .passed, detail: "A Wi-Fi network path is available.")
         }
         return ConnectionCheck(
-            kind: .network, verdict: .passed, detail: "The network is reachable.")
+            kind: .network, verdict: .passed, detail: "A network path is available.")
     }
 
     /// A pairing record that can actually authenticate a device.
@@ -176,8 +180,9 @@ enum ConnectionProbes {
         }
         return ConnectionCheck(
             kind: .pairing,
-            verdict: .passed,
-            detail: "\(usable.count) usable pairing record(s) on this device.")
+            verdict: .warning,
+            detail: "\(usable.count) pairing record(s) are stored and structurally usable, but no live device session has been authenticated.",
+            remedy: "A pairing record alone cannot connect or install. Wait for the live device transport to be available.")
     }
 
     /// A real TCP connect to the loopback responder.
@@ -186,8 +191,9 @@ enum ConnectionProbes {
         if reachable {
             return ConnectionCheck(
                 kind: .tunnel,
-                verdict: .passed,
-                detail: "127.0.0.1:51820 → 10.7.0.1 answers.")
+                verdict: .warning,
+                detail: "The local listener at 127.0.0.1:51820 accepts TCP. This does not verify the upstream device tunnel.",
+                remedy: "Confirm an authenticated device session separately; a local listener is not proof of device connectivity.")
         }
         if loopback.status.isRunning {
             return ConnectionCheck(
