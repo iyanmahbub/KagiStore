@@ -1,6 +1,6 @@
 //
 //  DeviceLink.swift
-//  KagiStoreKit
+//  KagiStore
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
@@ -33,9 +33,13 @@ public struct DeviceLinkCapabilities: OptionSet, Sendable, Equatable {
     public static let listInstalledApps = Self(rawValue: 1 << 1)
     public static let renewProvisioningProfile = Self(rawValue: 1 << 2)
     public static let cancelInstall = Self(rawValue: 1 << 3)
+    /// File transfer is distinct from installation; AFC byte-copy is not an install.
+    public static let fileTransfer = Self(rawValue: 1 << 4)
+    /// Removal is distinct from installing or listing applications.
+    public static let removeApplication = Self(rawValue: 1 << 5)
     public static let allKnown: Self = [
-        .installPackage, .listInstalledApps,
-        .renewProvisioningProfile, .cancelInstall,
+        .installPackage, .listInstalledApps, .renewProvisioningProfile,
+        .cancelInstall, .fileTransfer, .removeApplication,
     ]
 }
 
@@ -84,9 +88,9 @@ public enum DeviceLinkError: Error, LocalizedError, Sendable, Equatable {
         case .unauthenticated:
             return "The device session was not authenticated; no device operation was started."
         case .unsupportedCapability(let capability):
-            return "The authenticated device did not negotiate the required capability: \(capability)."
+            return "The authenticated device did not negotiate the required capability: \\(capability)."
         case .deviceRejected(let reason):
-            return "The device rejected the operation: \(reason)"
+            return "The device rejected the operation: \\(reason)"
         case .timedOut:
             return "The device did not respond before the operation timed out. Reconnect and retry if the device is available."
         case .cancelled:
@@ -100,7 +104,6 @@ public struct DeviceAppRecord: Codable, Hashable, Sendable {
     public let bundleIdentifier: String
     public let name: String
     public let versionString: String
-    /// Whether KagiStore considers it sideloaded rather than system-owned.
     public let isSideloaded: Bool
 
     public init(
@@ -114,10 +117,8 @@ public struct DeviceAppRecord: Codable, Hashable, Sendable {
     }
 }
 
-/// Authenticated device session boundary. Discovery is intentionally a
-/// separate service: an mDNS result is never a pairing credential or proof
-/// of peer identity. Only a protocol adapter that verifies the pairing and
-/// session may transition this link to `.ready` or expose capabilities.
+/// Authenticated device session boundary. Discovery is intentionally separate:
+/// an mDNS result is never a pairing credential or proof of peer identity.
 public protocol DeviceLink: AnyObject, Sendable {
     var state: DeviceLinkState { get async }
     var capabilities: DeviceLinkCapabilities { get async }
@@ -126,17 +127,11 @@ public protocol DeviceLink: AnyObject, Sendable {
     func connect(pairing: PairingRecord?) async throws
     func disconnect() async
     func installPackage(at url: URL) async throws
-    /// What the device has installed.
-    ///
-    /// Returns a listing or a typed unavailability — never an empty array to mean
-    /// "nothing was retrieved". An empty page is a claim that the device has no
-    /// apps, and only a device that answered may make it.
     func installedApps() async -> DeviceAppListing
     func renewProfile(bundleIdentifier: String) async throws -> Date
 }
 
 extension DeviceLink {
-    /// Opaque session handle, when the adapter has one. Not a credential.
     public var sessionIdentifier: String? { nil }
 }
 
