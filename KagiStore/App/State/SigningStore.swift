@@ -635,6 +635,18 @@ final class SigningStore: ObservableObject {
         pendingCertificateRequest = request
     }
 
+    /// Records that the person submitted the exported CSR on Apple's
+    /// website. Future automatic actions inspect inventory only and never
+    /// submit the same request a second time.
+    func markPendingCertificateRequestSubmittedManually() throws {
+        guard let request = pendingCertificateRequest else {
+            throw StoreError.preconditionFailed("There is no pending certificate request.")
+        }
+        guard !request.submissionAttempted else { return }
+        try savePendingCertificateRequest(
+            request.withPortalSubmission(requestID: nil, attempted: true))
+    }
+
     /// Clears pending CSR metadata after successful issuance, or discards its
     /// generated private key when the user explicitly abandons the request.
     func clearPendingCertificateRequest(discardPrivateKey: Bool = false) {
