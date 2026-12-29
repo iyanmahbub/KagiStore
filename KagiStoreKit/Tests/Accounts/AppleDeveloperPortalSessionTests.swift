@@ -384,6 +384,76 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertFalse(url.contains("submitDevelopmentCSR.action"))
     }
 
+    func testDevelopmentCertificateInventoryParsesPublicMetadata() async throws {
+        let expiry = Date(timeIntervalSince1970: 1_900_000_000)
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "certificates": [[
+                    "certificateId": "certificate-42",
+                    "serialNumber": "00A1B2",
+                    "name": "KagiStore Development",
+                    "status": "Active",
+                    "certificatePlatform": "iOS",
+                    "expirationDate": expiry,
+                ]],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let certificates = try await client.developmentCertificates(
+            session: Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(certificates.count, 1)
+        XCTAssertEqual(certificates[0].certificateID, "certificate-42")
+        XCTAssertEqual(certificates[0].serialNumber, "00A1B2")
+        XCTAssertEqual(certificates[0].name, "KagiStore Development")
+        XCTAssertEqual(certificates[0].status, "Active")
+        XCTAssertEqual(certificates[0].platform, "iOS")
+        XCTAssertEqual(certificates[0].expirationDate, expiry)
+        XCTAssertTrue(transport.requests.first?.url?.absoluteString.contains(
+            "listAllDevelopmentCerts.action") == true)
+    }
+
+    func testDevelopmentCertificateInventoryRejectsRowsWithoutStableIdentity() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["certificates": [["name": "Unidentified certificate"]]])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.developmentCertificates(
+                session: Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("A certificate without an ID or serial must not be actionable")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(
+                failure,
+                .malformed("a development certificate entry contained no certificate ID or serial number"))
+        }
+    }
+
+    func testCertificateRevocationPrefersSerialNumber() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: [:])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let revoked = try await client.revokeCertificate(
+            certificateID: "certificate-42",
+            serialNumber: "00A1B2",
+            session: Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertTrue(revoked)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertTrue(request.url?.absoluteString.contains("revokeDevelopmentCert.action") == true)
+        let body = try XCTUnwrap(request.httpBody)
+        let payload = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
+        XCTAssertEqual(payload["serialNumber"] as? String, "00A1B2")
+        XCTAssertNil(payload["certificateId"])
+    }
+
     func testDevelopmentProfileAcceptsPropertyListDataPayload() async throws {
         let expected = Data([0x30, 0x00])
         let transport = PortalStubTransport(
