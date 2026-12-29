@@ -173,9 +173,11 @@ class Violation:
 
 
 def is_exempt(path: Path) -> bool:
-    """The checker and rule-specific fixtures are not product content."""
-    return path.name == "check_repo.py" or (
-        "scripts" in path.parts and "tests" in path.parts
+    """The checker, rule-specific fixtures and source audit are not product content."""
+    return (
+        path.name == "check_repo.py"
+        or path.parts[-3:] == ("docs", "engineering", "source-audit.md")
+        or ("scripts" in path.parts and "tests" in path.parts)
     )
 
 
