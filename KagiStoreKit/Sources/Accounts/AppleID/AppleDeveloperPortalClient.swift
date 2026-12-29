@@ -270,10 +270,14 @@ public struct AppleDeveloperPortalClient: Sendable {
         guard let entries = response["devices"] as? [[String: Any]] else {
             throw Failure.malformed("the device inventory contained no devices array")
         }
-        return entries.compactMap { entry in
-            guard let udid = entry["deviceNumber"] as? String, !udid.isEmpty else { return nil }
+        return try entries.map { entry in
+            guard let rawUDID = entry["deviceNumber"] as? String,
+                Self.isUsableUDID(Self.normalizedUDID(rawUDID))
+            else {
+                throw Failure.malformed("a registered device entry contained no usable device number")
+            }
             return Device(
-                udid: udid,
+                udid: Self.normalizedUDID(rawUDID),
                 name: (entry["deviceName"] as? String)
                     ?? (entry["name"] as? String) ?? "iOS Device",
                 deviceClass: (entry["deviceClass"] as? String)
@@ -298,8 +302,12 @@ public struct AppleDeveloperPortalClient: Sendable {
         guard let entries = response["appIds"] as? [[String: Any]] else {
             throw Failure.malformed("the App ID inventory contained no appIds array")
         }
-        return entries.compactMap { entry in
-            guard let identifier = entry["identifier"] as? String else { return nil }
+        return try entries.map { entry in
+            guard let identifier = entry["identifier"] as? String,
+                BundleIdentifierPolicy.isValid(identifier)
+            else {
+                throw Failure.malformed("an App ID inventory entry contained no valid bundle identifier")
+            }
             return AppID(
                 appIDID: (entry["appIdId"] as? String) ?? identifier,
                 identifier: identifier,
