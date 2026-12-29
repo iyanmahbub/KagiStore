@@ -83,6 +83,8 @@ struct FirstInstallationSection: View {
                 store.facts.hasMacWithXcode == true
             case .packageAvailable:
                 store.facts.hasExistingSignerApp == true
+            case .testFlightBuildReady:
+                store.facts.hasMacWithXcode == true && store.facts.account == .paid
             case .paidMembership:
                 store.facts.hasAppleID != false
             case .adHocProfileReady:

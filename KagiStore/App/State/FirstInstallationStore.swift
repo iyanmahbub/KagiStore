@@ -72,6 +72,7 @@ final class FirstInstallationStore: ObservableObject {
     static let developerModeAnswerKey = "first-installation.developer-mode"
     static let signerAnswerKey = "first-installation.signer-installed"
     static let packageAnswerKey = "first-installation.kagistore-ipa-ready"
+    static let testFlightBuildAnswerKey = "first-installation.testflight-build-ready"
     static let appleIDAnswerKey = "first-installation.apple-id-available"
     static let paidMembershipAnswerKey = "first-installation.paid-membership"
     static let adHocProfileAnswerKey = "first-installation.adhoc-profile-includes-device"
@@ -177,6 +178,7 @@ final class FirstInstallationStore: ObservableObject {
         case developerMode
         case signerInstalled
         case packageAvailable
+        case testFlightBuildReady
         case appleIDAvailable
         case paidMembership
         case adHocProfileReady
@@ -195,6 +197,8 @@ final class FirstInstallationStore: ObservableObject {
                 "Is a signing app (a sideloader holding your Apple ID) already on this iPhone?"
             case .packageAvailable:
                 "Do you already have a trusted KagiStore IPA file ready to open in that app?"
+            case .testFlightBuildReady:
+                "Is a processed KagiStore build already available for TestFlight in App Store Connect?"
             case .appleIDAvailable:
                 "Do you have an Apple ID you can use for signing?"
             case .paidMembership:
@@ -216,6 +220,8 @@ final class FirstInstallationStore: ObservableObject {
                 "Not detectable: other apps are sandboxed, and asking iOS to open another app's scheme would need a declared allow-list and a cooperating app."
             case .packageAvailable:
                 "The current release registry has no verified IPA artifact. Answer yes only if you already have a trusted KagiStore IPA from a source you control."
+            case .testFlightBuildReady:
+                "Not detectable from this iPhone. Answer yes only after App Store Connect has processed the uploaded build and it is available to distribute through TestFlight."
             case .appleIDAvailable:
                 "An Apple ID used in another app or on a computer is not necessarily signed in to KagiStore."
             case .paidMembership:
@@ -241,6 +247,7 @@ final class FirstInstallationStore: ObservableObject {
         case .developerMode: Self.developerModeAnswerKey
         case .signerInstalled: Self.signerAnswerKey
         case .packageAvailable: Self.packageAnswerKey
+        case .testFlightBuildReady: Self.testFlightBuildAnswerKey
         case .appleIDAvailable: Self.appleIDAnswerKey
         case .paidMembership: Self.paidMembershipAnswerKey
         case .adHocProfileReady: Self.adHocProfileAnswerKey
@@ -305,6 +312,9 @@ final class FirstInstallationStore: ObservableObject {
             hasInstallablePackage: defaults.object(forKey: packageAnswerKey) == nil
                 ? nil
                 : defaults.bool(forKey: packageAnswerKey),
+            hasTestFlightBuildReady: defaults.object(forKey: testFlightBuildAnswerKey) == nil
+                ? nil
+                : defaults.bool(forKey: testFlightBuildAnswerKey),
             hasSigningIdentity: !signing.identities.isEmpty,
             hasMatchingProfile: matchingProfile,
             hasPairingRecord: !pairing.records.isEmpty,

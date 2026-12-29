@@ -67,7 +67,7 @@ public enum InstallationRouteID: String, Codable, Sendable, Hashable, CaseIterab
         case .developmentBuild:
             "On a Mac, open the project in Xcode, sign it with your Apple ID, and run it on this device over a cable."
         case .testFlight:
-            "Join the Apple Developer Program, upload a build, and install it from TestFlight on this device."
+            "Create the app record in App Store Connect, upload and process a build, enable TestFlight distribution, then install it on this device."
         case .adHocOTA:
             "On a Mac, Windows or Linux computer, register this device with your paid team, build an Ad Hoc package, and open its HTTPS install link in Safari."
         case .onDeviceSignerHandoff:
@@ -105,6 +105,8 @@ public struct DeviceFacts: Sendable, Hashable {
     public var account: AccountKind?
     /// Whether a trusted KagiStore IPA is ready for the existing signer app.
     public var hasInstallablePackage: Bool?
+    /// Whether App Store Connect has a processed build available to distribute in TestFlight.
+    public var hasTestFlightBuildReady: Bool?
     /// Whether a signing app is already on this device. Not detectable: other apps are
     /// sandboxed and `canOpenURL` needs a declared scheme plus a cooperating app, so this
     /// is answered by the user rather than guessed.
@@ -133,6 +135,7 @@ public struct DeviceFacts: Sendable, Hashable {
         account: AccountKind? = nil,
         hasExistingSignerApp: Bool? = nil,
         hasInstallablePackage: Bool? = nil,
+        hasTestFlightBuildReady: Bool? = nil,
         hasSigningIdentity: Bool? = nil,
         hasMatchingProfile: Bool? = nil,
         hasPairingRecord: Bool? = nil,
@@ -146,6 +149,7 @@ public struct DeviceFacts: Sendable, Hashable {
         self.account = account
         self.hasExistingSignerApp = hasExistingSignerApp
         self.hasInstallablePackage = hasInstallablePackage
+        self.hasTestFlightBuildReady = hasTestFlightBuildReady
         self.hasSigningIdentity = hasSigningIdentity
         self.hasMatchingProfile = hasMatchingProfile
         self.hasPairingRecord = hasPairingRecord
@@ -334,6 +338,7 @@ public enum FirstInstallationEvaluator {
                     Requirement(
                         "an Apple Developer Program membership",
                         facts.account.map { $0 == .paid }),
+                    Requirement("a processed App Store Connect build available in TestFlight", facts.hasTestFlightBuildReady),
                 ])
         case .adHocOTA:
             return judge(

@@ -65,6 +65,30 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         }
     }
 
+    func testTestFlightRequiresAProcessedBuildInAdditionToPaidMembershipAndMac() {
+        let withoutBuild = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: true,
+            account: .paid, hasTestFlightBuildReady: false)
+        guard case let .missingPrerequisites(missing) = FirstInstallationEvaluator.assess(.testFlight, withoutBuild).availability else {
+            return XCTFail("TestFlight must not be available before a build is processed")
+        }
+        XCTAssertEqual(missing, ["a processed App Store Connect build available in TestFlight"])
+
+        var ready = withoutBuild
+        ready.hasTestFlightBuildReady = true
+        XCTAssertTrue(FirstInstallationEvaluator.assess(.testFlight, ready).isAvailable)
+    }
+
+    func testUnknownTestFlightBuildStateRemainsUndetermined() {
+        let facts = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: true,
+            account: .paid)
+        guard case let .undetermined(labels) = FirstInstallationEvaluator.assess(.testFlight, facts).availability else {
+            return XCTFail("unknown TestFlight build state must not be assumed ready")
+        }
+        XCTAssertEqual(labels, ["a processed App Store Connect build available in TestFlight"])
+    }
+
     func testXcodeNeedsAnAppleIDButDoesNotNeedPaidMembership() {
         let facts = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: true,
