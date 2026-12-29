@@ -539,7 +539,7 @@ def signing_minimum_version() -> str | None:
     except OSError:
         return None
     match = re.search(
-        r"minimumSupportedVersion:\s*\(major:\s*(\d+),\s*minor:\s*(\d+)\)", text)
+        r"minimumOnDeviceSigningVersion:\s*\(major:\s*(\d+),\s*minor:\s*(\d+)\)", text)
     return f"{int(match.group(1))}.{int(match.group(2))}" if match else None
 
 
