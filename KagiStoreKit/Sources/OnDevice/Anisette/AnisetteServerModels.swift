@@ -46,7 +46,7 @@ public enum AnisetteServerCatalog {
     public static func savedUserEndpoints(defaults: UserDefaults = .standard) -> [URL] {
         let raw = defaults.string(forKey: savedEndpointsDefaultsKey) ?? ""
         var seen = Set<String>()
-        return raw.split(whereSeparator: \\.isNewline).compactMap { line in
+        return raw.split(whereSeparator: \.isNewline).compactMap { line in
             guard let url = validatedServerURL(String(line)) else { return nil }
             let key = url.absoluteString
             guard seen.insert(key).inserted else { return nil }

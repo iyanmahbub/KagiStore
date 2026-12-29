@@ -126,7 +126,6 @@ public struct AnisetteGenerator: Sendable {
         if ["", "auto", "default"].contains(selection.lowercased()) {
             return try await headersFromCandidates(
                 selection: selection,
-                existingRecord: existingRecord,
                 deviceName: deviceName,
                 existingRecordsByServer: existingRecordsByServer
             )

@@ -49,7 +49,6 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
         let result = try await (isAutomatic
             ? generator.headersFromCandidates(
                 selection: "auto",
-                existingRecord: nil,
                 deviceName: deviceName,
                 existingRecordsByServer: perServerRecords)
             : generator.headers(

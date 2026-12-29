@@ -37,15 +37,15 @@ final class AnisetteGeneratorTests: XCTestCase {
     }
 
     func testSavedCatalogAcceptsOnlyValidatedUniqueUserEndpoints() throws {
-        let suite = "AnisetteCatalogTests.\\(UUID().uuidString)"
+        let suite = "AnisetteCatalogTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(
-            "https://one.example.test\\nhttp://public.example.test\\nhttps://one.example.test\\nhttp://192.168.1.4:8080",
+            "https://one.example.test\nhttp://public.example.test\nhttps://one.example.test\nhttp://192.168.1.4:8080",
             forKey: AnisetteServerCatalog.savedEndpointsDefaultsKey)
 
         let endpoints = AnisetteServerCatalog.savedUserEndpoints(defaults: defaults)
-        XCTAssertEqual(endpoints.map(\\.host), ["one.example.test", "192.168.1.4"])
+        XCTAssertEqual(endpoints.map(\.host), ["one.example.test", "192.168.1.4"])
     }
 
     func testIdentityReuseRequiresSameEndpointOrExplicitMatchingFamily() throws {

@@ -20,7 +20,6 @@ struct AnisetteV3Context {
 extension AnisetteGenerator {
     func headersFromCandidates(
         selection: String,
-        existingRecord: AnisetteProvisioningRecord?,
         deviceName: String?,
         existingRecordsByServer: [String: AnisetteProvisioningRecord] = [:]
     ) async throws -> Output {
