@@ -198,9 +198,10 @@ struct AppStoreConnectAPIKeyView: View {
                         }
                     }
                     Section("Certificates") {
-                        ForEach(remoteCertificates.filter {
-                            $0.certificateType == (selectedProfileType == .iOSDevelopment
-                                ? .iOSDevelopment : .iOSDistribution)
+                        ForEach(remoteCertificates.filter { certificate in
+                            selectedProfileType == .iOSDevelopment
+                                ? [.development, .iOSDevelopment].contains(certificate.certificateType)
+                                : [.distribution, .iOSDistribution].contains(certificate.certificateType)
                         }) { certificate in
                             Toggle(isOn: Binding(
                                 get: { selectedProfileCertificateIDs.contains(certificate.resourceID) },
@@ -519,14 +520,17 @@ struct AppStoreConnectAPIKeyView: View {
         defer { isLoadingProfileResources = false }
         do {
             let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
-            async let development = api.certificates(certificateType: .iOSDevelopment)
-            async let distribution = api.certificates(certificateType: .iOSDistribution)
+            async let appleDevelopment = api.certificates(certificateType: .development)
+            async let iOSDevelopment = api.certificates(certificateType: .iOSDevelopment)
+            async let appleDistribution = api.certificates(certificateType: .distribution)
+            async let iOSDistribution = api.certificates(certificateType: .iOSDistribution)
             async let devices = api.devices(limit: 200)
             async let profiles = api.profiles(profileType: selectedProfileType, limit: 200)
             async let bundleIDs = api.bundleIdentifiers(limit: 200)
-            let (devCertificates, distCertificates, loadedDevices, loadedProfiles, loadedBundleIDs) =
-                try await (development, distribution, devices, profiles, bundleIDs)
-            remoteCertificates = devCertificates + distCertificates
+            let (appleDev, iosDev, appleDist, iosDist, loadedDevices, loadedProfiles, loadedBundleIDs) =
+                try await (appleDevelopment, iOSDevelopment, appleDistribution, iOSDistribution,
+                    devices, profiles, bundleIDs)
+            remoteCertificates = appleDev + iosDev + appleDist + iosDist
             remoteDevices = loadedDevices
             remoteProfiles = loadedProfiles
             remoteBundleIDs = loadedBundleIDs
@@ -562,11 +566,13 @@ struct AppStoreConnectAPIKeyView: View {
         defer { isCreatingProfile = false }
         do {
             let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
-            let requiredCertificateType: AppStoreConnectCertificateType =
-                selectedProfileType == .iOSDevelopment ? .iOSDevelopment : .iOSDistribution
+            let developmentTypes: Set<AppStoreConnectCertificateType> = [.development, .iOSDevelopment]
+            let distributionTypes: Set<AppStoreConnectCertificateType> = [.distribution, .iOSDistribution]
+            let allowedCertificateTypes = selectedProfileType == .iOSDevelopment
+                ? developmentTypes : distributionTypes
             let selectedCertificates = remoteCertificates.filter {
                 selectedProfileCertificateIDs.contains($0.resourceID)
-                    && $0.certificateType == requiredCertificateType
+                    && allowedCertificateTypes.contains($0.certificateType)
             }
             guard !selectedCertificates.isEmpty else {
                 throw AppStoreConnectAPIError.invalidCertificate
