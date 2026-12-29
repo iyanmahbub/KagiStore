@@ -603,7 +603,11 @@ public struct AppleDeveloperPortalClient: Sendable {
         if let data = profile["encodedProfile"] as? Data {
             encoded = data
         } else if let base64 = profile["encodedProfile"] as? String {
-            encoded = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters])
+            // Apple may wrap base64 in line breaks, but other non-base64
+            // characters must not be silently discarded. A permissive decoder
+            // can turn a corrupted response into a different valid profile.
+            let compact = base64.filter { !$0.isWhitespace }
+            encoded = Data(base64Encoded: String(compact))
         } else {
             encoded = nil
         }
