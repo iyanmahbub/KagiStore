@@ -151,7 +151,7 @@ enum ConnectionProbes {
                 kind: .network,
                 verdict: .warning,
                 detail:
-                    "Connected over Personal Hotspot. Signing downloads count against the data plan."
+                    "Connected over an expensive network path. Signing downloads may use metered data."
             )
         }
         if path.isWiFi {
