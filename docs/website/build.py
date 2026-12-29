@@ -4087,6 +4087,10 @@ def method_card(method: dict) -> str:
       data-method-existing-signer="{"true" if (method.get("needs") or {}).get("existingSignerApp") else "false"}"
       data-method-developer-mode="{"true" if (method.get("needs") or {}).get("developerMode") else "false"}"
       data-method-package-available="{"true" if (method.get("needs") or {}).get("packageAvailable") else "false"}"
+      data-method-testflight-build-ready="{"true" if (method.get("needs") or {}).get("testFlightBuildReady") else "false"}"
+      data-method-adhoc-profile-ready="{"true" if (method.get("needs") or {}).get("adHocProfileReady") else "false"}"
+      data-method-adhoc-identity-ready="{"true" if (method.get("needs") or {}).get("adHocIdentityReady") else "false"}"
+      data-method-adhoc-delivery-ready="{"true" if (method.get("needs") or {}).get("adHocDeliveryReady") else "false"}"
       data-method-channel="{method.get("channel") or ""}"
       data-method-stage="{method.get("stage", "")}"
       data-handoff-interface="{(method.get("handoff") or {}).get("interface", "")}"
@@ -4195,6 +4199,22 @@ def methods_selector() -> str:
             <option value="no">No</option>
             <option value="yes">Yes</option>
           </select>
+        </label>
+        <label>
+          <span>Processed TestFlight build available in App Store Connect</span>
+          <select data-selector-testflight-build-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Ad Hoc profile includes this iPhone's UDID and KagiStore bundle ID</span>
+          <select data-selector-adhoc-profile-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Matching Apple Distribution certificate and private key are available</span>
+          <select data-selector-adhoc-identity-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Trusted IPA and OTA manifest are published over HTTPS</span>
+          <select data-selector-adhoc-delivery-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
         </label>
       </div>
       <p class="selector-summary" data-selector-summary role="status"></p>
@@ -5268,7 +5288,7 @@ INDEX = HERO + INSTALL_GUIDE + STAGE + INDEX_BODY
 WIZARD = """
 <section class="page-head">
   <p class="eyebrow">Installation wizard</p>
-  <h1>Eight answers, one route that fits</h1>
+  <h1>Twelve answers, one route that fits</h1>
   <p class="lead">
     The wizard reads the same installation registry the app uses, so the route it
     suggests is one this build documents — with the steps, the expected result after
@@ -5373,6 +5393,26 @@ WIZARD = """
           <label><input type="radio" name="account" value="none"> None yet</label>
         </fieldset>
         <fieldset>
+          <legend>A processed TestFlight build</legend>
+          <label><input type="radio" name="testFlightBuildReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="testFlightBuildReady" value="yes"> Yes, processed and available to testers</label>
+        </fieldset>
+        <fieldset>
+          <legend>An Ad Hoc profile for this iPhone</legend>
+          <label><input type="radio" name="adHocProfileReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocProfileReady" value="yes"> Yes, it includes this UDID and KagiStore bundle ID</label>
+        </fieldset>
+        <fieldset>
+          <legend>The matching Apple Distribution identity</legend>
+          <label><input type="radio" name="adHocIdentityReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocIdentityReady" value="yes"> Yes, certificate and private key match the profile</label>
+        </fieldset>
+        <fieldset>
+          <legend>HTTPS package delivery</legend>
+          <label><input type="radio" name="adHocDeliveryReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocDeliveryReady" value="yes"> Yes, trusted IPA and matching manifest are hosted over HTTPS</label>
+        </fieldset>
+        <fieldset>
           <legend>A KagiStore IPA file</legend>
           <label><input type="radio" name="packageAvailable" value="no" checked> No, I do not have one yet</label>
           <label><input type="radio" name="packageAvailable" value="yes"> Yes, I have a trusted IPA</label>
@@ -5450,11 +5490,10 @@ WIZARD = """
       <article class="card">
         <h3>It filters, it does not guess</h3>
         <p>
-          Every route states the iOS version it needs, which computer platforms
-          can prepare it, whether it needs a free Apple ID or paid membership, whether
-          a signing app must already be installed, whether a trusted IPA is ready to
-          open in it, and whether pairing or Developer Mode is involved. The wizard
-          keeps the routes those facts allow and names the fact that refused the rest.
+          Every route states its iOS and computer requirements, account tier, signer and IPA readiness,
+          TestFlight build processing, Ad Hoc profile/device coverage, matching Distribution
+          identity, HTTPS delivery, pairing and Developer Mode. Unknown answers are refused
+          rather than treated as ready.
         </p>
       </article>
       <article class="card">
@@ -7055,14 +7094,14 @@ PAGES = [
     Page(
         "wizard",
         'Installation wizard — a route from the registry, not from a guess',
-        'Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.',
+        'Answer twelve questions and the site filters data/installation-methods.json down to routes whose prerequisites are actually met.',
         WIZARD,
     ),
     Page(
         "bootstrapper",
-        "No-PC setup — pair and install from a terminal on the iPhone",
-        "Pair an iOS 27 device from the phone itself with a six-digit code, fetch the "
-        "package in a-Shell or iSH, and sign in without a computer.",
+        "Computerless handoff — terminal-assisted package transfer",
+        "Use a-Shell or iSH to fetch a verified IPA and hand it to a signing app already "
+        "installed. The terminal does not sign or install the app.",
         BOOTSTRAP,
     ),
     Page(

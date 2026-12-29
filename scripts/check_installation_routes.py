@@ -84,7 +84,8 @@ def check_integration(problems: list[str]) -> None:
         for fact in (
             "hasComputer:", "hasMacWithXcode:", "hasAppleID:",
             "hasDeveloperMode:", "hasExistingSignerApp:",
-            "hasInstallablePackage:", "hasMatchingProfile:",
+            "hasInstallablePackage:", "hasMatchingProfile:", "hasTestFlightBuildReady:",
+    "hasMatchingAdHocIdentity:", "hasAdHocDeliveryReady:",
         ):
             if fact not in store_source:
                 problems.append(f"FirstInstallationStore does not supply route fact {fact[:-1]}")
@@ -118,6 +119,41 @@ def check_integration(problems: list[str]) -> None:
             if f'"{route}"' in text:
                 problems.append(
                     f"{relative(path)} re-declares the route identifier '{route}'")
+
+
+
+def check_route_readiness_contract(methods: list[dict], problems: list[str]) -> None:
+    contracts = {
+        "testflight": {"testFlightBuildReady": "hasTestFlightBuildReady"},
+        "adhoc-ota": {
+            "adHocProfileReady": "hasMatchingProfile",
+            "adHocIdentityReady": "hasMatchingAdHocIdentity",
+            "adHocDeliveryReady": "hasAdHocDeliveryReady",
+        },
+    }
+    indexed = {method.get("id"): method for method in methods}
+    swift = SWIFT.read_text(encoding="utf-8")
+    store_path = APP_ROOT / "App" / "State" / "FirstInstallationStore.swift"
+    store = store_path.read_text(encoding="utf-8") if store_path.is_file() else ""
+    planner_path = REPO_ROOT / "docs" / "website" / "assets" / "route-plan.js"
+    planner = planner_path.read_text(encoding="utf-8") if planner_path.is_file() else ""
+    for route, facts in contracts.items():
+        method = indexed.get(route)
+        if method is None:
+            continue
+        needs = method.get("needs") or {}
+        for registry_fact, swift_fact in facts.items():
+            if needs.get(registry_fact) is not True:
+                problems.append(f"{route} does not require website readiness fact {registry_fact}")
+            if swift_fact not in swift:
+                problems.append(f"the evaluator does not declare {swift_fact}")
+            if f"{swift_fact}:" not in store:
+                problems.append(f"FirstInstallationStore does not supply {swift_fact}")
+            if f"needs.{registry_fact}" not in planner:
+                # The planner expresses the check as a member read, not a comment.
+                token = f"needs.{registry_fact}"
+                if token not in planner:
+                    problems.append(f"the website planner does not enforce {registry_fact}")
 
 
 def check() -> list[str]:
@@ -154,6 +190,7 @@ def check() -> list[str]:
             problems.append(f"{where} needs no computer and no pairing but never says who signs")
 
     check_integration(problems)
+    check_route_readiness_contract(methods, problems)
 
     first_install = [method for method in methods if is_first_install(method)]
     if not first_install:

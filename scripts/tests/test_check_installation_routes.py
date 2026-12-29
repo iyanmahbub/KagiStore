@@ -60,6 +60,20 @@ class InstallationRouteGateTests(unittest.TestCase):
         mutate(data["methods"])
         self.methods.write_text(json.dumps(data, indent=2))
 
+
+    def test_testflight_must_declare_the_processed_build_fact(self) -> None:
+        self.edit_methods(lambda methods: methods[next(i for i,m in enumerate(methods) if m["id"] == "testflight")]["needs"].pop("testFlightBuildReady"))
+        self.assertIn("testflight does not require website readiness fact testFlightBuildReady",
+                      " ".join(self.problems()))
+
+    def test_ad_hoc_must_declare_all_three_readiness_facts(self) -> None:
+        def mutate(methods):
+            item = next(m for m in methods if m["id"] == "adhoc-ota")
+            item["needs"].pop("adHocIdentityReady")
+        self.edit_methods(mutate)
+        self.assertIn("adhoc-ota does not require website readiness fact adHocIdentityReady",
+                      " ".join(self.problems()))
+
     def testTheRepositoryPasses(self) -> None:
         self.assertEqual(self.problems(), [])
 
@@ -143,6 +157,19 @@ class AppIntegrationTests(unittest.TestCase):
 
     def testTheWiringPasses(self) -> None:
         self.assertEqual(self.problems(), [])
+
+
+    def test_store_must_supply_every_route_readiness_fact(self) -> None:
+        for fact in ("hasTestFlightBuildReady:", "hasMatchingAdHocIdentity:",
+                     "hasAdHocDeliveryReady:"):
+            with self.subTest(fact=fact):
+                path = self.app / "App/State/FirstInstallationStore.swift"
+                original = path.read_text()
+                self.assertIn(fact, original)
+                path.write_text(original.replace(fact, "missingFact:", 1))
+                self.assertTrue(any(f"does not supply route fact {fact[:-1]}" in item
+                                    for item in self.problems()))
+                path.write_text(original)
 
     def testASectionThatIsNeverShownIsRefused(self) -> None:
         self.edit("Features/Installation/InstallationView.swift",

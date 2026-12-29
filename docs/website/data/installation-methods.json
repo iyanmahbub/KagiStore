@@ -107,7 +107,8 @@
       "requires": [
         "Apple Developer Program membership",
         "a Mac with Xcode",
-        "an App Store Connect app record"
+        "an App Store Connect app record",
+        "a processed App Store Connect build that is ready for TestFlight distribution"
       ],
       "computer": [
         "macos"
@@ -140,7 +141,8 @@
         "developerMode": false,
         "wifi": false,
         "existingSignerApp": false,
-        "packageAvailable": false
+        "packageAvailable": false,
+        "testFlightBuildReady": true
       },
       "guide": {
         "outcome": "TestFlight lists the build with its expiry date and installs it without a computer.",
@@ -224,7 +226,10 @@
         "developerMode": false,
         "wifi": false,
         "existingSignerApp": false,
-        "packageAvailable": false
+        "packageAvailable": false,
+        "adHocProfileReady": true,
+        "adHocIdentityReady": true,
+        "adHocDeliveryReady": true
       },
       "guide": {
         "outcome": "The device installs the package from an HTTPS manifest link, and Settings lists the app with the Ad Hoc profile's expiry.",

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Installation wizard — a route from the registry, not from a guess</title>
-<meta name="description" content="Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.">
+<meta name="description" content="Answer twelve questions and the site filters data/installation-methods.json down to routes whose prerequisites are actually met.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -13,13 +13,13 @@
 <meta name="apple-mobile-web-app-title" content="KagiStore">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Installation wizard — a route from the registry, not from a guess">
-<meta property="og:description" content="Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.">
+<meta property="og:description" content="Answer twelve questions and the site filters data/installation-methods.json down to routes whose prerequisites are actually met.">
 <meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
 <meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/wizard.html">
 <meta property="og:site_name" content="KagiStore">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Installation wizard — a route from the registry, not from a guess">
-<meta name="twitter:description" content="Answer five questions and the site filters data/installation-methods.json down to the routes that fit, with the prerequisites and the proof for each.">
+<meta name="twitter:description" content="Answer twelve questions and the site filters data/installation-methods.json down to routes whose prerequisites are actually met.">
 <meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -99,7 +99,7 @@
 <main id="main">
 <section class="page-head">
   <p class="eyebrow">Installation wizard</p>
-  <h1>Eight answers, one route that fits</h1>
+  <h1>Twelve answers, one route that fits</h1>
   <p class="lead">
     The wizard reads the same installation registry the app uses, so the route it
     suggests is one this build documents — with the steps, the expected result after
@@ -202,6 +202,26 @@
           <label><input type="radio" name="account" value="free" checked> A free Apple ID</label>
           <label><input type="radio" name="account" value="paid"> A paid developer account</label>
           <label><input type="radio" name="account" value="none"> None yet</label>
+        </fieldset>
+        <fieldset>
+          <legend>A processed TestFlight build</legend>
+          <label><input type="radio" name="testFlightBuildReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="testFlightBuildReady" value="yes"> Yes, processed and available to testers</label>
+        </fieldset>
+        <fieldset>
+          <legend>An Ad Hoc profile for this iPhone</legend>
+          <label><input type="radio" name="adHocProfileReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocProfileReady" value="yes"> Yes, it includes this UDID and KagiStore bundle ID</label>
+        </fieldset>
+        <fieldset>
+          <legend>The matching Apple Distribution identity</legend>
+          <label><input type="radio" name="adHocIdentityReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocIdentityReady" value="yes"> Yes, certificate and private key match the profile</label>
+        </fieldset>
+        <fieldset>
+          <legend>HTTPS package delivery</legend>
+          <label><input type="radio" name="adHocDeliveryReady" value="no" checked> No, or not sure</label>
+          <label><input type="radio" name="adHocDeliveryReady" value="yes"> Yes, trusted IPA and matching manifest are hosted over HTTPS</label>
         </fieldset>
         <fieldset>
           <legend>A KagiStore IPA file</legend>

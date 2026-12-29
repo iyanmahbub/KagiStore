@@ -40,7 +40,11 @@
     package: "it needs a KagiStore IPA file ready to open in that signing app",
     "pairing-file": "it needs a pairing file you do not have",
     "developer-mode": "it needs Developer Mode, which you said is off",
-    network: "it needs Wi-Fi for the download"
+    network: "it needs Wi-Fi for the download",
+    "testflight-build": "it needs a processed App Store Connect build ready for TestFlight",
+    "adhoc-profile": "it needs a valid Ad Hoc profile that includes this iPhone's UDID and KagiStore's bundle ID",
+    "adhoc-identity": "it needs an unexpired Apple Distribution identity and matching private key authorized by that profile",
+    "adhoc-delivery": "it needs the trusted IPA and OTA manifest published over HTTPS"
   };
 
   /// The preference order for these answers.
@@ -96,6 +100,10 @@
     var needs = method.needs || {};
     if (needs.existingSignerApp && answers.signerApp !== "yes") { return "signer-app"; }
     if (needs.packageAvailable && answers.packageAvailable !== "yes") { return "package"; }
+    if (needs.testFlightBuildReady && answers.testFlightBuildReady !== "yes") { return "testflight-build"; }
+    if (needs.adHocProfileReady && answers.adHocProfileReady !== "yes") { return "adhoc-profile"; }
+    if (needs.adHocIdentityReady && answers.adHocIdentityReady !== "yes") { return "adhoc-identity"; }
+    if (needs.adHocDeliveryReady && answers.adHocDeliveryReady !== "yes") { return "adhoc-delivery"; }
     if (needs.pairingFile && answers.pairing !== "file" && answers.pairing !== "lockdown") {
       return "pairing-file";
     }

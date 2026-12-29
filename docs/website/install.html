@@ -535,6 +535,22 @@
             <option value="yes">Yes</option>
           </select>
         </label>
+        <label>
+          <span>Processed TestFlight build available in App Store Connect</span>
+          <select data-selector-testflight-build-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Ad Hoc profile includes this iPhone's UDID and KagiStore bundle ID</span>
+          <select data-selector-adhoc-profile-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Matching Apple Distribution certificate and private key are available</span>
+          <select data-selector-adhoc-identity-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Trusted IPA and OTA manifest are published over HTTPS</span>
+          <select data-selector-adhoc-delivery-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
       </div>
       <p class="selector-summary" data-selector-summary role="status"></p>
     </div>
@@ -570,6 +586,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="true"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="export"
       data-method-stage="first"
       data-handoff-interface="xcode"
@@ -592,7 +612,7 @@
       <h4>You need</h4>
       <ul class="method-requires"><li>macOS with Xcode 15 or later</li><li>an Apple ID added to Xcode</li><li>a connected device</li></ul>
       <ol class="method-steps"><li>make generate</li><li>Open KagiStore.xcodeproj and select your personal team under Signing & Capabilities.</li><li>Select the device and run.</li><li>On the device, trust the developer under Settings › General › VPN & Device Management.</li></ol>
-      <p class="method-validation" data-method-validation>Established: the path exists in this build. Not established: an automated test covers it, a device run is on record.</p>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
       <p class="method-proves"><strong>What it proves:</strong> The app runs under your own signature. Seven-day profile on a free Apple ID, one year with a paid membership.</p>
       <p class="fineprint"><strong>If it fails:</strong> Re-run from Xcode, or re-sign in KagiStore, when the profile expires.</p>
       <details class="method-guide" data-method-guide>
@@ -635,6 +655,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="true"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="export"
       data-method-stage="first"
       data-handoff-interface="app-store-connect"
@@ -655,9 +679,9 @@
         <dt>Hands over</dt><dd>No package changes hands (app-store-connect).</dd>
       </dl>
       <h4>You need</h4>
-      <ul class="method-requires"><li>Apple Developer Program membership</li><li>a Mac with Xcode</li><li>an App Store Connect app record</li></ul>
+      <ul class="method-requires"><li>Apple Developer Program membership</li><li>a Mac with Xcode</li><li>an App Store Connect app record</li><li>a processed App Store Connect build that is ready for TestFlight distribution</li></ul>
       <ol class="method-steps"><li>Create the app record with bundle identifier app.kagistore.ios.</li><li>Archive in Xcode and upload to App Store Connect.</li><li>Add your Apple ID as an internal tester.</li><li>Install from the TestFlight app.</li></ol>
-      <p class="method-validation" data-method-validation>Established: the path exists in this build. Not established: an automated test covers it, a device run is on record.</p>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
       <p class="method-proves"><strong>What it proves:</strong> Apple accepted the build and served it to testers. 90 days per build.</p>
       <p class="fineprint"><strong>If it fails:</strong> Re-upload before the 90-day expiry. A rejected build is reported with Apple's own reason.</p>
       <details class="method-guide" data-method-guide>
@@ -696,6 +720,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="true"
+      data-method-adhoc-identity-ready="true"
+      data-method-adhoc-delivery-ready="true"
       data-method-channel="ota"
       data-method-stage="first"
       data-handoff-interface="ota-link"
@@ -718,7 +746,7 @@
       <h4>You need</h4>
       <ul class="method-requires"><li>paid membership</li><li>a registered device UDID</li><li>an Apple Distribution certificate with its private key</li><li>an Ad Hoc profile that includes the device and certificate</li><li>an HTTPS host for the package and manifest</li></ul>
       <ol class="method-steps"><li>Build the manifest with scripts/ota_manifest.py so software-package names the IPA.</li><li>Publish the package and the manifest over HTTPS.</li><li>Open the itms-services link in Safari and confirm the prompt.</li><li>Check the home screen rather than the prompt for the result.</li></ol>
-      <p class="method-validation" data-method-validation>Established: the path exists in this build. Not established: an automated test covers it, a device run is on record.</p>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
       <p class="method-proves"><strong>What it proves:</strong> The registered device receives a package signed by the team's Ad Hoc profile. No pairing record or authenticated device transport is used.
       <p class="fineprint"><strong>If it fails:</strong> Rebuild the manifest against the same package; verify the published SHA-256 before retrying.</p>
       <details class="method-guide" data-method-guide>
@@ -757,6 +785,10 @@
       data-method-existing-signer="true"
       data-method-developer-mode="false"
       data-method-package-available="true"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="export"
       data-method-stage="first"
       data-handoff-interface="share-sheet"
@@ -830,6 +862,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="ota"
       data-method-stage="subsequent"
       data-handoff-interface="local-ota"
@@ -891,6 +927,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="export"
       data-method-stage="subsequent"
       data-handoff-interface="files"
@@ -952,6 +992,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="ota"
       data-method-stage="subsequent"
       data-handoff-interface="files"
@@ -1009,6 +1053,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel=""
       data-method-stage="subsequent"
       data-handoff-interface="pairing-import"
@@ -1070,6 +1118,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="tunnel"
       data-method-stage="subsequent"
       data-handoff-interface="device-transport"
@@ -1119,6 +1171,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="ota"
       data-method-stage="subsequent"
       data-handoff-interface="livecontainer"
@@ -1168,6 +1224,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="export"
       data-method-stage="subsequent"
       data-handoff-interface="livecontainer"
@@ -1217,6 +1277,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="true"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="tunnel"
       data-method-stage="subsequent"
       data-handoff-interface="jit"
@@ -1266,6 +1330,10 @@
       data-method-existing-signer="false"
       data-method-developer-mode="false"
       data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
       data-method-channel="ota"
       data-method-stage="subsequent"
       data-handoff-interface="files"

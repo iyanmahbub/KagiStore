@@ -1409,7 +1409,11 @@
         packageAvailable: answerOf(form, "packageAvailable") || "no",
         network: answerOf(form, "network") || "wifi",
         pairing: answerOf(form, "pairing") || "none",
-        devMode: answerOf(form, "devMode") || "off"
+        devMode: answerOf(form, "devMode") || "off",
+        testFlightBuildReady: answerOf(form, "testFlightBuildReady") || "no",
+        adHocProfileReady: answerOf(form, "adHocProfileReady") || "no",
+        adHocIdentityReady: answerOf(form, "adHocIdentityReady") || "no",
+        adHocDeliveryReady: answerOf(form, "adHocDeliveryReady") || "no"
       };
       wizardRegistry().then(function (document_) {
         var methods = document_.methods || [];
@@ -2654,6 +2658,10 @@
       existingSignerApp: card.getAttribute("data-method-existing-signer") === "true",
       developerMode: card.getAttribute("data-method-developer-mode") === "true",
       packageAvailable: card.getAttribute("data-method-package-available") === "true",
+      testFlightBuildReady: card.getAttribute("data-method-testflight-build-ready") === "true",
+      adHocProfileReady: card.getAttribute("data-method-adhoc-profile-ready") === "true",
+      adHocIdentityReady: card.getAttribute("data-method-adhoc-identity-ready") === "true",
+      adHocDeliveryReady: card.getAttribute("data-method-adhoc-delivery-ready") === "true",
       name: (card.querySelector("h3") || {}).textContent || "This method"
     };
   }
@@ -2700,6 +2708,18 @@
     if (facts.packageAvailable && answers.packageAvailable !== "yes") {
       return "needs a trusted KagiStore IPA file ready to open";
     }
+    if (facts.testFlightBuildReady && answers.testFlightBuildReady !== "yes") {
+      return "needs a processed App Store Connect build ready for TestFlight";
+    }
+    if (facts.adHocProfileReady && answers.adHocProfileReady !== "yes") {
+      return "needs a valid Ad Hoc profile containing this device's UDID";
+    }
+    if (facts.adHocIdentityReady && answers.adHocIdentityReady !== "yes") {
+      return "needs the matching Apple Distribution identity and private key";
+    }
+    if (facts.adHocDeliveryReady && answers.adHocDeliveryReady !== "yes") {
+      return "needs the IPA and install manifest published over HTTPS";
+    }
     if (facts.status !== "available" && facts.status !== "unavailable") {
       return "is " + facts.status + ", so it is not counted as a method you can use yet";
     }
@@ -2721,7 +2741,11 @@
       appleId: host.querySelector("[data-selector-apple-id]"),
       signerApp: host.querySelector("[data-selector-signer-app]"),
       devMode: host.querySelector("[data-selector-dev-mode]"),
-      packageAvailable: host.querySelector("[data-selector-package-available]")
+      packageAvailable: host.querySelector("[data-selector-package-available]"),
+      testFlightBuildReady: host.querySelector("[data-selector-testflight-build-ready]"),
+      adHocProfileReady: host.querySelector("[data-selector-adhoc-profile-ready]"),
+      adHocIdentityReady: host.querySelector("[data-selector-adhoc-identity-ready]"),
+      adHocDeliveryReady: host.querySelector("[data-selector-adhoc-delivery-ready]")
     };
 
     function apply() {
@@ -2734,7 +2758,11 @@
         appleId: fields.appleId ? fields.appleId.value : "unknown",
         signerApp: fields.signerApp ? fields.signerApp.value : "no",
         devMode: fields.devMode ? fields.devMode.value : "unknown",
-        packageAvailable: fields.packageAvailable ? fields.packageAvailable.value : "no"
+        packageAvailable: fields.packageAvailable ? fields.packageAvailable.value : "no",
+        testFlightBuildReady: fields.testFlightBuildReady ? fields.testFlightBuildReady.value : "no",
+        adHocProfileReady: fields.adHocProfileReady ? fields.adHocProfileReady.value : "no",
+        adHocIdentityReady: fields.adHocIdentityReady ? fields.adHocIdentityReady.value : "no",
+        adHocDeliveryReady: fields.adHocDeliveryReady ? fields.adHocDeliveryReady.value : "no"
       };
       var usable = 0;
       cards.forEach(function (card) {

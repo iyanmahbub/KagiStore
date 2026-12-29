@@ -75,7 +75,7 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(result["method"]["id"], "development-build")
 
     def test_windows_or_linux_gets_an_ota_route_not_a_mac_one(self) -> None:
-        result = plan({"goal": "first", "ios": "26", "computer": "other", "account": "paid"})
+        result = plan({"goal": "first", "ios": "26", "computer": "other", "account": "paid", "adHocProfileReady": "yes", "adHocIdentityReady": "yes", "adHocDeliveryReady": "yes"})
         self.assertEqual(result["method"]["id"], "adhoc-ota")
         self.assertIn("windows", result["method"]["computer"])
 
@@ -93,7 +93,7 @@ class PlannerTests(unittest.TestCase):
 
     def test_ad_hoc_route_does_not_require_pairing_or_device_transport(self) -> None:
         result = plan({"goal": "first", "ios": "26", "computer": "other",
-                       "account": "paid", "signerApp": "no", "pairing": "none"})
+                       "account": "paid", "signerApp": "no", "pairing": "none", "adHocProfileReady": "yes", "adHocIdentityReady": "yes", "adHocDeliveryReady": "yes"})
         self.assertFalse(result["unavailable"])
         self.assertEqual(result["method"]["id"], "adhoc-ota")
         self.assertEqual(result["method"]["pairing"], "none")
@@ -166,7 +166,7 @@ class PlannerTests(unittest.TestCase):
             "const m = JSON.parse(require('fs').readFileSync("
             "'docs/website/data/installation-methods.json','utf8')).methods;"
             "const answers = {goal:'first',ios:'26',computer:'other',account:'paid',"
-            "network:'mobile',devMode:'on',pairing:'none',signerApp:'no'};"
+            "network:'mobile',devMode:'on',pairing:'none',signerApp:'no',adHocProfileReady:'yes',adHocIdentityReady:'yes',adHocDeliveryReady:'yes'};"
             "process.stdout.write(JSON.stringify({"
             "plan: p.chooseRoute(m, answers),"
             "ota: p.rejection(m.filter(function(x){return x.id==='adhoc-ota';})[0], answers)"
@@ -196,7 +196,7 @@ class PlannerTests(unittest.TestCase):
         for answers in (
             {"goal": "first", "ios": "27", "computer": "none", "account": "free", "signerApp": "yes", "packageAvailable": "yes"},
             {"goal": "first", "ios": "27", "computer": "macos", "account": "paid", "devMode": "on"},
-            {"goal": "first", "ios": "26", "computer": "other", "account": "paid"},
+            {"goal": "first", "ios": "26", "computer": "other", "account": "paid", "adHocProfileReady": "yes", "adHocIdentityReady": "yes", "adHocDeliveryReady": "yes"},
         ):
             self.assertEqual(plan(answers)["method"]["stage"], "first", answers)
 
@@ -209,6 +209,44 @@ class PlannerTests(unittest.TestCase):
             result = plan(answers)
             self.assertNotEqual(result["method"]["status"], "unavailable")
 
+
+
+    def test_testflight_requires_a_processed_build_before_it_is_recommended(self) -> None:
+        missing = plan({"goal": "first", "ios": "27", "computer": "macos", "account": "paid",
+                        "appleId": "yes", "devMode": "off", "testFlightBuildReady": "no"})
+        self.assertTrue(missing["unavailable"])
+        method = next(item for item in methods() if item["id"] == "testflight")
+        script = (
+            "const p = require('./docs/website/assets/route-plan.js');"
+            f"const m = {json.dumps(method)};"
+            "process.stdout.write(p.rejection(m, {goal:'first',ios:'27',computer:'macos',"
+            "account:'paid',testFlightBuildReady:'no'}));")
+        self.assertEqual(run(script), "testflight-build")
+        ready = plan({"goal": "first", "ios": "27", "computer": "macos", "account": "paid",
+                      "appleId": "yes", "devMode": "off", "testFlightBuildReady": "yes"})
+        self.assertEqual(ready["method"]["id"], "testflight")
+
+    def test_ad_hoc_requires_profile_identity_and_https_delivery(self) -> None:
+        base = {"goal": "first", "ios": "26", "computer": "other", "account": "paid",
+                "signerApp": "no", "testFlightBuildReady": "no",
+                "adHocProfileReady": "yes", "adHocIdentityReady": "yes",
+                "adHocDeliveryReady": "yes"}
+        self.assertEqual(plan(base)["method"]["id"], "adhoc-ota")
+        for missing in ("adHocProfileReady", "adHocIdentityReady", "adHocDeliveryReady"):
+            answers = dict(base)
+            answers[missing] = "no"
+            result = plan(answers)
+            self.assertTrue(result["unavailable"], missing)
+            method = next(item for item in methods() if item["id"] == "adhoc-ota")
+            script = (
+                "const p = require('./docs/website/assets/route-plan.js');"
+                f"const m = {json.dumps(method)};"
+                f"const a = {json.dumps(answers)};"
+                "process.stdout.write(p.rejection(m,a));")
+            expected = {"adHocProfileReady":"adhoc-profile",
+                        "adHocIdentityReady":"adhoc-identity",
+                        "adHocDeliveryReady":"adhoc-delivery"}[missing]
+            self.assertEqual(run(script), expected)
 
     def test_ad_hoc_requires_paid_membership(self) -> None:
         result = plan({"goal": "first", "ios": "26", "computer": "other",
@@ -236,12 +274,12 @@ class PlannerSourceTests(unittest.TestCase):
             encoding="utf-8")
         build = (REPO_ROOT / "docs" / "website" / "build.py").read_text(
             encoding="utf-8")
-        for field in ("answers.stage", "answers.appleId", "answers.signerApp", "answers.devMode", "answers.packageAvailable"):
+        for field in ("answers.stage", "answers.appleId", "answers.signerApp", "answers.devMode", "answers.packageAvailable", "answers.testFlightBuildReady", "answers.adHocProfileReady", "answers.adHocIdentityReady", "answers.adHocDeliveryReady"):
             self.assertIn(field, source)
         for field in ("data-selector-apple-id", "data-selector-signer-app",
                       "data-selector-dev-mode", "data-method-account-eligibility",
                       "data-method-existing-signer", "data-method-developer-mode",
-                      "data-method-package-available", "data-selector-package-available", "data-selector-stage"):
+                      "data-method-package-available", "data-selector-package-available", "data-selector-stage", "data-method-testflight-build-ready", "data-method-adhoc-profile-ready", "data-method-adhoc-identity-ready", "data-method-adhoc-delivery-ready", "data-selector-testflight-build-ready", "data-selector-adhoc-profile-ready", "data-selector-adhoc-identity-ready", "data-selector-adhoc-delivery-ready"):
             self.assertIn(field, build)
         self.assertNotIn("if (!facts.computer.length && answers.computer !== \"none\")",
                          source)

@@ -115,6 +115,22 @@ class RenderedShellTests(unittest.TestCase):
                 marks, 0 if build.section_for(page.slug) in ("discover", "developer", "manage", "download")
                 else 1, page.slug)
 
+
+    def test_wizard_and_install_selector_collect_all_route_specific_readiness_facts(self):
+        build_source = (SITE_ROOT / "build.py").read_text(encoding="utf-8")
+        wizard = (SITE_ROOT / "wizard.html").read_text(encoding="utf-8")
+        install = (SITE_ROOT / "install.html").read_text(encoding="utf-8")
+        for field in ("testFlightBuildReady", "adHocProfileReady",
+                      "adHocIdentityReady", "adHocDeliveryReady"):
+            with self.subTest(field=field):
+                self.assertIn(f'name="{field}"', build_source)
+                self.assertIn(f'name="{field}"', wizard)
+        for attribute in ("data-selector-testflight-build-ready",
+                          "data-selector-adhoc-profile-ready",
+                          "data-selector-adhoc-identity-ready",
+                          "data-selector-adhoc-delivery-ready"):
+            self.assertIn(attribute, install)
+
     def test_every_available_route_is_written_out_with_its_expected_results(self):
         registry = json.loads(
             (SITE_ROOT / "data" / "installation-methods.json").read_text(encoding="utf-8"))
