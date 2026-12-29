@@ -124,6 +124,8 @@ class IOSDocumentsTest(unittest.TestCase):
 class LandingPageTest(unittest.TestCase):
     def setUp(self) -> None:
         self.page = read("index.html")
+        self.install = read("install.html")
+        self.site_js = read("assets/site.js")
 
     def test_order_matches_the_sequence_a_device_needs(self) -> None:
         anchors = ["#official", "#compatibility", "#steps", "#routes",
@@ -202,7 +204,9 @@ class LandingPageTest(unittest.TestCase):
     def test_alternative_routes_are_addressable(self) -> None:
         self.assertIn('href="manifest.plist"', self.page)
         self.assertIn('href="kagistore.json"', self.page)
-        self.assertIn("itms-services://?action=download-manifest", self.page)
+        self.assertIn("itms-services://?action=download-manifest", self.install)
+        self.assertIn("manifest.plist", self.install)
+        self.assertIn('href="ota-install.html"', self.install)
         self.assertIn('href="verify.html"', self.page)
         self.assertIn('href="links.html"', self.page)
 
@@ -227,11 +231,13 @@ class LandingPageTest(unittest.TestCase):
             self.page)
         self.assertIn('href="Loopback.conf" download', self.page)
 
-    def test_every_command_on_the_page_can_be_copied(self) -> None:
+    def test_every_published_command_has_a_copy_control(self) -> None:
         self.assertIn('id="kagiboot-command"', self.page)
         self.assertIn('data-copy-target="#kagiboot-command"', self.page)
         self.assertIn('data-copy-target="#source-address"', self.page)
-        self.assertIn('data-copy-target="#ota-link"', self.page)
+        self.assertIn('data-copy-target="#install-primary-command"', self.install)
+        self.assertIn('data-copy-target="#install-mirror-command"', self.install)
+        self.assertIn('data-handoff-interface="ota-link"', self.install)
 
     def test_troubleshooting_is_an_accordion_with_the_five_answers(self) -> None:
         accordion = self.page.split('<div class="faq">', 1)[1].split("</div>", 1)[0]
@@ -245,7 +251,8 @@ class LandingPageTest(unittest.TestCase):
         self.assertIn("data-companion-qr", self.page)
         self.assertIn('href="links.html"', self.page)
         self.assertIn('href="verify.html"', self.page)
-        self.assertIn("WebCrypto", self.page)
+        self.assertIn("crypto.subtle", self.site_js)
+        self.assertIn("SHA-256", self.site_js)
 
     def test_the_hero_states_release_state_and_trust(self) -> None:
         self.assertIn("data-hero-release", self.page)
