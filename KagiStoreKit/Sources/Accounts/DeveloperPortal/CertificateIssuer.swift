@@ -221,30 +221,35 @@ public enum CertificateIssuer {
         publicKeyDER: Data, commonName: String,
         teamIdentifier: String
     ) -> Data {
-        // Subject: CN=<commonName>, OU=<teamIdentifier>.
+        // Name ::= SEQUENCE OF SET OF AttributeTypeAndValue.
+        // Each AttributeTypeAndValue is its own SEQUENCE (OID + UTF8String).
         var subjectName = Data()
-        var cn = DERBuilder()
-        cn.appendOID("2.5.4.3")
-        var cnValue = DERBuilder()
-        cnValue.appendTLV(tag: 0x0C, content: Data(commonName.utf8))  // UTF8String
-        cn.appendTLV(tag: 0x31, content: cnValue.data)  // SET
-        subjectName.append(cn.data)
+        var commonNameAttribute = DERBuilder()
+        commonNameAttribute.appendOID("2.5.4.3")
+        commonNameAttribute.appendTLV(tag: 0x0C, content: Data(commonName.utf8))
+        var commonNameSequence = DERBuilder()
+        commonNameSequence.appendTLV(tag: 0x30, content: commonNameAttribute.data)
+        var commonNameSet = DERBuilder()
+        commonNameSet.appendTLV(tag: 0x31, content: commonNameSequence.data)
+        subjectName.append(commonNameSet.data)
 
-        var ou = DERBuilder()
-        ou.appendOID("2.5.4.11")
-        var ouValue = DERBuilder()
-        ouValue.appendTLV(tag: 0x0C, content: Data(teamIdentifier.utf8))
-        ou.appendTLV(tag: 0x31, content: ouValue.data)
-        subjectName.append(ou.data)
+        var teamAttribute = DERBuilder()
+        teamAttribute.appendOID("2.5.4.11")
+        teamAttribute.appendTLV(tag: 0x0C, content: Data(teamIdentifier.utf8))
+        var teamSequence = DERBuilder()
+        teamSequence.appendTLV(tag: 0x30, content: teamAttribute.data)
+        var teamSet = DERBuilder()
+        teamSet.appendTLV(tag: 0x31, content: teamSequence.data)
+        subjectName.append(teamSet.data)
 
         var subject = DERBuilder()
         subject.appendTLV(tag: 0x30, content: subjectName)
 
         var info = DERBuilder()
         info.appendInteger(UInt64(0))  // version v1
-        info.appendTLV(tag: 0x30, content: subject.data)
-        info.append(publicKeyDER)  // already SPKI DER
-        info.appendTLV(tag: 0x31, content: Data())  // attributes: empty
+        info.append(subject.data)
+        info.append(publicKeyDER)  // SubjectPublicKeyInfo
+        info.appendTLV(tag: 0xA0, content: Data())  // attributes: empty [0] IMPLICIT SET OF
 
         var infoWrapped = DERBuilder()
         infoWrapped.appendTLV(tag: 0x30, content: info.data)
