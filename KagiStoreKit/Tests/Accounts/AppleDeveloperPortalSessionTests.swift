@@ -243,6 +243,40 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             "listAllDevelopmentCerts.action") == true)
     }
 
+    func testResolvingPendingCertificateOnlyReadsInventory() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["unexpected": true])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("pending-rsa-key".utf8),
+            portalRequestID: "request-123",
+            submissionAttempted: true)
+
+        do {
+            _ = try await client.resolveDevelopmentCertificate(
+                request: request,
+                requestID: request.portalRequestID,
+                session: Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("Malformed inventory must not produce a certificate")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            guard case .malformed = failure else {
+                return XCTFail("Unexpected portal failure: \\(failure)")
+            }
+        }
+
+        XCTAssertEqual(transport.requests.count, 1)
+        let url = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
+        XCTAssertTrue(url.contains("listAllDevelopmentCerts.action"))
+        XCTAssertFalse(url.contains("submitDevelopmentCSR.action"))
+    }
+
     func testNativeProfileProvisioningRejectsUnsupportedWildcardWithoutTransport() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
         let portal = AppleDeveloperPortalClient(client: transport)
