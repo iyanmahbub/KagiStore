@@ -19,10 +19,6 @@ import SwiftUI
 struct OnboardingWizardView: View {
     /// Where the wizard is.
     @State private var step: OnboardingPathPlan.Step
-    /// The session shown on the pairing screen; `nil` until it is started.
-    @State private var session: SelfPairingSession
-    /// The pairing code typed into the device.
-    @State private var typedCode = ""
     /// Evidence the router needs; the app fills this from the live link.
     @State private var evidence: DeviceTransportRouter.Evidence
     /// Files exported from the wizard (loopback profiles, exported profile).
@@ -31,8 +27,6 @@ struct OnboardingWizardView: View {
     private let plan: OnboardingPathPlan
     /// What the installer already left on this phone, read once at first launch.
     private let handoff: OnboardingHandoff
-    /// The app supplies this: it runs the sweep and feeds `.discovered` back.
-    private let startPairing: () -> Void
     private let onFinish: () -> Void
     /// `nil` when the wizard was opened deliberately and has nowhere to skip to.
     private let onSkip: (() -> Void)?
@@ -41,25 +35,18 @@ struct OnboardingWizardView: View {
         plan: OnboardingPathPlan = .current(),
         evidence: DeviceTransportRouter.Evidence = .none,
         handoff: OnboardingHandoff = .none,
-        startPairing: @escaping () -> Void = {},
         onFinish: @escaping () -> Void = {},
         onSkip: (() -> Void)? = nil
     ) {
         self.plan = plan
         self.handoff = handoff
-        self.startPairing = startPairing
         self.onFinish = onFinish
         self.onSkip = onSkip
         // A first launch that already holds both halves opens on the last screen:
         // the installer finished, and asking the user to pair again would imply
         // the pairing was lost.
         _step = State(initialValue: handoff.suggestedStep(for: plan))
-        _session = State(initialValue: SelfPairingSession())
         _evidence = State(initialValue: evidence)
-    }
-
-    private var presentation: PairingCodePresentation? {
-        session.presentation()
     }
 
     var body: some View {
@@ -203,45 +190,28 @@ struct OnboardingWizardView: View {
     }
 
     private var selfPairingSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Tap start, then read the six-digit code from the device and type it below "
-                + "within two minutes.")
-                .font(.callout)
-            if let presentation {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(presentation.countdown)
-                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                        .monospacedDigit()
-                    Text(plan.codeCountdownText(presentation) ?? "")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    ProgressView(value: presentation.progress)
-                        .tint(.accentColor)
-                }
-            } else {
-                Text(plan.codeCountdownText(nil) ?? "")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            TextField("Six digits", text: $typedCode)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: typedCode) { _, newValue in
-                    let digits = newValue.filter(\.isNumber)
-                    if digits.count > SelfPairingSession.codeLength {
-                        typedCode = String(digits.prefix(SelfPairingSession.codeLength))
-                    } else if digits != newValue {
-                        typedCode = digits
-                    }
-                }
-            Button("Start the pairing sweep") {
-                startPairing()
-            }
-            .buttonStyle(.bordered)
-            Text(session.statusText)
+        VStack(alignment: .leading, spacing: 14) {
+            Label(
+                "Automatic self-pairing is not connected in this build yet.",
+                systemImage: "info.circle"
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+
+            Text("You can still continue setup with a pairing record created on a computer, "
+                + "or import a developer certificate you already own.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+
+            Button("Import a pairing record") {
+                step = .pairingFile
+            }
+            .buttonStyle(.bordered)
+
+            Button("Use a signing certificate") {
+                step = .certificateOnly
+            }
+            .buttonStyle(.bordered)
         }
     }
 
