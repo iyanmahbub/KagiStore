@@ -119,7 +119,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         pending[challenge.id] = context
         var verificationAccepted = false
         do {
-            var sessionHeaders = try await executeTwoFactor(challenge, code: code)
+            var sessionHeaders = try await executeTwoFactor(context.challenge, code: code)
             verificationAccepted = true
             _ = context.state.markVerified()
             clearPendingChallenge(challenge.id)
