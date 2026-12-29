@@ -126,7 +126,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             session: Self.session(),
             anisette: Self.anisette())
 
-        XCTAssertEqual(teams.map(\\.teamIdentifier), [
+        XCTAssertEqual(teams.map(\.teamIdentifier), [
             "FREE123456", "PAID123456", "UNKNOWN1234",
         ])
         XCTAssertEqual(teams[0].membership, .free)
