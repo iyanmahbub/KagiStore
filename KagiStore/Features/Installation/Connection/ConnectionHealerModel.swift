@@ -135,7 +135,6 @@ enum AnisetteEndpointBookmark {
 /// The measurements behind each check. Kept apart from the model so the model has
 /// no sockets in it and the probes can be read in one place.
 @MainActor
-@MainActor
 enum ConnectionProbes {
     /// Reachability with an interface name.
     static func network() async -> ConnectionCheck {
@@ -182,8 +181,7 @@ enum ConnectionProbes {
         return ConnectionCheck(
             kind: .pairing,
             verdict: .warning,
-            detail: "\(usable.count) pairing record(s) are stored and structurally usable, but no live device session has been authenticated.",
-            remedy: "A pairing record alone cannot connect or install. Wait for the live device transport to be available.")
+            detail: "\(usable.count) pairing record(s) are stored and structurally usable, but no live device session has been authenticated.")
     }
 
     /// Checks the local UDP responder and the Noise engine self-test.
@@ -207,8 +205,7 @@ enum ConnectionProbes {
         return ConnectionCheck(
             kind: .tunnel,
             verdict: .warning,
-            detail: "The local UDP responder is listening and its in-process Noise self-test passes. It does not connect to a remote device.",
-            remedy: "A separate authenticated RemotePairing/RSD transport is still required for device operations.")
+            detail: "The local UDP responder is listening and its in-process Noise self-test passes. It does not connect to a remote device.")
     }
 
 
