@@ -284,7 +284,7 @@ struct AnisetteServerSheet: View {
             latencyMilliseconds = nil
             headerCount = nil
             deviceIdentifier = nil
-            poolProbeSummary = "No saved endpoint returned a complete Anisette identity within the 2-second latency limit."
+            poolProbeSummary = "No saved endpoint returned a complete Anisette identity within the \(pool.maximumProbeLatencyMilliseconds)-ms latency limit."
             errorMessage = failures == endpoints.count
                 ? "Every saved Anisette endpoint failed. Check the URLs and server availability."
                 : "The saved endpoints responded, but none met the health and latency requirements."

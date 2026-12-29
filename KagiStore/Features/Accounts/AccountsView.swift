@@ -173,6 +173,9 @@ struct AccountsView: View {
                     Text("\(material.certificateLabels.count) certificate/profile matches · \(material.profileCount) usable profiles")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                    Text("\(usage.used) of 10 new App IDs recorded here in the last 7 days · \(usage.remaining) remaining by this device's ledger")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     if material.certificateLabels.isEmpty {
                         Text("No imported certificate is currently authorized by a valid profile for this team.")
                             .font(.caption2)
@@ -202,11 +205,21 @@ struct AccountsView: View {
                         .font(.caption)
                         .foregroundStyle(Theme.danger)
                 }
+                if session.grandSlamCredentials.accountIdentifier.adsid
+                    == signingStore.activeNativeAppleAccountIdentifier,
+                    let cooldown = signingStore.serviceBusyUntil
+                {
+                    Text("Apple Developer Portal cooldown · \(AppleDeveloperPortalClient.Failure.countdown(to: cooldown))")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.warning)
+                }
             }
             .padding(10)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
 
-            if signingStore.expiredAppleAccountEmail?.caseInsensitiveCompare(session.email) == .orderedSame {
+            if signingStore.expiredAppleAccountEmail?.caseInsensitiveCompare(session.email) == .orderedSame
+                || session.portalCredentials.isExpired()
+            {
                 Button("Sign in again") {
                     nativeReauthenticationEmail = session.email
                     showingSignIn = true

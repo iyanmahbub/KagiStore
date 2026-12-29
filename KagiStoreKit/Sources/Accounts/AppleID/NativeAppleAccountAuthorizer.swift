@@ -86,8 +86,8 @@ public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, Cus
     public let accountIdentifier: AppleIDAccountIdentifier
     public let developerToken: String
     /// Apple does not include a stable token expiry field in every GrandSlam
-    /// response. Nil means refresh must be attempted before use; it is never
-    /// replaced with a guessed lifetime.
+    /// response. Nil means expiry is unknown; the portal remains authoritative
+    /// and KagiStore never substitutes a guessed lifetime.
     public let expiresAt: Date?
 
     /// Expiry is authoritative only when Apple returned a parseable JWT exp

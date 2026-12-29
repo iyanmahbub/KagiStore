@@ -955,7 +955,7 @@ final class SigningStore: ObservableObject {
     /// against the selected native Apple session before it is persisted.
     var nativeAppleTeamCandidates: [String] {
         let candidates = identities.compactMap(\.teamIdentifier)
-            + profiles.flatMap(\.teamIdentifiers)
+            + profiles.filter(\.signatureVerified).flatMap(\.teamIdentifiers)
         return Array(Set(candidates.compactMap {
             try? AppleDeveloperTeamIdentifier($0).rawValue
         })).sorted()
