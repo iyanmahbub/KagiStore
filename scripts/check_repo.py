@@ -83,7 +83,7 @@ IMPORT_ALLOWLIST = {
     "Intents", "IntentsUI", "JavaScriptCore", "KagiStore", "KagiStoreKit",
     "LinkPresentation",
     "LocalAuthentication", "MapKit", "MessageUI", "Metal", "MultipeerConnectivity",
-    "NaturalLanguage", "Network", "Observation", "OSLog", "PackageDescription",
+    "NaturalLanguage", "Network", "NetworkExtension", "Observation", "OSLog", "PackageDescription",
     "PencilKit", "PhotosUI", "QuickLook", "QuartzCore", "ReplayKit", "SceneKit", "Security",
     "SafariServices", "Social", "SpriteKit", "StoreKit", "SwiftUI",
     "SystemConfiguration", "UIKit", "UniformTypeIdentifiers", "UserNotifications", "WatchKit",

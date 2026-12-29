@@ -277,6 +277,7 @@ class ImportTests(FixtureTree):
     def test_apple_and_first_party_imports_pass(self) -> None:
         self.write("Kit/Thing.swift", "import Darwin\nimport SwiftUI\nimport KagiStoreKit")
         self.write("AppTests/T.swift", "@testable import KagiStore")
+        self.write("KagiStoreKit/Sources/Devices/Network.swift", "import NetworkExtension")
         self.assertEqual(check_repo.check_imports(), [])
 
     def test_swiftui_is_rejected_in_kit_sources(self) -> None:
