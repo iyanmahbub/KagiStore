@@ -24,6 +24,25 @@ final class AnisetteGeneratorTests: XCTestCase {
         XCTAssertNotEqual(generated, Data(repeating: 0x01, count: 15))
     }
 
+    func testAnisetteHeadersUseStableNonzeroClientSerial() throws {
+        let serial = AnisetteGenerator.defaultClientSerialNumber
+        XCTAssertEqual(serial, "C02000000000")
+
+        let v3 = AnisetteGenerator.v3HeaderValues(
+            ["X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "machine"],
+            deviceID: "device",
+            localUserID: "local",
+            clientTime: "2026-12-30T00:00:00Z")
+        XCTAssertEqual(v3["X-Apple-I-SRL-NO"], serial)
+
+        let legacy = AnisetteGenerator.legacyHeaderValues(
+            ["X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "machine"],
+            deviceID: "device",
+            localUserID: "local",
+            clientTime: "2026-12-30T00:00:00Z")
+        XCTAssertEqual(legacy["X-Apple-I-SRL-NO"], serial)
+    }
+
     func testCatalogRequiresAnExplicitEndpointAndRejectsPublicPlainHTTP() throws {
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://anisette.example.test"))
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL(AnisetteServerCatalog.defaultURLString))
