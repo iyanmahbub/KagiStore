@@ -128,7 +128,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let teams = try await client.teams(
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette())
 
         XCTAssertEqual(teams.map(\.teamIdentifier), [
@@ -219,7 +219,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
 
         let deleted = try await client.deleteAppID(
             appID: appID,
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertTrue(deleted)
@@ -325,7 +325,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         do {
             _ = try await client.issueDevelopmentCertificate(
                 request: request,
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette(),
                 teamIdentifier: "TEAM123456")
             XCTFail("An inventory without certificate content must not issue an identity")
@@ -368,7 +368,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             _ = try await client.resolveDevelopmentCertificate(
                 request: request,
                 requestID: request.portalRequestID,
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette(),
                 teamIdentifier: "TEAM123456")
             XCTFail("Malformed inventory must not produce a certificate")
@@ -401,7 +401,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let certificates = try await client.developmentCertificates(
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertEqual(certificates.count, 1)
@@ -423,7 +423,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let client = AppleDeveloperPortalClient(client: transport)
         do {
             _ = try await client.developmentCertificates(
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette(),
                 teamIdentifier: "TEAM123456")
             XCTFail("A certificate without an ID or serial must not be actionable")
@@ -440,7 +440,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let revoked = try await client.revokeCertificate(
             certificateID: "certificate-42",
             serialNumber: "00A1B2",
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertTrue(revoked)
@@ -536,7 +536,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         do {
             _ = try await ProfileProvisioner.request(
                 .init(bundleIdentifier: "com.example.app", displayName: "Example", wildcard: true),
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette(),
                 teamIdentifier: "TEAM123456",
                 portal: portal)
@@ -556,7 +556,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                     bundleIdentifier: "com.example.app",
                     displayName: "Example",
                     deviceUDIDs: ["00112233445566778899AABBCCDDEEFF"]),
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette(),
                 teamIdentifier: "TEAM123456",
                 portal: portal)
@@ -604,7 +604,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let client = AppleDeveloperPortalClient(client: transport)
         let inventory = try await client.readTeamInventory(
             teamIdentifier: "team123456",
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette())
 
         XCTAssertEqual(inventory.teamIdentifier, "TEAM123456")
@@ -628,7 +628,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let registered = try await client.registerDevice(
             udid: "00112233-4455-6677-8899-AABBCCDDEEFF",
             name: "My iPhone",
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertTrue(registered)
@@ -657,7 +657,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let registered = try await client.registerDevice(
             udid: "00112233-4455-6677-8899-AABBCCDDEEFF",
             name: "My iPhone",
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertFalse(registered)
@@ -669,7 +669,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let client = AppleDeveloperPortalClient(client: transport)
         let inventory = try await client.readTeamInventory(
             teamIdentifier: "TEAM123456",
-            session: Self.session(),
+            session: try Self.session(),
             anisette: Self.anisette())
         XCTAssertFalse(inventory.hasInventoryEvidence)
         XCTAssertTrue(inventory.appIDs.isEmpty)
@@ -683,7 +683,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         do {
             _ = try await client.readTeamInventory(
                 teamIdentifier: "TEAM/INJECT",
-                session: Self.session(),
+                session: try Self.session(),
                 anisette: Self.anisette())
             XCTFail("Malformed team IDs must be rejected before a request is made")
         } catch let error as AppleIDServiceError {
