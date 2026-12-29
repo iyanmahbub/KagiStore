@@ -1184,6 +1184,57 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Downloads a team-scoped development profile using the native Apple
+    /// session and the same Anisette identity used for every portal request.
+    /// The profile is verified before it is persisted through the existing
+    /// import path; an unverified or mismatched response never enters the store.
+    @discardableResult
+    func provisionDevelopmentProfile(
+        bundleIdentifier: String,
+        displayName: String,
+        teamIdentifier: String
+    ) async -> Bool {
+        guard let session = nativeAppleSession else {
+            lastError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            lastError = "Select and verify this Developer Program team for the active Apple Account before requesting a profile."
+            return false
+        }
+        do {
+            let profile = try await portalAction(session: session) { session, anisette in
+                try await ProfileProvisioner.request(
+                    .init(
+                        bundleIdentifier: bundleIdentifier,
+                        displayName: displayName,
+                        deviceUDIDs: [],
+                        wildcard: false),
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier,
+                    portal: self.developerPortal)
+            }
+            importProfile(data: profile.rawData)
+            guard profiles.contains(where: { $0.uuid == profile.uuid }) else {
+                if lastError == nil {
+                    lastError = "Apple returned a profile, but KagiStore could not persist it."
+                }
+                return false
+            }
+            lastError = nil
+            log.info("signing", "provisioned development profile for \(bundleIdentifier)")
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            lastError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            lastError = error.localizedDescription
+            return false
+        }
+    }
+
     func signIn(email: String, password: String, code: String?) async {
         guard !isAuthenticatingAppleAccount else { return }
         isAuthenticatingAppleAccount = true
