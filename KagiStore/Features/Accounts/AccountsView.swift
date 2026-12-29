@@ -149,7 +149,7 @@ struct AccountsView: View {
                 Button {
                     verifyingNativeTeamFor = accountIdentifier
                     Task {
-                        let succeeded = await signingStore.verifyAndSelectNativeAppleTeam(
+                        let succeeded = await signingStore.checkAndSelectNativeAppleTeam(
                             nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "",
                             for: session)
                         if succeeded {
@@ -162,7 +162,7 @@ struct AccountsView: View {
                         if verifyingNativeTeamFor == accountIdentifier {
                             ProgressView().controlSize(.small)
                         }
-                        Text(selectedTeam == nil ? "Verify & select team" : "Verify team again")
+                        Text(selectedTeam == nil ? "Check & select team" : "Refresh team inventory")
                     }
                 }
                 .disabled(verifyingNativeTeamFor != nil || (nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "").isEmpty)

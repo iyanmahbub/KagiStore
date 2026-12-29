@@ -1000,7 +1000,7 @@ final class SigningStore: ObservableObject {
     /// actions succeed for this exact native Apple session. No relay account
     /// token or unverified team-list response is involved.
     @discardableResult
-    func verifyAndSelectNativeAppleTeam(
+    func checkAndSelectNativeAppleTeam(
         _ rawTeamIdentifier: String,
         for requestedSession: AppleIDNativeSession
     ) async -> Bool {
@@ -1024,7 +1024,7 @@ final class SigningStore: ObservableObject {
         defer { isRefreshingPortalUsage = false }
         do {
             let inventory = try await portalAction(session: requestedSession) { session, anisette in
-                try await self.developerPortal.verifyTeamMembership(
+                try await self.developerPortal.readTeamInventory(
                     teamIdentifier: team.rawValue,
                     session: session,
                     anisette: anisette)

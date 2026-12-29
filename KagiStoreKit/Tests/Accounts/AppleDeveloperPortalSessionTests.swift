@@ -174,7 +174,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                 "devices": [["deviceNumber": "00112233445566778899AABBCCDDEEFF", "deviceName": "Test iPhone"]],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
-        let inventory = try await client.verifyTeamMembership(
+        let inventory = try await client.readTeamInventory(
             teamIdentifier: "team123456",
             session: Self.session(),
             anisette: Self.anisette())
@@ -195,7 +195,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": [], "devices": []])
         let client = AppleDeveloperPortalClient(client: transport)
         do {
-            _ = try await client.verifyTeamMembership(
+            _ = try await client.readTeamInventory(
                 teamIdentifier: "TEAM123456",
                 session: Self.session(),
                 anisette: Self.anisette())
@@ -210,7 +210,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
     func testEmptyPortalInventoriesRemainSelectedButAreNotReportedAsVerified() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": [], "devices": []])
         let client = AppleDeveloperPortalClient(client: transport)
-        let inventory = try await client.verifyTeamMembership(
+        let inventory = try await client.readTeamInventory(
             teamIdentifier: "TEAM123456",
             session: Self.session(),
             anisette: Self.anisette())
@@ -224,7 +224,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let transport = PortalStubTransport(resultCode: 0, message: nil)
         let client = AppleDeveloperPortalClient(client: transport)
         do {
-            _ = try await client.verifyTeamMembership(
+            _ = try await client.readTeamInventory(
                 teamIdentifier: "TEAM/INJECT",
                 session: Self.session(),
                 anisette: Self.anisette())

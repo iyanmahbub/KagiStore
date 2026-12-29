@@ -167,11 +167,11 @@ public struct AppleDeveloperPortalClient: Sendable {
 
     // MARK: - Reads
 
-    /// Verifies a user-supplied team ID by reading both App IDs and devices.
-    /// The QH65B2 client has no verified team-list operation, so KagiStore does
-    /// not fabricate team discovery; an imported signing artifact can provide
-    /// candidates, and this read-only check proves the selected ID is accepted.
-    public func verifyTeamMembership(
+    /// Reads both App IDs and devices for a user-supplied team ID. The QH65B2
+    /// client has no verified team-list operation, so KagiStore does not
+    /// fabricate discovery. Non-empty inventory is evidence of access; empty
+    /// inventory is retained as an unconfirmed selection for a new team.
+    public func readTeamInventory(
         teamIdentifier: String,
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
