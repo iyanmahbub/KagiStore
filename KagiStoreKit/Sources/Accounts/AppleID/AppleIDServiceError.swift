@@ -16,6 +16,7 @@ public enum AppleIDServiceError: LocalizedError, Equatable, Sendable {
     case tooManyPendingVerificationChallenges
     case sessionRefreshUnavailable
     case remoteRevocationUnavailable
+    case sessionInvalidated
 
     public var errorDescription: String? {
         switch self {
@@ -30,6 +31,8 @@ public enum AppleIDServiceError: LocalizedError, Equatable, Sendable {
             "Full Apple Account session refresh is unavailable until its authenticated Apple contract is verified. The existing session was not changed."
         case .remoteRevocationUnavailable:
             "Remote Apple Account revocation is unavailable until Apple documents a supported revocation contract. This device's saved credentials were not changed."
+        case .sessionInvalidated:
+            "This Apple account was signed out while the operation was running. Its late response was discarded; sign in again to continue."
         }
     }
 }
