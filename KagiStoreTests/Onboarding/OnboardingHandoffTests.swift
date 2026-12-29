@@ -28,7 +28,7 @@ final class OnboardingHandoffTests: XCTestCase {
         XCTAssertTrue(handoff.foundBothFiles)
         XCTAssertEqual(handoff.suggestedStep(for: plan), .welcome)
         XCTAssertTrue(handoff.banner?.contains("not been validated") == true)
-        XCTAssertTrue(handoff.banner?.contains("not been connected") == true)
+        XCTAssertTrue(handoff.banner?.contains("connected yet") == true)
     }
 
     func testSinglePairingFileIsNotReportedAsAnAuthenticatedSession() throws {
