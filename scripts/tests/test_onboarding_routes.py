@@ -199,6 +199,18 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         self.assertIn("LoopbackResponderModel.shared", settings)
         self.assertIn("LoopbackResponderModel.shared", recovery)
 
+    def test_connection_recovery_retry_clears_stale_completion_state(self) -> None:
+        source = (
+            Path(__file__).resolve().parents[2]
+            / "KagiStore" / "Features" / "Installation" / "Connection"
+            / "ConnectionHealerModel.swift"
+        ).read_text(encoding="utf-8")
+        run_body = source.split("func run() async", 1)[1].split("func recheckNetwork()", 1)[0]
+        retry_body = source.split("func recheckNetwork() async", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("lastRunFinished = false", run_body)
+        self.assertIn("lastRunFinished = false", retry_body)
+        self.assertIn("lastRunFinished = true", retry_body)
+
     def test_certificate_only_and_transfer_routes_are_post_install(self) -> None:
         source = (
             Path(__file__).resolve().parents[2]
