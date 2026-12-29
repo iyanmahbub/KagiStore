@@ -86,7 +86,7 @@ class IOSDocumentsTest(unittest.TestCase):
             for artifact in release.get("artifacts", [])
             if artifact.get("verified") is True
             and len(str(artifact.get("sha256", ""))) == 64
-            and artifact.get("url", "").startswith("https://")
+            and str(artifact.get("url", "")).startswith("https://")
         ]
         if not verified:
             self.assertEqual(items, [])
