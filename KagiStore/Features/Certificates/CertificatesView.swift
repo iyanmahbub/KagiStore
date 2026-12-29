@@ -558,7 +558,9 @@ struct CertificatesView: View {
                             }
                             Text(signingStore.isIssuingDevelopmentCertificate
                                 ? "Requesting certificate…"
-                                : "Issue certificate automatically")
+                                : (signingStore.pendingCertificateRequest?.submissionAttempted == true
+                                    ? "Check certificate status"
+                                    : "Issue certificate automatically"))
                         }
                         .font(.caption.weight(.semibold))
                     }
@@ -589,7 +591,9 @@ struct CertificatesView: View {
                         }
                         .accessibilityIdentifier("certificates.csr.create")
                     } else {
-                        Text("A certificate request is saved on this device. KagiStore can submit it to Apple's Developer Portal automatically, or you can export the PEM request and complete issuance on Apple's website.")
+                        Text(signingStore.pendingCertificateRequest?.submissionAttempted == true
+                            ? "This request may already have reached Apple. KagiStore will check the certificate inventory without submitting a duplicate request."
+                            : "A certificate request is saved on this device. KagiStore can submit it automatically, or you can export the PEM request and complete issuance on Apple's website.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
