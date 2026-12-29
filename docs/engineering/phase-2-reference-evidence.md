@@ -172,7 +172,7 @@ The App Store Connect profile UI supports Development, Ad Hoc, App Store and In-
 - Wildcard profile creation depends on an existing wildcard Bundle ID resource being returned by Apple's API. KagiStore does not invent or silently register a wildcard identifier.
 - Apple profile resources are immutable: regeneration is implemented as create/verify/import followed by an explicit remote delete, not an in-place update.
 - **GrandSlam remote session revocation remains unsupported:** Apple's documented `/auth/revoke` endpoint applies to Sign in with Apple OAuth access/refresh tokens, not the GrandSlam IDMS token, Developer Portal token, session cookie or session key used here. SideInstaller/iLoaderX account-forget paths and BariStore/AltLoad revoke paths inspected in the supplied sources are local-session or certificate revocation, not GrandSlam session revocation. KagiStore keeps `revokeSessionRemotely` fail-closed, adds a regression test for that boundary, and links users to Apple Account security management. Local Keychain removal remains distinct.
-- **Anisette production catalog trust is now pinned:** KagiStore embeds Ed25519 public key ID `kagistore-anisette-2026-12` (SHA-256 fingerprint `7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534`). The private key is not committed. A signing script and daily GitHub Actions workflow require the matching `ANISETTE_CATALOG_SIGNING_KEY_BASE64` secret and refuse a mismatched key. The initial catalog envelope is signed and verified against the pinned key; it intentionally lists zero public endpoints until operators and privacy/ADI behaviour are reviewed. The private-key handoff file must be used to configure the repository secret before scheduled refresh can run.
+- **Anisette production catalog trust is not yet provisioned:** `AnisetteCatalogTrust.trustedPublicKeys` is empty, the signer has no pinned public-key bytes, and the app's server-manifest URL remains disabled. The signer and gated workflow are scaffolding only; they cannot produce a trusted production envelope until the owner provisions a real keypair and matching GitHub Actions secret. No generated key or fingerprint is treated as production trust.
 - These changes are code-level implementation only. XCTest, Xcode build, CI and physical-device validation have not been run; live Apple acceptance remains unverified.
 
 ## Final security follow-up — GrandSlam revocation boundary and Anisette trust root
@@ -191,17 +191,14 @@ KagiStore therefore:
 
 ### Production Anisette catalog trust
 
-- Pinned Ed25519 key ID: \`kagistore-anisette-2026-12\`.
-- Public key fingerprint (SHA-256): \`7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534\`.
-- The public key is embedded in \`AnisetteCatalogTrust\`; the private key is absent from the repository.
-- \`scripts/sign_anisette_catalog.py\` signs the canonical JSON payload and verifies that the supplied private key matches the app-pinned public key before writing an envelope.
-- \`.github/workflows/sign-anisette-catalog.yml\` refreshes the 36-hour envelope daily on \`dev\`, using the repository Actions secret \`ANISETTE_CATALOG_SIGNING_KEY_BASE64\`.
-- The app fetches the stable \`dev\` catalog URL and uses it only after Ed25519 verification, strict endpoint/capability checks and expiry validation.
-- The initial signed catalog deliberately contains no public Anisette endpoints. The supplied reference repositories did not provide an independently verifiable catalog signing key or an operator-backed signed endpoint registry; publishing arbitrary public servers would be unsafe.
-- The matching private-key handoff file was generated separately and must be added by the repository owner as the named GitHub Actions secret. It must never be committed or added to the IPA.
+The production trust root is **not provisioned**. The current source confirms:
+- `AnisetteCatalogTrust.trustedPublicKeys` is an empty dictionary.
+- `scripts/sign_anisette_catalog.py` has an empty `PINNED_PUBLIC_KEY_BASE64` and refuses to sign.
+- The workflow is gated by `ANISETTE_CATALOG_SIGNING_ENABLED` and still requires the matching `ANISETTE_CATALOG_SIGNING_KEY_BASE64` secret.
+- The app manifest URL is disabled, so no downloaded catalog can influence endpoint selection.
+- No production public-key fingerprint or private-key handoff is claimed.
 
-The trust root and signing implementation are code-level complete. Scheduled catalog renewal remains pending the owner adding the GitHub Actions secret; XCTest, Python signing tests, CI, Xcode build and physical-device validation have not been run in this environment.
-
+To enable this safely, the repository owner must create an Ed25519 keypair in a trusted environment, pin the public key in the app and signer, add the matching private key as the GitHub Actions secret, review the catalog payload, and explicitly enable the workflow variable. Until those owner-controlled steps are completed, the catalog remains disabled.
 ## Phase 2 security boundary: Apple session revocation and Anisette production trust
 
 ### GrandSlam / Developer Portal session revocation
