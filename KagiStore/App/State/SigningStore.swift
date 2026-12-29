@@ -632,7 +632,7 @@ final class SigningStore: ObservableObject {
     func clearPendingCertificateRequest(discardPrivateKey: Bool = false) {
         if discardPrivateKey, let request = pendingCertificateRequest {
             do {
-                try KeychainPrivateKeyStore.deleteGeneratedRSAKey(
+                try KeychainPrivateKeyStore.deleteGeneratedKey(
                     applicationTag: request.keychainApplicationTag)
             } catch {
                 lastError = "Could not remove the abandoned certificate request key: " + error.localizedDescription
@@ -756,7 +756,7 @@ final class SigningStore: ObservableObject {
                 do {
                     try savePendingCertificateRequest(request)
                 } catch {
-                    try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(
+                    try? KeychainPrivateKeyStore.deleteGeneratedKey(
                         applicationTag: request.keychainApplicationTag)
                     throw error
                 }
@@ -1044,7 +1044,7 @@ final class SigningStore: ObservableObject {
                     && $0.issuedKeychainTagBase64 != nil
             }), let tagText = issuedEntry.issuedKeychainTagBase64,
                 let tag = Data(base64Encoded: tagText) {
-                try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(applicationTag: tag)
+                try? KeychainPrivateKeyStore.deleteGeneratedKey(applicationTag: tag)
             } else {
                 try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER)
             }
