@@ -42,7 +42,7 @@ struct FixConnectionView: View {
                         Text(healer.checklist.summary)
                     } else {
                         Text(
-                            "Run the check to see what is wrong. Each check measures the real thing — the network, the pairing records, the loopback port and the Anisette server — rather than reading a saved setting."
+                            "Run the check to see what is wrong. It measures network-path availability, stored pairing-record state, the local UDP responder self-test and the Anisette endpoint. It does not establish a remote device session."
                         )
                     }
                 }
@@ -163,7 +163,7 @@ struct FixConnectionView: View {
         switch kind {
         case .network: return "Network"
         case .pairing: return "Pairing record"
-        case .tunnel: return "Loopback tunnel"
+        case .tunnel: return "Local UDP responder"
         case .anisette: return "Anisette server"
         }
     }
@@ -179,7 +179,8 @@ struct FixConnectionView: View {
 
     /// One tap per failure. Each of these does the real thing: it starts the
     /// responder, opens the pairing importer, or opens the server picker, and
-    /// then re-runs the checks so the row turns green only because it now is.
+    /// then re-runs the checks. Warnings remain warnings when a live device
+    /// transport is not available; a local listener cannot turn them green.
     private func perform(remedy: String, for kind: ConnectionCheck.Kind) {
         switch kind {
         case .network:
