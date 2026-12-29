@@ -195,8 +195,8 @@ struct OnboardingWizardView: View {
 
     private var welcomeSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("KagiStore merges the feeds you choose, signs with the identity you "
-                + "control, and installs on this iPhone.")
+            Text("KagiStore brings your app sources and library together, can sign packages "
+                + "with an identity you control, and offers the installation handoffs supported by this build.")
                 .font(.body)
             Label(
                 "Nothing is uploaded: signing happens on the device.",
@@ -396,7 +396,7 @@ struct OnboardingWizardView: View {
 
     private var finishSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Setup is complete", systemImage: "checkmark.circle")
+            Label("KagiStore is ready to use", systemImage: "checkmark.circle")
                 .font(.headline)
             Text("Add a source or browse the bundled feed. Apps installed through a supported "
                 + "handoff appear in Library with their available lifecycle information. Direct device "
