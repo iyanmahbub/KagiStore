@@ -1498,6 +1498,58 @@ final class SigningStore: ObservableObject {
         log.notice("signing", "Apple ID session expired; a new sign-in is required")
     }
 
+    /// Registers an App ID explicitly for the currently active native Apple
+    /// account and selected team. The portal inventory is refreshed after the
+    /// write so the UI shows Apple's authoritative result rather than a local
+    /// optimistic count.
+    @discardableResult
+    func registerPortalAppID(
+        bundleIdentifier: String,
+        displayName: String,
+        teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            portalUsageError = "Select this Developer Program team for the active Apple Account before registering an App ID."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            _ = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.registerAppID(
+                    identifier: bundleIdentifier,
+                    name: displayName,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            let appIDs = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.appIDs(
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            portalAppIDs = appIDs
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            lastError = nil
+            log.info("signing", "registered or reused App ID \(bundleIdentifier)")
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
     /// Revokes one certificate the signed-in Apple ID issued.
     ///
     /// Subject to the same session handling as every other portal call: one
