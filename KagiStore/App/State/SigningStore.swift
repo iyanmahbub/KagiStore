@@ -808,7 +808,7 @@ final class SigningStore: ObservableObject {
                             requestID: nil,
                             attempted: false)
                         try? savePendingCertificateRequest(request)
-                    case .noSession, .transport(_), .malformed(_):
+                    case .transport(_), .malformed(_):
                         // The request may have reached Apple. Keep attempted=true.
                         break
                     }
