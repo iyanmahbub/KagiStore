@@ -322,6 +322,82 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertFalse(url.contains("submitDevelopmentCSR.action"))
     }
 
+    func testDevelopmentProfileAcceptsPropertyListDataPayload() async throws {
+        let expected = Data([0x30, 0x00])
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "appIds": [[
+                    "identifier": "com.example.app",
+                    "appIdId": "app-1",
+                    "name": "Example",
+                ]],
+                "provisioningProfile": ["encodedProfile": expected],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let profile = try await client.developmentProfile(
+            bundleIdentifier: "com.example.app",
+            appName: "Example",
+            session: try Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(profile, expected)
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertTrue(transport.requests.last?.url?.absoluteString.contains(
+            "downloadTeamProvisioningProfile.action") == true)
+    }
+
+    func testDevelopmentProfileAcceptsBase64StringPayload() async throws {
+        let expected = Data([0x30, 0x00])
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "appIds": [[
+                    "identifier": "com.example.app",
+                    "appIdId": "app-1",
+                    "name": "Example",
+                ]],
+                "provisioningProfile": ["encodedProfile": expected.base64EncodedString()],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let profile = try await client.developmentProfile(
+            bundleIdentifier: "com.example.app",
+            appName: "Example",
+            session: try Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(profile, expected)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    func testDevelopmentProfileRejectsMalformedBase64Payload() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "appIds": [[
+                    "identifier": "com.example.app",
+                    "appIdId": "app-1",
+                    "name": "Example",
+                ]],
+                "provisioningProfile": ["encodedProfile": "%%%not-base64%%%"],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.developmentProfile(
+                bundleIdentifier: "com.example.app",
+                appName: "Example",
+                session: try Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("Malformed profile payloads must fail closed")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(failure, .malformed("the answer carried no valid provisioning profile data"))
+        }
+    }
+
     func testNativeProfileProvisioningRejectsUnsupportedWildcardWithoutTransport() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
         let portal = AppleDeveloperPortalClient(client: transport)
