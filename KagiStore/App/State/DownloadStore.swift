@@ -1340,9 +1340,11 @@ final class DownloadStore: ObservableObject {
         case .succeeded(let result):
             signedResult = result
             progress = InstallProgress(stage: .finished, fraction: 1)
-            if case .exported(let exportedURL, _)? = result.deliveryResult {
+            switch result.deliveryResult {
+            case .some(.exported(let exportedURL, _)),
+                .some(.otaFallbackExported(let exportedURL, _, _)):
                 state = .finished(exportedURL)
-            } else {
+            default:
                 state = .finished(result.outputURL)
             }
             completionNotice = Self.completionNotice(
@@ -1415,6 +1417,8 @@ final class DownloadStore: ObservableObject {
             return "The signed IPA was copied to Files > On My iPhone > KagiStore > Exports. It has not been installed on a device."
         case .some(.otaHandoffOpened(_, _)):
             return "The iOS OTA handoff was opened. KagiStore cannot confirm that the device installed the app."
+        case .some(.otaFallbackExported(_, _, let reason)):
+            return "The OTA handoff could not be completed (\\(reason)). A verified signed IPA was exported to Files > On My iPhone > KagiStore > Exports instead; it has not been installed."
         case .none:
             switch channel {
             case .export:
@@ -1445,7 +1449,7 @@ final class DownloadStore: ObservableObject {
                 : "Review the diagnostic, confirm the package and signing profile, then retry this item if appropriate.")
         let deliveryStatus: SigningHistoryRecord.DeliveryStatus
         switch result?.deliveryResult {
-        case .some(.exported(_, _)):
+        case .some(.exported(_, _)), .some(.otaFallbackExported(_, _, _)):
             deliveryStatus = .exported
         case .some(.otaHandoffOpened(_, _)):
             deliveryStatus = .otaHandoffAccepted
