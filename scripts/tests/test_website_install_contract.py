@@ -152,10 +152,12 @@ class LandingPageTest(unittest.TestCase):
         pairing = read("pairing.html")
         self.assertIn("live device transport", install)
         self.assertIn("live transport is not connected", wizard)
-        self.assertIn("does not sign or install an app", bootstrapper)
+        self.assertIn("cannot sign or install an app", bootstrapper)
         self.assertIn("not connected end to end", pairing)
         self.assertNotIn("phone pairs itself", install)
         self.assertNotIn("asks for a six-digit code on the phone itself", pairing)
+        self.assertNotIn("copies the package over AFC", install)
+        self.assertNotIn("scripts/bootstrap/kagiboot.py", pairing)
 
     def test_runtime_and_signing_floors_are_distinct(self) -> None:
         compatibility = read("compatibility.html")
@@ -167,8 +169,6 @@ class LandingPageTest(unittest.TestCase):
     def test_pairing_copy_does_not_claim_a_live_transport(self) -> None:
         self.assertIn("live remote-pairing transport is not connected", self.page)
         self.assertNotIn("phone pairs with itself from a six-digit code", self.page)
-        self.assertNotIn("copies the package over AFC", install)
-        self.assertNotIn("scripts/bootstrap/kagiboot.py", pairing)
 
     def test_alternative_routes_are_addressable(self) -> None:
         self.assertIn('href="manifest.plist"', self.page)
