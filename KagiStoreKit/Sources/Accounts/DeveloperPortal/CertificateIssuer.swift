@@ -44,6 +44,11 @@ public enum CertificateIssuer {
     public struct IssuedCertificate: Sendable {
         public let certificateDER: Data
         public let chainDER: [Data]
+
+        public init(certificateDER: Data, chainDER: [Data] = []) {
+            self.certificateDER = certificateDER
+            self.chainDER = chainDER
+        }
     }
 
     /// Generates a key pair and builds the CSR for `commonName`.
