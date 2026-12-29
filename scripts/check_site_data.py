@@ -32,6 +32,7 @@ ANISETTE_PATH = SITE_ROOT / "data" / "anisette.json"
 COMPATIBILITY_PATH = SITE_ROOT / "data" / "compatibility.json"
 CAPABILITIES_PATH = SITE_ROOT / "data" / "capabilities.json"
 PROJECT_SPEC = REPO_ROOT / "project.yml"
+ONBOARDING_PATH_PLAN = REPO_ROOT / "KagiStore" / "App" / "Onboarding" / "OnboardingPathPlan.swift"
 PROFILE_LIFECYCLE = (REPO_ROOT / "KagiStoreKit" / "Sources" / "Certificates"
                      / "CertificateProfileLifecycle.swift")
 RELEASES_PATH = SITE_ROOT / "data" / "releases.json"
@@ -531,6 +532,17 @@ def expiry_warning_days() -> int | None:
     return int(match.group(1)) if match else None
 
 
+def signing_minimum_version() -> str | None:
+    """The first iOS version the onboarding flow permits for on-device signing."""
+    try:
+        text = ONBOARDING_PATH_PLAN.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(
+        r"minimumSupportedVersion:\s*\(major:\s*(\d+),\s*minor:\s*(\d+)\)", text)
+    return f"{int(match.group(1))}.{int(match.group(2))}" if match else None
+
+
 def check_compatibility(
     data: Any,
     methods: Any,
@@ -576,6 +588,19 @@ def check_compatibility(
             f"compatibility.json claims iOS {minimum} but project.yml builds for {ios_minimum}")
     elif float(minimum) < 17.0:
         problems.append("compatibility.json claims an iOS version below the app's minimum")
+
+    signing_minimum = ios.get("signing_minimum")
+    if not isinstance(signing_minimum, str) or not re.fullmatch(r"\\d+\\.\\d+", signing_minimum):
+        problems.append("compatibility.json ios.signing_minimum must look like 17.4")
+    else:
+        implemented_signing_minimum = signing_minimum_version()
+        if implemented_signing_minimum and signing_minimum != implemented_signing_minimum:
+            problems.append(
+                f"compatibility.json claims signing minimum iOS {signing_minimum} "
+                f"but OnboardingPathPlan.swift requires {implemented_signing_minimum}")
+        if isinstance(minimum, str) and re.fullmatch(r"\\d+\\.\\d+", minimum):
+            if tuple(map(int, signing_minimum.split("."))) < tuple(map(int, minimum.split("."))):
+                problems.append("compatibility.json signing minimum is below the app runtime minimum")
 
     window = ios.get("expiry_warning_days")
     if not isinstance(window, int) or window <= 0:
