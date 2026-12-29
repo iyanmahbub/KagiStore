@@ -7,14 +7,12 @@
 import Foundation
 import KagiStoreKit
 
-/// What the installer already left on this phone when KagiStore opens for the
-/// first time.
+/// File names found in the app's workspace when KagiStore opens for the first time.
 ///
-/// The terminal installer pairs the device and signs the package before the app is
-/// launched, so a first launch can legitimately arrive already paired and holding
-/// the certificate that signed it. This type is the read-only answer to "what is
-/// here" — it imports nothing, revokes nothing and deletes nothing. The wizard
-/// uses it to open on the right screen and to say so in one sentence.
+/// This is a read-only inventory, not a handoff receipt. A filename does not prove
+/// that a pairing record is valid, a certificate has a matching profile, or a live
+/// device session exists. The wizard reports discovered files without skipping
+/// validation or claiming that installation work has completed.
 struct OnboardingHandoff: Equatable, Sendable {
     /// The newest pairing record found, by file name.
     let pairingRecordName: String?
