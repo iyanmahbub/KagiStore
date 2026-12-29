@@ -45,6 +45,8 @@ final class AppEnvironment: ObservableObject {
     let signingStore: SigningStore
     /// The first-installation verdict, kept current from the stores above.
     let firstInstallationStore: FirstInstallationStore
+    /// Durable progress for the app's own first-launch initialization.
+    let bootstrapProgressStore = BootstrapProgressStore()
     /// The import-to-signer handoff, for users who already have a signing app.
     let signerHandoffStore: SignerHandoffStore
     let signingHistoryStore: SigningHistoryStore
@@ -359,6 +361,18 @@ final class AppEnvironment: ObservableObject {
         guard !bootstrapped else { return }
         bootstrapped = true
 
+        // The package is already installed when this process runs. Start at the
+        // initialization checkpoint, or resume the last unfinished step.
+        var bootstrapCheckpoint: BootstrapState?
+        do {
+            let current = try bootstrapProgressStore.startIfNeeded(initialState: .initialize)
+            bootstrapCheckpoint = current == .install
+                ? try bootstrapProgressStore.advance(to: .initialize)
+                : current
+        } catch {
+            log.notice("bootstrap", "The saved bootstrap checkpoint could not be restored.")
+        }
+
         // Point the diagnostic ring at its file before anything logs, so the lines
         // that explain a failed launch survive the next one.
         await AppDiagnosticLogger.shared.configure(
@@ -434,6 +448,13 @@ final class AppEnvironment: ObservableObject {
         await signingStore.load()
         await pairingStore.reload()
         clipboardWatcher.migrateToAutoDetectKeyIfNeeded()
+        if bootstrapCheckpoint == .initialize {
+            do {
+                try bootstrapProgressStore.advance(to: .validate)
+            } catch {
+                log.notice("bootstrap", "First-launch initialization finished, but its validation checkpoint could not be saved.")
+            }
+        }
         if clipboardWatcher.isEnabled {
             clipboardWatcher.start()
         }
