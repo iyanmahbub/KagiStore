@@ -50,6 +50,27 @@ final class LibraryLifecycleTests: XCTestCase {
         XCTAssertEqual(entry.origin, .file)
     }
 
+    func testPreferredUpdateSourcePersistsOnlyStableFeedIdentity() throws {
+        let privateFeedURL = URL(string:
+            "https://user:secret@CATALOG.example/apps.json?token=temporary#section")!
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.preferred", name: "Preferred App",
+            versionString: "1.0", origin: .file,
+            preferredUpdateSourceURL: privateFeedURL)
+
+        let stableURL = try XCTUnwrap(URL(string: "https://catalog.example/apps.json"))
+        XCTAssertEqual(entry.preferredUpdateSourceURL, stableURL)
+        let restored = try JSONDecoder().decode(
+            LibraryEntry.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(restored.preferredUpdateSourceURL, stableURL)
+
+        let invalidEntry = LibraryEntry(
+            bundleIdentifier: "org.example.invalid", name: "Invalid",
+            versionString: "1.0", origin: .file,
+            preferredUpdateSourceURL: URL(string: "file:///tmp/not-a-feed"))
+        XCTAssertNil(invalidEntry.preferredUpdateSourceURL)
+    }
+
     func testStableSourceProvenancePersistsWithoutRetainingSignedDownloadURL() throws {
         let feed = try XCTUnwrap(URL(string: "https://catalog.example/apps.json"))
         let provenance = LibraryEntry.SourceProvenance(
@@ -91,11 +112,41 @@ final class LibraryLifecycleTests: XCTestCase {
         XCTAssertEqual(restored.installedVersionString, "1.4")
         XCTAssertFalse(restored.isFavorite)
         XCTAssertFalse(restored.isPinned)
+        XCTAssertNil(restored.preferredUpdateSourceURL)
     }
 }
 
 @MainActor
 extension LibraryLifecycleTests {
+    func testLibraryStoreCanSetAndClearPreferredUpdateSource() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-update-source-pin-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.pin", name: "Pinned", versionString: "1.0", origin: .file)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([entry]).write(to: indexURL)
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        store.load()
+
+        store.setPreferredUpdateSource(
+            bundleIdentifier: entry.bundleIdentifier,
+            sourceURL: URL(string: "https://feed.example/apps.json?token=secret#fragment"))
+        XCTAssertEqual(
+            store.entries.first?.preferredUpdateSourceURL,
+            URL(string: "https://feed.example/apps.json"))
+
+        store.setPreferredUpdateSource(bundleIdentifier: entry.bundleIdentifier, sourceURL: nil)
+        XCTAssertNil(store.entries.first?.preferredUpdateSourceURL)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let persisted = try decoder.decode([LibraryEntry].self, from: Data(contentsOf: indexURL))
+        XCTAssertNil(persisted.first?.preferredUpdateSourceURL)
+    }
+
     func testBatchRemovalPersistsOnceAndPreservesPackageArtifacts() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("library-batch-remove-\(UUID().uuidString)", isDirectory: true)

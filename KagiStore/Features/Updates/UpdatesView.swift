@@ -55,8 +55,10 @@ struct UpdatesView: View {
             }
             let channelLatest = UpdateDiscovery.latestCandidatesByChannel(visibleCandidates)
             guard !channelLatest.isEmpty else { return nil }
+            let rankedCandidates = UpdateDiscovery.prioritizingPreferredSource(
+                channelLatest, preferredSourceURL: entry.preferredUpdateSourceURL)
             return AppUpdate(
-                entry: entry, candidates: channelLatest,
+                entry: entry, candidates: rankedCandidates,
                 hasDuplicateBundleRecords: result.hasDuplicateBundleRecords,
                 invalidVersionCount: result.invalidVersionCount)
         }
@@ -246,7 +248,9 @@ struct UpdatesView: View {
     private func candidateRow(
         _ entry: LibraryEntry, candidate: UpdateDiscovery.Candidate
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let isPreferredSource = LibraryEntry.stableFeedIdentity(for: candidate.source.id)
+            == entry.preferredUpdateSourceURL
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(entry.updateComparisonVersion.rawValue) → \(candidate.version.versionString)")
                     .font(.subheadline.weight(.semibold))
@@ -259,6 +263,11 @@ struct UpdatesView: View {
             LabeledContent(
                 "Source",
                 value: "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed")")
+            if isPreferredSource {
+                Label("Preferred publisher", systemImage: "pin.fill")
+                    .font(.caption)
+                    .foregroundStyle(Theme.accent)
+            }
             LabeledContent("Feed record", value: candidate.recordLabel)
             if let link = candidate.link {
                 let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
@@ -290,6 +299,15 @@ struct UpdatesView: View {
                     }
                     .font(.subheadline.weight(.medium))
                     Spacer()
+                    Button {
+                        libraryStore.setPreferredUpdateSource(
+                            bundleIdentifier: entry.bundleIdentifier,
+                            sourceURL: isPreferredSource ? nil : candidate.source.id)
+                    } label: {
+                        Label(isPreferredSource ? "Unpin source" : "Prefer source",
+                              systemImage: isPreferredSource ? "pin.slash" : "pin")
+                    }
+                    .font(.caption)
                     Button("Skip release") {
                         libraryStore.skipUpdate(
                             bundleIdentifier: entry.bundleIdentifier,

@@ -76,14 +76,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         private static func safeFeedIdentity(_ url: URL) -> URL {
             // A parse/rebuild failure must not persist the original URL because
             // it may contain embedded credentials or a signed query token.
-            let fallback = URL(string: "about:blank")!
-            guard var components = URLComponents(
-                url: url, resolvingAgainstBaseURL: false) else { return fallback }
-            components.user = nil
-            components.password = nil
-            components.query = nil
-            components.fragment = nil
-            return components.url ?? fallback
+            LibraryEntry.stableFeedIdentity(for: url) ?? URL(string: "about:blank")!
         }
     }
     /// Persisted artifact history for imported, downloaded, replaced, and
@@ -172,6 +165,25 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     public var skippedVersion: String?
     /// Update notifications muted for this entry; manual checks still work.
     public var updatesIgnored: Bool
+    /// Preferred publisher for this app's updates. This ranks matching candidates first;
+    /// it never authorizes a download, signing run, or installation by itself.
+    public var preferredUpdateSourceURL: URL?
+
+    /// Returns a stable, credential-free publisher identity suitable for persistence.
+    /// Query strings and fragments are omitted because feeds may use expiring access tokens.
+    public static func stableFeedIdentity(for url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let scheme = components.scheme?.lowercased(),
+            ["http", "https"].contains(scheme),
+            let host = components.host?.lowercased(), !host.isEmpty,
+            components.user == nil, components.password == nil
+        else { return nil }
+        components.scheme = scheme
+        components.host = host
+        components.query = nil
+        components.fragment = nil
+        return components.url
+    }
 
     public enum Origin: Codable, Hashable, Sendable {
         /// Came from a source feed download.
@@ -190,7 +202,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         isFavorite: Bool = false, isPinned: Bool = false,
         profileExpiry: Date? = nil, signedWith: String? = nil,
         lastError: String? = nil,
-        packageLineage: [PackageLineage] = []
+        packageLineage: [PackageLineage] = [],
+        preferredUpdateSourceURL: URL? = nil
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
@@ -211,13 +224,15 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.updateAvailableVersion = nil
         self.skippedVersion = nil
         self.updatesIgnored = false
+        self.preferredUpdateSourceURL = preferredUpdateSourceURL.flatMap(Self.stableFeedIdentity(for:))
     }
 
     private enum CodingKeys: String, CodingKey {
         case bundleIdentifier, name, versionString, installedVersionString,
             isFavorite, isPinned, origin, packageURL, status, importedAt,
             profileExpiry, signedWith, lastError, updateAvailableVersion,
-            skippedVersion, updatesIgnored, sourceProvenance, packageLineage
+            skippedVersion, updatesIgnored, sourceProvenance, packageLineage,
+            preferredUpdateSourceURL
     }
 
     /// Reads entries saved before the update controls existed.
@@ -249,6 +264,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         updatesIgnored =
             try container.decodeIfPresent(
                 Bool.self, forKey: .updatesIgnored) ?? false
+        preferredUpdateSourceURL = try container.decodeIfPresent(
+            URL.self, forKey: .preferredUpdateSourceURL)
+            .flatMap(Self.stableFeedIdentity(for:))
     }
 
     /// Best locally available package version for update comparisons; if no

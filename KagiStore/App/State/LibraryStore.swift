@@ -737,6 +737,24 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Saves or clears the publisher preference used to rank this app's update candidates.
+    /// This does not start a download or bypass the explicit release-selection flow.
+    func setPreferredUpdateSource(bundleIdentifier: String, sourceURL: URL?) {
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+            return
+        }
+        let identity: URL?
+        if let sourceURL {
+            guard let stable = LibraryEntry.stableFeedIdentity(for: sourceURL) else { return }
+            identity = stable
+        } else {
+            identity = nil
+        }
+        guard entries[index].preferredUpdateSourceURL != identity else { return }
+        entries[index].preferredUpdateSourceURL = identity
+        save()
+    }
+
     // MARK: - Status
 
     func updateStatus(

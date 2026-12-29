@@ -122,6 +122,41 @@ final class UpdateDiscoveryTests: XCTestCase {
         XCTAssertEqual(stableChannel.candidates.map(\.version.versionString), ["2.0.0", "2.0.0"])
     }
 
+    func testPreferredSourceRanksFirstOnlyAfterVersionAndChannelPrecedence() {
+        let olderFeed = URL(string: "https://older.example/feed.json")!
+        let preferredFeed = URL(string: "https://preferred.example/feed.json?token=temporary")!
+        let otherFeed = URL(string: "https://other.example/feed.json")!
+        let olderApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "2.0.0", links: [link("older")])])
+        let preferredApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "3.0.0", links: [link("preferred")])])
+        let otherApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "3.0.0", links: [link("other")])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: olderFeed, name: "Older", apps: [olderApp]),
+            AppSource(id: preferredFeed, name: "Preferred", apps: [preferredApp]),
+            AppSource(id: otherFeed, name: "Other", apps: [otherApp]),
+        ])
+        let candidates = UpdateDiscovery.candidates(
+            bundleIdentifier: "com.example.pinned", currentVersion: "1.0.0",
+            catalog: catalog).candidates
+
+        let ranked = UpdateDiscovery.prioritizingPreferredSource(
+            candidates, preferredSourceURL: URL(
+                string: "https://preferred.example/feed.json?rotated=credential")!)
+        XCTAssertEqual(ranked.first?.source.name, "Preferred")
+        XCTAssertEqual(ranked.first?.version.versionString, "3.0.0")
+
+        let olderPinned = UpdateDiscovery.prioritizingPreferredSource(
+            candidates, preferredSourceURL: olderFeed)
+        XCTAssertEqual(olderPinned.first?.version.versionString, "3.0.0",
+                       "A source preference must never promote an older release above a newer one.")
+        XCTAssertNotEqual(olderPinned.first?.source.id, olderFeed)
+    }
+
     func testUpdateBaselinePreventsDowngradeBelowLastDeviceReportedVersion() {
         var entry = LibraryEntry(
             bundleIdentifier: "com.example.app", name: "App", versionString: "2.0",

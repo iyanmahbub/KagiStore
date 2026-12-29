@@ -65,6 +65,30 @@ public enum UpdateDiscovery {
             }
     }
 
+    /// Ranks a user's preferred publisher first without changing release precedence.
+    /// The preference is a presentation hint only; callers still require an explicit
+    /// publication choice before downloading or installing a package.
+    public static func prioritizingPreferredSource(
+        _ candidates: [Candidate], preferredSourceURL: URL?
+    ) -> [Candidate] {
+        guard let preferredSourceURL,
+            let preferred = LibraryEntry.stableFeedIdentity(for: preferredSourceURL)
+        else { return candidates }
+
+        return candidates.sorted { lhs, rhs in
+            if lhs.version.parsedVersion != rhs.version.parsedVersion {
+                return lhs.version.parsedVersion > rhs.version.parsedVersion
+            }
+            if lhs.channelKey != rhs.channelKey {
+                return lhs.channelKey < rhs.channelKey
+            }
+            let lhsPreferred = LibraryEntry.stableFeedIdentity(for: lhs.source.id) == preferred
+            let rhsPreferred = LibraryEntry.stableFeedIdentity(for: rhs.source.id) == preferred
+            if lhsPreferred != rhsPreferred { return lhsPreferred }
+            return lhs.id < rhs.id
+        }
+    }
+
     public struct Result: Sendable {
         public let candidates: [Candidate]
         public let hasDuplicateBundleRecords: Bool
