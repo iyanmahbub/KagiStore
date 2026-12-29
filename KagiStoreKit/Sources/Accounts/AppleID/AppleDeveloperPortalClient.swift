@@ -22,6 +22,24 @@ import Foundation
 /// the Keychain and a signing service; listing, registering and downloading are
 /// complete here, and the failure cases say which part declined.
 public struct AppleDeveloperPortalClient: Sendable {
+    /// A team returned by the Developer Portal's account-level listTeams action.
+    public struct Team: Sendable, Equatable, Identifiable {
+        public enum Membership: String, Sendable, Equatable {
+            case free
+            case paid
+            case unknown
+        }
+
+        public let teamIdentifier: String
+        public let name: String
+        public let type: String
+        public let status: String
+        public let membershipNames: [String]
+        public let membership: Membership
+
+        public var id: String { teamIdentifier }
+    }
+
     /// One device the portal lists for the team.
     public struct Device: Sendable, Equatable, Identifiable {
         public let udid: String
@@ -166,6 +184,51 @@ public struct AppleDeveloperPortalClient: Sendable {
     }
 
     // MARK: - Reads
+
+    /// Lists teams associated with the signed-in Apple Account. Unlike the
+    /// iOS-scoped inventory actions, Apple's listTeams action is account-level.
+    public func teams(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle
+    ) async throws -> [Team] {
+        let response = try await perform(
+            action: "listTeams.action",
+            body: [:],
+            session: session,
+            anisette: anisette,
+            isIOSAction: false)
+        guard let entries = response["teams"] as? [[String: Any]] else {
+            throw Failure.malformed("the team list contained no teams array")
+        }
+        return entries.compactMap { entry in
+            guard let rawIdentifier = entry["teamId"] as? String,
+                let identifier = try? AppleDeveloperTeamIdentifier(rawIdentifier).rawValue
+            else { return nil }
+            let type = (entry["type"] as? String) ?? ""
+            let memberships = (entry["memberships"] as? [[String: Any]] ?? [])
+                .compactMap { $0["name"] as? String }
+            let membership: Team.Membership
+            if ["Company/Organization", "In-House"].contains(type) {
+                membership = .paid
+            } else if !memberships.isEmpty {
+                membership = memberships.count == 1
+                    && memberships[0].localizedCaseInsensitiveContains("free")
+                    ? .free : .paid
+            } else {
+                // Current SideInstaller/AltLoad team payloads may omit
+                // memberships. Never infer a plan from an absent field.
+                membership = .unknown
+            }
+            return Team(
+                teamIdentifier: identifier,
+                name: (entry["name"] as? String) ?? identifier,
+                type: type,
+                status: (entry["status"] as? String) ?? "",
+                membershipNames: memberships,
+                membership: membership)
+        }
+    }
+
 
     /// Reads both App IDs and devices for a user-supplied team ID. The QH65B2
     /// client has no verified team-list operation, so KagiStore does not
@@ -492,13 +555,15 @@ public struct AppleDeveloperPortalClient: Sendable {
         action: String,
         body: [String: Any],
         session: AppleIDNativeSession,
-        anisette: AnisetteHeaderBundle
+        anisette: AnisetteHeaderBundle,
+        isIOSAction: Bool = true
     ) async throws -> [String: Any] {
         guard !session.portalCredentials.isExpired() else {
             throw Failure.sessionExpired
         }
+        let servicePath = isIOSAction ? "ios/\(action)" : action
         guard let url = URL(
-            string: "/services/QH65B2/ios/\(action)?clientId=\(Self.clientIdentifier)",
+            string: "/services/QH65B2/\(servicePath)?clientId=\(Self.clientIdentifier)",
             relativeTo: Self.baseURL)
         else {
             throw Failure.invalidInput("Invalid Apple Developer Portal endpoint.")
