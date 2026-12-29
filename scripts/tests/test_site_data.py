@@ -428,6 +428,22 @@ class CompatibilityTests(unittest.TestCase):
         self.assertEqual(minimum, COMPATIBILITY["ios"]["minimum"])
         self.assertEqual(sorted(families), sorted(COMPATIBILITY["devices"]["families"]))
 
+    def test_signing_minimum_matches_the_onboarding_gate(self):
+        self.assertEqual(
+            checker.signing_minimum_version(), COMPATIBILITY["ios"]["signing_minimum"])
+
+    def test_a_signing_minimum_that_disagrees_with_onboarding_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["ios"]["signing_minimum"] = "17.3"
+        self.assertTrue(any("OnboardingPathPlan.swift requires 17.4" in problem
+                            for problem in self.check(body)))
+
+    def test_a_signing_minimum_below_the_runtime_minimum_is_refused(self):
+        body = copy.deepcopy(COMPATIBILITY)
+        body["ios"]["signing_minimum"] = "16.4"
+        self.assertTrue(any("below the app runtime minimum" in problem
+                            for problem in self.check(body)))
+
     def test_it_agrees_with_the_expiry_window_in_swift(self):
         self.assertEqual(
             checker.expiry_warning_days(), COMPATIBILITY["ios"]["expiry_warning_days"])
