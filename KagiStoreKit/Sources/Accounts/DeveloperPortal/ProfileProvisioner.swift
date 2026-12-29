@@ -82,17 +82,14 @@ public enum ProfileProvisioner {
             throw ProvisionError.badResponse
         }
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
-        let data: Data
-        do {
-            data = try await portal.developmentProfile(
-                bundleIdentifier: bundleIdentifier,
-                appName: request.displayName,
-                session: session,
-                anisette: anisette,
-                teamIdentifier: team)
-        } catch {
-            throw ProvisionError.portalFailed(error.localizedDescription)
-        }
+        // Preserve the portal's typed failures so the caller can apply the
+        // one-retry Anisette refresh and session-expiry policy centrally.
+        let data = try await portal.developmentProfile(
+            bundleIdentifier: bundleIdentifier,
+            appName: request.displayName,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: team)
         guard data.count <= ProvisioningProfile.maximumImportSize else {
             throw ProvisionError.badResponse
         }
