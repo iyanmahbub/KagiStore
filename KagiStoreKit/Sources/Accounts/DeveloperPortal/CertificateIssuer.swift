@@ -90,13 +90,13 @@ public enum CertificateIssuer {
             var retainGeneratedKey = false
             defer {
                 if !retainGeneratedKey {
-                    try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                    try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(
                         applicationTag: keychainApplicationTag)
                 }
             }
             let attributes: [String: Any] = [
-                kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
-                kSecAttrKeySizeInBits as String: 256,
+                kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+                kSecAttrKeySizeInBits as String: 2048,
                 kSecAttrIsPermanent as String: true,
                 kSecAttrApplicationTag as String: keychainApplicationTag,
                 kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
@@ -123,7 +123,7 @@ public enum CertificateIssuer {
             var signatureError: Unmanaged<CFError>?
             guard
                 let signature = SecKeyCreateSignature(
-                    privateKey, .ecdsaSignatureMessageX962SHA256,
+                    privateKey, .rsaSignatureMessagePKCS1v15SHA256,
                     info as CFData, &signatureError)
             else {
                 throw IssuerError.requestEncodingFailed
@@ -140,14 +140,14 @@ public enum CertificateIssuer {
     }
 
     #if canImport(Security)
-    /// Resolves the generated EC key only after the returned certificate has
+    /// Resolves the generated RSA key only after the returned certificate has
     /// been proven to contain the same public key. The private key never leaves
     /// Keychain and a mismatched/foreign certificate is rejected.
     public static func matchingPrivateKey(
         for request: PendingRequest,
         certificateDER: Data
     ) throws -> SecKey {
-        try KeychainPrivateKeyStore.copyECKey(
+        try KeychainPrivateKeyStore.copyGeneratedRSAKey(
             applicationTag: request.keychainApplicationTag,
             certificateDER: certificateDER)
     }
@@ -194,12 +194,12 @@ public enum CertificateIssuer {
 
     // MARK: - PKCS#10
 
-    /// Wraps Security.framework's raw uncompressed P-256 public point in
+    /// Wraps Security.framework's PKCS#1 RSA public key in
     /// the SubjectPublicKeyInfo structure required by PKCS#10.
     static func subjectPublicKeyInfo(publicKeyBytes: Data) -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.10045.2.1") // id-ecPublicKey
-        algorithm.appendOID("1.2.840.10045.3.1.7") // prime256v1
+        algorithm.appendOID("1.2.840.113549.1.1.1") // rsaEncryption
+        algorithm.appendTLV(tag: 0x05, content: Data()) // NULL parameters
         var algorithmSequence = DERBuilder()
         algorithmSequence.appendTLV(tag: 0x30, content: algorithm.data)
 
@@ -254,7 +254,8 @@ public enum CertificateIssuer {
     /// Wraps the signed request body into a full `CertificationRequest`.
     static func assembleCSR(info: Data, signature: Data) -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.10045.4.3.2")  // ecdsa-with-SHA256
+        algorithm.appendOID("1.2.840.113549.1.1.11") // sha256WithRSAEncryption
+        algorithm.appendTLV(tag: 0x05, content: Data()) // NULL parameters
 
         var request = DERBuilder()
         request.appendTLV(tag: 0x30, content: info)
