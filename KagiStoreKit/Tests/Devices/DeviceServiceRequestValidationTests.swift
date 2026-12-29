@@ -52,7 +52,7 @@ final class DeviceServiceRequestValidationTests: XCTestCase {
                 return XCTFail("unexpected error: \\(error)")
             }
         }
-        XCTAssertEqual(await channel.requestCount(), 0)
+        let sentCount = await channel.requestCount()\n        XCTAssertEqual(sentCount, 0)
     }
 
     func testInstallationProxyRejectsFileCopyOperation() throws {
@@ -60,7 +60,7 @@ final class DeviceServiceRequestValidationTests: XCTestCase {
             service: .installationProxy,
             operation: .copyFile(devicePath: "/PublicStaging/app.ipa", bytes: Data([1])))
         XCTAssertThrowsError(try request.validate()) { error in
-            guard case .invalidRequest = error as? DeviceServiceError else {
+            guard let typed = error as? DeviceServiceError, case .invalidRequest = typed else {
                 return XCTFail("unexpected error: \\(error)")
             }
         }
@@ -127,7 +127,7 @@ final class DeviceServiceRequestValidationTests: XCTestCase {
             operation: .installPackage(bundleIdentifier: nil, path: "/stage/app.ipa"))
         let response = DeviceServiceResponse(payload: .installed(bundleIdentifier: "not a bundle id"))
         XCTAssertThrowsError(try DeviceServiceCoordinator.validated(response, for: request)) { error in
-            guard case .malformedResponse = error as? DeviceServiceError else {
+            guard let typed = error as? DeviceServiceError, case .malformedResponse = typed else {
                 return XCTFail("unexpected error: \\(error)")
             }
         }
