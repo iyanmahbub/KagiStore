@@ -139,6 +139,30 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(plist["teamId"] as? String, "TEAM123456")
     }
 
+    func testAppIDRegistrationDoesNotUseLocalLedgerAsAnAuthoritativeQuotaBlock() async throws {
+        let team = "PAID123456"
+        for index in 0..<AppleIDAppIDUsageLedger.weeklyLimit {
+            AppleIDAppIDUsageLedger.recordCreated(
+                bundleIdentifier: "com.example.previous\\(index)",
+                teamIdentifier: team)
+        }
+        XCTAssertFalse(AppleIDAppIDUsageLedger.status(teamIdentifier: team).canCreateAppID)
+
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["appIds": []])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let created = try await client.registerAppID(
+            identifier: "com.example.new",
+            name: "Example",
+            session: try Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: team)
+        XCTAssertEqual(created.identifier, "com.example.new")
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
     func testNativeProfileProvisioningRejectsUnsupportedWildcardWithoutTransport() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
         let portal = AppleDeveloperPortalClient(client: transport)
