@@ -27,7 +27,9 @@ catalog, a user-entered label, or a server response cannot establish compatibili
 ## Owner provisioning (required before production activation)
 
 The application reads the dictionary `KagiStoreAnisetteTrustedPublicKeys`
-from its own Info.plist. Each dictionary key is a key ID and each value is the
+and the catalog URL `KagiStoreAnisetteCatalogURL` from its own Info.plist. The
+catalog URL must be HTTPS and is ignored unless at least one valid pinned key
+is present. Each dictionary key is a key ID and each value is the
 Base64 encoding of exactly 32 raw Ed25519 public-key bytes. The loader accepts
 at most four keys to permit a bounded overlap during rotation. If the
 dictionary is missing, empty, malformed, or contains any invalid entry, the
@@ -40,7 +42,9 @@ community endpoint is enabled. Do not treat this as production pinning until
 the owner supplies the real public key to the app's signed Info.plist and the
 matching private key to GitHub Actions.
 
-The signing workflow requires these repository settings:
+The signed app's Info.plist must contain the HTTPS `KagiStoreAnisetteCatalogURL`
+and the public-key dictionary described above. The signing workflow requires
+these repository settings:
 - Secret `ANISETTE_CATALOG_SIGNING_KEY_BASE64`: Base64 of the 32-byte Ed25519
   private seed. Keep it in GitHub Actions secrets only.
 - Variable `ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64`: Base64 of the matching
