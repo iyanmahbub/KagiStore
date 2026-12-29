@@ -361,68 +361,87 @@
 </section>
 <section class="section alt" id="routes">
   <div class="shell">
-    <p class="eyebrow">Three ways in</p>
-    <h2>Pick the route that fits the phone in your hand</h2>
+    <p class="eyebrow">First-install routes</p>
+    <h2>Choose a route that can actually sign the first copy</h2>
     <p class="section-lead">
-      All three install the same app. They differ in who signs it and what has to be
-      on the device first.
+      Pairing and loopback help a device communicate; neither one signs an IPA.
+      These are the supported first-install routes and the prerequisites each one needs.
     </p>
     <div class="grid three route-grid">
-      <article class="card route-card is-recommended">
-        <p class="route-tag">Recommended on iOS 27+</p>
-        <h3>No-PC terminal bootstrap</h3>
+      <article class="card route-card">
+        <p class="route-tag">Computerless, if already prepared</p>
+        <h3>Existing on-device signer</h3>
         <p>
-          <code>kagiboot</code> runs in a-Shell mini, pairs this phone, and signs the
-          package with your own Apple ID. The certificate is yours: no third party
-          holds it, so no third party can revoke it.
+          A signing app must already be installed and configured with your Apple ID.
+          Open a trusted KagiStore IPA in that app; it performs the signature and
+          installation. KagiStore cannot perform this step for itself.
         </p>
         <ul class="checks">
-          <li>No computer at any point on iOS 27 and later.</li>
-          <li>Pairing, signing and install happen on the device.</li>
-          <li>The certificate stays in the device-only keychain.</li>
+          <li>Existing signer app on the iPhone.</li>
+          <li>Trusted KagiStore IPA ready to import.</li>
+          <li>Free Apple ID may impose a seven-day signing lifetime.</li>
         </ul>
         <p class="cta-row">
-          <a class="button small primary" href="install.html#steps">Follow the four steps</a>
-          <a class="button small ghost" href="bootstrapper.html">How kagiboot works</a>
+          <a class="button small primary" href="wizard.html">Check signer prerequisites</a>
+          <a class="button small ghost" href="bootstrapper.html">Terminal handoff helper</a>
         </p>
       </article>
       <article class="card route-card">
-        <p class="route-tag">One tap, then trust</p>
-        <h3>Direct enterprise OTA install</h3>
+        <p class="route-tag">Free Apple ID supported</p>
+        <h3>Mac with Xcode</h3>
         <p>
-          iOS fetches the manifest, then the package, and installs it in place. The
-          install link appears as soon as a signed certificate is published for it —
-          never before, because a link with nothing behind it only wastes a tap.
+          Build KagiStore in Xcode, select your Personal Team, enable Developer Mode,
+          connect the iPhone and run the app. A paid membership is not required for
+          this development route.
         </p>
+        <ul class="checks">
+          <li>Mac with Xcode and your Apple ID.</li>
+          <li>Connected iPhone and Developer Mode.</li>
+          <li>Free development profiles expire after seven days.</li>
+        </ul>
+        <p><a class="button small ghost" href="assisted.html">Computer-assisted guide</a></p>
+      </article>
+      <article class="card route-card">
+        <p class="route-tag">Paid membership</p>
+        <h3>Ad Hoc OTA or TestFlight</h3>
+        <p>
+          Ad Hoc OTA requires a registered device, a matching Apple Distribution
+          identity and profile, and HTTPS delivery. TestFlight requires a paid team,
+          a Mac/Xcode upload and a processed build.
+        </p>
+        <ul class="checks">
+          <li>Paid Apple Developer Program membership.</li>
+          <li>Ad Hoc profile/identity or processed TestFlight build.</li>
+          <li>Computer required to prepare and publish the build.</li>
+        </ul>
+        <p class="cta-row">
+          <a class="button small ghost" href="install.html#adhoc">Ad Hoc route</a>
+          <a class="button small ghost" href="install.html#testflight">TestFlight route</a>
+        </p>
+      </article>
+    </div>
+    <div class="grid two">
+      <article class="card">
+        <h3>OTA certificate status</h3>
         <div class="ota-cards" data-ota-cards data-ota-source="ota/certificates.json">
           <p class="notice" data-ota-empty>
-            No certificate is published yet. The bootstrap route below needs no
-            certificate from anyone else.
+            No certificate is published yet. An OTA link is shown only when a signed
+            package and its certificate have passed the release checks.
           </p>
         </div>
-        <ol class="checks">
-          <li>Press the install link from Safari on this iPhone.</li>
-          <li><code>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management</code></li>
-          <li>Trust the developer, then open KagiStore.</li>
-        </ol>
-        <p class="cta-row">
-          <a class="button small ghost" href="ota-install.html">OTA instructions</a>
-          <a class="button small ghost" href="manifest.plist" download>manifest.plist</a>
-        </p>
         <p class="fineprint">
           <code id="ota-link">itms-services://?action=download-manifest&amp;url=https://iyanmahbub.github.io/KagiStore/manifest.plist</code>
         </p>
         <p class="cta-row">
           <button class="button small ghost" type="button" data-copy-target="#ota-link">Copy the OTA link</button>
+          <a class="button small ghost" href="manifest.plist" download>manifest.plist</a>
         </p>
       </article>
-      <article class="card route-card">
-        <p class="route-tag">Use the client you already have</p>
-        <h3>Package plus repository source</h3>
+      <article class="card">
+        <h3>Repository feed and package checks</h3>
         <p>
-          Take the unsigned package, check its digest, and add the repository source
-          to the sideloading client you already use. A version appears in that source
-          only when a signed package with a verified SHA-256 is published.
+          The source feed helps an installed sideloading client discover releases;
+          it does not sign or install an unsigned IPA.
         </p>
         <p class="fineprint">
           Source address:
@@ -431,20 +450,14 @@
         <p class="cta-row">
           <button class="button small primary" type="button" data-copy-target="#source-address">Copy the source address</button>
           <a class="button small ghost" href="kagistore.json" download>kagistore.json</a>
-        </p>
-        <p class="cta-row">
-          <a class="button small ghost" href="download.html" data-branding-text="downloadLabel">Download KagiStore.ipa</a>
+          <a class="button small ghost" href="download.html">Package downloads</a>
           <a class="button small ghost" href="verify.html">Verify SHA-256</a>
-        </p>
-        <p class="fineprint">
-          The verifier hashes the file inside the tab with WebCrypto. Nothing is
-          uploaded, and an unsigned package installs nothing until you sign it.
+          <a class="button small ghost" href="links.html">All install links</a>
         </p>
       </article>
     </div>
   </div>
 </section>
-
 <span class="section-anchor" id="faq"></span>
 <section class="section" id="troubleshooting">
   <div class="shell">
