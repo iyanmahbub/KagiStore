@@ -1607,8 +1607,8 @@ final class SigningStore: ObservableObject {
             nativeAppleTeamErrors[accountIdentifier.adsid] = nil
             lastError = nil
             log.info("signing", didRegister
-                ? "registered device \(AppleDeveloperPortalClient.normalizedUDID(udid))"
-                : "device was already registered \(AppleDeveloperPortalClient.normalizedUDID(udid))")
+                ? "registered device in the Apple Developer Portal"
+                : "device was already registered in the Apple Developer Portal")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
             nativeAppleTeamErrors[accountIdentifier.adsid] = failure.errorDescription
