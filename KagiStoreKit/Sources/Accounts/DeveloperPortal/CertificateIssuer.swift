@@ -147,7 +147,14 @@ public enum CertificateIssuer {
         for request: PendingRequest,
         certificateDER: Data
     ) throws -> SecKey {
-        try KeychainPrivateKeyStore.copyGeneratedRSAKey(
+        if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
+            applicationTag: request.keychainApplicationTag,
+            certificateDER: certificateDER) {
+            return rsaKey
+        }
+        // Compatibility for pending requests created by earlier KagiStore
+        // builds, which used a device-only EC key before the RSA CSR switch.
+        return try KeychainPrivateKeyStore.copyECKey(
             applicationTag: request.keychainApplicationTag,
             certificateDER: certificateDER)
     }
