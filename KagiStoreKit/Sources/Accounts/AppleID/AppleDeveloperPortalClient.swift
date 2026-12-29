@@ -359,7 +359,7 @@ public struct AppleDeveloperPortalClient: Sendable {
 
         // Certificate creation is asynchronous at Apple's portal. Poll only
         // the read-only inventory; never resubmit the CSR on a delayed result.
-        let waits: [UInt64] = [0, 2, 5]
+        let waits: [Int] = [0, 2, 5]
         for (attempt, delay) in waits.enumerated() {
             if delay > 0 {
                 try await Task.sleep(for: .seconds(delay))
