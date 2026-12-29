@@ -32,6 +32,9 @@ public enum CertificateIssuer {
         /// Human label for the certificate that will come back.
         public let commonName: String
         public let teamIdentifier: String
+        /// Opaque Keychain lookup tag for the generated private key. This is
+        /// not secret key material and is unique per request.
+        public let keychainApplicationTag: Data
         #if canImport(Security)
             let publicKeyDER: Data
         #endif
@@ -53,7 +56,8 @@ public enum CertificateIssuer {
                 kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
                 kSecAttrKeySizeInBits as String: 256,
                 kSecAttrIsPermanent as String: true,
-                kSecAttrApplicationTag as String: Data("kagistore.csr.\(teamIdentifier)".utf8),
+                kSecAttrApplicationTag as String: Data("kagistore.csr.\(UUID().uuidString)".utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             ]
             var error: Unmanaged<CFError>?
             guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
@@ -82,13 +86,27 @@ public enum CertificateIssuer {
                 throw IssuerError.requestEncodingFailed
             }
             let csr = assembleCSR(info: info, signature: signature as Data)
+            let keychainApplicationTag = attributes[kSecAttrApplicationTag as String] as! Data
             return PendingRequest(
                 csrDER: csr, commonName: commonName,
                 teamIdentifier: teamIdentifier,
+                keychainApplicationTag: keychainApplicationTag,
                 publicKeyDER: publicKeyDER)
         #else
             throw IssuerError.platformUnavailable
         #endif
+    }
+
+    /// Resolves the generated EC key only after the returned certificate has
+    /// been proven to contain the same public key. The private key never leaves
+    /// Keychain and a mismatched/foreign certificate is rejected.
+    public static func matchingPrivateKey(
+        for request: PendingRequest,
+        certificateDER: Data
+    ) throws -> SecKey {
+        try KeychainPrivateKeyStore.copyECKey(
+            applicationTag: request.keychainApplicationTag,
+            certificateDER: certificateDER)
     }
 
     /// Fails closed until KagiStore has an authenticated Apple Developer
