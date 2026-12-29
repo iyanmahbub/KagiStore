@@ -41,8 +41,8 @@ struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
             OnboardingSetupChoice(
                 kind: .pairingFile,
                 title: "Computer pairing file",
-                explanation: "Create one pairing record on a computer, import it once, "
-                    + "and install from the phone from then on.",
+                explanation: "Import a pairing record for inspection. Live device transport is not connected, "
+                    + "so the record does not enable device listing or installation in this build.",
                 leadsTo: .pairingFile))
         choices.append(
             OnboardingSetupChoice(
