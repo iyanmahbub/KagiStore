@@ -70,6 +70,20 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
     }
 
+    /// One App Group registered to a Developer Program team.
+    public struct AppGroup: Sendable, Equatable, Identifiable {
+        public let applicationGroup: String
+        public let identifier: String
+        public let name: String
+        public var id: String { applicationGroup }
+
+        public init(applicationGroup: String, identifier: String, name: String) {
+            self.applicationGroup = applicationGroup
+            self.identifier = identifier
+            self.name = name
+        }
+    }
+
     /// A development certificate currently listed by Apple's team portal.
     /// Private keys are never returned by this inventory operation.
     public struct DevelopmentCertificate: Sendable, Equatable, Identifiable {
@@ -476,6 +490,136 @@ public struct AppleDeveloperPortalClient: Sendable {
         return true
     }
 
+    /// Lists App Groups registered to the selected team.
+    public func appGroups(
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> [AppGroup] {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        let response = try await perform(
+            action: "listApplicationGroups.action",
+            body: ["teamId": team], session: session, anisette: anisette)
+        guard let entries = response["applicationGroupList"] as? [[String: Any]] else {
+            throw Failure.malformed("the App Group inventory contained no applicationGroupList")
+        }
+        return try entries.map { entry in
+            guard let groupID = entry["applicationGroup"] as? String,
+                Self.isPortalResourceIdentifier(groupID),
+                let identifier = entry["identifier"] as? String,
+                Self.isAppGroupIdentifier(identifier)
+            else { throw Failure.malformed("an App Group entry contained an invalid resource or identifier") }
+            return AppGroup(
+                applicationGroup: groupID, identifier: identifier,
+                name: (entry["name"] as? String) ?? identifier)
+        }
+    }
+
+    /// Creates a team App Group, reusing an exact existing identifier.
+    @discardableResult
+    public func createAppGroup(
+        identifier: String, name: String,
+        session: AppleIDNativeSession, anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> AppGroup {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        let normalized = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard Self.isAppGroupIdentifier(normalized) else {
+            throw Failure.invalidInput("An App Group identifier must start with group. and use reverse-DNS components.")
+        }
+        let existing = try await appGroups(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        if let match = existing.first(where: {
+            $0.identifier.caseInsensitiveCompare(normalized) == .orderedSame
+        }) { return match }
+        let response = try await perform(
+            action: "addApplicationGroup.action",
+            body: [
+                "teamId": team, "identifier": normalized,
+                "name": Self.portalSafeName(name, fallback: normalized),
+            ], session: session, anisette: anisette)
+        guard let entry = response["applicationGroup"] as? [String: Any],
+            let groupID = entry["applicationGroup"] as? String,
+            Self.isPortalResourceIdentifier(groupID),
+            let returnedIdentifier = entry["identifier"] as? String,
+            returnedIdentifier.caseInsensitiveCompare(normalized) == .orderedSame
+        else { throw Failure.malformed("the App Group creation answer did not identify the requested group") }
+        return AppGroup(
+            applicationGroup: groupID, identifier: returnedIdentifier,
+            name: (entry["name"] as? String) ?? name)
+    }
+
+    /// Renames a registered App Group without changing its identifier.
+    public func renameAppGroup(
+        _ group: AppGroup, name: String,
+        session: AppleIDNativeSession, anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard Self.isPortalResourceIdentifier(group.applicationGroup),
+            Self.isAppGroupIdentifier(group.identifier)
+        else { throw Failure.invalidInput("The selected App Group is invalid.") }
+        _ = try await perform(
+            action: "updateApplicationGroup.action",
+            body: [
+                "teamId": team, "applicationGroup": group.applicationGroup,
+                "identifier": group.identifier,
+                "name": Self.portalSafeName(name, fallback: group.identifier),
+            ], session: session, anisette: anisette)
+    }
+
+    /// Deletes an App Group only after checking the selected team's latest inventory.
+    public func deleteAppGroup(
+        _ group: AppGroup,
+        session: AppleIDNativeSession, anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard Self.isPortalResourceIdentifier(group.applicationGroup) else {
+            throw Failure.invalidInput("The selected App Group is invalid.")
+        }
+        let current = try await appGroups(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        guard current.contains(where: { $0.applicationGroup == group.applicationGroup }) else {
+            throw Failure.invalidInput("That App Group is no longer registered to the selected team.")
+        }
+        _ = try await perform(
+            action: "deleteApplicationGroup.action",
+            body: ["teamId": team, "applicationGroup": group.applicationGroup],
+            session: session, anisette: anisette)
+    }
+
+    /// Replaces the groups assigned to one App ID. An empty array explicitly
+    /// clears the assignment; profile regeneration is a separate operation.
+    public func assignAppGroups(
+        _ groups: [AppGroup], to appID: AppID,
+        session: AppleIDNativeSession, anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard Self.isPortalResourceIdentifier(appID.appIDID),
+            BundleIdentifierPolicy.isValid(appID.identifier)
+        else { throw Failure.invalidInput("The selected App ID is invalid.") }
+        let registeredApps = try await appIDs(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        guard registeredApps.contains(where: { $0.appIDID == appID.appIDID }) else {
+            throw Failure.invalidInput("That App ID is no longer registered to the selected team.")
+        }
+        let registeredGroups = try await appGroups(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        let allowed = Set(registeredGroups.map(\.applicationGroup))
+        let requested = groups.map(\.applicationGroup)
+        guard requested.allSatisfy({ allowed.contains($0) }),
+            Set(requested).count == requested.count
+        else { throw Failure.invalidInput("One or more selected App Groups are not registered to this team.") }
+        _ = try await perform(
+            action: "assignApplicationGroupToAppId.action",
+            body: [
+                "teamId": team, "appIdId": appID.appIDID,
+                "applicationGroups": requested,
+            ], session: session, anisette: anisette)
+    }
+
     /// Submits a KagiStore-generated PKCS#10 request exactly once and returns
     /// Apple's request identifier for durable retry state.
     public func submitDevelopmentCertificateRequest(
@@ -823,6 +967,28 @@ public struct AppleDeveloperPortalClient: Sendable {
     }
 
     // MARK: - Validation
+
+    static func isPortalResourceIdentifier(_ value: String) -> Bool {
+        (1...128).contains(value.utf8.count)
+            && value.utf8.allSatisfy {
+                (48...57).contains($0) || (65...90).contains($0)
+                    || (97...122).contains($0) || $0 == 45 || $0 == 95
+            }
+    }
+
+    static func isAppGroupIdentifier(_ value: String) -> Bool {
+        let components = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard value.utf8.count <= 255, components.count >= 3,
+            components[0].caseInsensitiveCompare("group") == .orderedSame
+        else { return false }
+        return components.dropFirst().allSatisfy { component in
+            !component.isEmpty && component.first != "-" && component.last != "-"
+                && component.utf8.allSatisfy {
+                    (48...57).contains($0) || (65...90).contains($0)
+                        || (97...122).contains($0) || $0 == 45
+                }
+        }
+    }
 
     static func normalizedUDID(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
