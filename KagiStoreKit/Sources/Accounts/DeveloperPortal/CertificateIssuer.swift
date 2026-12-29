@@ -174,11 +174,11 @@ public enum CertificateIssuer {
 
     #endif
 
-    /// Fails closed until KagiStore has an authenticated Apple Developer
-    /// Portal contract. A relay `AccountSession.sessionToken` is never sent to
-    /// an arbitrary issuer URL. Local key generation and CSR creation remain
-    /// available through `makeRequest`.
-    @available(*, deprecated, message: "Apple Developer Portal issuance is unavailable until its authenticated contract is implemented.")
+    /// Legacy relay-account overload. Relay `AccountSession.sessionToken`
+    /// values are not Apple Developer Portal credentials and are never sent to
+    /// an issuer URL. Use `AppleDeveloperPortalClient.issueDevelopmentCertificate`
+    /// with a native Apple session for authenticated portal issuance.
+    @available(*, deprecated, message: "Use the native Apple Developer Portal certificate issuance flow.")
     public static func issue(
         _ request: PendingRequest,
         session: AccountSession,
