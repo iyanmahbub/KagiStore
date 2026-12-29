@@ -67,3 +67,47 @@ These tests are authored but have not been executed in this environment. Xcode, 
 - Expired GrandSlam credentials still require interactive Apple sign-in; a saved expired session cannot be silently revived.
 - Remote Apple Account session revocation is not implemented. Local removal from KagiStore is not represented as remote revocation.
 - Free-team classification remains Unknown when Apple omits membership evidence. A team can be selected and portal-checked, but no Free/Paid claim is made from missing fields.
+
+
+## Expanded audit — all 14 user-specified repositories
+
+The following repositories were checked against their current default-branch trees on 2026-12-30. The tree SHA pins the inspected file inventory; individual source files are linked below. This was a Phase 2-focused audit, not a claim that every file in each repository was reviewed line by line.
+
+| Repository | Inspected tree SHA | License observed | Phase 2 evidence and disposition |
+|---|---|---|---|
+| [BariStore](https://github.com/barismd/BariStore) | 068828d45fb95052b9afba6e83bc3da55b6a2e5e | MIT | baristore/accounts.py, baristore/apple/anisette.py: account-scoped session/team/Anisette identity isolation, endpoint ordering and identity continuity. Workflow reference only; no code copied. |
+| [SideInstaller](https://github.com/FrizzleM/SideInstaller) | 2a805e1c0082d5e759e549acdfb5a8d9def2cd5c | Custom, non-commercial | AccountStore.swift, DeveloperPortal.swift, rust-core/vendor/isideload/src/auth/grandslam.rs, and the dev/{teams,certificates,app_ids,app_groups,devices}.rs modules: multi-account storage, GrandSlam/2FA, QH65B2 portal operations, App ID deletion, certificate inventory/revocation, profile download and device registration. No code copied or adapted. |
+| [AltLoad](https://github.com/mirazbakis/AltLoad) | 62a0a5f483a3405fbedbd679057c44ecc85ec859 | Custom source-available, non-commercial; substantially similar app reuse restricted | AppleIDStore.swift, TeamSettings.swift, Rust GrandSlam/2FA, Anisette v3, certificate and team modules: account recovery, per-account team selection, session cleanup and portal flows. Ideas/protocol behavior only. |
+| [iLoaderX](https://github.com/iamgasgass/iLoaderX) | 37b6bf720ff2facd875ed1e162f078c781339dc9 | SideInstaller custom license | AccountStore.swift, SigningTeams.swift, AnisetteClient.swift, Rust GrandSlam/certificate/team modules: account handoff, per-account team choice, Mac ADI and portal tooling. No code copied. |
+| [RyukSign](https://github.com/faroukbmiled/RyukSign) | ab42e0b7d726de95a8e51cd0926a1fc25a399aa9 | GPL-3.0 | Certificate import/inspection, identity storage and signing-certificate metadata. No separate native Apple-ID portal implementation was identified in the inspected account/certificate path. |
+| [Ksign](https://github.com/Nyasami/Ksign) | c14dedc0c9dadb669021cce83435b14f781b8412 | GPL-3.0 | Certificate import, PKCS#12 handling, profile pairing and certificate inspection. Used as a certificate-only workflow comparison. |
+| [Feather](https://github.com/claration/feather) | dcd33d8483120d6c59cf20add4993e9920c39226 | GPL-3.0 | Baseline certificate/profile import and certificate metadata paths. No native Apple-ID Developer Portal workflow in the inspected tree. |
+| [KorSign](https://github.com/korboybeats/KorSign) | f20892f43177476ef769b2ac76fc038f87d963ec | GPL-3.0 | Certificate selection, import/export and identity storage improvements over the Feather/RyukSign family. No separate native Apple-ID portal workflow identified. |
+| [Odysseus](https://github.com/mirazbakis/Odysseus) | 6ec6d6062ed6ccc3460fdb6b16323c03dbcc4cbd | GPL-3.0; vendored SideSign parts AGPL-3.0 | SideSign Authentication, Teams, Certificates, Devices, AppIDs, AppGroups and Profiles: second independent portal implementation, including App ID CRUD, group assignment and profile CRUD. No code copied. |
+| [SignOs](https://github.com/ihateios/SignOs) | a424b3542590ebab0ec46f6bfaf458556f2b11cb | GPL-3.0 | Certificate management and revocation-oriented UI/health workflows; primarily a Feather-derived signing product, not a distinct Apple-ID portal implementation in the inspected paths. |
+| [Quill](https://github.com/NuzProjects/Quill) | 7bb3257c0c241fe45172be82fcc3d92c46e10cc8 | GPL-3.0 | AppleIDAccount.swift, AppleIDAnisette.swift, AppleIDGrandSlam.swift, AppleIDDeveloperServices.swift: independent GrandSlam, Anisette v3, account-scoped credentials, and Developer Services implementation. No code copied. |
+| [NexStore](https://github.com/NexSideloading/NexStore) | d4c7fc15cf187de1f0704ed6d23b36236e614a16 | GPL-3.0 | Certificate import and OCSP status paths; README describes Apple-ID signing as planned rather than implemented. No portal code copied. |
+| [DefianceSign](https://github.com/Ventspew/DefianceSign) | f56aae30baab1cf32e8d78e29446af5212aa9668 | GPL-3.0 | Certificate-only import path, Keychain password handling and profile guidance; no native Apple-ID portal flow in the inspected tree. |
+| [SayoSign](https://github.com/Asuka4scape-team/SayoSign) | 69fb936b56992dc6d287c0fce56408de76374344 | GPL-3.0 | app/Sources/AppleID.swift and AppleIDViews.swift: independent GrandSlam/SRP, trusted-device/SMS 2FA, Anisette v3 client-info matching, Mac-based endpoint selection and certificate OCSP checks. No code copied. |
+
+### Cross-source conclusions applied
+
+- **Account isolation:** BariStore, SideInstaller, AltLoad, iLoaderX and Quill all demonstrate that sessions, team choices and Anisette identities must remain scoped to the Apple Account. KagiStore already keeps native Apple sessions separate from relay sessions, stores team selection per account, and preserves per-app signing-account selection. This review found no basis to replace that architecture.
+- **Anisette compatibility:** the current source set independently documents the need to keep Anisette client-info and user-agent aligned with the identity provider, preserve identity continuity per endpoint/ADI family, and distinguish a failed server from an Apple authentication refusal. KagiStore already has endpoint-scoped identity records, persistent endpoint health and strict signed-catalog verification. The production catalog remains disabled until a real public key is independently verified and pinned; no key or community endpoint was invented.
+- **GrandSlam and 2FA:** SideInstaller, AltLoad, Quill and SayoSign corroborate the staged SRP authentication and trusted-device/SMS verification workflow. KagiStore already implements native GrandSlam, challenge-bound 2FA state and Keychain-backed native sessions. Expired GrandSlam sessions still require interactive sign-in.
+- **Portal inventory and writes:** SideInstaller's QH65B2 deleteAppId action confirms the missing App ID deletion operation. KagiStore now implements it with a destructive confirmation, validates the selected App ID against the latest portal inventory, binds the write to the selected team/session, and refreshes Apple's App ID/device inventory after success.
+- **Certificate lifecycle:** the references distinguish certificate inventory and server-side revocation from local certificate removal and OCSP status. KagiStore already has local identity/profile lifecycle and verified OCSP checks, plus a native portal revoke operation. The current UI does not expose a complete remote certificate inventory/revocation manager; this is not represented as complete.
+- **Scope guard:** App Groups and the full App Store Connect JSON:API profile CRUD exposed by SideSign are broader than the locked Phase 2 minimum. KagiStore has not claimed those operations. The implemented native profile route remains the app-specific development-profile download path; wildcard and caller-selected device-subset profile requests fail closed rather than being silently rewritten.
+
+## App ID deletion implementation added after the expanded audit
+
+SideInstaller's delete_app_id implementation confirms the QH65B2 action name and payload (teamId, appIdId). KagiStore independently implements the equivalent operation:
+
+- AppleDeveloperPortalClient.deleteAppID validates the team and selected App ID, then calls deleteAppId.action.
+- SigningStore.deletePortalAppID requires the currently selected team and a matching entry in the latest remote inventory; after deletion it re-reads App IDs and devices.
+- Certificates UI presents an explicit destructive confirmation and warns that dependent provisioning profiles may stop working.
+- Regression coverage asserts the exact action route and team/App ID identifiers in the XML-plist request.
+
+Commits: d5656b2 (portal operation), ebb1aba (store workflow), 5610b60 (confirmed UI), 7ab9b40 / 5df5a58 (request test and async assertion correction).
+
+This operation is source-reviewed and committed, but its live Apple acceptance and the XCTest remain unverified.
