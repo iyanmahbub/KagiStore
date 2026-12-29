@@ -344,9 +344,6 @@ struct OnboardingWizardView: View {
     }
 
     private func advance() {
-        if step == .selfPairing, session.presentation() == nil {
-            startPairing()
-        }
         if let next = plan.step(after: step) {
             step = next
         } else {
