@@ -86,7 +86,7 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         XCTAssertTrue(malformed.isEmpty)
 
         let oversized = Dictionary(uniqueKeysWithValues: (0...AnisetteCatalogTrust.maximumTrustedKeyCount).map {
-            ("key-\\($0)", Data(repeating: UInt8($0), count: 32).base64EncodedString())
+            ("key-\($0)", Data(repeating: UInt8($0), count: 32).base64EncodedString())
         })
         XCTAssertTrue(AnisetteCatalogTrust.trustedPublicKeys(from: [
             AnisetteCatalogTrust.infoPlistKey: oversized
