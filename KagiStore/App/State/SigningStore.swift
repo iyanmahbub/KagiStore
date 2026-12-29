@@ -1661,6 +1661,7 @@ final class SigningStore: ObservableObject {
         displayName: String,
         teamIdentifier: String
     ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
         guard let session = nativeAppleSession else {
             lastError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
             return false
@@ -1669,6 +1670,8 @@ final class SigningStore: ObservableObject {
             lastError = "Select and verify this Developer Program team for the active Apple Account before requesting a profile."
             return false
         }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
         do {
             let profile = try await portalAction(session: session) { session, anisette in
                 try await ProfileProvisioner.request(
