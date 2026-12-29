@@ -71,6 +71,26 @@ final class ConnectionHealthCheckTests: XCTestCase {
         XCTAssertTrue(checklist.summary.contains("worth noticing"))
     }
 
+    func testStoredPairingAndLocalListenerWarningsDoNotClaimADeviceSession() {
+        var checklist = ConnectionChecklist()
+        checklist[.network].settle(.passed, detail: "Network path available")
+        checklist[.pairing].settle(
+            .warning,
+            detail: "Pairing record is stored; no live session is authenticated.",
+            remedy: "Wait for a live device transport.")
+        checklist[.tunnel].settle(
+            .warning,
+            detail: "Local TCP listener responds; upstream device tunnel is unverified.",
+            remedy: "Confirm an authenticated device session separately.")
+        checklist[.anisette].settle(.passed, detail: "Anisette endpoint responded.")
+
+        XCTAssertTrue(checklist.isHealthy)
+        XCTAssertEqual(checklist.warnings.count, 2)
+        XCTAssertFalse(checklist.summary.contains("Everything works"))
+        XCTAssertTrue(checklist[.pairing].verdict == .warning)
+        XCTAssertTrue(checklist[.tunnel].verdict == .warning)
+    }
+
     func testSummaryCountsFailures() {
         var checklist = ConnectionChecklist()
         checklist[.network].settle(.failed, detail: "No network")
