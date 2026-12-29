@@ -27,6 +27,14 @@ private struct StoredSigningAccount: Codable, Sendable {
     let session: AccountSession
 }
 
+private struct StoredPendingCertificateRequest: Codable, Sendable {
+    let csrDERBase64: String
+    let commonName: String
+    let teamIdentifier: String
+    let keychainApplicationTagBase64: String
+}
+
+
 private struct SigningStoreLoadSnapshot: Sendable {
     let identities: [PKCS12Identity]
     let profiles: [ProvisioningProfile]
@@ -50,6 +58,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
 @MainActor
 final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
+    @Published private(set) var pendingCertificateRequest: CertificateIssuer.PendingRequest?
     @Published private(set) var identityRevision: UInt64 = 0
     @Published private(set) var profiles: [ProvisioningProfile] = []
     /// Every session that has signed in and not been signed out.
@@ -429,6 +438,22 @@ final class SigningStore: ObservableObject {
         }.value
 
         identities = snapshot.identities
+        if let blob = try? vault.readString(forKey: Self.pendingCertificateRequestKey),
+            let data = blob.data(using: .utf8),
+            data.count <= 128 * 1_024,
+            let record = try? JSONDecoder().decode(StoredPendingCertificateRequest.self, from: data),
+            let csr = Data(base64Encoded: record.csrDERBase64),
+            !csr.isEmpty, csr.count <= 64 * 1_024,
+            let tag = Data(base64Encoded: record.keychainApplicationTagBase64),
+            !tag.isEmpty, tag.count <= 256 {
+            pendingCertificateRequest = CertificateIssuer.PendingRequest(
+                csrDER: csr,
+                commonName: record.commonName,
+                teamIdentifier: record.teamIdentifier,
+                keychainApplicationTag: tag)
+        } else {
+            pendingCertificateRequest = nil
+        }
         identityRevision &+= 1
         profiles = snapshot.profiles
         accounts = snapshot.accounts
@@ -572,6 +597,51 @@ final class SigningStore: ObservableObject {
             return false
         }
     }
+
+    /// Persists the non-secret CSR request metadata so the certificate can
+    /// be imported after returning from Apple's Developer website or relaunching.
+    func savePendingCertificateRequest(_ request: CertificateIssuer.PendingRequest) throws {
+        guard !request.csrDER.isEmpty, request.csrDER.count <= 64 * 1_024,
+            !request.keychainApplicationTag.isEmpty,
+            request.keychainApplicationTag.count <= 256,
+            !request.teamIdentifier.isEmpty
+        else { throw VaultError.unexpectedData }
+        let record = StoredPendingCertificateRequest(
+            csrDERBase64: request.csrDER.base64EncodedString(),
+            commonName: request.commonName,
+            teamIdentifier: request.teamIdentifier,
+            keychainApplicationTagBase64: request.keychainApplicationTag.base64EncodedString())
+        let data = try JSONEncoder().encode(record)
+        guard data.count <= 128 * 1_024,
+            let string = String(data: data, encoding: .utf8)
+        else { throw VaultError.unexpectedData }
+        try vault.store(string: string, forKey: Self.pendingCertificateRequestKey)
+        pendingCertificateRequest = request
+    }
+
+    /// Clears pending CSR metadata after successful issuance, or discards its
+    /// generated private key when the user explicitly abandons the request.
+    func clearPendingCertificateRequest(discardPrivateKey: Bool = false) {
+        if discardPrivateKey, let request = pendingCertificateRequest {
+            do {
+                try KeychainPrivateKeyStore.deleteGeneratedECKey(
+                    applicationTag: request.keychainApplicationTag)
+            } catch {
+                lastError = "Could not remove the abandoned certificate request key: " + error.localizedDescription
+                return
+            }
+        }
+        do {
+            try vault.delete(forKey: Self.pendingCertificateRequestKey)
+            pendingCertificateRequest = nil
+        } catch VaultError.notFound {
+            pendingCertificateRequest = nil
+        } catch {
+            lastError = "Could not clear the pending certificate request: " + error.localizedDescription
+        }
+    }
+
+    private static let pendingCertificateRequestKey = "apple-certificate-pending-request"
 
     /// Registers a certificate issued for a KagiStore-generated CSR.
     /// Only public certificate material and the opaque Keychain tag are stored
