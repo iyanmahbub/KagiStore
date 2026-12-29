@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OTA install — itms-services manifest, direct package and deep links</title>
+<title>OTA handoff — verified manifest and local diagnostic profiles</title>
 <meta name="description" content="Publish a verified signed manifest, hand off an existing package, and inspect local diagnostic profiles.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
@@ -12,14 +12,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="KagiStore">
 <meta property="og:type" content="website">
-<meta property="og:title" content="OTA install — itms-services manifest, direct package and deep links">
-<meta property="og:description" content="Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.">
+<meta property="og:title" content="OTA handoff — verified manifest and local diagnostic profiles">
+<meta property="og:description" content="Publish a verified signed manifest, hand off an existing package, and inspect local diagnostic profiles.">
 <meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
 <meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/ota-install.html">
 <meta property="og:site_name" content="KagiStore">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="OTA install — itms-services manifest, direct package and deep links">
-<meta name="twitter:description" content="Publish a signed manifest for the device's installer, download the package, add a source and host the loopback profiles.">
+<meta name="twitter:title" content="OTA handoff — verified manifest and local diagnostic profiles">
+<meta name="twitter:description" content="Publish a verified signed manifest, hand off an existing package, and inspect local diagnostic profiles.">
 <meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
@@ -232,6 +232,7 @@
     </div>
   </div>
 </section>
+
 <nav class="continue" aria-label="Continue">
   <div class="shell continue-inner">
     <p class="continue-label">Next in Install</p>
@@ -271,7 +272,7 @@
           <ul>
           <li><a href="install.html">Install centre</a></li>
           <li><a href="wizard.html">Installation wizard</a></li>
-          <li><a href="bootstrapper.html">On-device handoff</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
           <li><a href="assisted.html">Computer-assisted</a></li>
           <li><a href="pairing.html">Pairing</a></li>
           <li><a href="loopback.html">Pairing and loopback</a></li>
