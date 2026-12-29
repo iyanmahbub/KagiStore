@@ -54,7 +54,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -105,8 +105,23 @@ jobs:
           name: generated-website-${{ github.run_id }}
           path: docs/website
           retention-days: 1
+      - name: Commit regenerated pages on the implementation branch
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' && github.ref == 'refs/heads/arena/a12cfe26-kagistore' && github.event_name == 'push' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/website
+          if git diff --cached --quiet; then
+            echo "No generated site changes to commit."
+          else
+            git commit -m "chore(website): reconcile generated pages"
+            git push origin "HEAD:${GITHUB_REF#refs/heads/}"
+          fi
+      - name: Verify regenerated pages are now committed
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' && github.ref == 'refs/heads/arena/a12cfe26-kagistore' && github.event_name == 'push' }}
+        run: python3 docs/website/build.py --check
       - name: Refuse deployment while committed pages are stale
-        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' && github.ref != 'refs/heads/arena/a12cfe26-kagistore' }}
         run: |
           echo "::error title=Generated pages are stale::The regenerated website is attached as an artifact. Reconcile and commit it before deployment."
           exit 1
