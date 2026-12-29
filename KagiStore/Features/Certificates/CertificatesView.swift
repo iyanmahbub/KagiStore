@@ -52,6 +52,7 @@ struct CertificatesView: View {
     @State private var appGroupAssignmentTarget: AppleDeveloperPortalClient.AppID?
     @State private var selectedAppGroupIDs: Set<String> = []
     @State private var showAppGroupAssignment = false
+    @State private var isLoadingAppGroupAssignment = false
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -826,16 +827,27 @@ struct CertificatesView: View {
                         Menu {
                             ForEach(signingStore.portalAppIDs) { appID in
                                 Button(appID.identifier) {
-                                    appGroupAssignmentTarget = appID
-                                    selectedAppGroupIDs = []
-                                    showAppGroupAssignment = true
+                                    guard !isLoadingAppGroupAssignment else { return }
+                                    isLoadingAppGroupAssignment = true
+                                    Task {
+                                        let assigned = await signingStore.portalAppGroupAssignments(
+                                            for: appID, teamIdentifier: portalTeamIdentifier)
+                                        isLoadingAppGroupAssignment = false
+                                        guard let assigned else { return }
+                                        selectedAppGroupIDs = Set(
+                                            signingStore.portalAppGroups
+                                                .filter { assigned.contains($0.identifier) }
+                                                .map(\.applicationGroup))
+                                        appGroupAssignmentTarget = appID
+                                        showAppGroupAssignment = true
+                                    }
                                 }
                             }
                         } label: {
                             Label("Assign groups to App ID…", systemImage: "rectangle.3.group")
                                 .font(.caption.weight(.semibold))
                         }
-                        .disabled(signingStore.isRefreshingPortalUsage || signingStore.portalAppGroups.isEmpty)
+                        .disabled(signingStore.isRefreshingPortalUsage || isLoadingAppGroupAssignment || signingStore.portalAppGroups.isEmpty)
                         .accessibilityIdentifier("certificates.appGroups.assign")
                     }
                 }
