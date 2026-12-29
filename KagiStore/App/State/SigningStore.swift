@@ -1739,6 +1739,42 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Reads the current App Group grants from Apple's verified team profile.
+    func portalAppGroupAssignments(
+        for appID: AppleDeveloperPortalClient.AppID,
+        teamIdentifier: String
+    ) async -> [String]? {
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return nil
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier,
+            portalAppIDs.contains(where: { $0.appIDID == appID.appIDID })
+        else {
+            portalUsageError = "Refresh and select the App ID's Developer Program team before editing its App Groups."
+            return nil
+        }
+        do {
+            let groups = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.appGroupIdentifiers(
+                    bundleIdentifier: appID.identifier,
+                    appName: appID.name,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            portalUsageError = nil
+            return groups
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return nil
+        } catch {
+            portalUsageError = error.localizedDescription
+            return nil
+        }
+    }
+
     /// Assigns an explicit set of team groups to a registered App ID.
     @discardableResult
     func assignPortalAppGroups(
