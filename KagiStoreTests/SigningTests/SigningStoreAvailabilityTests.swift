@@ -163,6 +163,24 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
     }
 
+    func testManualCSRSubmissionStatePreventsAutomaticResubmissionAfterReload() async throws {
+        let vault = InMemoryCredentialVault()
+        let store = SigningStore(vault: vault)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("manual-csr-test".utf8))
+        try store.savePendingCertificateRequest(request)
+        try store.markPendingCertificateRequestSubmittedManually()
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
+        XCTAssertNil(restored.pendingCertificateRequest?.portalRequestID)
+    }
+
     func testLegacyPendingCSRRecordDecodesWithoutPortalSubmissionFields() async throws {
         let vault = InMemoryCredentialVault()
         let legacy = """
