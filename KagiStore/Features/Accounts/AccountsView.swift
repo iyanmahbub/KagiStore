@@ -18,6 +18,7 @@ struct AccountsView: View {
     @State private var nativeReauthenticationEmail: String?
     @State private var nativeTeamDrafts: [String: String] = [:]
     @State private var verifyingNativeTeamFor: String?
+    @State private var refreshingNativeTeamsFor: String?
     @State private var refreshingNativeSessionFor: String?
     @State private var showingAnisetteSheet = false
     @State private var showingNativeRemovalConfirmation = false
@@ -127,6 +128,35 @@ struct AccountsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Developer team")
                     .font(.subheadline.weight(.medium))
+                Button {
+                    refreshingNativeTeamsFor = accountIdentifier
+                    Task {
+                        _ = await signingStore.refreshNativeAppleTeams(for: session)
+                        refreshingNativeTeamsFor = nil
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if refreshingNativeTeamsFor == accountIdentifier {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(refreshingNativeTeamsFor == accountIdentifier
+                            ? "Loading teams…"
+                            : "Load teams from Apple")
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .disabled(refreshingNativeTeamsFor != nil)
+                .accessibilityIdentifier("accounts.native.loadTeams")
+                if let teams = signingStore.nativeAppleTeams[accountIdentifier], !teams.isEmpty {
+                    Menu("Choose an Apple team") {
+                        ForEach(teams) { team in
+                            Button("\(team.name) · \(team.membership.rawValue.capitalized)") {
+                                nativeTeamDrafts[accountIdentifier] = team.teamIdentifier
+                            }
+                        }
+                    }
+                    .font(.caption)
+                }
                 TextField(
                     "10-character Team ID",
                     text: Binding(
@@ -207,7 +237,7 @@ struct AccountsView: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("Apple's current verified portal contract does not provide a team-list action. Enter a Team ID or choose one found in imported certificates/profiles; KagiStore checks App IDs and devices before saving it.")
+                    Text("Load teams from Apple to choose a team directly, or enter a Team ID from your existing certificate/profile. KagiStore checks App IDs and devices before saving the selection.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
