@@ -243,13 +243,13 @@ final class AppStoreConnectAPITests: XCTestCase {
         let der = Data([0x30, 0x03, 0x02, 0x01, 0x01])
         let response = Data(
             """
-            {"data":{"id":"certificate-12","type":"certificates","attributes":{"certificateType":"IOS_DISTRIBUTION","name":"Apple Distribution: Example","displayName":"Example Distribution","certificateContent":"\(der.base64EncodedString())"}}}
+            {"data":{"id":"certificate-12","type":"certificates","attributes":{"certificateType":"DISTRIBUTION","name":"Apple Distribution: Example","displayName":"Example Distribution","certificateContent":"\(der.base64EncodedString())"}}}
             """.utf8)
         let transport = StubASCTransport(responses: [(201, response)])
         let api = try makeAPI(transport: transport)
         let csr = Data([0x30, 0x04, 0x02, 0x02, 0x00, 0x01])
         let certificate = try await api.createCertificate(
-            certificateType: .iOSDistribution, csrDER: csr)
+            certificateType: .distribution, csrDER: csr)
         XCTAssertEqual(certificate.resourceID, "certificate-12")
         XCTAssertEqual(certificate.certificateContent, der)
         let request = try XCTUnwrap(transport.requests.first)
