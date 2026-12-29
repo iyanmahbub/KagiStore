@@ -21,15 +21,44 @@ public struct AppleIDSessionVault: Sendable {
         let identifier = session.grandSlamCredentials.accountIdentifier
         let key = Self.key(for: identifier)
         let data = try JSONEncoder().encode(session)
+
+        let previousData: Data?
+        do {
+            previousData = try vault.read(forKey: key)
+        } catch VaultError.notFound {
+            previousData = nil
+        }
+
+        let existingIndex: String?
+        do {
+            existingIndex = try vault.readString(forKey: Self.indexKey)
+        } catch VaultError.notFound {
+            existingIndex = nil
+        }
+        var identifiers = existingIndex.map {
+            $0.split(separator: "\n").map(String.init)
+        } ?? []
+        guard identifiers.count <= 64,
+            identifiers.allSatisfy({ !$0.isEmpty && !$0.contains("\n") })
+        else {
+            throw VaultError.unexpectedData
+        }
+        if !identifiers.contains(identifier.adsid) {
+            guard identifiers.count < 64 else { throw VaultError.unexpectedData }
+            identifiers.append(identifier.adsid)
+        }
+
         try vault.store(data, forKey: key)
         do {
-            var identifiers =
-                (try? vault.readString(forKey: Self.indexKey))
-                .map { $0.split(separator: "\n").map(String.init) } ?? []
-            if !identifiers.contains(identifier.adsid) { identifiers.append(identifier.adsid) }
-            try vault.store(string: identifiers.joined(separator: "\n"), forKey: Self.indexKey)
+            try vault.store(
+                string: identifiers.joined(separator: "\n"),
+                forKey: Self.indexKey)
         } catch {
-            try? vault.delete(forKey: key)
+            if let previousData {
+                try? vault.store(previousData, forKey: key)
+            } else {
+                try? vault.delete(forKey: key)
+            }
             throw error
         }
     }
