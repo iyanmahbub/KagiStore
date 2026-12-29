@@ -7,7 +7,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-KEY_ID = "kagistore-anisette-2026-01"
+KEY_ID = "kagistore-anisette-2026-12"
 PINNED_PUBLIC_KEY_BASE64 = "hZasMtyBzyDvSP6W2lea98OE0hR3P9OGZ4g61P2Mi1Q="
 MAX_SERVERS = 32
 CATALOG_LIFETIME = timedelta(hours=36)
