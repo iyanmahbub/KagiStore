@@ -95,7 +95,7 @@ final class AutoSigningPlanTests: XCTestCase {
             XCTAssertEqual(failure.executedBackend, .native)
             XCTAssertEqual(failure.attemptedBackends, [.auto, .native])
         } catch {
-            XCTFail("Unexpected error: \\(error)")
+            XCTFail("Unexpected error: \(error)")
         }
         let attempted = await calls.snapshot()
         XCTAssertEqual(attempted, [.native])
