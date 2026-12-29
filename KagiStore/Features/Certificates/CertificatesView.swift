@@ -40,6 +40,9 @@ struct CertificatesView: View {
     @State private var appIDReport: AppIDSlotReport?
     @State private var profileBundleIdentifier = ""
     @State private var isProvisioningProfile = false
+    @State private var pendingCertificateRequest: CertificateIssuer.PendingRequest?
+    @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
+    @State private var isImportingIssuedCertificate = false
 
     private enum LifecycleFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -105,6 +108,52 @@ struct CertificatesView: View {
                     signingStore.lastError =
                         "Could not export the certificate: "
                         + error.localizedDescription
+                }
+            }
+            .fileExporter(
+                isPresented: Binding(
+                    get: { exportedCertificateRequest != nil },
+                    set: { if !$0 { exportedCertificateRequest = nil } }
+                ),
+                document: exportedCertificateRequest,
+                contentType: .data,
+                defaultFilename: "KagiStore-Development.certSigningRequest"
+            ) { result in
+                if case .failure(let error) = result {
+                    signingStore.lastError =
+                        "Could not export the certificate request: " + error.localizedDescription
+                }
+            }
+            .fileImporter(
+                isPresented: $isImportingIssuedCertificate,
+                allowedContentTypes: [.data],
+                allowsMultipleSelection: false
+            ) { result in
+                do {
+                    guard let request = pendingCertificateRequest,
+                        let url = try result.get().first
+                    else {
+                        throw StoreError.preconditionFailed(
+                            "Create and export a certificate request before importing its certificate.")
+                    }
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url, options: [.mappedIfSafe])
+                    let certificates = try Self.parseCertificateFile(data)
+                    guard let leaf = certificates.first else {
+                        throw StoreError.preconditionFailed("The selected file contains no X.509 certificate.")
+                    }
+                    let issued = CertificateIssuer.IssuedCertificate(
+                        certificateDER: leaf,
+                        chainDER: Array(certificates.dropFirst()))
+                    if signingStore.importIssuedCertificate(
+                        request: request,
+                        issuedCertificate: issued) {
+                        pendingCertificateRequest = nil
+                    }
+                } catch {
+                    signingStore.lastError =
+                        "Could not import the Apple-issued certificate: " + error.localizedDescription
                 }
             }
             .sheet(
@@ -486,6 +535,40 @@ struct CertificatesView: View {
             }
             if let portalTeamIdentifier {
                 VStack(alignment: .leading, spacing: 8) {
+                    Text("Apple certificate")
+                        .font(.caption.weight(.semibold))
+                    if pendingCertificateRequest == nil {
+                        Button {
+                            do {
+                                let request = try CertificateIssuer.makeRequest(
+                                    commonName: "Apple Development",
+                                    teamIdentifier: portalTeamIdentifier)
+                                pendingCertificateRequest = request
+                                exportedCertificateRequest = ExportedCertificateRequestDocument(
+                                    data: request.csrDER)
+                            } catch {
+                                signingStore.lastError =
+                                    "Could not create a certificate request: " + error.localizedDescription
+                            }
+                        } label: {
+                            Label("Create and export CSR", systemImage: "key.horizontal")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .accessibilityIdentifier("certificates.csr.create")
+                    } else {
+                        Text("CSR created. Upload the exported .certSigningRequest file in Apple's Developer website, download the issued .cer certificate, then import it here.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            isImportingIssuedCertificate = true
+                        } label: {
+                            Label("Import issued certificate", systemImage: "square.and.arrow.down")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .accessibilityIdentifier("certificates.csr.import")
+                    }
+                    Divider()
                     Text("Request a development profile")
                         .font(.caption.weight(.semibold))
                     TextField("App bundle identifier", text: $profileBundleIdentifier)
@@ -520,6 +603,43 @@ struct CertificatesView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// Parses either a DER certificate or a PEM certificate chain.
+    /// The first certificate is treated as the leaf; remaining certificates
+    /// are preserved as the chain supplied by the Apple portal download.
+    private static func parseCertificateFile(_ data: Data) throws -> [Data] {
+        guard !data.isEmpty, data.count <= 8 * PKCS12Identity.maximumImportSize else {
+            throw StoreError.preconditionFailed("The certificate file is empty or exceeds the safe size limit.")
+        }
+        if let text = String(data: data, encoding: .ascii),
+            text.contains("-----BEGIN CERTIFICATE-----") {
+            let marker = "-----BEGIN CERTIFICATE-----"
+            let endMarker = "-----END CERTIFICATE-----"
+            var remainder = text[...]
+            var certificates: [Data] = []
+            while let start = remainder.range(of: marker),
+                let end = remainder.range(of: endMarker, range: start.upperBound..<remainder.endIndex) {
+                let encoded = remainder[start.upperBound..<end.lowerBound]
+                    .filter { !$0.isWhitespace }
+                guard let der = Data(base64Encoded: String(encoded)),
+                    !der.isEmpty,
+                    der.count <= PKCS12Identity.maximumImportSize
+                else {
+                    throw StoreError.preconditionFailed("The PEM certificate contains invalid base64 data.")
+                }
+                certificates.append(der)
+                remainder = remainder[end.upperBound...]
+                guard certificates.count <= 8 else {
+                    throw StoreError.preconditionFailed("The certificate chain contains too many certificates.")
+                }
+            }
+            guard !certificates.isEmpty else {
+                throw StoreError.preconditionFailed("The PEM file contains no complete certificate block.")
+            }
+            return certificates
+        }
+        return [data]
     }
 
     /// The team a portal read would use: the selected account's preferred team.
