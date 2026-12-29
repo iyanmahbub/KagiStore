@@ -36,6 +36,37 @@ final class AnisetteGeneratorTests: XCTestCase {
             "self-host.example.test")
     }
 
+    func testSavedCatalogAcceptsOnlyValidatedUniqueUserEndpoints() throws {
+        let suite = "AnisetteCatalogTests.\\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(
+            "https://one.example.test\\nhttp://public.example.test\\nhttps://one.example.test\\nhttp://192.168.1.4:8080",
+            forKey: AnisetteServerCatalog.savedEndpointsDefaultsKey)
+
+        let endpoints = AnisetteServerCatalog.savedUserEndpoints(defaults: defaults)
+        XCTAssertEqual(endpoints.map(\\.host), ["one.example.test", "192.168.1.4"])
+    }
+
+    func testIdentityReuseRequiresSameEndpointOrExplicitMatchingFamily() throws {
+        let first = try XCTUnwrap(URL(string: "https://one.example.test"))
+        let second = try XCTUnwrap(URL(string: "https://two.example.test"))
+        XCTAssertTrue(AnisetteServerCatalog.canReuseIdentity(from: first, to: first))
+        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(from: first, to: second))
+        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
+            from: first, to: second,
+            sourceCompatibilityGroup: "mac-adi",
+            targetCompatibilityGroup: nil))
+        XCTAssertTrue(AnisetteServerCatalog.canReuseIdentity(
+            from: first, to: second,
+            sourceCompatibilityGroup: "mac-adi",
+            targetCompatibilityGroup: " MAC-ADI "))
+        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
+            from: first, to: second,
+            sourceCompatibilityGroup: "mac-adi",
+            targetCompatibilityGroup: "windows-adi"))
+    }
+
     func testSnapshotCacheRequiresMatchingProvisioningStateAndExpires() async throws {
         let cache = AnisetteSnapshotCache(lifetime: 20)
         let server = try XCTUnwrap(URL(string: "https://anisette.example.test"))

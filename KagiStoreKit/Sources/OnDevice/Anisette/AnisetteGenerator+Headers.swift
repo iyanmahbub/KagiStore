@@ -21,13 +21,17 @@ extension AnisetteGenerator {
     func headersFromCandidates(
         selection: String,
         existingRecord: AnisetteProvisioningRecord?,
-        deviceName: String?
+        deviceName: String?,
+        existingRecordsByServer: [String: AnisetteProvisioningRecord] = [:]
     ) async throws -> Output {
         var lastError: (any Error)?
         let breaker = AnisetteServerCircuitBreaker.shared
         var attemptedCandidate = false
         var latestCooldownDeadline: Date?
-        for candidate in await rankedServerCandidates(forSelection: selection) {
+        for candidate in await rankedServerCandidates(
+            forSelection: selection,
+            additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints()
+        ) {
             guard await breaker.canAttempt(candidate) else {
                 let remaining = await breaker.cooldownRemaining(for: candidate)
                 latestCooldownDeadline = max(latestCooldownDeadline ?? .distantPast, .now.addingTimeInterval(remaining))
@@ -35,9 +39,14 @@ extension AnisetteGenerator {
             }
             attemptedCandidate = true
             do {
+                let candidateKey = AnisetteServerCatalog.canonicalServerURL(candidate.absoluteString)?.absoluteString
+                    ?? candidate.absoluteString
+                let candidateRecord = existingRecordsByServer[candidateKey]
+                    ?? (AnisetteServerCatalog.canReuseIdentity(from: candidate, to: candidate)
+                        ? existingRecord : nil)
                 let output = try await headers(
                     serverURL: candidate,
-                    existingRecord: existingRecord,
+                    existingRecord: candidateRecord,
                     deviceName: deviceName
                 )
                 await breaker.recordSuccess(for: candidate)
@@ -111,7 +120,8 @@ extension AnisetteGenerator {
             record: AnisetteProvisioningRecord(
                 identifierBase64: context.identifier.base64EncodedString(),
                 adiPBBase64: adiPB.base64EncodedString()
-            )
+            ),
+            serverURL: context.baseURL
         )
     }
 
@@ -213,7 +223,8 @@ extension AnisetteGenerator {
             record: AnisetteProvisioningRecord(
                 identifierBase64: identifier.base64EncodedString(),
                 adiPBBase64: nil
-            )
+            ),
+            serverURL: baseURL
         )
     }
 

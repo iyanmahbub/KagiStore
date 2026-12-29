@@ -34,10 +34,43 @@ public enum AnisetteServerCatalog {
 
     private static let legacyHostMigrations: [String: String] = [:]
 
-    /// Known endpoints offered in the account sign-in flow.
-    /// There are no built-in third-party Anisette endpoints. Auto uses only
-    /// endpoints explicitly supplied by the caller.
+    /// Known endpoints offered in the account sign-in flow. No third-party
+    /// endpoints ship with KagiStore; Auto uses only URLs the user saved.
     public static let serverURLStrings: [String] = []
+
+    public static let savedEndpointsDefaultsKey = "anisetteSavedServerURLs"
+
+    /// Saved user endpoints are configuration, not a trust assertion. Each
+    /// endpoint keeps its own ADI identity unless a future verified catalog
+    /// explicitly declares a shared compatibility family.
+    public static func savedUserEndpoints(defaults: UserDefaults = .standard) -> [URL] {
+        let raw = defaults.string(forKey: savedEndpointsDefaultsKey) ?? ""
+        var seen = Set<String>()
+        return raw.split(whereSeparator: \\.isNewline).compactMap { line in
+            guard let url = validatedServerURL(String(line)) else { return nil }
+            let key = url.absoluteString
+            guard seen.insert(key).inserted else { return nil }
+            return url
+        }.prefix(8).map { $0 }
+    }
+
+    /// ADI blobs may cross endpoints only when both endpoints have an explicit,
+    /// matching compatibility declaration. No current built-in endpoint has
+    /// such a declaration, so URL equality is the only implicit safe case.
+    public static func canReuseIdentity(
+        from sourceURL: URL,
+        to targetURL: URL,
+        sourceCompatibilityGroup: String? = nil,
+        targetCompatibilityGroup: String? = nil
+    ) -> Bool {
+        let source = canonicalServerURL(sourceURL.absoluteString)?.absoluteString
+        let target = canonicalServerURL(targetURL.absoluteString)?.absoluteString
+        if let source, source == target { return true }
+        guard let sourceCompatibilityGroup, let targetCompatibilityGroup else { return false }
+        let lhs = sourceCompatibilityGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rhs = targetCompatibilityGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !lhs.isEmpty && lhs == rhs
+    }
 
     /// Ordered concrete endpoints for Auto. A configured custom URL remains a single candidate.
     public static func candidateURLs(forSelection selection: String?) -> [URL] {

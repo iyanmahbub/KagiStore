@@ -27,17 +27,34 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
     }
 
     public func headers() async throws -> [String: String] {
-        guard let selectedURL = serverURL,
-            let endpoint = AnisetteServerURL.validatedServerURL(selectedURL.absoluteString)
-        else {
+        guard let selectedURL = serverURL else {
             throw AnisetteGenerator.GenerationError.invalidServerURL
         }
-        let existing = AnisetteRecordVault.load(serverURL: endpoint, vault: vault)
+        let selection = selectedURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isAutomatic = ["", "auto", "default"].contains(selection.lowercased())
+        let endpoint = isAutomatic
+            ? nil
+            : AnisetteServerURL.validatedServerURL(selection)
+        guard isAutomatic || endpoint != nil else {
+            throw AnisetteGenerator.GenerationError.invalidServerURL
+        }
+        let existing = endpoint.map { AnisetteRecordVault.load(serverURL: $0, vault: vault) } ?? nil
+        let perServerRecords = isAutomatic
+            ? Dictionary(uniqueKeysWithValues: AnisetteServerCatalog.savedUserEndpoints().compactMap { url in
+                AnisetteRecordVault.load(serverURL: url, vault: vault).map {
+                    (url.absoluteString, $0)
+                }
+            })
+            : [:]
         let result = try await generator.headers(
-            serverURL: endpoint,
+            serverURL: endpoint ?? URL(string: "https://auto.invalid")!,
             existingRecord: existing,
-            deviceName: deviceName)
-        try AnisetteRecordVault.save(result.record, serverURL: endpoint, vault: vault)
+            deviceName: deviceName,
+            existingRecordsByServer: perServerRecords)
+        guard let resultURL = result.serverURL ?? endpoint else {
+            throw AnisetteGenerator.GenerationError.invalidServerURL
+        }
+        try AnisetteRecordVault.save(result.record, serverURL: resultURL, vault: vault)
 
         var output = result.bundle.headers
         output["User-Agent"] = result.bundle.userAgent

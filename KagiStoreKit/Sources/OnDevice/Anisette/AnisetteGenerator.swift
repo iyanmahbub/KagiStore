@@ -19,10 +19,18 @@ public struct AnisetteGenerator: Sendable {
     public struct Output: Sendable, Equatable {
         public var bundle: AnisetteHeaderBundle
         public var record: AnisetteProvisioningRecord
+        /// The endpoint that actually produced this identity and header bundle.
+        /// This differs from the user's "Auto" selection when failover succeeds.
+        public var serverURL: URL?
 
-        public init(bundle: AnisetteHeaderBundle, record: AnisetteProvisioningRecord) {
+        public init(
+            bundle: AnisetteHeaderBundle,
+            record: AnisetteProvisioningRecord,
+            serverURL: URL? = nil
+        ) {
             self.bundle = bundle
             self.record = record
+            self.serverURL = serverURL
         }
     }
 
@@ -110,7 +118,8 @@ public struct AnisetteGenerator: Sendable {
     public func headers(
         serverURL: URL,
         existingRecord: AnisetteProvisioningRecord? = nil,
-        deviceName: String? = nil
+        deviceName: String? = nil,
+        existingRecordsByServer: [String: AnisetteProvisioningRecord] = [:]
     ) async throws -> Output {
         let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = AnisetteServerCatalog.canonicalServerURL(selection) ?? serverURL
@@ -118,7 +127,8 @@ public struct AnisetteGenerator: Sendable {
             return try await headersFromCandidates(
                 selection: selection,
                 existingRecord: existingRecord,
-                deviceName: deviceName
+                deviceName: deviceName,
+                existingRecordsByServer: existingRecordsByServer
             )
         }
         guard let baseURL = Self.normalizedBaseURL(endpoint) else {
