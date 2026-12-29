@@ -232,9 +232,12 @@ extension AnisetteVerifiedCatalogTests {
         let endpoint = try XCTUnwrap(URL(string: "https://anisette.example.test"))
 
         await cache.store([endpoint], now: now, validUntil: now.addingTimeInterval(30))
-        XCTAssertEqual(await cache.value(now: now.addingTimeInterval(29)), [endpoint])
-        XCTAssertNil(await cache.value(now: now.addingTimeInterval(30)))
-        XCTAssertNil(await cache.value(now: now.addingTimeInterval(31)))
+        let beforeExpiry = await cache.value(now: now.addingTimeInterval(29))
+        let atExpiry = await cache.value(now: now.addingTimeInterval(30))
+        let afterExpiry = await cache.value(now: now.addingTimeInterval(31))
+        XCTAssertEqual(beforeExpiry, [endpoint])
+        XCTAssertNil(atExpiry)
+        XCTAssertNil(afterExpiry)
     }
 
     func testEndpointManifestCacheAlsoHonorsShorterLocalRefreshWindow() async throws {
@@ -243,7 +246,9 @@ extension AnisetteVerifiedCatalogTests {
         let endpoint = try XCTUnwrap(URL(string: "https://anisette.example.test"))
 
         await cache.store([endpoint], now: now, validUntil: now.addingTimeInterval(8 * 60 * 60))
-        XCTAssertEqual(await cache.value(now: now.addingTimeInterval(6 * 60 * 60 - 1)), [endpoint])
-        XCTAssertNil(await cache.value(now: now.addingTimeInterval(6 * 60 * 60)))
+        let beforeRefresh = await cache.value(now: now.addingTimeInterval(6 * 60 * 60 - 1))
+        let atRefresh = await cache.value(now: now.addingTimeInterval(6 * 60 * 60))
+        XCTAssertEqual(beforeRefresh, [endpoint])
+        XCTAssertNil(atRefresh)
     }
 }
