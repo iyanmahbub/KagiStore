@@ -175,11 +175,12 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             let scheme = components.scheme?.lowercased(),
             ["http", "https"].contains(scheme),
-            let host = components.host?.lowercased(), !host.isEmpty,
-            components.user == nil, components.password == nil
+            let host = components.host?.lowercased(), !host.isEmpty
         else { return nil }
         components.scheme = scheme
         components.host = host
+        components.user = nil
+        components.password = nil
         components.query = nil
         components.fragment = nil
         return components.url
