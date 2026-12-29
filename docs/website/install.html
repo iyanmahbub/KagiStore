@@ -87,7 +87,7 @@
   <div class="shell section-nav-inner">
         <a href="install.html" aria-current="page">Install centre</a>
         <a href="wizard.html">Wizard</a>
-        <a href="bootstrapper.html">Computerless</a>
+        <a href="bootstrapper.html">On-device handoff</a>
         <a href="assisted.html">Computer-assisted</a>
         <a href="pairing.html">Pairing</a>
         <a href="loopback.html">Loopback</a>
@@ -179,7 +179,7 @@
       <a class="card centre-card" href="bootstrapper.html">
         <h3>Existing signer required</h3>
         <p>A terminal on the iPhone, a loopback profile, and the package fetched and measured on the device.</p>
-        <span class="centre-link">Computerless setup</span>
+        <span class="centre-link">Existing-signer handoff</span>
       </a>
       <a class="card centre-card" href="assisted.html">
         <h3>A computer nearby</h3>
@@ -1103,7 +1103,7 @@
       <h4>How to check it worked</h4>
       <ul class="guide-verify"><li>Device centre shows the pairing record's device identifier and the date it was imported.</li><li>A connection attempt reports its own outcome; a failure is shown as a failure, never as a paired device.</li></ul>
       <h4>Before you start</h4>
-      <ul class="guide-warnings"><li>A pairing record is a credential for this device. Keep it in Files or Keychain, not in a shared folder, and delete copies you no longer need.</li><li>iOS 27 pairs itself from the phone; older versions need this file once per device.</li></ul>
+      <ul class="guide-warnings"><li>A pairing record is a credential for this device. Keep it in Files or Keychain, not in a shared folder, and delete copies you no longer need.</li><li>iOS 27 exposes a pairing service, but KagiStore's live transport is not connected; older versions may import a record without establishing a session.</li></ul>
       <h4>What this route cannot do</h4>
       <ul class="guide-limits"><li>Needs KagiStore already installed and a computer able to see the device once.</li><li>The record does not grant Developer Portal access and cannot renew a certificate.</li></ul>
     </details>
