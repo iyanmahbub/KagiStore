@@ -447,7 +447,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let registered = try await client.registerDevice(
-            udid: "00112233445566778899AABBCCDDEEFF",
+            udid: "00112233-4455-6677-8899-AABBCCDDEEFF",
             name: "My iPhone",
             session: Self.session(),
             anisette: Self.anisette(),
