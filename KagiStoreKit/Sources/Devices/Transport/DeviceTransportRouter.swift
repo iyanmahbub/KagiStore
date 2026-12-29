@@ -133,7 +133,7 @@ public struct DeviceTransportRouter: Sendable {
         case directWiFi
         /// The same, over the Personal Hotspot the device joined.
         case personalHotspot
-        /// `127.0.0.1:51820` bridged to the tunnel.
+        /// Reserved for a future authenticated tunnel; the current local responder is diagnostic only.
         case loopbackProxy(LoopbackProxy.Flavor)
         /// A local HTTPS server and an `itms-services://` handoff.
         case localHTTPS(port: UInt16)
