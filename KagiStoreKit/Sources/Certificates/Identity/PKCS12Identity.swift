@@ -67,6 +67,11 @@ public final class PKCS12Identity: @unchecked Sendable {
     /// Unlike `label`, this remains unambiguous when two certificates have
     /// the same display name.
     public var stableReference: String {
+        Self.fingerprint(for: certificateDER)
+    }
+
+    /// Stable SHA-256 fingerprint for a public leaf certificate.
+    public static func fingerprint(for certificateDER: Data) -> String {
         SHA256.hash(certificateDER)
             .map { String(format: "%02x", $0) }
             .joined()
