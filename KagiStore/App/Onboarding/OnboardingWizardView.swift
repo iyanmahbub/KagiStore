@@ -6,6 +6,7 @@
 //
 import KagiStoreKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// First launch: the path, the transport copy, the loopback files and the
 /// pairing-code countdown.
@@ -23,6 +24,10 @@ struct OnboardingWizardView: View {
     @State private var evidence: DeviceTransportRouter.Evidence
     /// Files exported from the wizard (loopback profiles, exported profile).
     @State private var exportedFile: ExportedTextDocument?
+    /// Pairing credentials are owned by the app composition root and shared with Settings.
+    @EnvironmentObject private var pairingStore: PairingStore
+    @State private var showingPairingImporter = false
+    @State private var pairingImportMessage: String?
 
     private let plan: OnboardingPathPlan
     /// What the installer already left on this phone, read once at first launch.
@@ -84,7 +89,7 @@ struct OnboardingWizardView: View {
             }
             .fileImporter(
                 isPresented: $showingPairingImporter,
-                allowedContentTypes: [.data],
+                allowedContentTypes: [.propertyList],
                 allowsMultipleSelection: false
             ) { result in
                 handlePairingImport(result)
