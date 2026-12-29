@@ -134,25 +134,98 @@ public struct AppleIDSessionVault: Sendable {
     }
 
     public func remove(for identifier: AppleIDAccountIdentifier) throws {
-        try vault.delete(forKey: Self.key(for: identifier))
-        try setSelectedTeamIdentifier(nil, for: identifier)
-        let identifiers =
-            (try? vault.readString(forKey: Self.indexKey))
-            .map { $0.split(separator: "\n").map(String.init) } ?? []
-        let remaining = identifiers.filter { $0 != identifier.adsid }
-        if remaining.isEmpty {
-            try? vault.delete(forKey: Self.indexKey)
-        } else {
-            try? vault.store(string: remaining.joined(separator: "\n"), forKey: Self.indexKey)
+        let sessionKey = Self.key(for: identifier)
+        let teamKey = Self.teamKey(for: identifier)
+        let previousSession = try vault.read(forKey: sessionKey)
+
+        let previousIndex: String?
+        do {
+            previousIndex = try vault.readString(forKey: Self.indexKey)
+        } catch VaultError.notFound {
+            previousIndex = nil
         }
-        if (try? vault.readString(forKey: Self.activeKey)) == identifier.adsid {
-            if let next = remaining.last,
-                (try? load(for: AppleIDAccountIdentifier(adsid: next))) != nil
-            {
-                try? vault.store(string: next, forKey: Self.activeKey)
+        let identifiers = previousIndex.map {
+            $0.split(separator: "\n").map(String.init)
+        } ?? []
+        guard identifiers.count <= 64,
+            identifiers.allSatisfy({ !$0.isEmpty && !$0.contains("\n") }),
+            Set(identifiers).count == identifiers.count
+        else {
+            throw VaultError.unexpectedData
+        }
+        let remaining = identifiers.filter { $0 != identifier.adsid }
+
+        let previousActive: String?
+        do {
+            previousActive = try vault.readString(forKey: Self.activeKey)
+        } catch VaultError.notFound {
+            previousActive = nil
+        }
+        let nextActive: String?
+        if previousActive == identifier.adsid {
+            nextActive = remaining.reversed().first { raw in
+                guard let candidate = try? AppleIDAccountIdentifier(adsid: raw) else { return false }
+                return (try? load(for: candidate)) != nil
+            }
+        } else {
+            nextActive = previousActive
+        }
+
+        let previousTeam: String?
+        do {
+            previousTeam = try vault.readString(forKey: teamKey)
+        } catch VaultError.notFound {
+            previousTeam = nil
+        }
+
+        do {
+            if remaining.isEmpty {
+                do {
+                    try vault.delete(forKey: Self.indexKey)
+                } catch VaultError.notFound {
+                    // An absent index is already the desired state.
+                }
+            } else {
+                try vault.store(string: remaining.joined(separator: "\n"), forKey: Self.indexKey)
+            }
+
+            if previousActive == identifier.adsid {
+                if let nextActive {
+                    try vault.store(string: nextActive, forKey: Self.activeKey)
+                } else {
+                    do {
+                        try vault.delete(forKey: Self.activeKey)
+                    } catch VaultError.notFound {
+                        // An absent pointer is already the desired state.
+                    }
+                }
+            }
+
+            do {
+                try vault.delete(forKey: teamKey)
+            } catch VaultError.notFound {
+                // No saved team selection is normal.
+            }
+            try vault.delete(forKey: sessionKey)
+        } catch {
+            // Restore the old session/index/pointer as one best-effort rollback.
+            try? vault.store(previousSession, forKey: sessionKey)
+            if let previousIndex {
+                try? vault.store(string: previousIndex, forKey: Self.indexKey)
+            } else {
+                try? vault.delete(forKey: Self.indexKey)
+            }
+            if let previousActive {
+                try? vault.store(string: previousActive, forKey: Self.activeKey)
             } else {
                 try? vault.delete(forKey: Self.activeKey)
             }
+            if let previousTeam {
+                try? vault.store(string: previousTeam, forKey: teamKey)
+            } else {
+                try? vault.delete(forKey: teamKey)
+            }
+            throw error
         }
     }
 
