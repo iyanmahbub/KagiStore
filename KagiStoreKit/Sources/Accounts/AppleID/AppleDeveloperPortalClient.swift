@@ -588,11 +588,21 @@ public struct AppleDeveloperPortalClient: Sendable {
             ],
             session: session,
             anisette: anisette)
-        guard let profile = response["provisioningProfile"] as? [String: Any],
-            let encoded = profile["encodedProfile"] as? Data,
-            !encoded.isEmpty
-        else {
+        guard let profile = response["provisioningProfile"] as? [String: Any] else {
             throw Failure.malformed("the answer carried no provisioning profile")
+        }
+        let encoded: Data?
+        if let data = profile["encodedProfile"] as? Data {
+            encoded = data
+        } else if let base64 = profile["encodedProfile"] as? String {
+            encoded = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters])
+        } else {
+            encoded = nil
+        }
+        guard let encoded, !encoded.isEmpty,
+            encoded.count <= ProvisioningProfile.maximumImportSize
+        else {
+            throw Failure.malformed("the answer carried no valid provisioning profile data")
         }
         return encoded
     }
