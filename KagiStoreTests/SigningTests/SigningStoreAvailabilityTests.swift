@@ -104,6 +104,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
             .joined()
 
         XCTAssertEqual(identity.stableReference, expected)
+        XCTAssertEqual(
+            PKCS12Identity.fingerprint(for: identity.certificateDER),
+            identity.stableReference)
         XCTAssertEqual(identity.stableReference.count, 64)
         XCTAssertNotEqual(identity.stableReference, identity.label)
     }
