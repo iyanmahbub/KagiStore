@@ -170,9 +170,28 @@ struct AccountsView: View {
                     Label("Verified team · \(selectedTeam)", systemImage: "checkmark.seal.fill")
                         .font(.caption)
                         .foregroundStyle(Theme.success)
-                    Text("\(material.certificateLabels.count) matching certificates · \(material.profileCount) matching profiles")
+                    Text("\(material.certificateLabels.count) certificate/profile matches · \(material.profileCount) usable profiles")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                    if material.certificateLabels.isEmpty {
+                        Text("No imported certificate is currently authorized by a valid profile for this team.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(material.certificateLabels, id: \.self) { label in
+                            Label(label, systemImage: "checkmark.shield")
+                                .font(.caption2)
+                                .lineLimit(1)
+                        }
+                    }
+                    if session.grandSlamCredentials.accountIdentifier.adsid
+                        == signingStore.activeNativeAppleAccountIdentifier,
+                        let refreshedAt = signingStore.portalUsageUpdatedAt
+                    {
+                        Text("\(signingStore.portalAppIDs.count) App IDs · \(signingStore.portalDevices.count) devices checked · \(refreshedAt.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("Apple's current verified portal contract does not provide a team-list action. Enter a Team ID or choose one found in imported certificates/profiles; KagiStore checks App IDs and devices before saving it.")
                         .font(.caption2)

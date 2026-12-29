@@ -232,8 +232,11 @@ struct AnisetteServerSheet: View {
         guard !isChecking else { return }
         let candidates = ([validServerURL].compactMap { $0 }
             + savedServerURLs.compactMap { AnisetteServerURL.validatedServerURL($0) })
+        let pool = AnisetteServerPool()
         var seen = Set<String>()
-        let endpoints = candidates.filter { seen.insert($0.absoluteString).inserted }
+        let endpoints = Array(candidates.filter {
+            seen.insert($0.absoluteString).inserted
+        }.prefix(pool.maximumCandidateCount))
         guard !endpoints.isEmpty else {
             errorMessage = "Add at least one valid Anisette endpoint before testing the pool."
             return
@@ -259,7 +262,7 @@ struct AnisetteServerSheet: View {
                 let headers = try await provider.headers()
                 let latency = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
                 let outcome: AnisetteServerProbeResult.Outcome =
-                    latency <= 2_000 ? .healthy : .tooSlow
+                    latency <= pool.maximumProbeLatencyMilliseconds ? .healthy : .tooSlow
                 results.append(AnisetteServerProbeResult(
                     endpoint: endpoint,
                     latencyMilliseconds: latency,
@@ -274,7 +277,7 @@ struct AnisetteServerSheet: View {
             }
         }
 
-        let ordered = AnisetteServerPool().orderedHealthyEndpoints(from: results)
+        let ordered = pool.orderedHealthyEndpoints(from: results)
         guard let fastest = ordered.first,
             let result = results.first(where: { $0.endpoint == fastest })
         else {

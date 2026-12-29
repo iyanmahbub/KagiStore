@@ -971,13 +971,24 @@ final class SigningStore: ObservableObject {
         guard let team = nativeAppleTeamIdentifier(for: session) else {
             return ([], 0)
         }
-        let certificates = identities.filter {
-            $0.teamIdentifier?.caseInsensitiveCompare(team) == .orderedSame
-        }.map(\.label).sorted()
-        let matchingProfiles = profiles.filter {
-            $0.teamIdentifiers.contains { $0.caseInsensitiveCompare(team) == .orderedSame }
+        let teamProfiles = profiles.filter {
+            $0.isValid()
+                && $0.matches(teamIdentifier: team)
         }
-        return (certificates, matchingProfiles.count)
+        let teamCertificates = identities.filter {
+            $0.teamIdentifier?.caseInsensitiveCompare(team) == .orderedSame
+        }
+        let mappedCertificates = teamCertificates.filter { identity in
+            teamProfiles.contains { profile in
+                profile.developerCertificates.contains(identity.certificateDER)
+            }
+        }
+        let mappedProfiles = teamProfiles.filter { profile in
+            mappedCertificates.contains { identity in
+                profile.developerCertificates.contains(identity.certificateDER)
+            }
+        }
+        return (mappedCertificates.map(\.label).sorted(), mappedProfiles.count)
     }
 
     /// A team selection is committed only after both read-only portal inventory
