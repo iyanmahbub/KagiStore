@@ -1329,14 +1329,19 @@ final class SigningStore: ObservableObject {
             return false
         }
         do {
-            let anisette = try await currentAnisetteBundle()
-            let teams = try await developerPortal.teams(
-                session: requestedSession,
-                anisette: anisette)
+            let teams = try await portalAction(session: requestedSession) { session, anisette in
+                try await self.developerPortal.teams(
+                    session: session,
+                    anisette: anisette)
+            }
             nativeAppleTeams[accountID] = teams
             nativeAppleTeamErrors[accountID] = nil
             lastError = nil
             return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            nativeAppleTeamErrors[accountID] = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
+            return false
         } catch {
             nativeAppleTeamErrors[accountID] = error.localizedDescription
             lastError = error.localizedDescription
