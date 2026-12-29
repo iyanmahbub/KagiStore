@@ -367,7 +367,8 @@ public actor InstallPipeline {
         else { return false }
 
         switch (channel, receipt) {
-        case (.export, .exported(let exportedURL, let receiptDigest)):
+        case (.export, .exported(let exportedURL, let receiptDigest)),
+            (.ota, .otaFallbackExported(let exportedURL, let receiptDigest, _)):
             guard receiptDigest == expectedDigest,
                 exportedURL.isFileURL,
                 let values = try? exportedURL.resourceValues(
