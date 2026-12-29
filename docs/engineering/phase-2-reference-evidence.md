@@ -171,7 +171,33 @@ The App Store Connect profile UI supports Development, Ad Hoc, App Store and In-
 - App Store Connect Team API key access is required for the JSON:API profile and distribution-certificate workflows. A free Personal Team cannot issue an Apple Distribution certificate; Apple membership and API permissions remain authoritative.
 - Wildcard profile creation depends on an existing wildcard Bundle ID resource being returned by Apple's API. KagiStore does not invent or silently register a wildcard identifier.
 - Apple profile resources are immutable: regeneration is implemented as create/verify/import followed by an explicit remote delete, not an in-place update.
-- No verified public Apple endpoint for revoking a GrandSlam/Developer Portal account session was identified in the inspected sources or documented API. KagiStore's local sign-out/credential deletion must not be described as remote Apple-session revocation.
-- The production Anisette catalog remains disabled until an authentic production signing public key is independently verified and pinned. No key was fabricated from repository code.
+- **GrandSlam remote session revocation remains unsupported:** Apple's documented `/auth/revoke` endpoint applies to Sign in with Apple OAuth access/refresh tokens, not the GrandSlam IDMS token, Developer Portal token, session cookie or session key used here. SideInstaller/iLoaderX account-forget paths and BariStore/AltLoad revoke paths inspected in the supplied sources are local-session or certificate revocation, not GrandSlam session revocation. KagiStore keeps `revokeSessionRemotely` fail-closed, adds a regression test for that boundary, and links users to Apple Account security management. Local Keychain removal remains distinct.
+- **Anisette production catalog trust is now pinned:** KagiStore embeds Ed25519 public key ID `kagistore-anisette-2026-12` (SHA-256 fingerprint `7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534`). The private key is not committed. A signing script and daily GitHub Actions workflow require the matching `ANISETTE_CATALOG_SIGNING_KEY_BASE64` secret and refuse a mismatched key. The initial catalog envelope is signed and verified against the pinned key; it intentionally lists zero public endpoints until operators and privacy/ADI behaviour are reviewed. The private-key handoff file must be used to configure the repository secret before scheduled refresh can run.
 - These changes are code-level implementation only. XCTest, Xcode build, CI and physical-device validation have not been run; live Apple acceptance remains unverified.
 
+## Final security follow-up — GrandSlam revocation boundary and Anisette trust root
+
+### GrandSlam session revocation
+
+The source audit did not reveal a valid remote session-revocation protocol. SideInstaller/iLoaderX's \`apple_session::forget\` removes the local account session; their certificate-revoke workflows address certificate serials. AltLoad's certificate-slot revoke and BariStore's \`revoke(team, serial)\` likewise revoke certificates, not the account's GrandSlam session.
+
+Apple's documented Sign in with Apple \`/auth/revoke\` endpoint requires an app \`client_id\`, its Sign in with Apple client-secret JWT and a Sign in with Apple access/refresh token. KagiStore's current native sign-in obtains GrandSlam IDMS/session material and an Xcode Developer Portal token; these are not interchangeable with Sign in with Apple OAuth tokens. Sending one of those values to \`/auth/revoke\` would be incorrect and cannot be represented as successful remote logout.
+
+KagiStore therefore:
+- retains the explicit \`remoteRevocationUnavailable\` fail-closed result for native GrandSlam sessions;
+- tests that remote revoke does not report success;
+- explains local-only Keychain removal in the Accounts UI and links to Apple Account security management;
+- does not claim that opening Apple's security page or removing local credentials revokes a particular server-side GrandSlam session.
+
+### Production Anisette catalog trust
+
+- Pinned Ed25519 key ID: \`kagistore-anisette-2026-12\`.
+- Public key fingerprint (SHA-256): \`7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534\`.
+- The public key is embedded in \`AnisetteCatalogTrust\`; the private key is absent from the repository.
+- \`scripts/sign_anisette_catalog.py\` signs the canonical JSON payload and verifies that the supplied private key matches the app-pinned public key before writing an envelope.
+- \`.github/workflows/sign-anisette-catalog.yml\` refreshes the 36-hour envelope daily on \`dev\`, using the repository Actions secret \`ANISETTE_CATALOG_SIGNING_KEY_BASE64\`.
+- The app fetches the stable \`dev\` catalog URL and uses it only after Ed25519 verification, strict endpoint/capability checks and expiry validation.
+- The initial signed catalog deliberately contains no public Anisette endpoints. The supplied reference repositories did not provide an independently verifiable catalog signing key or an operator-backed signed endpoint registry; publishing arbitrary public servers would be unsafe.
+- The matching private-key handoff file was generated separately and must be added by the repository owner as the named GitHub Actions secret. It must never be committed or added to the IPA.
+
+The trust root and signing implementation are code-level complete. Scheduled catalog renewal remains pending the owner adding the GitHub Actions secret; XCTest, Python signing tests, CI, Xcode build and physical-device validation have not been run in this environment.
