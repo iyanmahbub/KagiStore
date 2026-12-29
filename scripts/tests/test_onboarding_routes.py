@@ -47,7 +47,7 @@ def path_for(version: tuple[int, int]) -> str:
 
 def steps_for(path: str) -> list[str]:
     if path == "selfPairing":
-        return [WELCOME, DEVICE_PATH, SELF_PAIRING_STEP, TRANSPORT, ACCOUNT, TRANSFER, FINISH]
+        return [WELCOME, DEVICE_PATH, SELF_PAIRING_STEP, PAIRING_FILE, CERTIFICATE_ONLY, TRANSPORT, ACCOUNT, TRANSFER, FINISH]
     if path == "pairingFileOrCertificate":
         return [
             WELCOME,
@@ -84,7 +84,8 @@ class OnboardingPathMirrorTests(unittest.TestCase):
 
     def test_each_path_has_its_own_steps(self) -> None:
         self.assertIn(SELF_PAIRING_STEP, steps_for("selfPairing"))
-        self.assertNotIn(PAIRING_FILE, steps_for("selfPairing"))
+        self.assertIn(PAIRING_FILE, steps_for("selfPairing"))
+        self.assertIn(CERTIFICATE_ONLY, steps_for("selfPairing"))
         older = steps_for("pairingFileOrCertificate")
         self.assertIn(PAIRING_FILE, older)
         self.assertIn(CERTIFICATE_ONLY, older)
@@ -98,6 +99,7 @@ class OnboardingPathMirrorTests(unittest.TestCase):
     def test_continue_walks_to_the_next_step_and_stops(self) -> None:
         steps = steps_for("selfPairing")
         self.assertEqual(step_after(steps, WELCOME), DEVICE_PATH)
+        self.assertEqual(step_after(steps, SELF_PAIRING_STEP), PAIRING_FILE)
         self.assertEqual(step_after(steps, TRANSPORT), ACCOUNT)
         self.assertIsNone(step_after(steps, FINISH))
 
