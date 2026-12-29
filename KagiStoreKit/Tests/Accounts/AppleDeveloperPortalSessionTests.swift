@@ -119,6 +119,11 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                         "name": "Unclassified Team",
                         "type": "Other",
                     ],
+                    [
+                        "teamId": "FREEEMPTY123",
+                        "name": "Personal Team without membership array",
+                        "type": "Individual",
+                    ],
                 ],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -127,11 +132,12 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             anisette: Self.anisette())
 
         XCTAssertEqual(teams.map(\.teamIdentifier), [
-            "FREE123456", "PAID123456", "UNKNOWN1234",
+            "FREE123456", "PAID123456", "UNKNOWN1234", "FREEEMPTY123",
         ])
         XCTAssertEqual(teams[0].membership, .free)
         XCTAssertEqual(teams[1].membership, .paid)
         XCTAssertEqual(teams[2].membership, .unknown)
+        XCTAssertEqual(teams[3].membership, .free)
         let url = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
         XCTAssertTrue(url.contains("/services/QH65B2/listTeams.action"))
         XCTAssertFalse(url.contains("/services/QH65B2/ios/listTeams.action"))
