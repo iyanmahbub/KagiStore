@@ -169,9 +169,18 @@ public final class PKCS12Identity: @unchecked Sendable {
             chainDER: [Data],
             keychainApplicationTag: Data
         ) throws -> PKCS12Identity {
-            let privateKey = try KeychainPrivateKeyStore.copyGeneratedRSAKey(
+            let privateKey: SecKey
+            if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
                 applicationTag: keychainApplicationTag,
-                certificateDER: certificateDER)
+                certificateDER: certificateDER) {
+                privateKey = rsaKey
+            } else {
+                // Restore native-issued EC identities created before the
+                // certificate request path switched to RSA-2048.
+                privateKey = try KeychainPrivateKeyStore.copyECKey(
+                    applicationTag: keychainApplicationTag,
+                    certificateDER: certificateDER)
+            }
             return try fromIssuedCertificate(
                 certificateDER: certificateDER,
                 chainDER: chainDER,
