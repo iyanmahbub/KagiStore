@@ -8,6 +8,14 @@ import KagiStoreKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+private extension UTType {
+    /// Pairing records are binary/XML property lists with a dedicated extension.
+    static let mobileDevicePairing = UTType(
+        filenameExtension: "mobiledevicepairing",
+        conformingTo: .propertyList
+    ) ?? .propertyList
+}
+
 /// First launch: the path, the transport copy, the loopback files and the
 /// pairing-code countdown.
 ///
@@ -91,7 +99,7 @@ struct OnboardingWizardView: View {
             }
             .fileImporter(
                 isPresented: $showingPairingImporter,
-                allowedContentTypes: [.propertyList],
+                allowedContentTypes: [.propertyList, .mobileDevicePairing],
                 allowsMultipleSelection: false
             ) { result in
                 handlePairingImport(result)
