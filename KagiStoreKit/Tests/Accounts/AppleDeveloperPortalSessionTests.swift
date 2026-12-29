@@ -267,7 +267,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             XCTFail("Malformed inventory must not produce a certificate")
         } catch let failure as AppleDeveloperPortalClient.Failure {
             guard case .malformed = failure else {
-                return XCTFail("Unexpected portal failure: \\(failure)")
+                return XCTFail("Unexpected portal failure: \(failure)")
             }
         }
 
