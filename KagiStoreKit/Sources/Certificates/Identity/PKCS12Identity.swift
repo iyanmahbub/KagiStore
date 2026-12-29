@@ -155,6 +155,72 @@ public final class PKCS12Identity: @unchecked Sendable {
         }
     #endif
 
+    #if canImport(Security)
+        /// Builds a first-party signing identity from a certificate issued for
+        /// a KagiStore-generated CSR. The leaf certificate must cryptographically
+        /// match the private key already held in Keychain; names and team labels
+        /// are not accepted as key-association evidence.
+        public static func fromIssuedCertificate(
+            certificateDER: Data,
+            chainDER: [Data],
+            privateKey: SecKey
+        ) throws -> PKCS12Identity {
+            guard !certificateDER.isEmpty,
+                certificateDER.count <= maximumImportSize,
+                chainDER.count <= 8,
+                chainDER.allSatisfy({ !$0.isEmpty && $0.count <= maximumImportSize }),
+                let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+                let certificatePublicKey = SecCertificateCopyKey(certificate),
+                let privatePublicKey = SecKeyCopyPublicKey(privateKey)
+            else {
+                throw ImportError.unreadable("the issued certificate or chain is malformed")
+            }
+            var certificateError: Unmanaged<CFError>?
+            var privateError: Unmanaged<CFError>?
+            guard let certificatePublicDER = SecKeyCopyExternalRepresentation(
+                    certificatePublicKey, &certificateError) as Data?,
+                let privatePublicDER = SecKeyCopyExternalRepresentation(
+                    privatePublicKey, &privateError) as Data?,
+                certificatePublicDER == privatePublicDER
+            else {
+                throw ImportError.unreadable("the issued certificate does not match its generated private key")
+            }
+            let fields: CertificateFields.Info
+            do {
+                fields = try CertificateFields.parse(certificateDER)
+            } catch {
+                throw ImportError.unreadable("the issued certificate fields are malformed")
+            }
+            guard let team = fields.teamIdentifier,
+                fields.notBefore != nil,
+                fields.notAfter != nil
+            else {
+                throw ImportError.unreadable("the issued certificate has no valid Apple team or validity fields")
+            }
+            var verifiedChain = [certificateDER]
+            for item in chainDER where item != certificateDER {
+                guard SecCertificateCreateWithData(nil, item as CFData) != nil else {
+                    throw ImportError.unreadable("the issued certificate chain contains malformed data")
+                }
+                verifiedChain.append(item)
+            }
+            let name = fields.commonName ?? "Apple Development"
+            return PKCS12Identity(
+                label: name,
+                commonName: fields.commonName,
+                teamIdentifier: team,
+                notBefore: fields.notBefore,
+                notAfter: fields.notAfter,
+                certificateDER: certificateDER,
+                issuerDER: fields.issuerDER,
+                serialNumber: fields.serialNumber,
+                certificateChain: verifiedChain,
+                identity: nil,
+                privateKey: privateKey
+            )
+        }
+    #endif
+
     /// True once the certificate's expiration has passed.
     public func isExpired(now: Date = Date()) -> Bool {
         guard let notAfter else { return false }
