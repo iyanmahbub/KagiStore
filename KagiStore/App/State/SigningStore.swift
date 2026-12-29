@@ -1669,7 +1669,7 @@ final class SigningStore: ObservableObject {
         name: String, teamIdentifier: String
     ) async -> Bool {
         guard !isRefreshingPortalUsage, let session = nativeAppleSession,
-            nativeAppleTeamIdentifier(for: nativeAppleSession!) == teamIdentifier,
+            nativeAppleTeamIdentifier(for: session) == teamIdentifier,
             portalAppGroups.contains(where: { $0.applicationGroup == group.applicationGroup })
         else { return false }
         isRefreshingPortalUsage = true
