@@ -221,6 +221,68 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertTrue(transport.requests.isEmpty)
     }
 
+    func testDistributionCertificateInventoryDecodesPublicCertificateData() async throws {
+        let der = Data([0x30, 0x03, 0x02, 0x01, 0x01])
+        let response = Data(
+            """
+            {"data":[{"id":"certificate-11","type":"certificates","attributes":{"certificateType":"IOS_DISTRIBUTION","name":"Apple Distribution: Example","displayName":"Example Distribution","serialNumber":"00AABB","platform":"IOS","expirationDate":"2027-02-03T04:05:06Z","certificateContent":"\(der.base64EncodedString())"}}]}
+            """.utf8)
+        let transport = StubASCTransport(responses: [(200, response)])
+        let api = try makeAPI(transport: transport)
+        let certificates = try await api.certificates(certificateType: .iOSDistribution)
+        XCTAssertEqual(certificates.count, 1)
+        XCTAssertEqual(certificates[0].resourceID, "certificate-11")
+        XCTAssertEqual(certificates[0].certificateType, .iOSDistribution)
+        XCTAssertEqual(certificates[0].serialNumber, "00AABB")
+        XCTAssertEqual(certificates[0].certificateContent, der)
+        XCTAssertTrue(transport.requests[0].url?.absoluteString.contains("filter%5BcertificateType%5D=IOS_DISTRIBUTION") == true
+            || transport.requests[0].url?.absoluteString.contains("filter[certificateType]=IOS_DISTRIBUTION") == true)
+    }
+
+    func testCertificateCreationSendsBase64CSRAndDecodesIssuedCertificate() async throws {
+        let der = Data([0x30, 0x03, 0x02, 0x01, 0x01])
+        let response = Data(
+            """
+            {"data":{"id":"certificate-12","type":"certificates","attributes":{"certificateType":"IOS_DISTRIBUTION","name":"Apple Distribution: Example","displayName":"Example Distribution","certificateContent":"\(der.base64EncodedString())"}}}
+            """.utf8)
+        let transport = StubASCTransport(responses: [(201, response)])
+        let api = try makeAPI(transport: transport)
+        let csr = Data([0x30, 0x04, 0x02, 0x02, 0x00, 0x01])
+        let certificate = try await api.createCertificate(
+            certificateType: .iOSDistribution, csrDER: csr)
+        XCTAssertEqual(certificate.resourceID, "certificate-12")
+        XCTAssertEqual(certificate.certificateContent, der)
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/v1/certificates")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        let data = try XCTUnwrap(root["data"] as? [String: Any])
+        XCTAssertEqual(data["type"] as? String, "certificates")
+        let attributes = try XCTUnwrap(data["attributes"] as? [String: String])
+        XCTAssertEqual(attributes["certificateType"], "IOS_DISTRIBUTION")
+        XCTAssertEqual(attributes["csrContent"], csr.base64EncodedString())
+    }
+
+    func testCertificateCreationRejectsEmptyCSRBeforeNetwork() async throws {
+        let transport = StubASCTransport(responses: [])
+        let api = try makeAPI(transport: transport)
+        do {
+            _ = try await api.createCertificate(certificateType: .iOSDevelopment, csrDER: Data())
+            XCTFail("empty CSR must be rejected")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidCertificate)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testCertificateRevocationUsesExactResourceEndpoint() async throws {
+        let transport = StubASCTransport(responses: [(204, Data())])
+        let api = try makeAPI(transport: transport)
+        try await api.revokeCertificate(resourceID: "certificate-44")
+        XCTAssertEqual(transport.requests.first?.httpMethod, "DELETE")
+        XCTAssertEqual(transport.requests.first?.url?.path, "/v1/certificates/certificate-44")
+    }
+
     func testProfileInventoryDecodesMetadataAndCMSContent() async throws {
         let payload = Data([0x30, 0x03, 0x02, 0x01, 0x01])
         let encoded = payload.base64EncodedString()
