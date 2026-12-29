@@ -334,7 +334,7 @@ final class DeviceTransportRouterTests: XCTestCase {
         }
     }
 
-    func testTheLoopbackBridgeListensOnLoopbackOnly() {
+    func testTheLocalProfileTemplateBindsToLoopbackOnly() {
         for flavor in LoopbackProxy.Flavor.allCases {
             let proxy = LoopbackProxy.standard(flavor)
             XCTAssertTrue(proxy.isLoopbackOnly)
