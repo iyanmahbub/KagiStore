@@ -718,7 +718,7 @@ final class SigningStore: ObservableObject {
             identities.append(identity)
             identityRevision &+= 1
             if let profileData { importProfile(data: profileData) }
-            log.info("signing", "Registered Apple-issued certificate (identity.label)")
+            log.info("signing", "Registered Apple-issued certificate (\(identity.label))")
             return true
         } catch {
             lastError = "Could not register the issued Apple certificate: \(error.localizedDescription)"
