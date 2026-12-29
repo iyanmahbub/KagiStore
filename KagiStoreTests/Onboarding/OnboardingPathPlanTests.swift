@@ -49,6 +49,24 @@ final class OnboardingPathPlanTests: XCTestCase {
         }
     }
 
+    func testInterruptedWizardResumesOnlyWithinTheCurrentPath() {
+        let current = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
+        XCTAssertEqual(
+            current.resumedStep(savedRawValue: "pairingFile", fallback: .welcome),
+            .pairingFile)
+        XCTAssertEqual(
+            current.resumedStep(savedRawValue: "not-a-step", fallback: .welcome),
+            .welcome)
+
+        let older = OnboardingPathPlan(iOSVersionMajor: 20, minor: 0)
+        XCTAssertEqual(
+            older.resumedStep(savedRawValue: "selfPairing", fallback: .welcome),
+            .welcome)
+        XCTAssertEqual(
+            older.resumedStep(savedRawValue: nil, fallback: .welcome),
+            .welcome)
+    }
+
     func testContinuingWalksForwardsAndStopsAtTheEnd() {
         let plan = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
         XCTAssertEqual(plan.step(after: .welcome), .devicePath)
