@@ -129,6 +129,7 @@ public struct AppleIDSessionVault: Sendable {
             }
             return
         }
+        _ = try load(for: identifier)
         let team = try AppleDeveloperTeamIdentifier(value)
         try vault.store(string: team.rawValue, forKey: key)
     }

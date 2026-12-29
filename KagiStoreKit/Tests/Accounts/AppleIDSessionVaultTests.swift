@@ -111,21 +111,42 @@ final class AppleIDSessionVaultTests: XCTestCase {
 
     func testTeamSelectionIsValidatedAndScopedToEachNativeAccount() throws {
         let vault = AppleIDSessionVault(vault: InMemoryCredentialVault())
-        let first = try AppleIDAccountIdentifier(adsid: "team-owner-one")
-        let second = try AppleIDAccountIdentifier(adsid: "team-owner-two")
+        let first = try Self.nativeSession(adsid: "team-owner-one", email: "first@example.test")
+        let second = try Self.nativeSession(adsid: "team-owner-two", email: "second@example.test")
+        let firstIdentifier = first.grandSlamCredentials.accountIdentifier
+        let secondIdentifier = second.grandSlamCredentials.accountIdentifier
+        try vault.save(first)
+        try vault.save(second)
 
-        try vault.setSelectedTeamIdentifier(" abcdef1234 ", for: first)
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: first), "ABCDEF1234")
-        XCTAssertNil(try vault.selectedTeamIdentifier(for: second))
-        XCTAssertThrowsError(try vault.setSelectedTeamIdentifier("TEAM-123", for: second))
+        try vault.setSelectedTeamIdentifier(" abcdef1234 ", for: firstIdentifier)
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: firstIdentifier), "ABCDEF1234")
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: secondIdentifier))
+        XCTAssertThrowsError(try vault.setSelectedTeamIdentifier("TEAM-123", for: secondIdentifier))
 
-        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: second)
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: second), "ZXCVBN1234")
-        try vault.setSelectedTeamIdentifier(nil, for: first)
-        XCTAssertNil(try vault.selectedTeamIdentifier(for: first))
-        XCTAssertEqual(try vault.selectedTeamIdentifier(for: second), "ZXCVBN1234")
+        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: secondIdentifier)
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: secondIdentifier), "ZXCVBN1234")
+        try vault.setSelectedTeamIdentifier(nil, for: firstIdentifier)
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: firstIdentifier))
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: secondIdentifier), "ZXCVBN1234")
+        XCTAssertThrowsError(
+            try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: AppleIDAccountIdentifier(adsid: "not-saved")))
     }
 
+    private static func nativeSession(adsid: String, email: String) throws -> AppleIDNativeSession {
+        let identifier = try AppleIDAccountIdentifier(adsid: adsid)
+        return try AppleIDNativeSession(
+            email: email,
+            grandSlamCredentials: try AppleIDGrandSlamCredentials(
+                accountIdentifier: identifier,
+                idmsToken: "idms-\(adsid)",
+                sessionKey: Data(repeating: 0x5A, count: 32),
+                sessionCookie: Data("cookie-\(adsid)".utf8)),
+            portalCredentials: try AppleDeveloperPortalCredentials(
+                accountIdentifier: identifier,
+                developerToken: "portal-\(adsid)"),
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: [:])
+    }
 }
 
 private final class IndexWriteFailingCredentialVault: CredentialVault, @unchecked Sendable {
