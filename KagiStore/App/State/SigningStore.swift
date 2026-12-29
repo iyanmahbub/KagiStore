@@ -1569,7 +1569,7 @@ final class SigningStore: ObservableObject {
                 request = request.withPortalSubmission(requestID: nil, attempted: true)
                 try savePendingDistributionCertificateRequest(request)
                 let created = try await api.createCertificate(
-                    certificateType: .iOSDistribution,
+                    certificateType: .distribution,
                     csrDER: request.csrDER)
                 if let der = created.certificateContent, !der.isEmpty {
                     let issued = CertificateIssuer.IssuedCertificate(certificateDER: der)
@@ -1582,8 +1582,9 @@ final class SigningStore: ObservableObject {
                 }
             }
 
-            let inventory = try await api.certificates(certificateType: .iOSDistribution)
-            for certificate in inventory {
+            let modernInventory = try await api.certificates(certificateType: .distribution)
+            let legacyInventory = try await api.certificates(certificateType: .iOSDistribution)
+            for certificate in modernInventory + legacyInventory {
                 guard let der = certificate.certificateContent, !der.isEmpty else { continue }
                 let issued = CertificateIssuer.IssuedCertificate(certificateDER: der)
                 if importIssuedCertificate(request: request, issuedCertificate: issued) {
