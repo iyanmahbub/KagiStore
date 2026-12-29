@@ -389,7 +389,6 @@ public struct AppleDeveloperPortalClient: Sendable {
             name: (entry?["name"] as? String) ?? name)
     }
 
-    /// Submits a KagiStore-generated PKCS#10 request to the authenticated
     /// Submits a KagiStore-generated PKCS#10 request exactly once and returns
     /// Apple's request identifier for durable retry state.
     public func submitDevelopmentCertificateRequest(
