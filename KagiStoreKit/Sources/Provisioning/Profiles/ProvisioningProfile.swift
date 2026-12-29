@@ -185,26 +185,14 @@ public struct ProvisioningProfile: Sendable {
             && (creationDate.map { $0 <= now } ?? true)
     }
 
-    /// Whether this profile may sign `bundleIdentifier`.
-    ///
-    /// Exact App IDs and both full (`PREFIX.*`) and scoped
-    /// (`PREFIX.com.example.*`) wildcard patterns are interpreted relative
-    /// to the profile's App ID prefix—not its TeamIdentifier. The
-    /// prefix-aware wildcard rule is evaluated against the App ID prefix
-    /// independently from the team identifier.
+    /// Returns whether the profile's App ID grant covers this bundle.
     public func covers(bundleIdentifier: String) -> Bool {
         guard let identifier = applicationIdentifier,
-            let prefix = applicationIdentifierPrefix
+            let prefix = applicationIdentifierPrefix,
+            let grant = ProvisioningApplicationIdentifier(
+                rawValue: identifier, appIDPrefix: prefix)
         else { return false }
-        let marker = prefix + "."
-        guard identifier.hasPrefix(marker) else { return false }
-        let pattern = String(identifier.dropFirst(marker.count))
-        if pattern == "*" { return true }
-        if pattern.hasSuffix(".*") {
-            let scopedPrefix = String(pattern.dropLast(2))
-            return bundleIdentifier.hasPrefix(scopedPrefix + ".")
-        }
-        return pattern == bundleIdentifier
+        return grant.covers(bundleIdentifier)
     }
 
     /// Whether the profile authorizes installation on a specific device.
