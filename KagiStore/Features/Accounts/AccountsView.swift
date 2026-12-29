@@ -59,10 +59,12 @@ struct AccountsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showingSignIn) {
+            .sheet(
+                isPresented: $showingSignIn,
+                onDismiss: { nativeReauthenticationEmail = nil }
+            ) {
                 AppleIDSignInSheet(prefillEmail: nativeReauthenticationEmail)
                     .kagiEnvironment()
-            .onDismiss { nativeReauthenticationEmail = nil }
             }
             .sheet(isPresented: $showingAnisetteSheet) {
                 AnisetteServerSheet(
@@ -183,7 +185,7 @@ struct AccountsView: View {
                 }
             }
             .padding(10)
-            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
 
             if signingStore.expiredAppleAccountEmail?.caseInsensitiveCompare(session.email) == .orderedSame {
                 Button("Sign in again") {

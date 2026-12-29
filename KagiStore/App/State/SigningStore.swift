@@ -389,8 +389,12 @@ final class SigningStore: ObservableObject {
                 activeNativeAppleAccountIdentifier: activeNativeIdentifier,
                 nativeAppleTeamIdentifiers: nativeSessions.reduce(into: [String: String]()) { result, session in
                     let identifier = session.grandSlamCredentials.accountIdentifier
-                    if let team = try? sessionVault.selectedTeamIdentifier(for: identifier), let team {
-                        result[identifier.adsid] = team
+                    do {
+                        if let team = try sessionVault.selectedTeamIdentifier(for: identifier) {
+                            result[identifier.adsid] = team
+                        }
+                    } catch {
+                        warnings.append("A saved Developer Program team selection could not be read.")
                     }
                 },
                 activeAccountID: activeAccountID,

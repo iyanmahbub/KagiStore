@@ -32,7 +32,7 @@ public struct AppleIDAccountIdentifier: Codable, Equatable, Hashable, Sendable, 
 /// recovered from an imported signing artifact. Apple team IDs are ten
 /// uppercase ASCII letters/digits; this type rejects anything else before it
 /// reaches a portal request or the Keychain.
-public struct AppleDeveloperTeamIdentifier: Codable, Equatable, Hashable, Sendable, CustomStringConvertible {
+public struct AppleDeveloperTeamIdentifier: Equatable, Hashable, Sendable, CustomStringConvertible {
     public let rawValue: String
 
     public init(_ value: String) throws {
