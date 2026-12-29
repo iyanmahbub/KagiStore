@@ -723,7 +723,9 @@ public struct AppleDeveloperPortalClient: Sendable {
     // MARK: - Validation
 
     static func normalizedUDID(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "")
+            .uppercased()
     }
 
     static func isUsableUDID(_ value: String) -> Bool {
