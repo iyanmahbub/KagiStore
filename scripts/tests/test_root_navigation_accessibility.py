@@ -28,3 +28,17 @@ class RootTabAccessibilityTests(unittest.TestCase):
         source = ROOT_TAB_VIEW.read_text(encoding="utf-8")
         self.assertIn("placeholder.tabBarItem = tabBarItem(for: tab, index: index)", source)
         self.assertIn("host.tabBarItem = tabBarItem(for: tab, index: index)", source)
+
+    def test_selected_root_tab_is_restored_per_scene_with_a_safe_fallback(self) -> None:
+        source = ROOT_TAB_VIEW.read_text(encoding="utf-8")
+        self.assertIn('@SceneStorage("root.selectedTab")', source)
+        self.assertIn("RootTab(rawValue: storedSelectedTab) ?? .today", source)
+        self.assertIn("selection: selectedTabBinding", source)
+
+    def test_library_filter_and_search_are_restored_per_scene(self) -> None:
+        library = (REPO_ROOT / "KagiStore/Features/Library/LibraryView.swift").read_text(
+            encoding="utf-8")
+        self.assertIn('@SceneStorage("library.filter")', library)
+        self.assertIn('@SceneStorage("library.search")', library)
+        self.assertIn("LibraryListFilter(rawValue: storedFilter) ?? .all", library)
+        self.assertNotIn("@State private var selectedFilter: LibraryListFilter", library)

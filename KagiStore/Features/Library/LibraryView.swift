@@ -73,8 +73,15 @@ struct LibraryView: View {
     @State private var isSelectingBatch = false
     @State private var selectedBatchIDs: Set<String> = []
     @State private var batchNotice: String?
-    @State private var selectedFilter: LibraryListFilter = .all
-    @State private var searchText = ""
+    // Restore the user's Library view per scene. Raw-value decoding is
+    // deliberately defensive so removed/renamed filters fall back to All.
+    @SceneStorage("library.filter") private var storedFilter = LibraryListFilter.all.rawValue
+    @SceneStorage("library.search") private var searchText = ""
+
+    private var selectedFilter: LibraryListFilter {
+        get { LibraryListFilter(rawValue: storedFilter) ?? .all }
+        set { storedFilter = newValue.rawValue }
+    }
     @State private var sortedEntries: [LibraryEntry] = []
     @State private var completedSortTaskID: String?
     @State private var sortDay = Calendar.current.startOfDay(for: Date())

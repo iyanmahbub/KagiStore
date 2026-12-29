@@ -52,7 +52,16 @@ struct RootTabView: View {
     @EnvironmentObject private var appearance: AppearanceStore
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var selectedTab: RootTab = .today
+    // Scene-scoped restoration keeps each window on its last tab without
+    // writing transient routes or presentation state into global preferences.
+    @SceneStorage("root.selectedTab") private var storedSelectedTab = RootTab.today.rawValue
+    private var selectedTab: RootTab {
+        get { RootTab(rawValue: storedSelectedTab) ?? .today }
+        set { storedSelectedTab = newValue.rawValue }
+    }
+    private var selectedTabBinding: Binding<RootTab> {
+        Binding(get: { selectedTab }, set: { selectedTab = $0 })
+    }
     @State private var showQuickPackageImporter = false
     @State private var showQuickCredentialImporter = false
     @State private var showQuickAppleID = false
@@ -224,7 +233,7 @@ struct RootTabView: View {
     /// or swaps placeholder and navigation roots during preference updates.
     private var tabHost: some View {
         RootTabController(
-            selection: $selectedTab,
+            selection: selectedTabBinding,
             activeDownloadCount: downloadStore.activeCount,
             isolateToday: isolatesTodayTab,
             hidesTabBar: isSplit,
