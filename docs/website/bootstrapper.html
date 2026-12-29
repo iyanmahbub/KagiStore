@@ -98,7 +98,7 @@
 </nav>
 <main id="main">
 <section class="page-head">
-  <p class="eyebrow">No computer</p>
+  <p class="eyebrow">On-device handoff · existing signer required</p>
   <h1>Prepare a KagiStore handoff from a terminal</h1>
   <p class="lead">
     A terminal can fetch and inspect files, but it cannot sign or install an app.
@@ -113,12 +113,11 @@
     <h2>What you need</h2>
     <div class="grid two">
       <article class="card">
-        <h3>An iOS 27 device</h3>
+        <h3>Pairing is separate from signing</h3>
         <p>
-          On iOS 27 and later the device advertises <code>_remotepairing._tcp</code>, so
-          KagiStore can ask it for a six-digit code and keep the pairing record it gets
-          back. On iOS 17.4–26 use the
-          <a href="ota-install.html">OTA or pairing-record route</a> instead.
+          KagiStore can import a pairing record, but its live device transport is not
+          connected in this build. Pairing is not needed for the existing-signer
+          first-install handoff and cannot replace a signing identity.
         </p>
       </article>
       <article class="card">
@@ -231,10 +230,10 @@
           belong to KagiStore, on the device, with credentials in the keychain.
         </p>
         <p>
-          A certificate KagiStore creates for you comes back as
-          <code>handoff_certificate.p12</code> beside its pairing record, and the handoff
-          reopens the app with <code>kagistore://install?url=…</code> so the package you
-          just fetched is the one being installed.
+          KagiStore does not create a certificate before it is installed. If KagiStore is
+          already present, a pairing record or <code>.p12</code> placed beside the script
+          can be handed to it through the app URL scheme. The helper itself never creates
+          or signs with that identity.
         </p>
       </article>
     </div>
@@ -252,36 +251,17 @@
 
 <section class="section" id="pairing">
   <div class="shell">
-    <h2>Pair from the phone</h2>
-    <ol class="steps">
-      <li>
-        <h3>Let KagiStore sweep</h3>
-        <p>
-          The first-launch wizard starts a <code>_remotepairing._tcp</code> sweep over
-          the network the device is joined to. Direct Wi-Fi and Personal Hotspot are
-          tried first; the loopback bridge is offered when the two are on different
-          networks.
-        </p>
-      </li>
-      <li>
-        <h3>Type the six-digit code</h3>
-        <p>
-          The device shows a code that lasts two minutes. Type it in the app; the
-          countdown on screen is the same value the session uses to decide expiry.
-        </p>
-      </li>
-      <li>
-        <h3>Keep the record</h3>
-        <p>
-          The pairing record is what renewals use later, so it is stored as soon as the
-          device accepts the code. Losing it means pairing again, not reinstalling.
-        </p>
-      </li>
-    </ol>
+    <h2>Pairing status in this build</h2>
+    <p class="section-lead">
+      The app can import and validate pairing records, but the live remote-pairing,
+      lockdown and installation transports are not connected end to end. A record
+      in the Keychain is not evidence that the device is connected.
+    </p>
     <p>
-      No pairing record, or an older iOS version? Use the
-      <a href="ota-install.html">HTTPS handoff</a>: the device's own installer accepts a
-      certificate-only install from a local server.
+      Do not wait for a six-digit prompt from KagiStore in this build. For the first
+      installation, use the existing signing app described above or a supported
+      computer-based route. For transport implementation status, see
+      <a href="pairing.html">Pairing</a>.
     </p>
   </div>
 </section>
