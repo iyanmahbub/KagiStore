@@ -77,8 +77,23 @@ public enum CertificateIssuer {
         commonName: String,
         teamIdentifier: String
     ) throws -> PendingRequest {
+        let cleanName = commonName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTeam = teamIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cleanName.isEmpty, cleanName.utf8.count <= 128,
+            (10...32).contains(cleanTeam.count),
+            cleanTeam.allSatisfy({ $0.isASCII && $0.isLetterOrNumber })
+        else {
+            throw IssuerError.badResponse
+        }
         #if canImport(Security)
-            let keychainApplicationTag = Data("kagistore.csr.\(UUID().uuidString)".utf8)
+            let keychainApplicationTag = Data("kagistore.csr.\\(UUID().uuidString)".utf8)
+            var retainGeneratedKey = false
+            defer {
+                if !retainGeneratedKey {
+                    try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                        applicationTag: keychainApplicationTag)
+                }
+            }
             let attributes: [String: Any] = [
                 kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
                 kSecAttrKeySizeInBits as String: 256,
@@ -96,14 +111,15 @@ public enum CertificateIssuer {
             guard let publicKey = SecKeyCopyPublicKey(privateKey) else {
                 throw IssuerError.keyGenerationFailed("public key unavailable")
             }
-            guard let publicKeyDER = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
+            guard let publicKeyBytes = SecKeyCopyExternalRepresentation(publicKey, &error) as Data? else {
                 throw IssuerError.requestEncodingFailed
             }
+            let publicKeyDER = subjectPublicKeyInfo(publicKeyBytes: publicKeyBytes)
 
             let info = certificationRequestInfo(
                 publicKeyDER: publicKeyDER,
-                commonName: commonName,
-                teamIdentifier: teamIdentifier)
+                commonName: cleanName,
+                teamIdentifier: cleanTeam)
             var signatureError: Unmanaged<CFError>?
             guard
                 let signature = SecKeyCreateSignature(
@@ -113,9 +129,10 @@ public enum CertificateIssuer {
                 throw IssuerError.requestEncodingFailed
             }
             let csr = assembleCSR(info: info, signature: signature as Data)
+            retainGeneratedKey = true
             return PendingRequest(
-                csrDER: csr, commonName: commonName,
-                teamIdentifier: teamIdentifier,
+                csrDER: csr, commonName: cleanName,
+                teamIdentifier: cleanTeam,
                 keychainApplicationTag: keychainApplicationTag)
         #else
             throw IssuerError.platformUnavailable
