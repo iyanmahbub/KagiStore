@@ -116,8 +116,8 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                     ],
                     [
                         "teamId": "UNKNOWN1234",
-                        "name": "New Individual Team",
-                        "type": "Individual",
+                        "name": "Unclassified Team",
+                        "type": "Other",
                     ],
                 ],
             ])
