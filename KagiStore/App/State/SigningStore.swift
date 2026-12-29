@@ -35,6 +35,8 @@ private struct StoredPendingCertificateRequest: Codable, Sendable {
     let commonName: String
     let teamIdentifier: String
     let keychainApplicationTagBase64: String
+    let portalRequestID: String?
+    let submissionAttempted: Bool?
 }
 
 
@@ -455,7 +457,9 @@ final class SigningStore: ObservableObject {
                 csrDER: csr,
                 commonName: record.commonName,
                 teamIdentifier: record.teamIdentifier,
-                keychainApplicationTag: tag)
+                keychainApplicationTag: tag,
+                portalRequestID: record.portalRequestID,
+                submissionAttempted: record.submissionAttempted ?? false)
         } else {
             pendingCertificateRequest = nil
         }
@@ -618,7 +622,9 @@ final class SigningStore: ObservableObject {
             csrDERBase64: request.csrDER.base64EncodedString(),
             commonName: request.commonName,
             teamIdentifier: request.teamIdentifier,
-            keychainApplicationTagBase64: request.keychainApplicationTag.base64EncodedString())
+            keychainApplicationTagBase64: request.keychainApplicationTag.base64EncodedString(),
+            portalRequestID: request.portalRequestID,
+            submissionAttempted: request.submissionAttempted)
         let data = try JSONEncoder().encode(record)
         guard data.count <= 128 * 1_024,
             let string = String(data: data, encoding: .utf8)
