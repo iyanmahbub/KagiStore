@@ -159,6 +159,14 @@ class LandingPageTest(unittest.TestCase):
         self.assertNotIn("copies the package over AFC", install)
         self.assertNotIn("scripts/bootstrap/kagiboot.py", pairing)
 
+    def test_loopback_page_describes_only_local_diagnostics(self) -> None:
+        loopback = read("loopback.html")
+        self.assertIn("A local responder is not a device connection", loopback)
+        self.assertIn("no forwarding or outbound connection", loopback)
+        self.assertIn("does not create a device connection", loopback)
+        self.assertNotIn("works over mobile data", loopback)
+        self.assertNotIn("KagiStore sweeps the subnet", loopback)
+
     def test_runtime_and_signing_floors_are_distinct(self) -> None:
         compatibility = read("compatibility.html")
         self.assertIn("Minimum iOS", compatibility)
