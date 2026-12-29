@@ -96,8 +96,8 @@ The following repositories were checked against their current default-branch tre
 - **Anisette compatibility:** the current source set independently documents the need to keep Anisette client-info and user-agent aligned with the identity provider, preserve identity continuity per endpoint/ADI family, and distinguish a failed server from an Apple authentication refusal. KagiStore already has endpoint-scoped identity records, persistent endpoint health and strict signed-catalog verification. The production catalog remains disabled until a real public key is independently verified and pinned; no key or community endpoint was invented.
 - **GrandSlam and 2FA:** SideInstaller, AltLoad, Quill and SayoSign corroborate the staged SRP authentication and trusted-device/SMS verification workflow. KagiStore already implements native GrandSlam, challenge-bound 2FA state and Keychain-backed native sessions. Expired GrandSlam sessions still require interactive sign-in.
 - **Portal inventory and writes:** SideInstaller's QH65B2 deleteAppId action confirms the missing App ID deletion operation. KagiStore now implements it with a destructive confirmation, validates the selected App ID against the latest portal inventory, binds the write to the selected team/session, and refreshes Apple's App ID/device inventory after success.
-- **Certificate lifecycle:** the references distinguish certificate inventory and server-side revocation from local certificate removal and OCSP status. KagiStore now reads the team's development-certificate inventory, displays public certificate metadata, and exposes explicit serial-number-based portal revocation. Local identity removal remains separate from remote revocation. Distribution-certificate inventory/issuance and broader profile CRUD are not claimed.
-- **Scope guard:** App Groups and the full App Store Connect JSON:API profile CRUD exposed by SideSign are broader than the locked Phase 2 minimum. KagiStore has not claimed those operations. The implemented native profile route remains the app-specific development-profile download path; wildcard and caller-selected device-subset profile requests fail closed rather than being silently rewritten.
+- **Certificate lifecycle:** the references distinguish certificate inventory and server-side revocation from local certificate removal and OCSP status. KagiStore initially implemented native development-certificate inventory and serial-number revocation. A later extension adds a separate App Store Connect JSON:API flow for Apple Distribution CSR issuance, remote inventory and revocation; local identity removal remains separate from remote revocation.
+- **Scope guard at the original audit point:** App Groups and full App Store Connect profile CRUD were broader than the locked Phase 2 minimum. The follow-up extension below implements App Group management through the authenticated native Developer Portal and profile lifecycle through the documented App Store Connect API. Unsupported or unverified Apple operations remain fail-closed.
 
 ## App ID deletion implementation added after the expanded audit
 
@@ -126,3 +126,52 @@ The expanded source audit identified certificate inventory and server-side revoc
 Commits: 7693087 (typed inventory), 74361cc (store inventory refresh), b5e6c10 / ea60088 / 0d3efe8 (revocation refresh and serial-number contract), 713f021 (UI), ca59ae4 (regression tests).
 
 The new XCTest cases are authored but not executed. Live Apple portal acceptance remains unverified. Distribution certificate issuance/inventory is not included in this development-certificate workflow.
+
+## Phase 2 follow-up: App Groups, complete profile lifecycle and distribution certificates
+
+The follow-up implementation used the inspected repositories as behavioural evidence only. No third-party source code, UI, or dependency was copied or adapted.
+
+### Source evidence used
+
+- **SideInstaller** tree \`2a805e1c0082d5e759e549acdfb5a8d9def2cd5c\`:
+  - \`rust-core/src/portal.rs\`: \`listApplicationGroups\`, \`addApplicationGroup\`, \`updateApplicationGroup\`, \`deleteApplicationGroup\`, and \`assignApplicationGroupToAppId\` request contracts; profile inventory/download/delete flows.
+  - \`ios-app/DeveloperPortal.swift\` and \`DeveloperPortalView.swift\`: account-scoped portal inventory, explicit CRUD actions and destructive confirmation patterns.
+- **AltLoad** tree \`62a0a5f483a3405fbedbd679057c44ecc85ec859\`:
+  - \`core/vendor/isideload/src/dev/app_groups.rs\`: list/create/assign App Group lifecycle and team scoping.
+  - \`core/src/install/account.rs\`: App Group create/delete operations and profile download behaviour.
+- **BariStore** tree \`068828d45fb95052b9afba6e83bc3da55b6a2e5e\`:
+  - \`baristore/enterprise.py\`: wildcard profile and App ID coverage behaviour.
+- **Apple's documented App Store Connect API** is the contract for JSON:API profile and certificate operations:
+  - [Provisioning profiles](https://developer.apple.com/documentation/appstoreconnectapi/profiles)
+  - [Certificates](https://developer.apple.com/documentation/appstoreconnectapi/certificates)
+  - [Bundle IDs](https://developer.apple.com/documentation/appstoreconnectapi/bundle-ids)
+  - [App Store Connect API overview](https://developer.apple.com/documentation/appstoreconnectapi)
+
+SideInstaller carries a custom non-commercial license and AltLoad's vendored iSideload code is GPL-licensed. Those implementations were not copied. The QH65B2 request contracts were independently implemented in KagiStore's existing native Apple Developer Portal client.
+
+### Implemented follow-up
+
+| Capability | KagiStore implementation | Status |
+|---|---|---|
+| App Group inventory | \`AppleDeveloperPortalClient.appGroups\` | Implemented |
+| App Group creation | Validated \`group.\` identifier; idempotent existing-group lookup | Implemented |
+| App Group rename/delete | Rechecks current team inventory before write; explicit UI confirmation for delete | Implemented |
+| App Group assignment | Replaces an explicit group-ID set for a verified App ID; rejects foreign/duplicate IDs | Implemented |
+| Assignment profile refresh | Downloads and verifies a new app-specific team profile after assignment; imports it locally | Implemented |
+| Profile inventory/read/create/delete | App Store Connect \`/v1/profiles\` API; CMS payload retrieval; destructive remote delete kept separate from local profile removal | Implemented |
+| Wildcard profile request | Uses an existing wildcard Bundle ID resource and verifies that the returned profile grants a wildcard App ID covering the concrete target bundle | Implemented when the wildcard resource already exists in the API inventory |
+| Device-subset profile request | Requires explicit device resource IDs and checks the returned profile's normalized UDID set against the requested set | Implemented |
+| Distribution certificate issuance | Device-only RSA key + persisted CSR state; modern \`DISTRIBUTION\` certificate request; inventory-only recovery after an ambiguous submission; public certificate must match the saved Keychain private key before import | Implemented |
+| Distribution certificate inventory/revocation | Lists modern and legacy iOS distribution certificate types; remote revocation is separate from local identity removal | Implemented |
+
+The App Store Connect profile UI supports Development, Ad Hoc, App Store and In-House profile types. Development and Ad Hoc require explicit device selection. The UI can select an already-registered wildcard Bundle ID resource; it does not silently create wildcard App IDs.
+
+### Explicit limitations / validation boundary
+
+- App Store Connect Team API key access is required for the JSON:API profile and distribution-certificate workflows. A free Personal Team cannot issue an Apple Distribution certificate; Apple membership and API permissions remain authoritative.
+- Wildcard profile creation depends on an existing wildcard Bundle ID resource being returned by Apple's API. KagiStore does not invent or silently register a wildcard identifier.
+- Apple profile resources are immutable: regeneration is implemented as create/verify/import followed by an explicit remote delete, not an in-place update.
+- No verified public Apple endpoint for revoking a GrandSlam/Developer Portal account session was identified in the inspected sources or documented API. KagiStore's local sign-out/credential deletion must not be described as remote Apple-session revocation.
+- The production Anisette catalog remains disabled until an authentic production signing public key is independently verified and pinned. No key was fabricated from repository code.
+- These changes are code-level implementation only. XCTest, Xcode build, CI and physical-device validation have not been run; live Apple acceptance remains unverified.
+
