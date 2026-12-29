@@ -163,6 +163,21 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
     }
 
+    func testLegacyPendingCSRRecordDecodesWithoutPortalSubmissionFields() async throws {
+        let vault = InMemoryCredentialVault()
+        let legacy = """
+            {"csrDERBase64":"MAA=","commonName":"Apple Development","teamIdentifier":"TEAM123456","keychainApplicationTagBase64":"a2FnaXN0b3JlLmNzci50ZXN0"}
+            """
+        try vault.store(string: legacy, forKey: "apple-certificate-pending-request")
+
+        let store = SigningStore(vault: vault)
+        await store.load()
+
+        XCTAssertEqual(store.pendingCertificateRequest?.teamIdentifier, "TEAM123456")
+        XCTAssertNil(store.pendingCertificateRequest?.portalRequestID)
+        XCTAssertFalse(store.pendingCertificateRequest?.submissionAttempted ?? true)
+    }
+
     func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
         let store = makeStore()
         importFixture(into: store)
