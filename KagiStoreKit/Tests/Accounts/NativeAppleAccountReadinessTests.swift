@@ -77,4 +77,6 @@ private struct ReadinessOnlyAuthorizer: NativeAppleAccountAuthorizing {
     ) async throws -> NativeAppleAccountAuthorization {
         throw AppleIDServiceError.unavailable("Readiness-only test probe.")
     }
+
+    func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {}
 }

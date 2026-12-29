@@ -107,6 +107,7 @@ final class SigningStore: ObservableObject {
     @Published var lastError: String?
     /// Set when the relay demands a second-factor code for the last attempt.
     @Published private(set) var verificationCodeRequired = false
+    @Published private(set) var isAuthenticatingAppleAccount = false
     @Published private(set) var nativeVerificationDelivery: AppleIDTwoFactorDelivery?
     /// Revocation answers from the last OCSP check, keyed by certificate fingerprint.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
@@ -1062,6 +1063,9 @@ final class SigningStore: ObservableObject {
     }
 
     func signIn(email: String, password: String, code: String?) async {
+        guard !isAuthenticatingAppleAccount else { return }
+        isAuthenticatingAppleAccount = true
+        defer { isAuthenticatingAppleAccount = false }
         verificationCodeRequired = false
         guard nativeAppleReadiness.isReady else {
             lastError =
@@ -1071,6 +1075,7 @@ final class SigningStore: ObservableObject {
         }
         do {
             let anisette = try await currentAnisetteBundle()
+            try Task.checkCancellation()
             let result: NativeAppleAccountAuthorization
             if let pendingNativeChallenge {
                 guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -1088,6 +1093,7 @@ final class SigningStore: ObservableObject {
                     email: email, password: password,
                     serviceURL: serviceURL, anisette: anisette)
             }
+            try Task.checkCancellation()
             switch result {
             case .verificationRequired(let challenge):
                 pendingNativeChallenge = challenge
@@ -1125,6 +1131,16 @@ final class SigningStore: ObservableObject {
                 verificationCodeRequired = true
             }
         }
+    }
+
+    /// Cancels the active 2FA challenge and releases transient credentials.
+    func cancelNativeAppleSignIn() async {
+        if let challenge = pendingNativeChallenge {
+            await nativeAppleAuthorizer.cancelVerification(for: challenge)
+        }
+        pendingNativeChallenge = nil
+        nativeVerificationDelivery = nil
+        verificationCodeRequired = false
     }
 
     /// Selects a previously persisted native Apple session for account-scoped

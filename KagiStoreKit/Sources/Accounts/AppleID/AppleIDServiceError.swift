@@ -12,6 +12,8 @@ public enum AppleIDServiceError: LocalizedError, Equatable, Sendable {
     case invalidInput(String)
     case unavailable(String)
     case verificationCompleted(String)
+    case verificationChallengeExpired
+    case tooManyPendingVerificationChallenges
     case sessionRefreshUnavailable
     case remoteRevocationUnavailable
 
@@ -20,6 +22,10 @@ public enum AppleIDServiceError: LocalizedError, Equatable, Sendable {
         case let .invalidInput(message), let .unavailable(message),
             let .verificationCompleted(message):
             message
+        case .verificationChallengeExpired:
+            "This Apple verification request expired. Start sign-in again to request a fresh code."
+        case .tooManyPendingVerificationChallenges:
+            "Too many Apple verification requests are waiting. Cancel an existing request or try again shortly."
         case .sessionRefreshUnavailable:
             "Full Apple Account session refresh is unavailable until its authenticated Apple contract is verified. The existing session was not changed."
         case .remoteRevocationUnavailable:

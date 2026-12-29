@@ -139,6 +139,9 @@ public protocol NativeAppleAccountAuthorizing: Sendable {
         _ code: String,
         for challenge: NativeAppleTwoFactorChallenge
     ) async throws -> NativeAppleAccountAuthorization
+
+    /// Drops transient credentials and session headers for an abandoned challenge.
+    func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async
 }
 
 /// Session lifecycle operations are deliberately separate from relay
@@ -182,6 +185,17 @@ public struct NativeAppleAccountCapabilities: OptionSet, Equatable, Sendable {
 
     public var supportsCompleteSignIn: Bool {
         isSuperset(of: .requiredForSignIn)
+    }
+}
+
+/// Bounds the lifetime and number of in-memory challenges. A pending 2FA
+/// exchange retains a password only until the user completes or abandons it.
+enum AppleIDTwoFactorChallengePolicy {
+    static let lifetime: TimeInterval = 5 * 60
+    static let maximumPendingCount = 4
+
+    static func isExpired(createdAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(createdAt) >= lifetime
     }
 }
 

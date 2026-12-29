@@ -34,6 +34,7 @@ struct AppleIDSignInSheet: View {
     @State private var code = ""
     @State private var currentStep = 1
     @State private var isSigningIn = false
+    @State private var signInTask: Task<Void, Never>?
     @State private var errorMessage: String?
     @State private var showingAnisetteSheet = false
     @State private var selectedTeamIdentifier: String?
@@ -64,7 +65,7 @@ struct AppleIDSignInSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { cancelSignIn() }
                 }
             }
             .sheet(isPresented: $showingAnisetteSheet) {
@@ -74,6 +75,10 @@ struct AppleIDSignInSheet: View {
                         set: { settingsStore.anisetteServerURL = URL(string: $0) }
                     ))
                 .kagiEnvironment()
+            }
+            .onDisappear {
+                signInTask?.cancel()
+                Task { await signingStore.cancelNativeAppleSignIn() }
             }
             .onAppear {
                 if email.isEmpty {
@@ -136,7 +141,7 @@ struct AppleIDSignInSheet: View {
                 isEnabled: nativeAuthorizationReadiness.isReady
                     && !isSigningIn && !email.isEmpty && !password.isEmpty
             ) {
-                Task { await signIn() }
+                startSignIn()
             }
 
             if let readinessMessage = nativeAuthorizationReadiness.userMessage {
@@ -364,12 +369,29 @@ struct AppleIDSignInSheet: View {
 
     // MARK: - Actions
 
+    private func startSignIn() {
+        guard signInTask == nil else { return }
+        signInTask = Task { await signIn() }
+    }
+
+    private func cancelSignIn() {
+        signInTask?.cancel()
+        signInTask = nil
+        Task { await signingStore.cancelNativeAppleSignIn() }
+        password = ""
+        code = ""
+        dismiss()
+    }
+
     @MainActor
     private func signIn() async {
         guard !isSigningIn else { return }
         isSigningIn = true
         errorMessage = nil
-        defer { isSigningIn = false }
+        defer {
+            isSigningIn = false
+            signInTask = nil
+        }
         let enteredEmail = email
         await signingStore.signIn(
             email: email,

@@ -35,6 +35,21 @@ final class NativeAppleAccountAuthorizerTests: XCTestCase {
         XCTAssertFalse(String(describing: adsid).contains("apple-adsid"))
     }
 
+    func testTwoFactorChallengeExpiresAtFiveMinuteBoundary() {
+        let created = Date(timeIntervalSince1970: 1_000)
+        XCTAssertFalse(AppleIDTwoFactorChallengePolicy.isExpired(
+            createdAt: created,
+            now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime - 1)))
+        XCTAssertTrue(AppleIDTwoFactorChallengePolicy.isExpired(
+            createdAt: created,
+            now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime)))
+    }
+
+    func testTwoFactorChallengeCapacityIsBounded() {
+        XCTAssertEqual(AppleIDTwoFactorChallengePolicy.maximumPendingCount, 4)
+        XCTAssertGreaterThan(AppleIDTwoFactorChallengePolicy.lifetime, 0)
+    }
+
     func testAppleIdentityAndPortalTokensRejectHeaderInjection() throws {
         XCTAssertThrowsError(try AppleIDAccountIdentifier(adsid: "adsid\r\nAuthorization: forged"))
         let identifier = try AppleIDAccountIdentifier(adsid: "apple-adsid")
