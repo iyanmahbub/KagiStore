@@ -4914,7 +4914,7 @@ INSTALL_GUIDE = """
         <tbody>
           <tr>
             <th scope="row">iOS 27 and later</th>
-            <td>The system service exists, but KagiStore's live pairing transport is not connected.</td>
+            <td>The system service exists, but KagiStore's live remote-pairing transport is not connected.</td>
             <td>No self-pairing or installation is claimed in this build.</td>
           </tr>
           <tr>
