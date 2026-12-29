@@ -144,7 +144,7 @@
       <article class="band-panel" data-band-panel="17" hidden>
         <h3>iOS 17.4 – 26.3 — lockdown record import only</h3>
         <ul class="checks">
-          <li><strong>Needs:</strong> a pairing record made once on a computer; the phone copies the package over AFC.</li>
+          <li><strong>Needs:</strong> a pairing record may be imported, but the AFC/device transport that would copy a package is not connected in this build.</li>
           <li><strong>Pairing:</strong> the record can be imported and checked; the authenticated device transport is not available yet.</li>
           <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, Clash Mi or WireGuard.</li>
         </ul>
@@ -250,8 +250,9 @@
           <span class="path-arrow">&rarr; on &rarr; restart</span>
         </p>
         <p>
-          iOS asks for a restart before it grants the entitlement. On iOS 27 and later
-          Developer Mode does not install KagiStore or create a signing identity. Enable it only when the selected development-signing route requires it.
+          iOS asks for a restart before it grants the entitlement. Developer Mode does not
+          install KagiStore or create a signing identity; enable it only when the selected
+          development-signing route requires it.
         </p>
       </li>
       <li>
