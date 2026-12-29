@@ -4959,7 +4959,7 @@ INSTALL_GUIDE = """
     </p>
     <div class="grid three">
       <article class="card">
-        <h3>iPhone only: existing signer</h3>
+        <h3>Existing on-device signer</h3>
         <p>
           A signing app must already be installed and configured with your Apple ID,
           and you must have a trusted KagiStore IPA. The signer performs the first
@@ -4967,7 +4967,7 @@ INSTALL_GUIDE = """
         </p>
       </article>
       <article class="card">
-        <h3>Mac + free Apple ID</h3>
+        <h3>Mac with Xcode</h3>
         <p>
           Build KagiStore with Xcode, select your Personal Team, enable Developer Mode,
           and run it on the connected iPhone. A free development profile lasts seven
@@ -4975,7 +4975,7 @@ INSTALL_GUIDE = """
         </p>
       </article>
       <article class="card">
-        <h3>Paid team + computer</h3>
+        <h3>Ad Hoc OTA or TestFlight</h3>
         <p>
           Ad Hoc OTA needs a registered device UDID, a matching Apple Distribution
           identity and profile, and an HTTPS package/manifest host. TestFlight needs
