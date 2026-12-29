@@ -15,7 +15,7 @@ import KagiStoreKit
 /// which of the three offers the plan allows, and which screen each one opens.
 struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
     enum Kind: String, Sendable {
-        /// iOS 27 and later: the device pairs with itself.
+        /// Reserved for the future live self-pairing transport; not offered until it is wired.
         case selfPairing
         /// iOS 17.4 to 26.x: one pairing record, created once on a computer.
         case pairingFile
