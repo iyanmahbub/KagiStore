@@ -25,7 +25,7 @@ ADI implementation and the same non-empty compatibility group. An unsigned
 catalog, a user-entered label, or a server response cannot establish compatibility.
 
 **Production trust root:** KagiStore pins Ed25519 key ID
-`kagistore-anisette-2026-01` in `AnisetteCatalogTrust`. The matching private
+`kagistore-anisette-2026-12` in `AnisetteCatalogTrust`. The matching private
 key is not committed. Release automation reads it only from the
 `ANISETTE_CATALOG_SIGNING_KEY_BASE64` GitHub Actions secret and refuses to sign
 if its public key does not match the app-pinned key. The key fingerprint is
