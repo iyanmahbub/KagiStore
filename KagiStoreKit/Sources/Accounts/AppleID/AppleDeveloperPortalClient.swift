@@ -52,6 +52,14 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
     }
 
+    /// A team is considered selectable only after both read-only inventory
+    /// operations accepted the signed-in account's native portal token.
+    public struct TeamInventory: Sendable, Equatable {
+        public let teamIdentifier: String
+        public let appIDs: [AppID]
+        public let devices: [Device]
+    }
+
     /// Why a portal action did not return what was asked for.
     public enum Failure: Error, LocalizedError, Equatable {
         case noSession
@@ -156,15 +164,33 @@ public struct AppleDeveloperPortalClient: Sendable {
 
     // MARK: - Reads
 
+    /// Verifies a user-supplied team ID by reading both App IDs and devices.
+    /// The QH65B2 client has no verified team-list operation, so KagiStore does
+    /// not fabricate team discovery; an imported signing artifact can provide
+    /// candidates, and this read-only check proves the selected ID is accepted.
+    public func verifyTeamMembership(
+        teamIdentifier: String,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle
+    ) async throws -> TeamInventory {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        let appIDs = try await appIDs(
+            session: session, anisette: anisette, teamIdentifier: team)
+        let devices = try await devices(
+            session: session, anisette: anisette, teamIdentifier: team)
+        return TeamInventory(teamIdentifier: team, appIDs: appIDs, devices: devices)
+    }
+
     /// Every device the team has registered.
     public func devices(
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> [Device] {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let response = try await perform(
             action: "listDevices.action",
-            body: ["teamId": teamIdentifier],
+            body: ["teamId": team],
             session: session,
             anisette: anisette)
         let entries = response["devices"] as? [[String: Any]] ?? []
@@ -187,9 +213,10 @@ public struct AppleDeveloperPortalClient: Sendable {
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> [AppID] {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let response = try await perform(
             action: "listAppIds.action",
-            body: ["teamId": teamIdentifier],
+            body: ["teamId": team],
             session: session,
             anisette: anisette)
         let entries = response["appIds"] as? [[String: Any]] ?? []
@@ -217,6 +244,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> Bool {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let normalizedUDID = Self.normalizedUDID(udid)
         guard Self.isUsableUDID(normalizedUDID) else {
             throw Failure.invalidInput("\"\(udid)\" is not a device UDID the portal will accept.")
@@ -231,7 +259,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         _ = try await perform(
             action: "addDevice.action",
             body: [
-                "teamId": teamIdentifier,
+                "teamId": team,
                 "deviceNumber": normalizedUDID,
                 "name": safeName,
             ],
@@ -249,6 +277,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> AppID {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let normalized = identifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard BundleIdentifierPolicy.isValid(normalized) else {
             throw Failure.invalidInput("\"\(identifier)\" is not a reverse-DNS bundle identifier.")
@@ -267,7 +296,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         let response = try await perform(
             action: "addAppId.action",
             body: [
-                "teamId": teamIdentifier,
+                "teamId": team,
                 "identifier": normalized,
                 "name": Self.portalSafeName(name, fallback: "Sideloaded App"),
             ],
@@ -296,12 +325,13 @@ public struct AppleDeveloperPortalClient: Sendable {
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> Bool {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let normalized = certificateID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else {
             throw Failure.invalidInput("A certificate identifier is required to revoke it.")
         }
         var body: [String: Any] = [
-            "teamId": teamIdentifier,
+            "teamId": team,
             "certificateId": normalized,
         ]
         if let serialNumber, !serialNumber.isEmpty {
@@ -334,6 +364,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String
     ) async throws -> Data {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         let appID = try await registerAppID(
             identifier: bundleIdentifier,
             name: appName,
@@ -343,7 +374,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         let response = try await perform(
             action: "downloadTeamProvisioningProfile.action",
             body: [
-                "teamId": teamIdentifier,
+                "teamId": team,
                 "appIdId": appID.appIDID,
             ],
             session: session,

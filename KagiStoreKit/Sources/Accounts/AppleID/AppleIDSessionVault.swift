@@ -104,8 +104,38 @@ public struct AppleIDSessionVault: Sendable {
         try vault.store(string: identifier.adsid, forKey: Self.activeKey)
     }
 
+    /// The last team explicitly verified against this Apple ID's Developer
+    /// Portal session. Team selection is account-scoped and never shared with
+    /// relay AccountSession records.
+    public func selectedTeamIdentifier(for identifier: AppleIDAccountIdentifier) throws -> String? {
+        do {
+            let stored = try vault.readString(forKey: Self.teamKey(for: identifier))
+            return try AppleDeveloperTeamIdentifier(stored).rawValue
+        } catch VaultError.notFound {
+            return nil
+        }
+    }
+
+    public func setSelectedTeamIdentifier(
+        _ value: String?,
+        for identifier: AppleIDAccountIdentifier
+    ) throws {
+        let key = Self.teamKey(for: identifier)
+        guard let value else {
+            do {
+                try vault.delete(forKey: key)
+            } catch VaultError.notFound {
+                // Clearing an absent team is idempotent.
+            }
+            return
+        }
+        let team = try AppleDeveloperTeamIdentifier(value)
+        try vault.store(string: team.rawValue, forKey: key)
+    }
+
     public func remove(for identifier: AppleIDAccountIdentifier) throws {
         try vault.delete(forKey: Self.key(for: identifier))
+        try setSelectedTeamIdentifier(nil, for: identifier)
         let identifiers =
             (try? vault.readString(forKey: Self.indexKey))
             .map { $0.split(separator: "\n").map(String.init) } ?? []
@@ -128,6 +158,12 @@ public struct AppleIDSessionVault: Sendable {
 
     private static let activeKey = "appleid.native-session.active.v1"
     private static let indexKey = "appleid.native-session.index.v1"
+
+    private static func teamKey(for identifier: AppleIDAccountIdentifier) -> String {
+        let digest = CryptoKit.SHA256.hash(data: Data(("team:" + identifier.adsid).utf8))
+        let suffix = digest.map { String(format: "%02x", $0) }.joined()
+        return "appleid.native-team-selection.\(suffix)"
+    }
 
     private static func key(for identifier: AppleIDAccountIdentifier) -> String {
         let digest = CryptoKit.SHA256.hash(data: Data(identifier.adsid.utf8))

@@ -27,6 +27,28 @@ public struct AppleIDAccountIdentifier: Codable, Equatable, Hashable, Sendable, 
     }
 }
 
+
+/// A Developer Program team identifier supplied by the account owner or
+/// recovered from an imported signing artifact. Apple team IDs are ten
+/// uppercase ASCII letters/digits; this type rejects anything else before it
+/// reaches a portal request or the Keychain.
+public struct AppleDeveloperTeamIdentifier: Codable, Equatable, Hashable, Sendable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init(_ value: String) throws {
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard normalized.count == 10,
+            normalized.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
+        else {
+            throw AppleIDServiceError.invalidInput(
+                "Enter a valid 10-character Apple Developer Team ID.")
+        }
+        rawValue = normalized
+    }
+
+    public var description: String { rawValue }
+}
+
 /// Short-lived GrandSlam identity material. Keep distinct from relay-backed
 /// `AccountSession`; never persist or log these values through that model.
 public struct AppleIDGrandSlamCredentials: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
