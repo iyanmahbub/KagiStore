@@ -4904,6 +4904,7 @@ INSTALL_GUIDE = """
       A pairing record is a credential, not a signing identity. iOS 27 exposes a
       remote-pairing service, but KagiStore's live remote-pairing transport is not connected
       in this build. An imported record does not prove a live device connection.
+      App runtime begins at iOS 17.0+; on-device signing setup begins at iOS 17.4+.
     </p>
     <div class="table-wrap">
       <table class="table">
