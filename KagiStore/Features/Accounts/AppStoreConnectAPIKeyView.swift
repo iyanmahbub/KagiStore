@@ -26,6 +26,8 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var bundleIdentifier = ""
     @State private var bundleDisplayName = ""
     @State private var registeredBundleResourceID: String?
+    @State private var registeredBundleIdentifier: String?
+    @State private var remoteBundleIDs: [AppStoreConnectBundleID] = []
     @State private var isRegisteringBundleID = false
     @State private var isEnablingAppGroups = false
     @State private var appGroupsEnabled = false
@@ -112,6 +114,19 @@ struct AppStoreConnectAPIKeyView: View {
                 }
                 .disabled(!canUseSavedAPIKey || isRegisteringBundleID || bundleIdentifier.isEmpty || bundleDisplayName.isEmpty)
 
+                if !remoteBundleIDs.isEmpty {
+                    Picker("Registered App ID", selection: $registeredBundleResourceID) {
+                        Text("Choose an App ID").tag(String?.none)
+                        ForEach(remoteBundleIDs) { bundle in
+                            Text(bundle.identifier).tag(Optional(bundle.resourceID))
+                        }
+                    }
+                    .onChange(of: registeredBundleResourceID) { _, resourceID in
+                        registeredBundleIdentifier = remoteBundleIDs.first {
+                            $0.resourceID == resourceID
+                        }?.identifier
+                    }
+                }
                 if let registeredBundleResourceID {
                     Label("App ID resource: \(registeredBundleResourceID)", systemImage: "checkmark.seal")
                         .font(.footnote)
@@ -474,6 +489,7 @@ struct AppStoreConnectAPIKeyView: View {
             bundleIdentifier = bundle.identifier
             bundleDisplayName = bundle.name
             registeredBundleResourceID = bundle.resourceID
+            registeredBundleIdentifier = bundle.identifier
             appGroupsEnabled = false
             identifierStatus = "Ready: \(bundle.identifier) is registered with Apple."
         } catch {
@@ -507,11 +523,17 @@ struct AppStoreConnectAPIKeyView: View {
             async let distribution = api.certificates(certificateType: .iOSDistribution)
             async let devices = api.devices(limit: 200)
             async let profiles = api.profiles(profileType: selectedProfileType, limit: 200)
-            let (devCertificates, distCertificates, loadedDevices, loadedProfiles) =
-                try await (development, distribution, devices, profiles)
+            async let bundleIDs = api.bundleIdentifiers(limit: 200)
+            let (devCertificates, distCertificates, loadedDevices, loadedProfiles, loadedBundleIDs) =
+                try await (development, distribution, devices, profiles, bundleIDs)
             remoteCertificates = devCertificates + distCertificates
             remoteDevices = loadedDevices
             remoteProfiles = loadedProfiles
+            remoteBundleIDs = loadedBundleIDs
+            if let selected = registeredBundleResourceID,
+                let matching = loadedBundleIDs.first(where: { $0.resourceID == selected }) {
+                registeredBundleIdentifier = matching.identifier
+            }
             selectedProfileCertificateIDs = Set(
                 selectedProfileCertificateIDs.filter { id in
                     remoteCertificates.contains(where: { $0.resourceID == id })
@@ -529,6 +551,7 @@ struct AppStoreConnectAPIKeyView: View {
     @MainActor
     private func createRemoteProfile() async {
         guard let registeredBundleResourceID,
+            let registeredBundleIdentifier,
             let session = signingStore.nativeAppleSession,
             let team = signingStore.nativeAppleTeamIdentifier(for: session)
         else {
@@ -551,11 +574,15 @@ struct AppStoreConnectAPIKeyView: View {
             let selectedDevices = remoteDevices.filter {
                 selectedProfileDeviceIDs.contains($0.id)
             }
+            let isWildcard = registeredBundleIdentifier.hasSuffix(".*")
+            guard isWildcard || registeredBundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame else {
+                throw AppStoreConnectAPIError.invalidBundleIdentifier
+            }
             let request = ProfileProvisioner.ProfileRequest(
                 bundleIdentifier: bundleIdentifier,
                 displayName: profileName,
                 deviceUDIDs: selectedDevices.map(\.udid),
-                wildcard: false)
+                wildcard: isWildcard)
             let profile = try await ProfileProvisioner.request(
                 request,
                 api: api,
@@ -618,6 +645,8 @@ struct AppStoreConnectAPIKeyView: View {
             savedKeyID = nil
             privateKeyPEM = ""
             registeredBundleResourceID = nil
+            registeredBundleIdentifier = nil
+            remoteBundleIDs = []
             appGroupsEnabled = false
             identifierStatus = nil
             status = "The API key was removed from this device."
