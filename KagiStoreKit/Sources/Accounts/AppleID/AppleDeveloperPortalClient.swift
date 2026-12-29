@@ -266,7 +266,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             body: ["teamId": team],
             session: session,
             anisette: anisette)
-        let entries = response["devices"] as? [[String: Any]] ?? []
+        guard let entries = response["devices"] as? [[String: Any]] else {
+            throw Failure.malformed("the device inventory contained no devices array")
+        }
         return entries.compactMap { entry in
             guard let udid = entry["deviceNumber"] as? String, !udid.isEmpty else { return nil }
             return Device(
@@ -292,7 +294,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             body: ["teamId": team],
             session: session,
             anisette: anisette)
-        let entries = response["appIds"] as? [[String: Any]] ?? []
+        guard let entries = response["appIds"] as? [[String: Any]] else {
+            throw Failure.malformed("the App ID inventory contained no appIds array")
+        }
         return entries.compactMap { entry in
             guard let identifier = entry["identifier"] as? String else { return nil }
             return AppID(
@@ -357,7 +361,9 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
         let existing = try await appIDs(
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
-        if let match = existing.first(where: { $0.identifier == normalized }) { return match }
+        if let match = existing.first(where: {
+            $0.identifier.caseInsensitiveCompare(normalized) == .orderedSame
+        }) { return match }
 
         // The local ledger is only a lower-bound estimate: it cannot see App
         // IDs created on another device, and this session does not expose a
