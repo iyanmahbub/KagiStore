@@ -194,6 +194,26 @@ public enum CertificateIssuer {
 
     // MARK: - PKCS#10
 
+    /// Wraps Security.framework's raw uncompressed P-256 public point in
+    /// the SubjectPublicKeyInfo structure required by PKCS#10.
+    static func subjectPublicKeyInfo(publicKeyBytes: Data) -> Data {
+        var algorithm = DERBuilder()
+        algorithm.appendOID("1.2.840.10045.2.1") // id-ecPublicKey
+        algorithm.appendOID("1.2.840.10045.3.1.7") // prime256v1
+        var algorithmSequence = DERBuilder()
+        algorithmSequence.appendTLV(tag: 0x30, content: algorithm.data)
+
+        var publicKeyBits = Data([0])
+        publicKeyBits.append(publicKeyBytes)
+        var subjectPublicKeyInfo = DERBuilder()
+        subjectPublicKeyInfo.appendTLV(tag: 0x30, content: algorithmSequence.data)
+        subjectPublicKeyInfo.appendTLV(tag: 0x03, content: publicKeyBits)
+
+        var wrapped = DERBuilder()
+        wrapped.appendTLV(tag: 0x30, content: subjectPublicKeyInfo.data)
+        return wrapped.data
+    }
+
     /// Builds the `certificationRequestInfo` SEQUENCE: version, subject
     /// (CN + OU), subject public key, and an empty attribute set — the
     /// structure every portal accepts in a signing request.
