@@ -287,45 +287,44 @@ struct CertificatesView: View {
 
     @ViewBuilder
     private var content: some View {
-        if signingStore.identities.isEmpty && signingStore.profiles.isEmpty {
-            EmptyStateView(
-                icon: "lock.shield",
-                title: "No certificates yet",
-                message:
-                    "Import a .p12 certificate and its provisioning profile, or sign in with an Apple ID to let KagiStore obtain them for you."
-            )
-        } else {
-            ScrollView {
-                LazyVStack(spacing: 14) {
-                    if let notice = signingStore.importNotice {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(Theme.warning)
-                            Text(notice)
-                                .font(.footnote)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Button {
-                                signingStore.importNotice = nil
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .cardStyle()
-                    }
-                    topActions
-                    lifecycleOverview
-                    accountSection
-                    identitiesSection
-                    appIDQuotaCard
-                    handoffSection
-                    profilesSection
+        ScrollView {
+            LazyVStack(spacing: 14) {
+                if signingStore.identities.isEmpty && signingStore.profiles.isEmpty {
+                    EmptyStateView(
+                        icon: "lock.shield",
+                        title: "No certificates yet",
+                        message:
+                            "Import a .p12 certificate and its provisioning profile, or sign in with an Apple ID to let KagiStore obtain them for you."
+                    )
                 }
-                .padding()
+                if let notice = signingStore.importNotice {
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.warning)
+                        Text(notice)
+                            .font(.footnote)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button {
+                            signingStore.importNotice = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .cardStyle()
+                }
+                topActions
+                lifecycleOverview
+                accountSection
+                identitiesSection
+                appIDQuotaCard
+                handoffSection
+                profilesSection
             }
+            .padding()
         }
     }
 
