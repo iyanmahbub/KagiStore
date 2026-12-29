@@ -26,11 +26,12 @@ public struct LiveContainerBridge: Sendable, Equatable {
 
         public var id: String { scheme }
 
-        public static let allCases: [Variant] = [
-            Variant(name: "LiveContainer", scheme: "livecontainer", bundleIdentifier: nil),
-            Variant(name: "LiveContainer2", scheme: "livecontainer2", bundleIdentifier: nil),
-            Variant(name: "LiveContainer3", scheme: "livecontainer3", bundleIdentifier: nil),
-        ]
+        public static let v1 = Variant(name: "LiveContainer", scheme: "livecontainer")
+        public static let v2 = Variant(name: "LiveContainer2", scheme: "livecontainer2")
+        public static let v3 = Variant(name: "LiveContainer3", scheme: "livecontainer3")
+
+        /// Newest installed container first, matching the installer's guest inventory.
+        public static let allCases: [Variant] = [v3, v2, v1]
 
         public init(name: String, scheme: String, bundleIdentifier: String? = nil) {
             self.name = name
@@ -55,13 +56,32 @@ public struct LiveContainerBridge: Sendable, Equatable {
 
         /// The URL the container app is opened with.
         public var url: URL? {
-            guard let scheme = variant.scheme.addingPercentEncoding(
-                withAllowedCharacters: .urlQueryAllowed)
+            guard Self.isSupportedArchiveURL(archiveURL),
+                Self.isValidScheme(callbackScheme)
             else { return nil }
-            let target =
-                archiveURL.absoluteString.addingPercentEncoding(
-                    withAllowedCharacters: .urlQueryAllowed) ?? archiveURL.absoluteString
-            return URL(string: "\(scheme)://install?url=\(target)&callback=\(callbackScheme)")
+            var components = URLComponents()
+            components.scheme = variant.scheme
+            components.host = "install"
+            components.queryItems = [
+                URLQueryItem(name: "url", value: archiveURL.absoluteString),
+                URLQueryItem(name: "callback", value: callbackScheme),
+            ]
+            return components.url
+        }
+
+        private static func isSupportedArchiveURL(_ url: URL) -> Bool {
+            if url.isFileURL { return true }
+            guard url.scheme?.lowercased() == "https",
+                let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            else { return false }
+            return components.host?.isEmpty == false
+                && components.user == nil && components.password == nil
+        }
+
+        private static func isValidScheme(_ value: String) -> Bool {
+            let allowed = CharacterSet(charactersIn:
+                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+            return !value.isEmpty && value.unicodeScalars.allSatisfy(allowed.contains)
         }
     }
 
