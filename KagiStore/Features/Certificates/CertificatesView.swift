@@ -597,7 +597,7 @@ struct CertificatesView: View {
                         Button {
                             if let request = signingStore.pendingCertificateRequest {
                                 exportedCertificateRequest = ExportedCertificateRequestDocument(
-                                    data: request.csrDER)
+                                    data: CertificateIssuer.pemEncodedRequest(request))
                             }
                         } label: {
                             Label("Export CSR again", systemImage: "square.and.arrow.up")
