@@ -9,6 +9,12 @@ import Foundation
 #if canImport(Network)
 import Network
 
+/// Transport requested from the device when creating a tunnel listener.
+public enum RemotePairingTunnelTransportProtocol: String, Sendable, Equatable {
+    case tcp
+    case quic
+}
+
 /// Validated metadata returned by the authenticated createListener response.
 /// The public key is retained as DER bytes for the tunnel security layer.
 public struct RemotePairingTunnelListenerResponse: Equatable, Sendable {
@@ -48,13 +54,18 @@ public final class RemotePairingTunnelListenerNegotiator: @unchecked Sendable {
 
     private let lock = NSLock()
     private let channel: RemotePairingTCPControlChannel
+    private let transportProtocolType: RemotePairingTunnelTransportProtocol
     private var storedState: State = .idle
     private var storedListenerResponse: RemotePairingTunnelListenerResponse?
     private var completion: Completion?
     private var timeoutWorkItem: DispatchWorkItem?
 
-    public init(channel: RemotePairingTCPControlChannel) {
+    public init(
+        channel: RemotePairingTCPControlChannel,
+        transportProtocolType: RemotePairingTunnelTransportProtocol = .tcp
+    ) {
         self.channel = channel
+        self.transportProtocolType = transportProtocolType
     }
 
     public var listenerResponse: RemotePairingTunnelListenerResponse? {
@@ -104,7 +115,9 @@ public final class RemotePairingTunnelListenerNegotiator: @unchecked Sendable {
 
         do {
             try channel.enableEncryptedStream(after: pairVerifySession)
-            let payload = try Self.makeCreateListenerRequest(sharedSecret: sharedSecret)
+            let payload = try Self.makeCreateListenerRequest(
+                sharedSecret: sharedSecret,
+                transportProtocolType: transportProtocolType)
             channel.sendEncryptedRequest(jsonPayload: payload) { [weak self] result in
                 guard let self else { return }
                 switch result {
@@ -142,7 +155,10 @@ public final class RemotePairingTunnelListenerNegotiator: @unchecked Sendable {
 
     /// Exact raw-socket RPPairing request shape. The key is the original
     /// Pair-Verify X25519 shared secret, not either derived directional AEAD key.
-    public static func makeCreateListenerRequest(sharedSecret: Data) throws -> Data {
+    public static func makeCreateListenerRequest(
+        sharedSecret: Data,
+        transportProtocolType: RemotePairingTunnelTransportProtocol = .tcp
+    ) throws -> Data {
         guard sharedSecret.count == 32 else {
             throw NegotiationError.invalidPairVerifySession
         }
@@ -151,7 +167,7 @@ public final class RemotePairingTunnelListenerNegotiator: @unchecked Sendable {
                 "_0": [
                     "createListener": [
                         "key": sharedSecret.base64EncodedString(),
-                        "transportProtocolType": "tcp",
+                        "transportProtocolType": transportProtocolType.rawValue,
                     ]
                 ]
             ]
