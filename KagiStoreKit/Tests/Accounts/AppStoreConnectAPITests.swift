@@ -221,6 +221,104 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertTrue(transport.requests.isEmpty)
     }
 
+    func testProfileInventoryDecodesMetadataAndCMSContent() async throws {
+        let payload = Data([0x30, 0x03, 0x02, 0x01, 0x01])
+        let encoded = payload.base64EncodedString()
+        let response = Data(
+            """
+            {"data":[{"id":"profile-1","type":"profiles","attributes":{"name":"Development","profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE","expirationDate":"2027-01-02T03:04:05Z","profileContent":"\(encoded)"}}]}
+            """.utf8)
+        let transport = StubASCTransport(responses: [(200, response)])
+        let api = try makeAPI(transport: transport)
+        let profiles = try await api.profiles(profileType: .iOSDevelopment)
+        XCTAssertEqual(profiles.count, 1)
+        XCTAssertEqual(profiles[0].resourceID, "profile-1")
+        XCTAssertEqual(profiles[0].profileType, .iOSDevelopment)
+        XCTAssertEqual(profiles[0].profileState, "ACTIVE")
+        XCTAssertEqual(profiles[0].profileContent, payload)
+        XCTAssertTrue(transport.requests[0].url?.absoluteString.contains("filter%5BprofileType%5D=IOS_APP_DEVELOPMENT") == true
+            || transport.requests[0].url?.absoluteString.contains("filter[profileType]=IOS_APP_DEVELOPMENT") == true)
+    }
+
+    func testDevelopmentProfileCreationRequiresExplicitDeviceSetAndSendsRelationships() async throws {
+        let response = Data(
+            #"{"data":{"id":"profile-2","type":"profiles","attributes":{"name":"QA Development","profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE"}}}"#.utf8)
+        let transport = StubASCTransport(responses: [(201, response)])
+        let api = try makeAPI(transport: transport)
+        let profile = try await api.createProfile(
+            name: "QA Development",
+            profileType: .iOSDevelopment,
+            bundleIDResourceID: "bundle-7",
+            certificateResourceIDs: ["certificate-3"],
+            deviceResourceIDs: ["device-9"])
+        XCTAssertEqual(profile.resourceID, "profile-2")
+        let request = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.url?.path, "/v1/profiles")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+        let data = try XCTUnwrap(root["data"] as? [String: Any])
+        XCTAssertEqual(data["type"] as? String, "profiles")
+        let attributes = try XCTUnwrap(data["attributes"] as? [String: String])
+        XCTAssertEqual(attributes["profileType"], "IOS_APP_DEVELOPMENT")
+        let relationships = try XCTUnwrap(data["relationships"] as? [String: Any])
+        let deviceRelationship = try XCTUnwrap(relationships["devices"] as? [String: Any])
+        let deviceRows = try XCTUnwrap(deviceRelationship["data"] as? [[String: String]])
+        XCTAssertEqual(deviceRows.first?["id"], "device-9")
+    }
+
+    func testAdHocProfileRejectsMissingDevicesAndStoreProfileRejectsDeviceSubset() async throws {
+        let transport = StubASCTransport(responses: [])
+        let api = try makeAPI(transport: transport)
+        do {
+            _ = try await api.createProfile(
+                name: "Missing devices", profileType: .iOSAdHoc,
+                bundleIDResourceID: "bundle-7",
+                certificateResourceIDs: ["certificate-3"])
+            XCTFail("Ad Hoc profiles must name their device set")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidProfile)
+        }
+        do {
+            _ = try await api.createProfile(
+                name: "Store with devices", profileType: .iOSAppStore,
+                bundleIDResourceID: "bundle-7",
+                certificateResourceIDs: ["certificate-3"],
+                deviceResourceIDs: ["device-9"])
+            XCTFail("App Store profiles cannot carry a device subset")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidProfile)
+        }
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testProfileDeletionUsesExactResourceEndpoint() async throws {
+        let transport = StubASCTransport(responses: [(204, Data())])
+        let api = try makeAPI(transport: transport)
+        try await api.deleteProfile(resourceID: "profile-42")
+        XCTAssertEqual(transport.requests.first?.httpMethod, "DELETE")
+        XCTAssertEqual(transport.requests.first?.url?.path, "/v1/profiles/profile-42")
+    }
+
+    func testProfileResourceAndPayloadValidationFailClosed() async throws {
+        let malformed = Data(
+            #"{"data":[{"id":"profile-1","type":"profiles","attributes":{"name":"Bad","profileType":"UNKNOWN","profileState":"ACTIVE"}}]}"#.utf8)
+        let transport = StubASCTransport(responses: [(200, malformed)])
+        let api = try makeAPI(transport: transport)
+        do {
+            _ = try await api.profiles()
+            XCTFail("Unknown profile types must not be silently accepted")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .malformedResponse)
+        }
+        do {
+            try await api.deleteProfile(resourceID: "../invalid")
+            XCTFail("Unsafe profile resource IDs must be rejected")
+        } catch let error as AppStoreConnectAPIError {
+            XCTAssertEqual(error, .invalidResourceIdentifier)
+        }
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     func testAPIPropagatesAuthorizationFailureWithoutLeakingResponseBody() async throws {
         let transport = StubASCTransport(responses: [(403, Data(#"{"errors":[{"title":"Not authorized"}]}"#.utf8))])
         let api = try makeAPI(transport: transport)
