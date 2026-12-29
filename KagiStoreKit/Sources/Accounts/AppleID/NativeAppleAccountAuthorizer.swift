@@ -90,6 +90,13 @@ public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, Cus
     /// replaced with a guessed lifetime.
     public let expiresAt: Date?
 
+    /// Expiry is authoritative only when Apple returned a parseable JWT exp
+    /// claim. A nil value means unknown, not a guessed lifetime.
+    public func isExpired(at date: Date = .now) -> Bool {
+        guard let expiresAt else { return false }
+        return expiresAt <= date
+    }
+
     public init(
         accountIdentifier: AppleIDAccountIdentifier,
         developerToken: String,

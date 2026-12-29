@@ -1089,6 +1089,10 @@ final class SigningStore: ObservableObject {
         session: AppleIDNativeSession,
         _ operation: (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
+        guard !session.portalCredentials.isExpired() else {
+            markAppleSessionExpired(session)
+            throw AppleDeveloperPortalClient.Failure.sessionExpired
+        }
         do {
             let result = try await runPortalAction(session: session, operation)
             serviceBusyUntil = nil

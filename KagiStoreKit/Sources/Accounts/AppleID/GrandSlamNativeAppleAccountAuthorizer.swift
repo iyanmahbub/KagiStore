@@ -449,12 +449,17 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         Data(HMAC<CryptoKit.SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
     }
 
-    private static func expiration(from token: String) -> Date? {
-        let components = token.split(separator: ".")
-        guard components.count == 3,
-            let data = Data(base64Encoded: String(components[1]), options: .ignoreUnknownCharacters),
+    static func expiration(from token: String) -> Date? {
+        let components = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count == 3, components[1].utf8.count <= 65_536 else { return nil }
+        var payload = String(components[1])
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
             let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let epoch = claims["exp"] as? TimeInterval
+            let epoch = claims["exp"] as? TimeInterval,
+            epoch.isFinite, epoch > 0
         else { return nil }
         return Date(timeIntervalSince1970: epoch)
     }

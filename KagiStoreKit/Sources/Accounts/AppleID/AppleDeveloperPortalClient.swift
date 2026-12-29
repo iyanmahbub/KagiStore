@@ -397,6 +397,9 @@ public struct AppleDeveloperPortalClient: Sendable {
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
     ) async throws -> [String: Any] {
+        guard !session.portalCredentials.isExpired() else {
+            throw Failure.sessionExpired
+        }
         guard let url = URL(
             string: "/services/QH65B2/ios/\(action)?clientId=\(Self.clientIdentifier)",
             relativeTo: Self.baseURL)
