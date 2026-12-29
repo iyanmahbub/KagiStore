@@ -34,7 +34,7 @@ public enum AnisetteCatalogTrust {
         for (keyID, encoded) in raw {
             guard !keyID.isEmpty,
                 keyID.utf8.count <= 64,
-                keyID.unicodeScalars.allSatisfy({ $0.isASCII && !$0.properties.isWhitespace }),
+                keyID.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7E }),
                 let key = Data(base64Encoded: encoded, options: []),
                 key.count == 32
             else { return [:] }
