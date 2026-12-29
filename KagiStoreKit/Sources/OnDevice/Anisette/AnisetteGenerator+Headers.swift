@@ -40,8 +40,6 @@ extension AnisetteGenerator {
             }
             attemptedCandidate = true
             do {
-                let candidateKey = AnisetteServerCatalog.canonicalServerURL(candidate.absoluteString)?.absoluteString
-                    ?? candidate.absoluteString
                 let candidateRecord = AnisetteIdentityRecordSelection.record(
                     for: candidate,
                     from: existingRecordsByServer,
