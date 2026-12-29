@@ -98,21 +98,29 @@ public struct VerifiedAnisetteCatalog: Sendable, Equatable {
         self.servers = servers
     }
 
-    public func compatibilityGroup(for endpoint: URL) -> String? {
+    public func serverMetadata(for endpoint: URL) -> AnisetteCatalogPayload.Server? {
         guard let canonical = AnisetteServerURL.validatedServerURL(endpoint.absoluteString)?
             .absoluteString
         else { return nil }
         return servers.first { server in
             AnisetteServerURL.validatedServerURL(server.url)?.absoluteString == canonical
-        }?.compatibilityGroup
+        }
+    }
+
+    public func compatibilityGroup(for endpoint: URL) -> String? {
+        serverMetadata(for: endpoint)?.compatibilityGroup
     }
 
     public func canReuseIdentity(from source: URL, to target: URL) -> Bool {
-        AnisetteServerCatalog.canReuseIdentity(
+        guard let sourceMetadata = serverMetadata(for: source),
+            let targetMetadata = serverMetadata(for: target),
+            sourceMetadata.adiImplementation == targetMetadata.adiImplementation
+        else { return false }
+        return AnisetteServerCatalog.canReuseIdentity(
             from: source,
             to: target,
-            sourceCompatibilityGroup: compatibilityGroup(for: source),
-            targetCompatibilityGroup: compatibilityGroup(for: target)
+            sourceCompatibilityGroup: sourceMetadata.compatibilityGroup,
+            targetCompatibilityGroup: targetMetadata.compatibilityGroup
         )
     }
 }

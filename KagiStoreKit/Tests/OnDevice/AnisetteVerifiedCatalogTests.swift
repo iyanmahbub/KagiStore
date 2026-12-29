@@ -139,6 +139,25 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         let one = try XCTUnwrap(URL(string: "https://one.example.test"))
         let two = try XCTUnwrap(URL(string: "https://two.example.test"))
         XCTAssertTrue(verified.canReuseIdentity(from: one, to: two))
+
+        let differentImplementation = [
+            AnisetteCatalogPayload.Server(
+                id: "one", url: "https://one.example.test", protocolVersion: "v3",
+                adiImplementation: "mac-adi-v3", compatibilityGroup: "shared-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"]),
+            AnisetteCatalogPayload.Server(
+                id: "two", url: "https://two.example.test", protocolVersion: "v3",
+                adiImplementation: "other-adi-v3", compatibilityGroup: "shared-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"])
+        ]
+        let (differentCatalog, differentKey) = try makeSignedCatalog(
+            servers: differentImplementation,
+            generatedAt: now.addingTimeInterval(-10),
+            expiresAt: now.addingTimeInterval(3_600))
+        let verifiedDifferent = try XCTUnwrap(AnisetteCatalogVerifier.verify(
+            differentCatalog, trustedPublicKeys: ["test-root": differentKey], now: now))
+        XCTAssertFalse(verifiedDifferent.canReuseIdentity(from: one, to: two))
+
         XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
             from: one, to: two,
             sourceCompatibilityGroup: nil,
