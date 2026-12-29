@@ -582,6 +582,21 @@ public struct AppStoreConnectAPI: Sendable {
         return try items.map(Self.decodeProfile)
     }
 
+    /// Reads one profile and requests the CMS payload explicitly.
+    public func profile(resourceID: String) async throws -> AppStoreConnectProfile {
+        guard Self.isSafeResourceIdentifier(resourceID) else {
+            throw AppStoreConnectAPIError.invalidResourceIdentifier
+        }
+        let data = try await request(
+            path: "/v1/profiles/\(resourceID)",
+            query: [("fields[profiles]", "name,platform,profileType,profileState,profileContent,uuid,createdDate,expirationDate")],
+            method: "GET")
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let item = root["data"] as? [String: Any]
+        else { throw AppStoreConnectAPIError.malformedResponse }
+        return try Self.decodeProfile(item)
+    }
+
     /// Creates a profile using explicit App ID, certificate and (where
     /// required) device resource IDs. It never silently chooses a device set.
     @discardableResult
