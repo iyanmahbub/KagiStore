@@ -41,6 +41,7 @@ struct CertificatesView: View {
     @State private var profileBundleIdentifier = ""
     @State private var isProvisioningProfile = false
     @State private var isRegisteringAppID = false
+    @State private var pendingPortalAppIDRemoval: AppleDeveloperPortalClient.AppID?
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -282,6 +283,32 @@ struct CertificatesView: View {
                 }
             } message: {
                 Text("Signing jobs that selected this profile will be revalidated and blocked until a compatible profile is selected.")
+            }
+            .confirmationDialog(
+                "Delete this App ID from Apple?",
+                isPresented: Binding(
+                    get: { pendingPortalAppIDRemoval != nil },
+                    set: { if !$0 { pendingPortalAppIDRemoval = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("Delete App ID", role: .destructive) {
+                    guard let appID = pendingPortalAppIDRemoval,
+                        let teamIdentifier = portalTeamIdentifier
+                    else {
+                        pendingPortalAppIDRemoval = nil
+                        return
+                    }
+                    Task {
+                        _ = await signingStore.deletePortalAppID(
+                            appID, teamIdentifier: teamIdentifier)
+                    }
+                    pendingPortalAppIDRemoval = nil
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingPortalAppIDRemoval = nil
+                }
+            } message: {
+                Text("Apple will remove \(pendingPortalAppIDRemoval?.identifier ?? "this bundle identifier"). Existing profiles that depend on it may stop working. This cannot be undone here.")
             }
         }
     }
@@ -549,14 +576,26 @@ struct CertificatesView: View {
                     Text("Registered App IDs")
                         .font(.caption.weight(.semibold))
                     ForEach(signingStore.portalAppIDs) { appID in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(appID.name)
-                                .font(.caption)
-                                .lineLimit(1)
-                            Text(appID.identifier)
-                                .font(.caption2.monospaced())
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(appID.name)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                Text(appID.identifier)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                            Spacer(minLength: 4)
+                            Button(role: .destructive) {
+                                pendingPortalAppIDRemoval = appID
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(signingStore.isRefreshingPortalUsage)
+                            .accessibilityLabel("Delete App ID \(appID.identifier)")
                         }
                     }
                 }
