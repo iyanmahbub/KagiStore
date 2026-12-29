@@ -459,7 +459,7 @@ final class SigningStore: ObservableObject {
                 teamIdentifier: record.teamIdentifier,
                 keychainApplicationTag: tag,
                 portalRequestID: record.portalRequestID,
-                submissionAttempted: record.submissionAttempted ?? false)
+                submissionAttempted: record.submissionAttempted ?? (record.portalRequestID != nil))
         } else {
             pendingCertificateRequest = nil
         }
@@ -616,7 +616,9 @@ final class SigningStore: ObservableObject {
         guard !request.csrDER.isEmpty, request.csrDER.count <= 64 * 1_024,
             !request.keychainApplicationTag.isEmpty,
             request.keychainApplicationTag.count <= 256,
-            !request.teamIdentifier.isEmpty
+            !request.teamIdentifier.isEmpty,
+            request.portalRequestID.map({ !$0.isEmpty && $0.count <= 256 }) ?? true,
+            request.portalRequestID == nil || request.submissionAttempted
         else { throw VaultError.unexpectedData }
         let record = StoredPendingCertificateRequest(
             csrDERBase64: request.csrDER.base64EncodedString(),
