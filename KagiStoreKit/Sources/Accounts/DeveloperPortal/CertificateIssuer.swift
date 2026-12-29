@@ -35,18 +35,40 @@ public enum CertificateIssuer {
         /// Opaque Keychain lookup tag for the generated private key. This is
         /// not secret key material and is unique per request.
         public let keychainApplicationTag: Data
+        /// The portal request ID, persisted after Apple accepts the CSR.
+        public let portalRequestID: String?
+        /// True once submission may have reached Apple. If the response was
+        /// lost, retries inspect inventory instead of creating a duplicate CSR.
+        public let submissionAttempted: Bool
         /// Reconstructs a pending request from its non-secret metadata after
         /// relaunch. The private key remains in Keychain under this tag.
         public init(
             csrDER: Data,
             commonName: String,
             teamIdentifier: String,
-            keychainApplicationTag: Data
+            keychainApplicationTag: Data,
+            portalRequestID: String? = nil,
+            submissionAttempted: Bool = false
         ) {
             self.csrDER = csrDER
             self.commonName = commonName
             self.teamIdentifier = teamIdentifier
             self.keychainApplicationTag = keychainApplicationTag
+            self.portalRequestID = portalRequestID
+            self.submissionAttempted = submissionAttempted
+        }
+
+        public func withPortalSubmission(
+            requestID: String?,
+            attempted: Bool
+        ) -> PendingRequest {
+            PendingRequest(
+                csrDER: csrDER,
+                commonName: commonName,
+                teamIdentifier: teamIdentifier,
+                keychainApplicationTag: keychainApplicationTag,
+                portalRequestID: requestID,
+                submissionAttempted: attempted)
         }
     }
 
