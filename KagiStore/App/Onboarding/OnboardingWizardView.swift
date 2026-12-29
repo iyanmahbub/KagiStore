@@ -290,7 +290,7 @@ struct OnboardingWizardView: View {
             if let message = pairingImportMessage ?? pairingStore.errorMessage {
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(pairingStore.errorMessage == nil ? .secondary : .orange)
+                    .foregroundStyle(pairingStore.errorMessage == nil ? Color.secondary : Color.orange)
                     .accessibilityIdentifier("onboarding.pairing-import-result")
             }
         }
