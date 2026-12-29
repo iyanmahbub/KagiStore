@@ -115,6 +115,10 @@ public struct DeviceFacts: Sendable, Hashable {
     public var hasSigningIdentity: Bool?
     /// A valid profile covers the KagiStore bundle identifier and the user confirms its device UDID.
     public var hasMatchingProfile: Bool?
+    /// A usable Apple Distribution identity whose certificate and team match the Ad Hoc profile.
+    public var hasMatchingAdHocIdentity: Bool?
+    /// A trusted IPA and its install manifest are published on an HTTPS host.
+    public var hasAdHocDeliveryReady: Bool?
     /// A pairing record for this device.
     public var hasPairingRecord: Bool?
     /// A device transport KagiStore can address.
@@ -138,6 +142,8 @@ public struct DeviceFacts: Sendable, Hashable {
         hasTestFlightBuildReady: Bool? = nil,
         hasSigningIdentity: Bool? = nil,
         hasMatchingProfile: Bool? = nil,
+        hasMatchingAdHocIdentity: Bool? = nil,
+        hasAdHocDeliveryReady: Bool? = nil,
         hasPairingRecord: Bool? = nil,
         hasDeviceTransport: Bool? = nil
     ) {
@@ -152,6 +158,8 @@ public struct DeviceFacts: Sendable, Hashable {
         self.hasTestFlightBuildReady = hasTestFlightBuildReady
         self.hasSigningIdentity = hasSigningIdentity
         self.hasMatchingProfile = hasMatchingProfile
+        self.hasMatchingAdHocIdentity = hasMatchingAdHocIdentity
+        self.hasAdHocDeliveryReady = hasAdHocDeliveryReady
         self.hasPairingRecord = hasPairingRecord
         self.hasDeviceTransport = hasDeviceTransport
     }
@@ -349,8 +357,14 @@ public enum FirstInstallationEvaluator {
                         "an Apple Developer Program membership",
                         facts.account.map { $0 == .paid }),
                     Requirement(
-                        "an Ad Hoc profile covering this device UDID and bundle identifier",
+                        "a verified Ad Hoc profile covering this device UDID and bundle identifier",
                         facts.hasMatchingProfile),
+                    Requirement(
+                        "an unexpired Apple Distribution identity with a private key authorized by that profile",
+                        facts.hasMatchingAdHocIdentity),
+                    Requirement(
+                        "a trusted IPA and OTA manifest published on an HTTPS host",
+                        facts.hasAdHocDeliveryReady),
                 ])
         case .localOTAServer, .exportIPA, .ipswSignInstall, .liveContainerHost,
             .liveContainerIPAHandoff, .jitEnable, .refreshInstalled, .pairingFileImport,

@@ -87,7 +87,7 @@ struct FirstInstallationSection: View {
                 store.facts.hasMacWithXcode == true && store.facts.account == .paid
             case .paidMembership:
                 store.facts.hasAppleID != false
-            case .adHocProfileReady:
+            case .adHocProfileReady, .adHocDeliveryReady:
                 store.facts.hasComputer == true && store.facts.account == .paid
             }
         }
@@ -209,6 +209,8 @@ struct FirstInstallationSection: View {
             Text("Trusted KagiStore IPA ready: \(yesNoUnknown(store.facts.hasInstallablePackage))")
             Text("Signing identity imported: \(yesNoUnknown(store.facts.hasSigningIdentity))")
             Text("Ad Hoc profile covers this device: \(yesNoUnknown(store.facts.hasMatchingProfile))")
+            Text("Matching Ad Hoc Distribution identity: \(yesNoUnknown(store.facts.hasMatchingAdHocIdentity))")
+            Text("HTTPS IPA and manifest delivery: \(yesNoUnknown(store.facts.hasAdHocDeliveryReady))")
             Text("Pairing record saved: \(yesNoUnknown(store.facts.hasPairingRecord))")
         }
         .font(.caption)

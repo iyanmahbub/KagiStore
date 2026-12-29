@@ -111,7 +111,7 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         let adHocFacts = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: true,
             hasAppleID: true, hasDeveloperMode: false, account: .paid,
-            hasMatchingProfile: true)
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: true, hasAdHocDeliveryReady: true)
         XCTAssertTrue(FirstInstallationEvaluator.assess(.adHocOTA, adHocFacts).isAvailable)
     }
 
@@ -132,22 +132,24 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
     func testAdHocOTARequiresComputerPaidMembershipAndDeviceProfileButNotPairingTransport() {
         let eligible = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: false, account: .paid,
-            hasMatchingProfile: true, hasDeviceTransport: false)
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: true, hasAdHocDeliveryReady: true, hasDeviceTransport: false)
         let assessment = FirstInstallationEvaluator.assess(.adHocOTA, eligible)
         XCTAssertTrue(assessment.isAvailable)
-        XCTAssertEqual(assessment.prerequisites.count, 3)
+        XCTAssertEqual(assessment.prerequisites.count, 5)
         XCTAssertFalse(assessment.prerequisites.contains { $0.localizedCaseInsensitiveContains("transport") })
+        XCTAssertTrue(assessment.prerequisites.contains { $0.localizedCaseInsensitiveContains("distribution identity") })
+        XCTAssertTrue(assessment.prerequisites.contains { $0.localizedCaseInsensitiveContains("HTTPS") })
 
         let freeAccount = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, account: .free,
-            hasMatchingProfile: true)
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: true, hasAdHocDeliveryReady: true)
         guard case .missingPrerequisites = FirstInstallationEvaluator.assess(.adHocOTA, freeAccount).availability else {
             return XCTFail("Ad Hoc distribution requires paid membership")
         }
 
         let noComputer = DeviceFacts(
             iosMajorVersion: 17, hasComputer: false, account: .paid,
-            hasMatchingProfile: true)
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: true, hasAdHocDeliveryReady: true)
         guard case .missingPrerequisites = FirstInstallationEvaluator.assess(.adHocOTA, noComputer).availability else {
             return XCTFail("Ad Hoc packaging and registration require a computer")
         }
@@ -156,7 +158,7 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
     func testWindowsOrLinuxComputerCanUseAdHocButNotXcodeOrTestFlight() {
         let facts = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, hasMacWithXcode: false,
-            account: .paid, hasMatchingProfile: true)
+            account: .paid, hasMatchingProfile: true, hasMatchingAdHocIdentity: true, hasAdHocDeliveryReady: true)
         let outcome = FirstInstallationEvaluator.assess(facts)
         guard case let .installable(assessment) = outcome else {
             return XCTFail("expected the Ad Hoc route on a non-Mac computer")
@@ -168,6 +170,36 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         guard case .missingPrerequisites = FirstInstallationEvaluator.assess(.testFlight, facts).availability else {
             return XCTFail("TestFlight upload requires a Mac with Xcode")
         }
+    }
+
+    func testAdHocOTARejectsMissingMatchingIdentityAndHTTPSDelivery() {
+        let missingIdentity = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: true, account: .paid,
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: false,
+            hasAdHocDeliveryReady: true)
+        guard case let .missingPrerequisites(labels) =
+            FirstInstallationEvaluator.assess(.adHocOTA, missingIdentity).availability
+        else { return XCTFail("a profile without its matching usable distribution identity must be refused") }
+        XCTAssertTrue(labels.contains { $0.localizedCaseInsensitiveContains("distribution identity") })
+
+        let missingDelivery = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: true, account: .paid,
+            hasMatchingProfile: true, hasMatchingAdHocIdentity: true,
+            hasAdHocDeliveryReady: false)
+        guard case let .missingPrerequisites(deliveryLabels) =
+            FirstInstallationEvaluator.assess(.adHocOTA, missingDelivery).availability
+        else { return XCTFail("Ad Hoc OTA must not be offered without HTTPS package and manifest delivery") }
+        XCTAssertTrue(deliveryLabels.contains { $0.localizedCaseInsensitiveContains("HTTPS") })
+    }
+
+    func testAdHocOTAUnknownIdentityAndDeliveryRemainUndetermined() {
+        let facts = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: true, account: .paid,
+            hasMatchingProfile: true)
+        guard case let .undetermined(labels) =
+            FirstInstallationEvaluator.assess(.adHocOTA, facts).availability
+        else { return XCTFail("unverified identity and delivery readiness must remain unknown") }
+        XCTAssertEqual(labels.count, 2)
     }
 
     func testMaintenanceRoutesAreNeverFirstInstallations() {

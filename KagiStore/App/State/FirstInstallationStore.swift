@@ -76,6 +76,7 @@ final class FirstInstallationStore: ObservableObject {
     static let appleIDAnswerKey = "first-installation.apple-id-available"
     static let paidMembershipAnswerKey = "first-installation.paid-membership"
     static let adHocProfileAnswerKey = "first-installation.adhoc-profile-includes-device"
+    static let adHocDeliveryAnswerKey = "first-installation.adhoc-https-delivery-ready"
 
     private let signing: SigningStore
     private let pairing: PairingStore
@@ -182,6 +183,7 @@ final class FirstInstallationStore: ObservableObject {
         case appleIDAvailable
         case paidMembership
         case adHocProfileReady
+        case adHocDeliveryReady
 
         var id: String { rawValue }
 
@@ -205,6 +207,8 @@ final class FirstInstallationStore: ObservableObject {
                 "Is that Apple ID enrolled in the paid Apple Developer Program?"
             case .adHocProfileReady:
                 "Does the imported Ad Hoc profile include this iPhone's UDID and the KagiStore bundle ID?"
+            case .adHocDeliveryReady:
+                "Are the trusted KagiStore IPA and its OTA manifest published on an HTTPS host?"
             }
         }
 
@@ -227,7 +231,9 @@ final class FirstInstallationStore: ObservableObject {
             case .paidMembership:
                 "A signed-in Apple ID does not prove paid membership; the tier is answered explicitly, not inferred."
             case .adHocProfileReady:
-                "KagiStore can verify the profile signature and bundle ID, but cannot infer this iPhone's UDID without a device transport. Check the profile's device list before answering yes."
+                "KagiStore verifies the profile signature, Ad Hoc distribution type, bundle ID and matching Apple Distribution identity. It cannot infer this iPhone's UDID without a device transport; check the device list before answering yes."
+            case .adHocDeliveryReady:
+                "Not inferred from a local file. Answer yes only after the trusted IPA and manifest are both reachable over HTTPS and the manifest points to that exact IPA."
             }
         }
     }
@@ -251,6 +257,7 @@ final class FirstInstallationStore: ObservableObject {
         case .appleIDAvailable: Self.appleIDAnswerKey
         case .paidMembership: Self.paidMembershipAnswerKey
         case .adHocProfileReady: Self.adHocProfileAnswerKey
+        case .adHocDeliveryReady: Self.adHocDeliveryAnswerKey
         }
     }
 
@@ -290,14 +297,42 @@ final class FirstInstallationStore: ObservableObject {
             account = nil
         }
 
-        let hasBundleProfile = signing.profiles.contains {
-            $0.isValid() && $0.covers(bundleIdentifier: "app.kagistore.ios")
-                && ($0.provisionedDevices?.isEmpty == false)
-        }
         let profileDeviceConfirmed: Bool? = defaults.object(forKey: adHocProfileAnswerKey) == nil
             ? nil
             : defaults.bool(forKey: adHocProfileAnswerKey)
-        let matchingProfile = hasBundleProfile ? profileDeviceConfirmed : false
+        let eligibleAdHocProfiles = signing.profiles.filter { profile in
+            let platforms = profile.entitlements["platforms"] as? [String]
+            return profile.isValid()
+                && profile.covers(bundleIdentifier: "app.kagistore.ios")
+                && profile.entitlements["get-task-allow"] as? Bool == false
+                && profile.provisionsAllDevices == false
+                && profile.provisionedDevices?.isEmpty == false
+                && (platforms == nil || platforms?.contains(where: {
+                    $0.caseInsensitiveCompare("iOS") == .orderedSame
+                }) == true)
+        }
+        let matchingDistributionIdentity = eligibleAdHocProfiles.contains { profile in
+            signing.identities.contains { identity in
+                guard identity.certificateKeyMatchVerified,
+                    case .available = identity.signingKeyStatus,
+                    (identity.commonName?.hasPrefix("Apple Distribution:") == true
+                        || identity.commonName?.hasPrefix("iPhone Distribution:") == true),
+                    let notBefore = identity.notBefore,
+                    let notAfter = identity.notAfter,
+                    notBefore <= Date(), notAfter > Date(),
+                    let team = identity.teamIdentifier,
+                    profile.matches(teamIdentifier: team),
+                    profile.developerCertificates.contains(identity.certificateDER)
+                else { return false }
+                return signing.revocation[identity.stableReference]?
+                    .isFreshVerifiedRevoked(for: identity.certificateDER) != true
+            }
+        }
+        let matchingProfile = eligibleAdHocProfiles.isEmpty ? false : profileDeviceConfirmed
+
+        let adHocDelivery: Bool? = defaults.object(forKey: adHocDeliveryAnswerKey) == nil
+            ? nil
+            : defaults.bool(forKey: adHocDeliveryAnswerKey)
 
         return DeviceFacts(
             iosMajorVersion: version,
@@ -317,6 +352,8 @@ final class FirstInstallationStore: ObservableObject {
                 : defaults.bool(forKey: testFlightBuildAnswerKey),
             hasSigningIdentity: !signing.identities.isEmpty,
             hasMatchingProfile: matchingProfile,
+            hasMatchingAdHocIdentity: eligibleAdHocProfiles.isEmpty ? false : matchingDistributionIdentity,
+            hasAdHocDeliveryReady: adHocDelivery,
             hasPairingRecord: !pairing.records.isEmpty,
             // A transport is established per installation attempt, so no static fact here
             // claims one exists.
