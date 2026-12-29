@@ -6,9 +6,9 @@
 //
 import Foundation
 
-/// Generates Anisette v3 headers only for an explicitly supplied, validated
-/// user endpoint and stores the resulting machine provisioning state in the
-/// credential vault. It never discovers or selects a third-party server.
+/// Generates Anisette v3 headers from a user-configured endpoint or the
+/// user's saved endpoint pool. Each endpoint has its own credential-vault
+/// identity unless a verified compatibility declaration is available.
 public struct ProvisionedAnisetteProvider: AnisetteProvider {
     private let serverURL: URL?
     private let vault: CredentialVault
@@ -41,7 +41,7 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
         let existing = endpoint.map { AnisetteRecordVault.load(serverURL: $0, vault: vault) } ?? nil
         let perServerRecords = isAutomatic
             ? Dictionary(uniqueKeysWithValues: AnisetteServerCatalog.savedUserEndpoints().compactMap { url in
-                AnisetteRecordVault.load(serverURL: url, vault: vault).map {
+                AnisetteRecordVault.load(serverURL: url, vault: vault, allowLegacyHostFallback: false).map {
                     (url.absoluteString, $0)
                 }
             })

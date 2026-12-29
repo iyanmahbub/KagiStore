@@ -12,11 +12,17 @@ import Foundation
 /// Every record travels through the credential vault: the identifier and
 /// `adi_pb` blobs are machine identity and never touch plain files.
 public enum AnisetteRecordVault {
-    public static func load(serverURL: URL, vault: CredentialVault) -> AnisetteProvisioningRecord? {
-        let keys = [
-            CertificateVaultKeys.anisetteRecord(serverURL),
-            CertificateVaultKeys.legacyAnisetteRecord(serverURL),
-        ]
+    public static func load(
+        serverURL: URL,
+        vault: CredentialVault,
+        allowLegacyHostFallback: Bool = true
+    ) -> AnisetteProvisioningRecord? {
+        let keys = allowLegacyHostFallback
+            ? [
+                CertificateVaultKeys.anisetteRecord(serverURL),
+                CertificateVaultKeys.legacyAnisetteRecord(serverURL),
+            ]
+            : [CertificateVaultKeys.anisetteRecord(serverURL)]
         for key in keys {
             guard let data = try? vault.read(forKey: key),
                 let record = try? JSONDecoder().decode(
