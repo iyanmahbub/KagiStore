@@ -157,22 +157,6 @@ extension AnisetteGenerator {
         return (preferred + fallback).filter { seen.insert($0.absoluteString).inserted }
     }
 
-    private static func parseManifestDate(_ value: String) -> Date? {
-        ISO8601DateFormatter().date(from: value)
-    }
-}
-
-private struct AnisetteEndpointManifest: Decodable {
-    struct Server: Decodable {
-        let url: String
-        let protocolVersion: String
-        let latencyMs: Int
-        let rank: Int
-    }
-
-    let schemaVersion: Int
-    let lastCheckedUtc: String
-    let servers: [Server]
 }
 
 private actor AnisetteEndpointManifestCache {
