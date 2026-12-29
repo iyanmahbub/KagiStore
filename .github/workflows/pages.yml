@@ -129,6 +129,9 @@ jobs:
           for pattern in \
             test_route_plan.py \
             test_check_installation_routes.py \
+            test_onboarding_routes.py \
+            test_site_data.py \
+            test_website_install_contract.py \
             test_website_build.py \
             test_check_release_automation.py \
             test_publish_release.py \
