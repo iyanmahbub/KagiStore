@@ -203,6 +203,46 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2)
     }
 
+    func testCertificateIssuanceSubmitsPEMAndPollsInventoryWithoutResubmitting() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["certRequest": ["certRequestId": "request-123"]])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("pending-rsa-key".utf8))
+
+        do {
+            _ = try await client.issueDevelopmentCertificate(
+                request: request,
+                session: Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("An inventory without certificate content must not issue an identity")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            guard case .malformed = failure else {
+                return XCTFail("Unexpected portal failure: \\(failure)")
+            }
+        }
+
+        XCTAssertEqual(transport.requests.count, 2)
+        let submit = try XCTUnwrap(transport.requests.first)
+        XCTAssertTrue(submit.url?.absoluteString.contains("submitDevelopmentCSR.action") == true)
+        let body = try XCTUnwrap(submit.httpBody)
+        let payload = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
+        XCTAssertTrue((payload["csrContent"] as? String)?.hasPrefix(
+            "-----BEGIN CERTIFICATE REQUEST-----") == true)
+        XCTAssertEqual(payload["machineName"] as? String, "KagiStore")
+        XCTAssertNotNil(payload["machineId"] as? String)
+        XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
+        XCTAssertTrue(transport.requests[1].url?.absoluteString.contains(
+            "listAllDevelopmentCerts.action") == true)
+    }
+
     func testNativeProfileProvisioningRejectsUnsupportedWildcardWithoutTransport() async throws {
         let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": []])
         let portal = AppleDeveloperPortalClient(client: transport)
