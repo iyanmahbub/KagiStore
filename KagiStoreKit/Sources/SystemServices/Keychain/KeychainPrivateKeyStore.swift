@@ -12,7 +12,7 @@ import Foundation
     import Security
 #endif
 
-/// Persists imported RSA private keys and resolves generated EC keys as
+/// Persists imported RSA private keys and resolves generated EC/RSA CSR keys as
 /// permanent, device-only Keychain items. Private-key bytes are never written
 /// to an app file or diagnostic log.
 public enum KeychainPrivateKeyStore {
@@ -116,7 +116,6 @@ public enum KeychainPrivateKeyStore {
             return privateKey
         }
 
-        /// Deletes one pending CSR key after issuance is rejected or cancelled.
         /// Returns a generated RSA private key only when its public component
         /// matches the leaf certificate returned for the corresponding CSR.
         public static func copyGeneratedRSAKey(
@@ -169,6 +168,7 @@ public enum KeychainPrivateKeyStore {
             }
         }
 
+        /// Deletes one pending EC CSR key after issuance is rejected or cancelled.
         public static func deleteGeneratedECKey(applicationTag: Data) throws {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassKey,
