@@ -8,8 +8,8 @@ import CryptoKit
 import Foundation
 
 /// Persists only native Apple sessions in the device Keychain. The storage key
-/// is domain-separated from provider/relay credentials, and the serialized model
-/// has no `AccountSession.sessionToken` field or conversion.
+/// is domain-separated from provider/relay credentials, and the serialized
+/// model has no `AccountSession.sessionToken` field or conversion.
 public struct AppleIDSessionVault: Sendable {
     private let vault: CredentialVault
 
@@ -21,49 +21,15 @@ public struct AppleIDSessionVault: Sendable {
         let identifier = session.grandSlamCredentials.accountIdentifier
         let key = Self.key(for: identifier)
         let data = try JSONEncoder().encode(session)
-
-        // Read both pieces before writing either. Treat Keychain access errors
-        // differently from a genuinely new account: silently replacing a
-        // damaged index with one identifier would orphan every other account.
-        let previousData: Data?
-        do {
-            previousData = try vault.read(forKey: key)
-        } catch VaultError.notFound {
-            previousData = nil
-        }
-
-        let existingIndex: String?
-        do {
-            existingIndex = try vault.readString(forKey: Self.indexKey)
-        } catch VaultError.notFound {
-            existingIndex = nil
-        }
-        var identifiers = existingIndex.map {
-            $0.split(separator: "\n").map(String.init)
-        } ?? []
-        guard identifiers.count <= 64,
-            identifiers.allSatisfy({ !$0.isEmpty && !$0.contains("\n") })
-        else {
-            throw VaultError.unexpectedData
-        }
-        if !identifiers.contains(identifier.adsid) {
-            guard identifiers.count < 64 else { throw VaultError.unexpectedData }
-            identifiers.append(identifier.adsid)
-        }
-
         try vault.store(data, forKey: key)
         do {
-            try vault.store(
-                string: identifiers.joined(separator: "\n"),
-                forKey: Self.indexKey)
+            var identifiers =
+                (try? vault.readString(forKey: Self.indexKey))
+                .map { $0.split(separator: "\n").map(String.init) } ?? []
+            if !identifiers.contains(identifier.adsid) { identifiers.append(identifier.adsid) }
+            try vault.store(string: identifiers.joined(separator: "\n"), forKey: Self.indexKey)
         } catch {
-            // Preserve the last known-good session when the index update fails.
-            // A failed update must never turn a re-authentication into data loss.
-            if let previousData {
-                try? vault.store(previousData, forKey: key)
-            } else {
-                try? vault.delete(forKey: key)
-            }
+            try? vault.delete(forKey: key)
             throw error
         }
     }
