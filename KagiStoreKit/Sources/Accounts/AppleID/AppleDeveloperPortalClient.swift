@@ -559,6 +559,13 @@ public struct AppleDeveloperPortalClient: Sendable {
         guard Self.isPortalResourceIdentifier(group.applicationGroup),
             Self.isAppGroupIdentifier(group.identifier)
         else { throw Failure.invalidInput("The selected App Group is invalid.") }
+        let current = try await appGroups(
+            session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+        guard current.contains(where: {
+            $0.applicationGroup == group.applicationGroup && $0.identifier == group.identifier
+        }) else {
+            throw Failure.invalidInput("That App Group is no longer registered to the selected team.")
+        }
         _ = try await perform(
             action: "updateApplicationGroup.action",
             body: [
