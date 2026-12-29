@@ -158,6 +158,16 @@ struct OnboardingPathPlan: Equatable {
 
     var firstStep: Step { steps.first ?? .welcome }
 
+    /// Restores an interrupted wizard only when the saved step belongs to the
+    /// currently supported path. A stale step from another iOS route is ignored.
+    func resumedStep(savedRawValue: String?, fallback: Step) -> Step {
+        guard let savedRawValue,
+            let saved = Step(rawValue: savedRawValue),
+            steps.contains(saved)
+        else { return fallback }
+        return saved
+    }
+
     /// The step after `step`, or `nil` at the end.
     func step(after step: Step) -> Step? {
         guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return nil }
