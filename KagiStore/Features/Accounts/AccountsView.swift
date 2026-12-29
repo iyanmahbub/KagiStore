@@ -15,6 +15,7 @@ struct AccountsView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
 
     @State private var showingSignIn = false
+    @State private var nativeReauthenticationEmail: String?
     @State private var showingAnisetteSheet = false
     @State private var showingNativeRemovalConfirmation = false
     @State private var nativeSessionPendingRemoval: AppleIDNativeSession?
@@ -56,7 +57,7 @@ struct AccountsView: View {
                 }
             }
             .sheet(isPresented: $showingSignIn) {
-                AppleIDSignInSheet()
+                AppleIDSignInSheet(prefillEmail: nativeReauthenticationEmail)
                     .kagiEnvironment()
             }
             .sheet(isPresented: $showingAnisetteSheet) {
@@ -108,7 +109,7 @@ struct AccountsView: View {
                 }
             }
             Text(
-                "Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified."
+                "Native Apple session saved in Keychain. Sign in again when Apple rejects or expires it; team inventory and issuance remain gated until their authenticated portal contracts are wired and verified."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -119,6 +120,10 @@ struct AccountsView: View {
                     Button("Use this account") {
                         signingStore.selectNativeAppleSession(session)
                     }
+                }
+                Button("Sign in again") {
+                    nativeReauthenticationEmail = session.email
+                    showingSignIn = true
                 }
                 Spacer()
                 Button("Remove from this device", role: .destructive) {

@@ -85,7 +85,9 @@ struct AppleIDSignInSheet: View {
                     let preferred = prefillEmail ?? signingStore.expiredAppleAccountEmail
                     email = preferred.flatMap { $0.isEmpty ? nil : $0 } ?? rememberedEmail
                 }
-                if signingStore.nativeAppleSession != nil {
+                if prefillEmail != nil {
+                    currentStep = 1
+                } else if signingStore.nativeAppleSession != nil {
                     currentStep = 3
                     selectedTeamIdentifier = nil
                 } else if let account = signingStore.account {
@@ -239,10 +241,9 @@ struct AppleIDSignInSheet: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    Button("Check session refresh availability") {
-                        Task { await signingStore.refreshNativeAppleSession() }
-                    }
-                    .font(.subheadline)
+                    Text("Apple does not expose a verified silent refresh contract here. If this session expires, sign in again from Accounts; the saved session remains unchanged until a new sign-in succeeds.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(14)
                 .cardStyle()
