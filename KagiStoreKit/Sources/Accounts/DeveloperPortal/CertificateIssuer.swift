@@ -120,10 +120,14 @@ public enum CertificateIssuer {
         let privateKey = try matchingPrivateKey(
             for: request,
             certificateDER: issuedCertificate.certificateDER)
-        return try PKCS12Identity.fromIssuedCertificate(
+        let identity = try PKCS12Identity.fromIssuedCertificate(
             certificateDER: issuedCertificate.certificateDER,
             chainDER: issuedCertificate.chainDER,
             privateKey: privateKey)
+        guard identity.teamIdentifier == request.teamIdentifier else {
+            throw IssuerError.badResponse
+        }
+        return identity
     }
 
     #endif
