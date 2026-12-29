@@ -213,15 +213,39 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         }
     }
 
+    /// Refreshes the Xcode Developer Portal app token using the still-valid
+    /// GrandSlam credentials saved at sign-in. This does not re-authenticate
+    /// the Apple ID or renew an expired GrandSlam session; those cases fail and
+    /// require an interactive sign-in. The refreshed session is persisted only
+    /// after Apple's token response has been fully validated.
     public func refreshSession(
         _ session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
     ) async throws -> AppleIDNativeSession {
-        _ = session
-        _ = anisette
-        // Renewing only a developer token is not a full Apple Account session
-        // refresh. Do not make an undocumented exchange or imply success.
-        throw AppleIDServiceError.sessionRefreshUnavailable
+        guard !session.grandSlamCredentials.idmsToken.isEmpty,
+            !session.grandSlamCredentials.sessionCookie.isEmpty,
+            session.grandSlamCredentials.sessionKey.count == 32
+        else {
+            throw AppleIDServiceError.sessionRefreshUnavailable
+        }
+        let refreshed = try await requestDeveloperToken(
+            credentials: session.grandSlamCredentials,
+            serviceURL: session.serviceURL,
+            anisette: anisette,
+            sessionHeaders: session.sessionHeaders)
+        guard refreshed.credentials.accountIdentifier == session.grandSlamCredentials.accountIdentifier,
+            !refreshed.credentials.developerToken.isEmpty
+        else {
+            throw AppleIDServiceError.sessionRefreshUnavailable
+        }
+        let updated = try AppleIDNativeSession(
+            email: session.email,
+            grandSlamCredentials: session.grandSlamCredentials,
+            portalCredentials: refreshed.credentials,
+            serviceURL: session.serviceURL,
+            sessionHeaders: refreshed.sessionHeaders)
+        try sessionVault.save(updated)
+        return updated
     }
 
     /// Local removal deletes the native credentials for this account from
