@@ -135,9 +135,9 @@ enum EnvironmentDelivery {
                         reason: otaError.localizedDescription)
                 } catch let exportError {
                     throw InstallFailure.deliveryFailed(
-                        "The OTA handoff failed (\\(otaError.localizedDescription)); "
+                        "The OTA handoff failed (\(otaError.localizedDescription)); "
                             + "the verified Files export fallback also failed "
-                            + "(\\(exportError.localizedDescription)).")
+                            + "(\(exportError.localizedDescription)).")
                 }
             }
         }
