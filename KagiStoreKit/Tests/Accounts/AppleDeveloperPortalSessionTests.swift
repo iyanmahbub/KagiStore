@@ -217,11 +217,12 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             identifier: "com.example.legacy",
             name: "Legacy App")
 
-        XCTAssertTrue(try await client.deleteAppID(
+        let deleted = try await client.deleteAppID(
             appID: appID,
             session: Self.session(),
             anisette: Self.anisette(),
-            teamIdentifier: "TEAM123456"))
+            teamIdentifier: "TEAM123456")
+        XCTAssertTrue(deleted)
         XCTAssertEqual(transport.requests.count, 1)
         let request = try XCTUnwrap(transport.requests.first)
         XCTAssertTrue(request.url?.absoluteString.contains("/services/QH65B2/ios/deleteAppId.action") == true)
