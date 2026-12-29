@@ -31,6 +31,8 @@ The current KagiStore QH65B2 client now reads the account-level `listTeams.actio
 - A non-empty inventory is recorded as evidence of team access. An empty inventory is allowed for a new team, but the UI labels it selected/unconfirmed rather than verified.
 - Team selection is persisted per native Apple account. Removing that account also removes its team selection.
 - App IDs can be explicitly registered from the Certificates screen; KagiStore checks existing inventory first and refreshes the authoritative list after registration. Profile provisioning reuses an existing App ID where possible.
+- Devices can be registered from the account's selected team after a real UDID is supplied. KagiStore checks the existing device inventory before `addDevice`, avoids duplicate writes, and refreshes the authoritative device list afterward.
+- Team discovery, device/App ID operations, certificate submission and certificate inventory resolution share the one-retry Anisette/session-expiry policy. Ambiguous CSR submission outcomes remain inventory-only on retry so the request is not duplicated.
 - Imported certificates are associated with the selected team only when their certificate team matches and a valid, signature-verified profile for that team contains the exact leaf certificate DER. A matching team string alone is not enough.
 
 The Developer Portal client also validates team IDs at each public operation boundary, so callers cannot bypass the format check.
