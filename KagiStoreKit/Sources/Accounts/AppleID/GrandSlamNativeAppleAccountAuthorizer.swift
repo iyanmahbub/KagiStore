@@ -114,7 +114,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             sessionHeaders: tokenResult.sessionHeaders)
         try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
             accountKey: accountKey, accountGeneration: accountGeneration)
-        try sessionVault.save(session)
+        try await persistIfCurrent(session, emailGeneration: emailGeneration,
+            accountGeneration: accountGeneration)
         return .authorized(session)
     }
 
@@ -181,7 +182,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             try await requireCurrentSession(email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: accountKey, accountGeneration: context.accountGeneration)
-            try sessionVault.save(session)
+            try await persistIfCurrent(session, emailGeneration: context.emailGeneration,
+                accountGeneration: context.accountGeneration)
             return .authorized(session)
         } catch {
             if let serviceError = error as? AppleIDServiceError,
@@ -205,6 +207,32 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     public func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {
         clearPendingChallenge(challenge.id)
+    }
+
+    /// Persist first, then re-check generations without another suspension
+    /// after the final check. If sign-out raced the Keychain write, remove the
+    /// just-written record before returning. If sign-out starts after the final
+    /// check, this actor cannot process it until this synchronous tail returns,
+    /// and the subsequent removal deletes the record normally.
+    private func persistIfCurrent(
+        _ session: AppleIDNativeSession,
+        emailGeneration: UInt64? = nil,
+        accountGeneration: UInt64
+    ) async throws {
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        let emailKey = "email:" + session.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        try sessionVault.save(session)
+        let accountIsCurrent = await sessionRevocation.isCurrent(accountGeneration, for: accountKey)
+        let emailIsCurrent: Bool
+        if let emailGeneration {
+            emailIsCurrent = await sessionRevocation.isCurrent(emailGeneration, for: emailKey)
+        } else {
+            emailIsCurrent = true
+        }
+        guard accountIsCurrent && emailIsCurrent else {
+            try? sessionVault.remove(for: session.grandSlamCredentials.accountIdentifier)
+            throw AppleIDServiceError.sessionInvalidated
+        }
     }
 
     private func requireCurrentSession(
@@ -286,7 +314,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             portalCredentials: refreshed.credentials,
             serviceURL: session.serviceURL,
             sessionHeaders: refreshed.sessionHeaders)
-        try sessionVault.save(updated)
+        try await persistIfCurrent(updated, accountGeneration: generation)
         return updated
     }
 
