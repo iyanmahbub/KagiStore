@@ -548,6 +548,23 @@ struct CertificatesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple certificate")
                         .font(.caption.weight(.semibold))
+                    Button {
+                        Task {
+                            _ = await signingStore.issueDevelopmentCertificateForActiveTeam()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if signingStore.isIssuingDevelopmentCertificate {
+                                ProgressView().controlSize(.small)
+                            }
+                            Text(signingStore.isIssuingDevelopmentCertificate
+                                ? "Requesting certificate…"
+                                : "Issue certificate automatically")
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .disabled(signingStore.isIssuingDevelopmentCertificate)
+                    .accessibilityIdentifier("certificates.csr.issueAutomatically")
                     if signingStore.pendingCertificateRequest == nil {
                         Button {
                             var createdRequest: CertificateIssuer.PendingRequest?
@@ -558,7 +575,7 @@ struct CertificatesView: View {
                                 createdRequest = request
                                 try signingStore.savePendingCertificateRequest(request)
                                 exportedCertificateRequest = ExportedCertificateRequestDocument(
-                                    data: request.csrDER)
+                                    data: CertificateIssuer.pemEncodedRequest(request))
                             } catch {
                                 if let createdRequest {
                                     try? KeychainPrivateKeyStore.deleteGeneratedECKey(
@@ -573,7 +590,7 @@ struct CertificatesView: View {
                         }
                         .accessibilityIdentifier("certificates.csr.create")
                     } else {
-                        Text("CSR created. Upload the exported .certSigningRequest file in Apple's Developer website, download the issued .cer certificate, then import it here.")
+                        Text("A certificate request is saved on this device. KagiStore can submit it to Apple's Developer Portal automatically, or you can export the PEM request and complete issuance on Apple's website.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
