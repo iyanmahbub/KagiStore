@@ -176,8 +176,9 @@ public protocol NativeAppleAccountAuthorizing: Sendable {
 /// Session lifecycle operations are deliberately separate from relay
 /// `AppleAccountAuthorizer` refresh and sign-out operations.
 public protocol NativeAppleAccountSessionManaging: Sendable {
-    /// Refresh is explicitly unavailable until full Apple session refresh is
-    /// backed by a verified authenticated contract.
+    /// Refreshes the Developer Portal app token while saved GrandSlam
+    /// credentials remain valid. It does not renew an expired Apple Account
+    /// session; that still requires interactive sign-in.
     func refreshSession(
         _ session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
