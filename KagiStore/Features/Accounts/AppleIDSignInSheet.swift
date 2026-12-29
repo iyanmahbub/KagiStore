@@ -241,7 +241,7 @@ struct AppleIDSignInSheet: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    Text("Apple does not expose a verified silent refresh contract here. If this session expires, sign in again from Accounts; the saved session remains unchanged until a new sign-in succeeds.")
+                    Text("KagiStore can refresh the Developer Portal token while the saved Apple Account session remains valid. If the Apple Account session itself expires, sign in again from Accounts; the saved session remains unchanged until a new sign-in succeeds.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
