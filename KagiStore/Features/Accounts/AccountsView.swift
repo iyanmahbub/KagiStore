@@ -167,9 +167,19 @@ struct AccountsView: View {
                 }
                 .disabled(verifyingNativeTeamFor != nil || (nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "").isEmpty)
                 if let selectedTeam {
-                    Label("Verified team · \(selectedTeam)", systemImage: "checkmark.seal.fill")
-                        .font(.caption)
-                        .foregroundStyle(Theme.success)
+                    let usage = AppleIDAppIDUsageLedger.status(teamIdentifier: selectedTeam)
+                    if signingStore.nativeAppleTeamHasInventoryEvidence[accountIdentifier] == true {
+                        Label("Team access confirmed · \(selectedTeam)", systemImage: "checkmark.seal.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.success)
+                    } else {
+                        Label("Team selected · inventory not yet confirmed", systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundStyle(Theme.warning)
+                        Text("Apple returned empty App ID and device lists. This can be a new team; membership is not independently confirmed until an inventory item exists.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     Text("\(material.certificateLabels.count) certificate/profile matches · \(material.profileCount) usable profiles")
                         .font(.caption2)
                         .foregroundStyle(.secondary)

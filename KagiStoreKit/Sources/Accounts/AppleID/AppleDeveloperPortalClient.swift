@@ -58,6 +58,9 @@ public struct AppleDeveloperPortalClient: Sendable {
         public let teamIdentifier: String
         public let appIDs: [AppID]
         public let devices: [Device]
+        /// Empty lists are valid for a new team, but do not independently prove
+        /// membership. Callers must not label that state as verified.
+        public let hasInventoryEvidence: Bool
     }
 
     /// Why a portal action did not return what was asked for.
@@ -178,11 +181,11 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session, anisette: anisette, teamIdentifier: team)
         let devices = try await devices(
             session: session, anisette: anisette, teamIdentifier: team)
-        guard !appIDs.isEmpty || !devices.isEmpty else {
-            throw Failure.malformed(
-                "Apple accepted the inventory requests but returned no App IDs or devices, so team membership could not be confirmed.")
-        }
-        return TeamInventory(teamIdentifier: team, appIDs: appIDs, devices: devices)
+        return TeamInventory(
+            teamIdentifier: team,
+            appIDs: appIDs,
+            devices: devices,
+            hasInventoryEvidence: !appIDs.isEmpty || !devices.isEmpty)
     }
 
     /// Every device the team has registered.

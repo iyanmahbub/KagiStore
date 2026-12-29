@@ -204,6 +204,20 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             guard case .malformed = failure else { return XCTFail("Unexpected failure: \(failure)") }
         }
         XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertTrue(inventory.hasInventoryEvidence)
+    }
+
+    func testEmptyPortalInventoriesRemainSelectedButAreNotReportedAsVerified() async throws {
+        let transport = PortalStubTransport(resultCode: 0, message: nil, payload: ["appIds": [], "devices": []])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let inventory = try await client.verifyTeamMembership(
+            teamIdentifier: "TEAM123456",
+            session: Self.session(),
+            anisette: Self.anisette())
+        XCTAssertFalse(inventory.hasInventoryEvidence)
+        XCTAssertTrue(inventory.appIDs.isEmpty)
+        XCTAssertTrue(inventory.devices.isEmpty)
+        XCTAssertEqual(transport.requests.count, 2)
     }
 
     func testMalformedTeamIdentifierIsRejectedBeforePortalTransport() async throws {

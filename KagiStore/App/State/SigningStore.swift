@@ -29,6 +29,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
     let nativeAppleSessions: [AppleIDNativeSession]
     let activeNativeAppleAccountIdentifier: String?
     let nativeAppleTeamIdentifiers: [String: String]
+    let nativeAppleTeamHasInventoryEvidence: [String: Bool]
     let activeAccountID: String?
     /// Per-app account choices, restored with the sessions they point at.
     let perAppAccountIDs: [String: String]
@@ -55,6 +56,8 @@ final class SigningStore: ObservableObject {
     @Published private(set) var activeNativeAppleAccountIdentifier: String?
     /// Verified Developer Program team selection, keyed by the native Apple DSID.
     @Published private(set) var nativeAppleTeamIdentifiers: [String: String] = [:]
+    /// Inventory evidence is session-scoped and must be refreshed after relaunch.
+    @Published private(set) var nativeAppleTeamHasInventoryEvidence: [String: Bool] = [:]
     @Published private(set) var nativeAppleTeamErrors: [String: String] = [:]
     var nativeAppleSession: AppleIDNativeSession? {
         guard let activeNativeAppleAccountIdentifier else { return nil }
@@ -398,6 +401,7 @@ final class SigningStore: ObservableObject {
                         warnings.append("A saved Developer Program team selection could not be read.")
                     }
                 },
+                nativeAppleTeamHasInventoryEvidence: [:],
                 activeAccountID: activeAccountID,
                 perAppAccountIDs: perAppAccountIDs,
                 warnings: warnings)
@@ -410,6 +414,7 @@ final class SigningStore: ObservableObject {
         nativeAppleSessions = snapshot.nativeAppleSessions
         activeNativeAppleAccountIdentifier = snapshot.activeNativeAppleAccountIdentifier
         nativeAppleTeamIdentifiers = snapshot.nativeAppleTeamIdentifiers
+        nativeAppleTeamHasInventoryEvidence = snapshot.nativeAppleTeamHasInventoryEvidence
         activeAccountID = snapshot.activeAccountID
         perAppAccountIDs = snapshot.perAppAccountIDs
         if !snapshot.warnings.isEmpty {
@@ -1028,6 +1033,7 @@ final class SigningStore: ObservableObject {
                 inventory.teamIdentifier,
                 for: accountIdentifier)
             nativeAppleTeamIdentifiers[accountIdentifier.adsid] = inventory.teamIdentifier
+            nativeAppleTeamHasInventoryEvidence[accountIdentifier.adsid] = inventory.hasInventoryEvidence
             if activeNativeAppleAccountIdentifier == accountIdentifier.adsid {
                 portalAppIDs = inventory.appIDs
                 portalDevices = inventory.devices
@@ -1306,6 +1312,7 @@ final class SigningStore: ObservableObject {
                 $0.grandSlamCredentials.accountIdentifier == identifier
             }
             nativeAppleTeamIdentifiers[identifier.adsid] = nil
+            nativeAppleTeamHasInventoryEvidence[identifier.adsid] = nil
             nativeAppleTeamErrors[identifier.adsid] = nil
             activeNativeAppleAccountIdentifier = AppleIDSessionVault(vault: vault)
                 .activeIdentifier()?.adsid
