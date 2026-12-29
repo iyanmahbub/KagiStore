@@ -62,6 +62,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
 final class SigningStore: ObservableObject {
     @Published private(set) var identities: [PKCS12Identity] = []
     @Published private(set) var pendingCertificateRequest: CertificateIssuer.PendingRequest?
+    @Published private(set) var isIssuingDevelopmentCertificate = false
     @Published private(set) var identityRevision: UInt64 = 0
     @Published private(set) var profiles: [ProvisioningProfile] = []
     /// Every session that has signed in and not been signed out.
@@ -712,6 +713,72 @@ final class SigningStore: ObservableObject {
             return true
         } catch {
             lastError = "Could not register the issued Apple certificate: \(error.localizedDescription)"
+            log.error("signing", lastError ?? "")
+            return false
+        }
+    }
+
+    /// Issues a development certificate through the authenticated native
+    /// Apple Developer Portal session. The CSR key remains in Keychain and is
+    /// reused after transient failures; a successful response is accepted only
+    /// after the returned certificate proves possession of that exact key.
+    @discardableResult
+    func issueDevelopmentCertificateForActiveTeam() async -> Bool {
+        guard let session = nativeAppleSession else {
+            lastError = "Sign in with an Apple Account before requesting a development certificate."
+            return false
+        }
+        guard let team = nativeAppleTeamIdentifiers[
+            session.grandSlamCredentials.accountIdentifier.adsid],
+            !team.isEmpty
+        else {
+            lastError = "Select and verify a Developer Portal Team before requesting a certificate."
+            return false
+        }
+        guard !isIssuingDevelopmentCertificate else { return false }
+        if let pendingCertificateRequest,
+            pendingCertificateRequest.teamIdentifier != team {
+            lastError = "A certificate request for another team is still pending. Finish or discard it before switching teams."
+            return false
+        }
+
+        isIssuingDevelopmentCertificate = true
+        defer { isIssuingDevelopmentCertificate = false }
+        do {
+            let request: CertificateIssuer.PendingRequest
+            if let pendingCertificateRequest {
+                request = pendingCertificateRequest
+            } else {
+                request = try CertificateIssuer.makeRequest(
+                    commonName: "Apple Development",
+                    teamIdentifier: team)
+                do {
+                    try savePendingCertificateRequest(request)
+                } catch {
+                    try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                        applicationTag: request.keychainApplicationTag)
+                    throw error
+                }
+            }
+
+            let anisette = try await currentAnisetteBundle()
+            let issued = try await developerPortal.issueDevelopmentCertificate(
+                request: request,
+                session: session,
+                anisette: anisette,
+                teamIdentifier: team)
+            guard importIssuedCertificate(
+                request: request,
+                issuedCertificate: issued)
+            else {
+                throw StoreError.preconditionFailed(
+                    lastError ?? "The Apple-issued certificate could not be registered.")
+            }
+            clearPendingCertificateRequest()
+            lastError = nil
+            return true
+        } catch {
+            lastError = "Could not issue an Apple development certificate: " + error.localizedDescription
             log.error("signing", lastError ?? "")
             return false
         }
