@@ -33,9 +33,9 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 |---|---|---|
 | OTA | Local HTTPS install server, generated OTA manifest, CA trust preflight, signed-package inspection and itms-services handoff. The server now retains up to eight token-scoped package handoffs. If OTA preparation/opening fails, KagiStore verifies and atomically exports the signed IPA, then records a distinct fallback receipt. | Implemented at source level; device acceptance not verified. |
 | Export fallback | Atomic export, collision-safe naming, copied-byte SHA-256 verification and read-only publication. | Implemented at source level. |
-| Pairing | Lockdown/RemotePairing record import/export, device-only credential storage, Bonjour discovery, Pair-Verify state machine, encrypted RPPairing control channel and listener negotiation. | Protocol components exist; production app flow is not wired end to end. |
+| Pairing | Lockdown/RemotePairing record import/export, device-only credential storage, Bonjour discovery, Pair-Verify state machine, encrypted RPPairing control channel and listener negotiation; listener requests now support both TCP and QUIC. | Protocol components exist; production app flow is not wired end to end. |
 | VPN | Keychain-backed loopback identity, Noise responder, IPv4 reflection, WireGuard-compatible profile generation. Added a Pairing-screen control to start/stop the responder and share its profile. | Local loopback setup is exposed. It is not a general VPN, remote-device bridge, or installation transport. |
-| CDTunnel | Handshake codec/session, IPv6 packet validation/bridge contracts, QUIC datagram adapter and NetworkExtension packet-flow adapter. | Incomplete: QUIC connection/authentication factory and a Packet Tunnel Provider target/entitlement are absent. |
+| CDTunnel | Handshake codec/session, IPv6 packet validation/bridge contracts, QUIC datagram adapter, raw-public-key-pinned Network.framework QUIC DATAGRAM connection factory, and NetworkExtension packet-flow adapter. | Partial: QUIC listener negotiation and authenticated datagram connection are implemented at source level; CDTunnel handshake/packet routing integration and a Packet Tunnel Provider target/entitlement remain absent. |
 | RSD | Strict RSD handshake payload catalogue parser. | Incomplete: RemoteXPC framing, authenticated RSD network client and service connection are absent. |
 | Device services | Validated InstallationProxy/Misagent/AFC request/response contracts and operation coordinator. | Incomplete: no concrete production DeviceServiceChannel is connected to an authenticated RSD service. |
 | Direct/device-to-device install | TunnelDeviceLink intentionally fails closed and advertises no capabilities. | Not implemented. |
@@ -49,9 +49,12 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 - Hardened LiveContainerBridge URL construction with URLComponents, rejects credential-bearing HTTPS URLs and unsafe callback schemes, and restores the v1/v2/v3 variants in newest-first selection order.
 - Updated InstallServer to retain up to eight token-scoped packages, preventing a new OTA/LiveContainer handoff from silently replacing a different active package. Added routing and URL-boundary regression tests.
 
+- Added selectable TCP/QUIC RemotePairing `createListener` requests. The QUIC path now builds a Network.framework QUIC DATAGRAM connection with the device's raw public key pinned against the key returned inside the authenticated Pair-Verify control channel. TLS-PSK is intentionally not used for QUIC because Apple's Network.framework documents that its TLS-PSK support does not work with QUIC/TLS 1.3.
+- Added tests for QUIC listener request serialization, exact peer-key pin matching, malformed listener identity and datagram-size rejection. These XCTest cases are authored but have not been run in this environment.
+
 ## Remaining blockers — do not mark Phase 4 complete yet
 
-1. **QUIC/CDTunnel:** implement and independently verify a real QUIC DATAGRAM connection using the authenticated listener identity and supported platform APIs. Do not substitute TCP/TLS byte streams for datagrams.
+1. **QUIC/CDTunnel:** connect the new pinned QUIC DATAGRAM flow to the correct CDTunnel control-handshake and packet lifecycle, including timeout, cancellation, MTU and reconnect behavior. The current factory only proves QUIC TLS peer-key authentication and opens a datagram flow; it does not claim a usable IP tunnel.
 2. **VPN provider:** add and sign a Packet Tunnel Provider only if the required Network Extension entitlement is actually available. The current project.yml has no Packet Tunnel Provider target; the current free developer setup cannot be assumed to have the entitlement.
 3. **RSD/RemoteXPC:** implement framing, handshake, service opening and peer/service identity validation. The catalogue parser alone is not a network client.
 4. **AFC/InstallationProxy/Misagent:** implement concrete service channels, staged package transfer, install operation status/cancellation, profile operations and post-install reconciliation.
