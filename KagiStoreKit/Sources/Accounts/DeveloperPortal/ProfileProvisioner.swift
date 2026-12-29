@@ -61,6 +61,57 @@ public enum ProfileProvisioner {
         throw ProvisionError.portalContractUnavailable
     }
 
+    /// Requests a development profile through the authenticated native Apple
+    /// Developer Portal session. This is deliberately separate from the legacy
+    /// relay-account overload below: relay credentials are never sent to Apple.
+    /// The downloaded CMS document is parsed and checked against the requested
+    /// team and bundle identifier before it is returned to the caller.
+    public static func request(
+        _ request: ProfileRequest,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String,
+        portal: AppleDeveloperPortalClient = AppleDeveloperPortalClient()
+    ) async throws -> ProvisioningProfile {
+        let bundleIdentifier = request.bundleIdentifier
+            .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard BundleIdentifierPolicy.isValid(bundleIdentifier),
+            !request.wildcard,
+            request.deviceUDIDs.count <= 100
+        else {
+            throw ProvisionError.badResponse
+        }
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        let data: Data
+        do {
+            data = try await portal.developmentProfile(
+                bundleIdentifier: bundleIdentifier,
+                appName: request.displayName,
+                session: session,
+                anisette: anisette,
+                teamIdentifier: team)
+        } catch {
+            throw ProvisionError.portalFailed(error.localizedDescription)
+        }
+        guard data.count <= ProvisioningProfile.maximumImportSize else {
+            throw ProvisionError.badResponse
+        }
+        let profile: ProvisioningProfile
+        do {
+            profile = try ProvisioningProfile.parse(data)
+        } catch {
+            throw ProvisionError.badResponse
+        }
+        guard profile.isValid(),
+            profile.signatureVerified,
+            profile.matches(teamIdentifier: team),
+            profile.covers(bundleIdentifier: bundleIdentifier)
+        else {
+            throw ProvisionError.badResponse
+        }
+        return profile
+    }
+
     /// Imports a profile the user picked from Files.
     public static func `import`(contentsOf url: URL) throws -> ProvisioningProfile {
         try ProvisioningProfile.parse(Data(contentsOf: url))
