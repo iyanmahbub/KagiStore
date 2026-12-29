@@ -97,6 +97,46 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         }
     }
 
+    func testAccountLevelTeamListUsesUnscopedPortalActionAndClassifiesMembership() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "teams": [
+                    [
+                        "teamId": "FREE123456",
+                        "name": "Personal Team",
+                        "type": "Individual",
+                        "memberships": [["name": "Free"]],
+                    ],
+                    [
+                        "teamId": "PAID123456",
+                        "name": "Studio",
+                        "type": "Company/Organization",
+                    ],
+                    [
+                        "teamId": "UNKNOWN1234",
+                        "name": "New Individual Team",
+                        "type": "Individual",
+                    ],
+                ],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let teams = try await client.teams(
+            session: Self.session(),
+            anisette: Self.anisette())
+
+        XCTAssertEqual(teams.map(\\.teamIdentifier), [
+            "FREE123456", "PAID123456", "UNKNOWN1234",
+        ])
+        XCTAssertEqual(teams[0].membership, .free)
+        XCTAssertEqual(teams[1].membership, .paid)
+        XCTAssertEqual(teams[2].membership, .unknown)
+        let url = try XCTUnwrap(transport.requests.first?.url?.absoluteString)
+        XCTAssertTrue(url.contains("/services/QH65B2/listTeams.action"))
+        XCTAssertFalse(url.contains("/services/QH65B2/ios/listTeams.action"))
+    }
+
     func testPortalAnswerOfZeroReturnsThePayload() async throws {
         let transport = PortalStubTransport(
             resultCode: 0,
