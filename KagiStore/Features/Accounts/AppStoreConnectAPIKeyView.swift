@@ -30,6 +30,7 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var isEnablingAppGroups = false
     @State private var appGroupsEnabled = false
     @State private var identifierStatus: String?
+    @State private var distributionStatus: String?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
     @State private var showingDiscardDistributionRequest = false
@@ -130,7 +131,7 @@ struct AppStoreConnectAPIKeyView: View {
                     Button {
                         Task {
                             let issued = await signingStore.issueDistributionCertificateWithAppStoreConnect()
-                            identifierStatus = issued
+                            distributionStatus = issued
                                 ? "Ready: Apple issued and KagiStore imported the distribution certificate."
                                 : (signingStore.lastError ?? "The distribution certificate could not be issued.")
                         }
@@ -159,10 +160,10 @@ struct AppStoreConnectAPIKeyView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if let status {
-                    Text(status)
+                if let distributionStatus {
+                    Text(distributionStatus)
                         .font(.footnote)
-                        .foregroundStyle(status.hasPrefix("Ready") ? Theme.success : Theme.warning)
+                        .foregroundStyle(distributionStatus.hasPrefix("Ready") ? Theme.success : Theme.warning)
                 }
             } header: {
                 Text("Distribution certificate")
