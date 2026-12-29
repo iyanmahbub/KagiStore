@@ -82,6 +82,21 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testLegacyPKCS12IdentityPersistsAcrossStoreReload() async {
+        let vault = InMemoryCredentialVault()
+        let first = SigningStore(vault: vault)
+        importFixture(into: first)
+        XCTAssertEqual(first.identities.count, 1)
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertEqual(restored.identities.count, 1)
+        XCTAssertEqual(
+            restored.identities.first?.stableReference,
+            first.identities.first?.stableReference)
+    }
+
     func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
         let store = makeStore()
         importFixture(into: store)
