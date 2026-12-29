@@ -6,18 +6,12 @@
 //
 import Foundation
 
-/// A loopback bridge from `127.0.0.1:51820` to the tunnel's own address.
+/// Local loopback profile templates for diagnostics.
 ///
-/// iOS will not open a VPN-less TCP path to a device by itself, so the tools
-/// that do this hand the traffic to a local proxy on loopback and let the
-/// device's service port be reached through it. Two shapes of configuration are
-/// in use: a Clash Mi/Meta YAML file, and a WireGuard-style `.conf` that some
-/// generators emit for the same bridge.
-///
-/// The generator here writes configuration, not keys. A `.conf` with invented
-/// key material would be a file that looks like a tunnel and is not one, so the
-/// WireGuard-shaped output says exactly what it is: a forward to the tunnel's
-/// address with the peer section left for the tunnel's own keys.
+/// These files describe a local endpoint and an intended upstream address. The
+/// app's UDP responder has no forwarding or outbound device connection, so these
+/// templates do not create a RemotePairing/RSD session and are never sufficient
+/// evidence for installation. The generator writes configuration, not keys.
 public struct LoopbackProxy: Sendable, Equatable {
     /// Which configuration file this proxy is described by.
     public enum Flavor: String, Sendable, Equatable, CaseIterable, Codable {
@@ -146,7 +140,7 @@ public struct DeviceTransportRouter: Sendable {
             case .directWiFi: return "Direct Wi-Fi"
             case .personalHotspot: return "Personal Hotspot"
             case .loopbackProxy(let flavor):
-                return "Loopback (\(flavor.fileName))"
+                return "Local loopback template (\(flavor.fileName))"
             case .localHTTPS(let port): return "Local HTTPS (\(port))"
             }
         }
@@ -154,8 +148,8 @@ public struct DeviceTransportRouter: Sendable {
         /// Whether this route can install a freshly signed package.
         public var canInstallSignedPackage: Bool {
             switch self {
-            case .directWiFi, .personalHotspot, .loopbackProxy: return true
-            case .localHTTPS: return false
+            case .directWiFi, .personalHotspot: return true
+            case .loopbackProxy, .localHTTPS: return false
             }
         }
     }
@@ -166,8 +160,10 @@ public struct DeviceTransportRouter: Sendable {
         case noAuthenticatedSession
         /// The device link reported a failure, with its own reason.
         case linkReported(String)
-        /// The bridge is not running, so loopback would connect to nothing.
+        /// The local responder is not running.
         case loopbackProxyNotRunning
+        /// The local responder is listening, but is not a device transport.
+        case loopbackProxyNotAuthenticated
         /// A local server exists but is not listening.
         case localServerNotRunning
         /// The local server's certificate is not trusted on the device.
@@ -179,7 +175,9 @@ public struct DeviceTransportRouter: Sendable {
             switch self {
             case .noAuthenticatedSession: return "No authenticated device session"
             case .linkReported(let reason): return "The device link failed: \(reason)"
-            case .loopbackProxyNotRunning: return "The loopback bridge is not running"
+            case .loopbackProxyNotRunning: return "The local loopback responder is not running"
+            case .loopbackProxyNotAuthenticated:
+                return "The local loopback responder is not an authenticated device transport"
             case .localServerNotRunning: return "The local server is not listening"
             case .localServerUntrusted: return "The local server's certificate is not trusted"
             case .installRequiresAuthenticatedSession:
@@ -190,11 +188,13 @@ public struct DeviceTransportRouter: Sendable {
         public var recovery: String {
             switch self {
             case .noAuthenticatedSession:
-                return "Pair with the device first, or import its pairing record."
+                return "A pairing record alone is not a session. Wait for a supported authenticated device transport."
             case .linkReported:
                 return "Reconnect the device and try again."
             case .loopbackProxyNotRunning:
-                return "Start the loopback bridge, then retry the install."
+                return "The local responder is for diagnostics only; starting it does not enable device installation."
+            case .loopbackProxyNotAuthenticated:
+                return "Use a direct authenticated device link or a verified remote transport when available."
             case .localServerNotRunning:
                 return "Start the local HTTPS server before offering the handoff."
             case .localServerUntrusted:
@@ -210,7 +210,7 @@ public struct DeviceTransportRouter: Sendable {
         public let linkState: DeviceLinkState
         /// Whether the joined network is the device's Personal Hotspot.
         public let isPersonalHotspot: Bool
-        /// Whether the loopback bridge is listening on `127.0.0.1:51820`.
+        /// Whether the local UDP responder is listening. This is not a device tunnel.
         public let loopbackProxyRunning: Bool
         /// The local server's port, when it is listening.
         public let localHTTPSServerPort: UInt16?
@@ -286,7 +286,7 @@ public struct DeviceTransportRouter: Sendable {
         }
 
         if evidence.loopbackProxyRunning {
-            ordered.append(.loopbackProxy(.clash))
+            refusals.append(.loopbackProxyNotAuthenticated)
         } else {
             refusals.append(.loopbackProxyNotRunning)
         }
