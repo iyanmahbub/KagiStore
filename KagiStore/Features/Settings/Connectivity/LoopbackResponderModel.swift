@@ -16,6 +16,8 @@ import KagiStoreKit
 /// touched when the user asks for a profile.
 @MainActor
 final class LoopbackResponderModel: ObservableObject {
+    /// One listener shared by Settings, onboarding and connection diagnostics.
+    static let shared = LoopbackResponderModel()
     /// The responder's state, plus the two exported profile files.
     @Published private(set) var status: LoopbackTunnelServer.Status = .stopped
     @Published private(set) var standardProfileURL: URL?
