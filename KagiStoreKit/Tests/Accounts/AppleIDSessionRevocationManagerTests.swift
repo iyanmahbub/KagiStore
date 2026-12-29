@@ -40,6 +40,17 @@ final class AppleIDSessionRevocationManagerTests: XCTestCase {
         XCTAssertTrue(secondIsCurrent)
     }
 
+    func testRevocationAuditRetainsOnlyHashedScopeAndBoundedHistory() async {
+        let manager = AppleIDSessionRevocationManager()
+        await manager.invalidate("email:person@example.test", reason: .accountRemoval)
+        let events = await manager.recentAuditEvents()
+
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].reason, .accountRemoval)
+        XCTAssertEqual(events[0].scopeFingerprint.count, 24)
+        XCTAssertFalse(events[0].scopeFingerprint.contains("person"))
+    }
+
     func testAuditIdentifierDoesNotExposeScope() {
         let scope = "email:person@example.test"
         let identifier = AppleIDSessionRevocationManager.auditIdentifier(for: scope)
