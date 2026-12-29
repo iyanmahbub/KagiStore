@@ -34,6 +34,21 @@ class SignAnisetteCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             signer.load_pinned_private_key(encoded)
 
+    def test_rejects_insecure_or_incomplete_server_entries(self):
+        invalid = {
+            "id": "bad",
+            "url": "http://anisette.example.test",
+            "protocol_version": "v3",
+            "adi_implementation": "mac-adi",
+            "capabilities": ["client_info_v3", "provision_v3", "headers_v3"],
+        }
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            signer.validate_payload({**self.payload, "servers": [invalid]})
+        incomplete = {**invalid, "url": "https://anisette.example.test",
+                      "capabilities": ["client_info_v3"]}
+        with self.assertRaisesRegex(ValueError, "complete supported"):
+            signer.validate_payload({**self.payload, "servers": [incomplete]})
+
     def test_rejects_wrong_key_id_and_oversized_catalog(self):
         with self.assertRaisesRegex(ValueError, "key_id"):
             signer.validate_payload({**self.payload, "key_id": "attacker-key"})
