@@ -117,6 +117,58 @@ public enum KeychainPrivateKeyStore {
         }
 
         /// Deletes one pending CSR key after issuance is rejected or cancelled.
+        /// Returns a generated RSA private key only when its public component
+        /// matches the leaf certificate returned for the corresponding CSR.
+        public static func copyGeneratedRSAKey(
+            applicationTag: Data,
+            certificateDER: Data
+        ) throws -> SecKey {
+            guard !applicationTag.isEmpty,
+                let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+                let certificateKey = SecCertificateCopyKey(certificate),
+                let expectedPublicDER = externalRepresentation(certificateKey)
+            else {
+                throw StoreError.invalidKey
+            }
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassKey,
+                kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+                kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+                kSecAttrApplicationTag as String: applicationTag,
+                kSecReturnRef as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+            ]
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            guard status == errSecSuccess, let result else {
+                throw StoreError.keychainStatus(status)
+            }
+            guard CFGetTypeID(result) == SecKeyGetTypeID() else {
+                throw StoreError.invalidKey
+            }
+            let privateKey = unsafeBitCast(result, to: SecKey.self)
+            guard let publicKey = SecKeyCopyPublicKey(privateKey),
+                externalRepresentation(publicKey) == expectedPublicDER
+            else {
+                throw StoreError.certificateKeyMismatch
+            }
+            return privateKey
+        }
+
+        /// Deletes one pending RSA CSR key after issuance is rejected or cancelled.
+        public static func deleteGeneratedRSAKey(applicationTag: Data) throws {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassKey,
+                kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+                kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+                kSecAttrApplicationTag as String: applicationTag,
+            ]
+            let status = SecItemDelete(query as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                throw StoreError.keychainStatus(status)
+            }
+        }
+
         public static func deleteGeneratedECKey(applicationTag: Data) throws {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassKey,
@@ -184,6 +236,12 @@ public enum KeychainPrivateKeyStore {
         }
 
         public static func copyECKey(applicationTag: Data, certificateDER: Data) throws -> Never {
+            throw StoreError.platformUnavailable
+        }
+        public static func copyGeneratedRSAKey(applicationTag: Data, certificateDER: Data) throws -> Never {
+            throw StoreError.platformUnavailable
+        }
+        public static func deleteGeneratedRSAKey(applicationTag: Data) throws {
             throw StoreError.platformUnavailable
         }
         public static func deleteGeneratedECKey(applicationTag: Data) throws {
