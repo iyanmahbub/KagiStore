@@ -50,9 +50,9 @@ final class CertificateIssuerTests: XCTestCase {
                 commonName: "KagiStore Development",
                 teamIdentifier: "TEAM123456")
             defer {
-                try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(
                     applicationTag: first.keychainApplicationTag)
-                try? KeychainPrivateKeyStore.deleteGeneratedECKey(
+                try? KeychainPrivateKeyStore.deleteGeneratedRSAKey(
                     applicationTag: second.keychainApplicationTag)
             }
 
@@ -62,7 +62,7 @@ final class CertificateIssuerTests: XCTestCase {
             for request in [first, second] {
                 let query: [String: Any] = [
                     kSecClass as String: kSecClassKey,
-                    kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+                    kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
                     kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
                     kSecAttrApplicationTag as String: request.keychainApplicationTag,
                     kSecReturnAttributes as String: true,
