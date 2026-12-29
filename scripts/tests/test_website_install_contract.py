@@ -157,9 +157,18 @@ class LandingPageTest(unittest.TestCase):
         self.assertNotIn("phone pairs itself", install)
         self.assertNotIn("asks for a six-digit code on the phone itself", pairing)
 
+    def test_runtime_and_signing_floors_are_distinct(self) -> None:
+        compatibility = read("compatibility.html")
+        self.assertIn("Minimum iOS", compatibility)
+        self.assertIn("On-device signing minimum", compatibility)
+        self.assertIn("17.0+", self.page)
+        self.assertIn("17.4+", self.page)
+
     def test_pairing_copy_does_not_claim_a_live_transport(self) -> None:
         self.assertIn("live remote-pairing transport is not connected", self.page)
         self.assertNotIn("phone pairs with itself from a six-digit code", self.page)
+        self.assertNotIn("copies the package over AFC", install)
+        self.assertNotIn("scripts/bootstrap/kagiboot.py", pairing)
 
     def test_alternative_routes_are_addressable(self) -> None:
         self.assertIn('href="manifest.plist"', self.page)
