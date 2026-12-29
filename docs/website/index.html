@@ -747,6 +747,102 @@
     </form>
   </div>
 </section>
+<section class="section" id="what">
+  <div class="shell">
+    <p class="eyebrow">Features</p>
+    <h2 data-i18n="featuresTitle" data-i18n-fallback="One app for the whole sideloading loop">One app for the whole sideloading loop</h2>
+    <p class="section-lead" data-i18n="featuresLead" data-i18n-fallback="Feed to installed app, on the device, with the security decisions left where they belong: with you and with iOS. Each card states what this build does; where a capability is limited, the card says which limit applies.">
+      Feed to installed app, on the device, with the security decisions left where
+      they belong: with you and with iOS. Each card states what this build does; where
+      a capability is limited, the card says which limit applies.
+    </p>
+    <div class="bento">
+      <article class="bento-card bento-feature">
+        <span class="bento-icon" aria-hidden="true">4</span>
+        <h3 data-i18n="bentoBackendsTitle" data-i18n-fallback="Four signing backends">Four signing backends</h3>
+        <p>
+          Auto picks between Core, Native and Standard for each package and names the
+          choice in the console before anything is written. Every Mach-O in the bundle is
+          signed inside out, extensionless binaries included; a free Apple Account has an
+          entitlement it cannot be granted dropped, in the open, instead of failing the run.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#10003;</span>
+        <h3>Pairing status</h3>
+        <p>
+          Pairing records can be imported, validated and stored. The live
+          RemotePairing/RSD transport is not connected, so no device session,
+          app listing or direct installation is claimed.
+        </p>
+        <span class="bento-tag">Transport pending</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#8644;</span>
+        <h3>Merged storefront</h3>
+        <p>
+          Add any JSON source feed. KagiStore deduplicates by bundle identifier, keeps the
+          newest version, lists every publisher an app comes from, and shows the declared
+          checksum before the download starts.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#9670;</span>
+        <h3>Tweak payloads and Escape Scan</h3>
+        <p>
+          A <code>.deb</code> is unpacked by the app; <code>.dylib</code>,
+          <code>.framework</code> and <code>.bundle</code> payloads are embedded and signed
+          with the host. Escape Scan reads the result before it is offered for install.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#10064;</span>
+        <h3>Batch cloner</h3>
+        <p>
+          Clone a package under a second bundle identifier, with the profile that covers
+          it. <code>MinimumOSVersion</code> is read and reported, so a package that cannot
+          run on this phone is named before signing rather than after installing. A Liquid
+          Glass compatibility override is not in this build.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#8942;</span>
+        <h3>Containers and JIT</h3>
+        <p>
+          Not available here: iOS does not grant JIT to an app distributed this way, and
+          there is no LiveContainer host integration, so nothing is claimed about either.
+          <a href="jit.html">The JIT page</a> and <a href="livecontainer.html">the
+          LiveContainer page</a> say what each would require.
+        </p>
+        <span class="bento-tag is-planned">Not permitted here</span>
+      </article>
+      <article class="bento-card">
+        <span class="bento-icon" aria-hidden="true">&#9881;</span>
+        <h3>Profile refresh and offload</h3>
+        <p>
+          When only the profile changed, the device's <code>misagent</code> service gets a
+          fresh one and the signed app stays in place. Offload keeps the container and
+          frees the app, and the result says which of the two happened.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+      <article class="bento-card bento-feature">
+        <span class="bento-icon" aria-hidden="true">&#128274;</span>
+        <h3>Encrypted backup</h3>
+        <p>
+          A <code>.kagivault</code> backup is one AES-256-GCM file under a key derived from
+          your passphrase with PBKDF2-HMAC-SHA256, sealed before it leaves the device and
+          verified before it is restored.
+        </p>
+        <span class="bento-tag is-live">In this build</span>
+      </article>
+    </div>
+  </div>
+</section>
 <section class="section alt" id="status">
   <div class="shell">
     <h2>Distribution status</h2>
