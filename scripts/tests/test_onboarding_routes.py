@@ -130,6 +130,18 @@ class OnboardingPathMirrorTests(unittest.TestCase):
         )
         self.assertIsNotNone(message)
 
+    def test_interrupted_wizard_step_is_persisted_and_path_validated(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        view = (root / "KagiStore/App/Onboarding/OnboardingWizardView.swift").read_text(encoding="utf-8")
+        plan = (root / "KagiStore/App/Onboarding/OnboardingPathPlan.swift").read_text(encoding="utf-8")
+        tests = (root / "KagiStoreTests/Onboarding/OnboardingPathPlanTests.swift").read_text(encoding="utf-8")
+        self.assertIn('@AppStorage("onboarding.current-step")', view)
+        self.assertIn("persistedStepRawValue = nextStep.rawValue", view)
+        self.assertIn("persistedStepRawValue = \"\"", view)
+        self.assertIn("plan.resumedStep(", view)
+        self.assertIn("steps.contains(saved)", plan)
+        self.assertIn("testInterruptedWizardResumesOnlyWithinTheCurrentPath", tests)
+
     def test_loopback_files_are_diagnostic_templates_not_a_device_bridge(self) -> None:
         root = Path(__file__).resolve().parents[2] / "docs" / "website"
         clash = (root / "loopback.yaml").read_text(encoding="utf-8")
