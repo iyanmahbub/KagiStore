@@ -295,8 +295,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     public func removeSessionLocally(_ session: AppleIDNativeSession) async throws {
         let emailKey = "email:" + session.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
-        await sessionRevocation.invalidate(emailKey)
-        await sessionRevocation.invalidate(accountKey)
+        await sessionRevocation.invalidate(emailKey, reason: .accountRemoval)
+        await sessionRevocation.invalidate(accountKey, reason: .accountRemoval)
         let expired = pending.compactMap { id, context in
             context.email.caseInsensitiveCompare(session.email) == .orderedSame ? id : nil
         }
