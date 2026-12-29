@@ -5306,7 +5306,7 @@ INSTALL_GUIDE = """
   </div>
 </section>
 
-""" + STORE_ROW + """
+"""
 """
 
 # Term of use, in four cards: the licence, the responsibility, the privacy
