@@ -44,6 +44,7 @@ This note records the reference-source findings used to close the implementation
 - The Certificates screen now lists the registered App IDs returned by Apple. The existing **Download profile** action continues to create/reuse the App ID and accepts the returned provisioning profile only after CMS signature, team, expiry and bundle-identifier checks.
 - Fixed a duplicate switch pattern in the certificate-submission error handler that would otherwise prevent the Swift source from compiling. Ambiguous transport/malformed outcomes still preserve the submitted state to prevent duplicate CSR requests; explicit portal refusals reset it for a safe retry.
 - Account-scoped team selection, multiple native Apple sessions, per-app signing account preferences, two-factor challenge expiry/cancellation and local session removal remain separate from relay-account credentials.
+- Portal inventory parsing now fails closed when the expected App ID/device arrays are absent instead of treating a malformed response as an empty team. Existing App ID identifiers are matched case-insensitively to avoid duplicate registration when Apple returns different casing. Regression tests cover malformed inventory and case-insensitive reuse; the team-list test fixtures now use valid ten-character Team IDs.
 
 ## Tests added or updated
 
