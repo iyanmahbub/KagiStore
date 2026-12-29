@@ -169,6 +169,7 @@ final class SigningStore: ObservableObject {
     @Published private(set) var portalAppIDs: [AppleDeveloperPortalClient.AppID] = []
     @Published private(set) var portalDevices: [AppleDeveloperPortalClient.Device] = []
     @Published private(set) var portalCertificates: [AppleDeveloperPortalClient.DevelopmentCertificate] = []
+    @Published private(set) var portalAppGroups: [AppleDeveloperPortalClient.AppGroup] = []
     @Published private(set) var portalUsageUpdatedAt: Date?
     @Published private(set) var portalUsageError: String?
     /// When Apple's portal asked KagiStore to pause, the deadline the countdown
@@ -1427,18 +1428,21 @@ final class SigningStore: ObservableObject {
         isRefreshingPortalUsage = true
         defer { isRefreshingPortalUsage = false }
         do {
-            let (appIDs, devices, certificates) = try await portalAction(session: session) { session, anisette in
+            let (appIDs, devices, certificates, groups) = try await portalAction(session: session) { session, anisette in
                 let appIDs = try await self.developerPortal.appIDs(
                     session: session, anisette: anisette, teamIdentifier: normalizedTeam)
                 let devices = try await self.developerPortal.devices(
                     session: session, anisette: anisette, teamIdentifier: normalizedTeam)
                 let certificates = try await self.developerPortal.developmentCertificates(
                     session: session, anisette: anisette, teamIdentifier: normalizedTeam)
-                return (appIDs, devices, certificates)
+                let groups = try await self.developerPortal.appGroups(
+                    session: session, anisette: anisette, teamIdentifier: normalizedTeam)
+                return (appIDs, devices, certificates, groups)
             }
             portalAppIDs = appIDs
             portalDevices = devices
             portalCertificates = certificates
+            portalAppGroups = groups
             portalUsageUpdatedAt = Date()
             portalUsageError = nil
             expiredAppleAccountEmail = nil
@@ -1607,6 +1611,161 @@ final class SigningStore: ObservableObject {
             portalUsageError = nil
             lastError = nil
             log.notice("signing", "deleted App ID \(appID.identifier) from the developer portal")
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Creates or reuses a team App Group, then refreshes Apple's inventory.
+    @discardableResult
+    func createPortalAppGroup(
+        identifier: String, name: String, teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            portalUsageError = "Select this Developer Program team before managing App Groups."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            _ = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.createAppGroup(
+                    identifier: identifier, name: name, session: session,
+                    anisette: anisette, teamIdentifier: teamIdentifier)
+            }
+            portalAppGroups = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.appGroups(
+                    session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+            }
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            lastError = nil
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Renames an App Group and refreshes the remote list.
+    @discardableResult
+    func renamePortalAppGroup(
+        _ group: AppleDeveloperPortalClient.AppGroup,
+        name: String, teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage, let session = nativeAppleSession,
+            nativeAppleTeamIdentifier(for: nativeAppleSession!) == teamIdentifier,
+            portalAppGroups.contains(where: { $0.applicationGroup == group.applicationGroup })
+        else { return false }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.renameAppGroup(
+                    group, name: name, session: session,
+                    anisette: anisette, teamIdentifier: teamIdentifier)
+            }
+            portalAppGroups = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.appGroups(
+                    session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+            }
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Deletes a team App Group after the UI's destructive confirmation.
+    @discardableResult
+    func deletePortalAppGroup(
+        _ group: AppleDeveloperPortalClient.AppGroup,
+        teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier,
+            portalAppGroups.contains(where: { $0.applicationGroup == group.applicationGroup })
+        else {
+            portalUsageError = "That App Group is no longer in the selected team's inventory."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.deleteAppGroup(
+                    group, session: session, anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            portalAppGroups = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.appGroups(
+                    session: session, anisette: anisette, teamIdentifier: teamIdentifier)
+            }
+            portalUsageUpdatedAt = Date()
+            portalUsageError = nil
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return false
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+    }
+
+    /// Assigns an explicit set of team groups to a registered App ID.
+    @discardableResult
+    func assignPortalAppGroups(
+        _ groups: [AppleDeveloperPortalClient.AppGroup],
+        to appID: AppleDeveloperPortalClient.AppID,
+        teamIdentifier: String
+    ) async -> Bool {
+        guard !isRefreshingPortalUsage else { return false }
+        guard let session = nativeAppleSession else {
+            portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return false
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            portalUsageError = "Select this Developer Program team before assigning App Groups."
+            return false
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.assignAppGroups(
+                    groups, to: appID, session: session, anisette: anisette,
+                    teamIdentifier: teamIdentifier)
+            }
+            portalUsageError = nil
+            lastError = nil
+            log.info("signing", "updated App Group assignments for \(appID.identifier)")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
             portalUsageError = failure.errorDescription
