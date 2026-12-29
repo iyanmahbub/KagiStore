@@ -8,8 +8,8 @@ and validation.
 `AnisetteVerifiedCatalog.swift` defines the version 1 signed-catalog payload and
 its detached Ed25519 envelope. The signature is checked over
 `JSONEncoder` output using `.sortedKeys` and `.withoutEscapingSlashes`.
-Catalog key IDs are identifiers only: verification succeeds only when the caller
-supplies the matching pinned 32-byte Ed25519 public key.
+A catalog key ID is only an identifier; it is trusted only when the matching
+32-byte public key is supplied by the app's own signed Info.plist.
 
 A verified entry must:
 - use HTTPS and a valid endpoint URL without credentials, query, or fragment;
@@ -24,24 +24,56 @@ catalog. Identity reuse across endpoints additionally requires the same declared
 ADI implementation and the same non-empty compatibility group. An unsigned
 catalog, a user-entered label, or a server response cannot establish compatibility.
 
-**Production trust root:** KagiStore pins Ed25519 key ID
-`kagistore-anisette-2026-12` in `AnisetteCatalogTrust`. The matching private
-key is not committed. Release automation reads it only from the
-`ANISETTE_CATALOG_SIGNING_KEY_BASE64` GitHub Actions secret and refuses to sign
-if its public key does not match the app-pinned key. The key fingerprint is
-`SHA-256 7aeab5f45efebb48ca474237fb425d2ffa891f0abf520f48e3ca2a684f1f1534`.
+## Owner provisioning (required before production activation)
 
-The catalog is fetched from the stable `dev` release branch. Its signing
-workflow refreshes a 36-hour envelope daily. The initial catalog intentionally
-contains no public endpoints: KagiStore does not nominate unreviewed community
-Anisette servers. User-configured endpoints remain usable independently. Add a
-server only after its operator, ADI implementation, privacy behaviour and
-availability have been reviewed; then update the payload and sign it through
-the protected release secret.
+The application reads the dictionary `KagiStoreAnisetteTrustedPublicKeys`
+from its own Info.plist. Each dictionary key is a key ID and each value is the
+Base64 encoding of exactly 32 raw Ed25519 public-key bytes. The loader accepts
+at most four keys to permit a bounded overlap during rotation. If the
+dictionary is missing, empty, malformed, or contains any invalid entry, the
+entire trust set is empty and remote catalog discovery remains disabled.
 
-Key rotation requires shipping the new public key in the app before signing
-catalogs with its key ID. Retain the old key until every catalog signed by it
-has expired. Never place the private key in Git, app bundles, logs or artifacts.
+No production key is currently provisioned in this repository. The trust
+loader, signature verifier, endpoint validation, and rotation overlap are
+implemented, but `AnisetteGenerator.serverManifestURL` remains nil and no
+community endpoint is enabled. Do not treat this as production pinning until
+the owner supplies the real public key to the app's signed Info.plist and the
+matching private key to GitHub Actions.
+
+The signing workflow requires these repository settings:
+- Secret `ANISETTE_CATALOG_SIGNING_KEY_BASE64`: Base64 of the 32-byte Ed25519
+  private seed. Keep it in GitHub Actions secrets only.
+- Variable `ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64`: Base64 of the matching
+  32-byte raw public key. This is public material, not a secret.
+- Variable `ANISETTE_CATALOG_KEY_ID`: the active key ID; it must match the
+  app's Info.plist dictionary entry and the payload's `key_id`.
+- Variable `ANISETTE_CATALOG_SIGNING_ENABLED=true`: explicit owner opt-in.
+
+The signer verifies that the private key derives exactly the public key
+provided through the repository variable before it writes a catalog. Missing
+or mismatched material fails closed. The workflow is restricted to `dev`.
+
+## Key rotation
+
+1. Generate a new Ed25519 keypair in an owner-controlled secure environment.
+2. Add the new public key under a new key ID to the app's Info.plist while
+   retaining the old public key. Ship that app update before signing with the
+   new key.
+3. Update the GitHub public-key variable, active key-ID variable, and private
+   signing secret as one controlled release operation; update payload key ID.
+4. Confirm the new app build verifies a catalog signed by the new key.
+5. Keep the old public key only for the maximum catalog lifetime plus rollout
+   allowance. Then remove it in a later app release. Emergency compromise
+   response removes the compromised key and disables catalog fetch until the
+   updated app is deployed.
+
+Never place a private key in Git, app bundles, logs, artifacts, or the website.
+Never claim that deleting a public key remotely revokes trust in already
+installed app versions; trust-root removal requires an app update.
+
+The initial catalog intentionally contains no public endpoints. KagiStore does
+not nominate unreviewed community Anisette servers. User-configured endpoints
+remain a separate, explicit choice and are not silently replaced by the catalog.
 
 The machine-readable contract is
 `docs/website/data/anisette-catalog.schema.json`.
