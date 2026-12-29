@@ -27,10 +27,12 @@ extension AnisetteGenerator {
         let breaker = AnisetteServerCircuitBreaker.shared
         var attemptedCandidate = false
         var latestCooldownDeadline: Date?
-        for candidate in await rankedServerCandidates(
+        let candidates = await rankedServerCandidates(
             forSelection: selection,
             additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints()
-        ) {
+        )
+        let verifiedCatalog = await AnisetteVerifiedCatalogCache.shared.value()
+        for candidate in candidates {
             guard await breaker.canAttempt(candidate) else {
                 let remaining = await breaker.cooldownRemaining(for: candidate)
                 latestCooldownDeadline = max(latestCooldownDeadline ?? .distantPast, .now.addingTimeInterval(remaining))
@@ -40,7 +42,11 @@ extension AnisetteGenerator {
             do {
                 let candidateKey = AnisetteServerCatalog.canonicalServerURL(candidate.absoluteString)?.absoluteString
                     ?? candidate.absoluteString
-                let candidateRecord = existingRecordsByServer[candidateKey]
+                let candidateRecord = AnisetteIdentityRecordSelection.record(
+                    for: candidate,
+                    from: existingRecordsByServer,
+                    verifiedCatalog: verifiedCatalog
+                )
                 let output = try await headers(
                     serverURL: candidate,
                     existingRecord: candidateRecord,

@@ -127,6 +127,7 @@ extension AnisetteGenerator {
             else {
                 return nil
             }
+            await AnisetteVerifiedCatalogCache.shared.store(verifiedCatalog)
             let candidates = Self.verifiedCandidates(from: verifiedCatalog)
             return candidates.isEmpty ? nil : candidates
         } catch {

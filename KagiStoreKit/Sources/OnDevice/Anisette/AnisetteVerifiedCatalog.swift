@@ -98,10 +98,12 @@ public struct AnisetteSignedCatalog: Codable, Sendable, Equatable {
 public struct VerifiedAnisetteCatalog: Sendable, Equatable {
     public let payload: AnisetteCatalogPayload
     public let servers: [AnisetteCatalogPayload.Server]
+    public let expiresAt: Date
 
-    fileprivate init(payload: AnisetteCatalogPayload, servers: [AnisetteCatalogPayload.Server]) {
+    fileprivate init(payload: AnisetteCatalogPayload, servers: [AnisetteCatalogPayload.Server], expiresAt: Date) {
         self.payload = payload
         self.servers = servers
+        self.expiresAt = expiresAt
     }
 
     public func serverMetadata(for endpoint: URL) -> AnisetteCatalogPayload.Server? {
@@ -198,7 +200,7 @@ public enum AnisetteCatalogVerifier {
                 return nil
             }
         }
-        return VerifiedAnisetteCatalog(payload: payload, servers: payload.servers)
+        return VerifiedAnisetteCatalog(payload: payload, servers: payload.servers, expiresAt: expires)
     }
 
     private static func parseDate(_ value: String) -> Date? {
@@ -208,5 +210,58 @@ public enum AnisetteCatalogVerifier {
         let standard = ISO8601DateFormatter()
         standard.formatOptions = [.withInternetDateTime]
         return standard.date(from: value)
+    }
+}
+
+
+/// Chooses an existing identity for a target only when a verified catalog
+/// explicitly confirms that both endpoints share the same ADI implementation and family.
+enum AnisetteIdentityRecordSelection {
+    static func record(
+        for target: URL,
+        from recordsByServer: [String: AnisetteProvisioningRecord],
+        verifiedCatalog: VerifiedAnisetteCatalog?
+    ) -> AnisetteProvisioningRecord? {
+        guard let targetKey = AnisetteServerCatalog.canonicalServerURL(target.absoluteString)?.absoluteString
+        else { return nil }
+
+        if let exactKey = recordsByServer.keys.sorted().first(where: {
+            AnisetteServerCatalog.canonicalServerURL($0)?.absoluteString == targetKey
+        }), let exact = recordsByServer[exactKey] {
+            return exact
+        }
+
+        guard let verifiedCatalog else { return nil }
+        for (sourceKey, record) in recordsByServer.sorted(by: { $0.key < $1.key }) {
+            guard let source = AnisetteServerCatalog.canonicalServerURL(sourceKey),
+                verifiedCatalog.canReuseIdentity(from: source, to: target),
+                let identifier = Data(base64Encoded: record.identifierBase64),
+                identifier.count == 16,
+                let encodedADIPB = record.adiPBBase64,
+                let adiPB = Data(base64Encoded: encodedADIPB),
+                !adiPB.isEmpty
+            else { continue }
+            return record
+        }
+        return nil
+    }
+}
+
+/// In-memory cache of authenticated metadata. The signed expiry, not a local
+/// refresh interval, determines when compatibility declarations stop applying.
+actor AnisetteVerifiedCatalogCache {
+    static let shared = AnisetteVerifiedCatalogCache()
+    private var catalog: VerifiedAnisetteCatalog?
+
+    func store(_ catalog: VerifiedAnisetteCatalog) {
+        self.catalog = catalog
+    }
+
+    func value(now: Date = .now) -> VerifiedAnisetteCatalog? {
+        guard let cached = catalog, cached.expiresAt > now else {
+            catalog = nil
+            return nil
+        }
+        return cached
     }
 }

@@ -164,3 +164,62 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
             targetCompatibilityGroup: nil))
     }
 }
+
+
+extension AnisetteVerifiedCatalogTests {
+    func testFailoverSelectsOnlyAValidRecordFromVerifiedCompatibilityFamily() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let servers = [
+            AnisetteCatalogPayload.Server(
+                id: "one", url: "https://one.example.test", protocolVersion: "v3",
+                adiImplementation: "mac-adi-v3", compatibilityGroup: "mac-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"]),
+            AnisetteCatalogPayload.Server(
+                id: "two", url: "https://two.example.test", protocolVersion: "v3",
+                adiImplementation: "mac-adi-v3", compatibilityGroup: "mac-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"]),
+            AnisetteCatalogPayload.Server(
+                id: "three", url: "https://three.example.test", protocolVersion: "v3",
+                adiImplementation: "other-adi", compatibilityGroup: "mac-family",
+                capabilities: ["client_info_v3", "provision_v3", "headers_v3"])
+        ]
+        let (signed, key) = try makeSignedCatalog(
+            servers: servers, generatedAt: now.addingTimeInterval(-10),
+            expiresAt: now.addingTimeInterval(3_600))
+        let verified = try XCTUnwrap(AnisetteCatalogVerifier.verify(
+            signed, trustedPublicKeys: ["test-root": key], now: now))
+        let record = AnisetteProvisioningRecord(
+            identifierBase64: Data(repeating: 0x2A, count: 16).base64EncodedString(),
+            adiPBBase64: Data([0x01, 0x02, 0x03]).base64EncodedString())
+        let records = ["https://one.example.test": record]
+        let target = try XCTUnwrap(URL(string: "https://two.example.test"))
+        XCTAssertEqual(
+            AnisetteIdentityRecordSelection.record(
+                for: target, from: records, verifiedCatalog: verified), record)
+        XCTAssertNil(AnisetteIdentityRecordSelection.record(
+            for: try XCTUnwrap(URL(string: "https://three.example.test")),
+            from: records, verifiedCatalog: verified))
+        XCTAssertNil(AnisetteIdentityRecordSelection.record(
+            for: target, from: records, verifiedCatalog: nil))
+        XCTAssertNil(AnisetteIdentityRecordSelection.record(
+            for: target,
+            from: ["https://one.example.test": AnisetteProvisioningRecord(
+                identifierBase64: "invalid", adiPBBase64: "AQ==")],
+            verifiedCatalog: verified))
+    }
+
+    func testVerifiedCatalogCacheExpiresAtSignedDeadline() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let (signed, key) = try makeSignedCatalog(
+            generatedAt: now.addingTimeInterval(-10),
+            expiresAt: now.addingTimeInterval(30))
+        let verified = try XCTUnwrap(AnisetteCatalogVerifier.verify(
+            signed, trustedPublicKeys: ["test-root": key], now: now))
+        let cache = AnisetteVerifiedCatalogCache()
+        await cache.store(verified)
+        let beforeExpiry = await cache.value(now: now.addingTimeInterval(29))
+        let atExpiry = await cache.value(now: now.addingTimeInterval(30))
+        XCTAssertNotNil(beforeExpiry)
+        XCTAssertNil(atExpiry)
+    }
+}
