@@ -44,6 +44,7 @@ struct AppStoreConnectAPIKeyView: View {
     @State private var isCreatingProfile = false
     @State private var profileStatus: String?
     @State private var pendingRemoteProfileDeletion: AppStoreConnectProfile?
+    @State private var importingRemoteProfileIDs: Set<String> = []
     @State private var pendingRemoteCertificateRevocation: AppStoreConnectCertificate?
     @State private var status: String?
     @State private var showingRemoveConfirmation = false
@@ -290,6 +291,18 @@ struct AppStoreConnectAPIKeyView: View {
                                     }
                                 }
                                 Spacer()
+                                Button {
+                                    Task { await importRemoteProfile(profile) }
+                                } label: {
+                                    if importingRemoteProfileIDs.contains(profile.resourceID) {
+                                        ProgressView()
+                                    } else {
+                                        Image(systemName: "square.and.arrow.down")
+                                    }
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(!canUseSavedAPIKey || importingRemoteProfileIDs.contains(profile.resourceID))
+                                .accessibilityLabel("Import profile \(profile.name)")
                                 Button(role: .destructive) {
                                     pendingRemoteProfileDeletion = profile
                                 } label: {
@@ -611,6 +624,38 @@ struct AppStoreConnectAPIKeyView: View {
             }
             profileStatus = "Ready: the verified Apple profile was imported into KagiStore."
             await loadProfileResources()
+        } catch {
+            profileStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func importRemoteProfile(_ profile: AppStoreConnectProfile) async {
+        guard let session = signingStore.nativeAppleSession,
+            let team = signingStore.nativeAppleTeamIdentifier(for: session)
+        else {
+            profileStatus = "Select a verified Developer Program team before importing a profile."
+            return
+        }
+        importingRemoteProfileIDs.insert(profile.resourceID)
+        defer { importingRemoteProfileIDs.remove(profile.resourceID) }
+        do {
+            let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
+            let downloaded = try await api.profile(resourceID: profile.resourceID)
+            guard let content = downloaded.profileContent else {
+                throw AppStoreConnectAPIError.malformedResponse
+            }
+            let parsed = try ProvisioningProfile.parse(content)
+            guard parsed.signatureVerified, parsed.isValid(),
+                parsed.matches(teamIdentifier: team)
+            else {
+                throw ProfileProvisioner.ProvisionError.badResponse
+            }
+            signingStore.importProfile(data: parsed.rawData)
+            guard signingStore.profiles.contains(where: { $0.uuid == parsed.uuid }) else {
+                throw StoreError.preconditionFailed("The verified profile could not be persisted in KagiStore.")
+            }
+            profileStatus = "Ready: the Apple profile was verified and imported."
         } catch {
             profileStatus = error.localizedDescription
         }
