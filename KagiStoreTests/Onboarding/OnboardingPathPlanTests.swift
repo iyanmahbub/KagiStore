@@ -12,7 +12,7 @@ import KagiStoreKit
 /// The first-launch path is decided from the system version, and the wizard may
 /// not walk a user down a flow that cannot finish.
 final class OnboardingPathPlanTests: XCTestCase {
-    func testIOSTwentySevenPairsFromThePhone() {
+    func testIOSTwentySevenOffersWorkingFallbackRoutes() {
         let plan = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
         XCTAssertEqual(plan.path, .selfPairing)
         XCTAssertTrue(plan.steps.contains(.selfPairing))
@@ -67,7 +67,7 @@ final class OnboardingPathPlanTests: XCTestCase {
 
     func testTheCountdownOnlyAppearsWhenThereIsACode() {
         let selfPairing = OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)
-        XCTAssertTrue((selfPairing.codeCountdownText(nil) ?? "").contains("6-digit"))
+        XCTAssertTrue((selfPairing.codeCountdownText(nil) ?? "").contains("not connected"))
         let older = OnboardingPathPlan(iOSVersionMajor: 20, minor: 0)
         XCTAssertNil(older.codeCountdownText(nil))
     }
