@@ -380,16 +380,15 @@ public struct AppleDeveloperPortalClient: Sendable {
     }
 
     /// Submits a KagiStore-generated PKCS#10 request to the authenticated
-    /// Developer Portal and resolves the resulting certificate from the
-    /// team's certificate inventory. The returned leaf is accepted only when
-    /// its public key matches the private key retained for this request.
-    public func issueDevelopmentCertificate(
+    /// Submits a KagiStore-generated PKCS#10 request exactly once and returns
+    /// Apple's request identifier for durable retry state.
+    public func submitDevelopmentCertificateRequest(
         request: CertificateIssuer.PendingRequest,
         session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle,
         teamIdentifier: String,
         machineName: String = "KagiStore"
-    ) async throws -> CertificateIssuer.IssuedCertificate {
+    ) async throws -> String {
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
         guard request.teamIdentifier == team,
             !request.csrDER.isEmpty,
@@ -399,7 +398,6 @@ public struct AppleDeveloperPortalClient: Sendable {
         else {
             throw Failure.invalidInput("The certificate request does not belong to the selected team or is invalid.")
         }
-
         let pemCSR = String(
             decoding: CertificateIssuer.pemEncodedRequest(request),
             as: UTF8.self)
@@ -419,9 +417,28 @@ public struct AppleDeveloperPortalClient: Sendable {
         else {
             throw Failure.malformed("the certificate request answer contained no request identifier")
         }
+        return requestID
+    }
+
+    /// Resolves an already-submitted CSR from the team's read-only certificate
+    /// inventory. It never submits or resubmits a certificate request.
+    public func resolveDevelopmentCertificate(
+        request: CertificateIssuer.PendingRequest,
+        requestID: String?,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> CertificateIssuer.IssuedCertificate {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard request.teamIdentifier == team,
+            !request.csrDER.isEmpty,
+            !request.keychainApplicationTag.isEmpty
+        else {
+            throw Failure.invalidInput("The pending certificate request does not belong to the selected team.")
+        }
 
         // Certificate creation is asynchronous at Apple's portal. Poll only
-        // the read-only inventory; never resubmit the CSR on a delayed result.
+        // the read-only inventory; a delayed result never creates a duplicate.
         let waits: [Int] = [0, 2, 5]
         for (attempt, delay) in waits.enumerated() {
             if delay > 0 {
@@ -450,8 +467,6 @@ public struct AppleDeveloperPortalClient: Sendable {
                     certificateDER: certificateDER)
                 #if canImport(Security)
                     do {
-                        // A request ID match is useful inventory evidence, but
-                        // the cryptographic key match is the actual authority.
                         _ = try CertificateIssuer.makeSigningIdentity(
                             for: request,
                             issuedCertificate: issued)
@@ -467,8 +482,33 @@ public struct AppleDeveloperPortalClient: Sendable {
                 break
             }
         }
+        let reference = requestID.map { "Apple request \\($0)" } ?? "the pending CSR"
         throw Failure.malformed(
-            "Apple accepted certificate request \(requestID), but its matching certificate was not yet present in the team inventory. The request was not submitted again.")
+            "\\(reference) was not yet present as a certificate matching the Keychain key. KagiStore will keep the request pending and will not submit it again.")
+    }
+
+    /// Convenience operation for callers that do not persist intermediate state.
+    /// SigningStore uses the split submit/resolve operations and persists the
+    /// request ID between them to make retries safe across relaunches.
+    public func issueDevelopmentCertificate(
+        request: CertificateIssuer.PendingRequest,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String,
+        machineName: String = "KagiStore"
+    ) async throws -> CertificateIssuer.IssuedCertificate {
+        let requestID = try await submitDevelopmentCertificateRequest(
+            request: request,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: teamIdentifier,
+            machineName: machineName)
+        return try await resolveDevelopmentCertificate(
+            request: request,
+            requestID: requestID,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: teamIdentifier)
     }
 
     /// Revokes one certificate the account issued.
