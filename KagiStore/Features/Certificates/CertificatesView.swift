@@ -700,7 +700,7 @@ struct CertificatesView: View {
                         }
                         .font(.caption.weight(.semibold))
                     }
-                    .disabled(isProvisioningProfile || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isProvisioningProfile || isRegisteringAppID || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("certificates.profile.request")
                 }
             } else {
