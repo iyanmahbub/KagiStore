@@ -69,10 +69,10 @@ struct LoopbackResponderSection: View {
                 .accessibilityIdentifier("settings.loopback.guide")
             }
         } header: {
-            Text("Local loopback tunnel")
+            Text("Local UDP responder")
         } footer: {
             Text(
-                "The responder answers a Noise_IK handshake on 127.0.0.1:\(LoopbackTunnelServer.port) and reflects IPv4 packets addressed to \(LoopbackTunnel.targetAddress) back to this device. Keep KagiStore in the foreground while a tunnel uses it — iOS may suspend the listener in the background. If UDP port \(LoopbackTunnelServer.port) is already taken, stop the other tunnel first."
+                "The responder answers a local Noise_IK handshake on 127.0.0.1:\(LoopbackTunnelServer.port) and reflects permitted IPv4 packets to this device. It does not forward traffic to another iPhone or provide RemotePairing/RSD. Keep KagiStore in the foreground while a local client uses it — iOS may suspend the listener in the background. If UDP port \(LoopbackTunnelServer.port) is already taken, stop the other local listener first."
             )
         }
         .task {
