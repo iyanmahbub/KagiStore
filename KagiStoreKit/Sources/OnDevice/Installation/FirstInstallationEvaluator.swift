@@ -322,7 +322,7 @@ public enum FirstInstallationEvaluator {
             return judge(
                 route,
                 [
-                    Requirement("a Mac with Xcode and a cable", facts.hasMacWithXcode),
+                    Requirement("a Mac with Xcode", macWithXcodeFact(facts)),
                     Requirement("an Apple ID to sign with", facts.hasAppleID),
                     Requirement("Developer Mode enabled on this iPhone", facts.hasDeveloperMode),
                 ])
@@ -330,7 +330,7 @@ public enum FirstInstallationEvaluator {
             return judge(
                 route,
                 [
-                    Requirement("a Mac with Xcode", facts.hasMacWithXcode),
+                    Requirement("a Mac with Xcode", macWithXcodeFact(facts)),
                     Requirement(
                         "an Apple Developer Program membership",
                         facts.account.map { $0 == .paid }),
@@ -359,6 +359,14 @@ public enum FirstInstallationEvaluator {
     }
 
     // MARK: - Judging
+
+    /// A Mac-with-Xcode answer cannot override an explicit "no computer" answer.
+    /// When the computer answer is unknown, the route remains undetermined rather
+    /// than treating the Mac answer as proof that a computer is reachable now.
+    private static func macWithXcodeFact(_ facts: DeviceFacts) -> Bool? {
+        guard facts.hasMacWithXcode == true else { return facts.hasMacWithXcode }
+        return facts.hasComputer
+    }
 
     private struct Requirement {
         let label: String

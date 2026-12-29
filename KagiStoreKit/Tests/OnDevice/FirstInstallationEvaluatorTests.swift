@@ -168,6 +168,31 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         XCTAssertTrue(judged.prerequisites.contains { $0.contains("Developer Mode") })
     }
 
+    func testMacRoutesRejectAContradictoryNoComputerAnswer() {
+        let facts = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: false, hasMacWithXcode: true,
+            hasAppleID: true, hasDeveloperMode: true, account: .paid)
+
+        for route in [InstallationRouteID.developmentBuild, .testFlight] {
+            let assessment = FirstInstallationEvaluator.assess(route, facts)
+            guard case let .missingPrerequisites(labels) = assessment.availability else {
+                return XCTFail("\(route.rawValue) must not be available when no computer is reachable")
+            }
+            XCTAssertEqual(labels, ["a Mac with Xcode"])
+        }
+    }
+
+    func testMacRouteStaysUndeterminedUntilComputerAvailabilityIsKnown() {
+        let facts = DeviceFacts(
+            iosMajorVersion: 17, hasComputer: nil, hasMacWithXcode: true,
+            hasAppleID: true, hasDeveloperMode: true, account: .free)
+        let assessment = FirstInstallationEvaluator.assess(.developmentBuild, facts)
+        guard case let .undetermined(labels) = assessment.availability else {
+            return XCTFail("an unknown computer answer must not be treated as available")
+        }
+        XCTAssertEqual(labels, ["a Mac with Xcode"])
+    }
+
     func testChangingOneFactChangesTheVerdict() {
         var facts = DeviceFacts(
             iosMajorVersion: 17, hasComputer: false, account: .free,
