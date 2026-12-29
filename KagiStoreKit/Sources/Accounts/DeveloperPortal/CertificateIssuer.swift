@@ -35,10 +35,6 @@ public enum CertificateIssuer {
         /// Opaque Keychain lookup tag for the generated private key. This is
         /// not secret key material and is unique per request.
         public let keychainApplicationTag: Data
-        #if canImport(Security)
-            let publicKeyDER: Data
-        #endif
-
         /// Reconstructs a pending request from its non-secret metadata after
         /// relaunch. The private key remains in Keychain under this tag.
         public init(
@@ -51,9 +47,6 @@ public enum CertificateIssuer {
             self.commonName = commonName
             self.teamIdentifier = teamIdentifier
             self.keychainApplicationTag = keychainApplicationTag
-            #if canImport(Security)
-                self.publicKeyDER = Data()
-            #endif
         }
     }
 
@@ -112,8 +105,7 @@ public enum CertificateIssuer {
             return PendingRequest(
                 csrDER: csr, commonName: commonName,
                 teamIdentifier: teamIdentifier,
-                keychainApplicationTag: keychainApplicationTag,
-                publicKeyDER: publicKeyDER)
+                keychainApplicationTag: keychainApplicationTag)
         #else
             throw IssuerError.platformUnavailable
         #endif
