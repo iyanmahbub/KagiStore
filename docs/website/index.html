@@ -501,28 +501,27 @@
       <details>
         <summary>The loopback connection is refused or drops</summary>
         <p>
-          The bridge forwards <code>127.0.0.1:51820</code> on this device to
-          <code>10.7.0.1:49152</code>. If the profile is not active in your tunnel
-          client, nothing listens and the installer reports a connection failure.
+          The app's local UDP responder listens at <code>127.0.0.1:51820</code>.
+          It performs a local Noise handshake self-test and reflects packets to itself;
+          it does not forward traffic to a second device or provide RemotePairing/RSD.
         </p>
         <p>
-          Open the client, confirm the <em>KagiStore Loopback</em> profile is on,
-          then retry from <a href="loopback.html">the loopback page</a>. On the same
-          Wi-Fi you can skip the bridge entirely and use a direct link instead.
+          Starting a profile or seeing a local listener is not proof of a device
+          connection. The authenticated device transport is not connected in this
+          build; see <a href="devices.html">device connection status</a>.
         </p>
       </details>
       <details>
         <summary>I have no Wi-Fi, or the two devices cannot see each other</summary>
         <p>
-          Turn on <strong>Personal Hotspot</strong> on the iPhone that already has a
-          connection and join it from the other device, then use <em>Direct link</em>
-          in <a href="devices.html">Devices</a>. The app sweeps the subnet for
-          <code>_remotepairing._tcp</code> and matches the advertised authentication
-          tag before it connects.
+          A <strong>Personal Hotspot</strong> can provide a network path when Wi-Fi
+          is unavailable, but it cannot create a pairing session. KagiStore can import
+          and inspect a pairing record; the live RemotePairing/RSD transport is not
+          connected in this build.
         </p>
         <p>
-          A hotspot or mobile-data connection does not change the current transport limit:
-          KagiStore cannot yet open a live remote-pairing session in this build.
+          Mobile data, a hotspot, or a loopback profile does not change that limit.
+          Do not treat a stored pairing record as a connected device.
         </p>
       </details>
       <details>
@@ -547,71 +546,57 @@
 <span class="section-anchor" id="connectivity"></span>
 <section class="section" id="connectivity-matrix">
   <div class="shell">
-    <p class="eyebrow">Connectivity</p>
-    <h2 data-i18n="connectivityTitle" data-i18n-fallback="What carries the loopback bridge">What carries the loopback bridge</h2>
+    <p class="eyebrow">Local diagnostics</p>
+    <h2>What the loopback artifacts actually provide</h2>
     <p class="section-lead">
-      The installer dials <code>127.0.0.1:51820</code> on this device and nothing else.
-      Something has to forward that to <code>10.7.0.1:49152</code>, which is what the
-      device's own services answer on. Four ways to do it, and one of them needs no
-      VPN at all.
+      KagiStore can start a local UDP responder at <code>127.0.0.1:51820</code> and
+      self-test its Noise handshake. The responder has no forwarding or outbound
+      device connection. Pairing records, VPN profiles and local listeners do not
+      establish a RemotePairing/RSD session.
     </p>
     <div class="matrix-wrap">
       <table class="matrix">
-        <caption>Loopback bridge by client. A profile that is not installed forwards nothing.</caption>
+        <caption>Local artifacts and their verified limits</caption>
         <thead>
           <tr>
-            <th scope="col">Client</th>
-            <th scope="col">Profile</th>
-            <th scope="col">Works on mobile data</th>
-            <th scope="col">What it proves</th>
+            <th scope="col">Artifact</th>
+            <th scope="col">What it does</th>
+            <th scope="col">What it does not prove</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Clash Mi</th>
-            <td><a href="loopback.yaml">loopback.yaml</a></td>
-            <td>Yes, with Mobile Data Mode on</td>
-            <td>The rule matches the loopback address and forwards it; nothing leaves the device.</td>
+            <th scope="row">KagiStore UDP responder</th>
+            <td>Listens locally on 127.0.0.1:51820 and runs a Noise handshake/reflection self-test.</td>
+            <td>No forwarding to 10.7.0.1:49152, no second-device session and no app installation.</td>
           </tr>
           <tr>
-            <th scope="row">Clash Meta</th>
-            <td>The same <a href="loopback.yaml">loopback.yaml</a>, imported as a TUN profile</td>
-            <td>Yes</td>
-            <td>A TUN interface accepts the local rule, at the cost of a VPN badge in the status bar.</td>
+            <th scope="row">Clash Mi / Clash Meta YAML</th>
+            <td>A local TUN/profile template that can be imported for inspection.</td>
+            <td>It does not create an authenticated RemotePairing/RSD transport or reach another iPhone.</td>
           </tr>
           <tr>
-            <th scope="row">WireGuard</th>
-            <td><a href="Loopback.conf">Loopback.conf</a></td>
-            <td>Only on Wi-Fi unless the profile allows cellular</td>
-            <td>The tunnel comes up with a handshake, and the route is the profile's own.</td>
+            <th scope="row">WireGuard-style Loopback.conf</th>
+            <td>The published template describes an endpoint and route; it intentionally contains no private/public key material.</td>
+            <td>It is not a ready-to-use tunnel and does not connect to a remote device.</td>
           </tr>
           <tr>
-            <th scope="row">No VPN</th>
-            <td>None: the phone addresses the loopback responder directly</td>
-            <td>Wi-Fi and hotspot only</td>
-            <td>Works where another app already holds the tunnel, and says so when nothing answers.</td>
+            <th scope="row">Direct connection</th>
+            <td>Pairing-record import and validation are available.</td>
+            <td>Live discovery, authenticated service transport, device listing and direct install are unavailable in this build.</td>
           </tr>
         </tbody>
       </table>
     </div>
     <p class="matrix-note">
-      Add either profile in one tap: <a href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add Loopback to Clash Mi</a>,
-      or download <a href="Loopback.conf" download>Loopback.conf</a> for WireGuard.
-      The full setup is on <a href="loopback.html">the loopback page</a>.
+      You may still <a href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">import the local YAML template into Clash Mi</a>
+      or download <a href="Loopback.conf" download>Loopback.conf</a> for inspection.
+      Importing either file does not enable device installation. See
+      <a href="loopback.html">loopback limits</a> and
+      <a href="devices.html">device connection status</a>.
     </p>
-    <details class="callout">
-      <summary>Voice commands with Siri Shortcuts</summary>
-      <p>
-        The app exposes intents, so a shortcut can carry them by voice: sign the
-        package you last imported, show what expires this week, refresh a profile, or
-        import a pairing record from a link you paste. A shortcut reports the same
-        result the app does — a refusal is a refusal, not a retry.
-      </p>
-      <p><a href="shortcuts.html">The shortcuts reference</a> lists every intent and its parameters.</p>
-    </details>
   </div>
 </section>
-
 <section class="section alt" id="tools">
   <div class="shell">
     <p class="eyebrow">On the computer</p>
