@@ -597,7 +597,8 @@ public struct AppleDeveloperPortalClient: Sendable {
         teamIdentifier: String
     ) async throws {
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
-        guard Self.isPortalResourceIdentifier(appID.appIDID),
+        guard Self.isPortalResourceIdentifier(appID.appIDID)
+                || appID.appIDID.caseInsensitiveCompare(appID.identifier) == .orderedSame,
             BundleIdentifierPolicy.isValid(appID.identifier)
         else { throw Failure.invalidInput("The selected App ID is invalid.") }
         let registeredApps = try await appIDs(
@@ -972,7 +973,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         (1...128).contains(value.utf8.count)
             && value.utf8.allSatisfy {
                 (48...57).contains($0) || (65...90).contains($0)
-                    || (97...122).contains($0) || $0 == 45 || $0 == 95
+                    || (97...122).contains($0) || $0 == 45 || $0 == 46 || $0 == 95
             }
     }
 
