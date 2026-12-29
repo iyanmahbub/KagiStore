@@ -33,6 +33,29 @@ The inspected reference repositories do not supply a remote GrandSlam logout con
 
 Accordingly, `revokeSessionRemotely` remains fail-closed with `remoteRevocationUnavailable`. The account UI links to Apple's account security page for manual account/device security management, but does not claim that this action revokes a particular GrandSlam token. Local Keychain removal is separately available and must not be labelled remote revocation.
 
+### Local session revocation and stale-operation isolation
+
+The native authorizer now uses an in-memory session-generation fence scoped to
+both normalized Apple ID email and DSID. Sign-in captures the email generation
+before its first network request; after authentication, token exchange, and
+2FA boundaries it checks that both scopes are still current before persisting
+credentials. Account removal advances both generations before deleting the
+Keychain session and clears pending 2FA challenges for that account. Refresh
+operations similarly discard a token response if the account was removed while
+the request was suspended.
+
+A late network response may still finish at the transport layer, but it cannot
+recreate or overwrite the removed local session. Caller cancellation continues
+to cancel its async operation; generation invalidation is the additional
+sign-out safety fence, not a claim that every underlying network request is
+forcibly interrupted.
+
+The local audit ring retains at most 32 events and stores only a SHA-256
+fingerprint of the operation scope, timestamp, and reason. It does not persist
+email addresses, DSIDs, tokens, cookies, or Anisette provisioning data. This is
+local credential/session revocation only; the unsupported Apple-side
+GrandSlam remote-revocation boundary above remains unchanged.
+
 ## Developer team selection
 
 The current KagiStore QH65B2 client now reads the account-level `listTeams.action` response and presents its returned team records. Team membership is classified only when the response contains recognizable evidence; unknown or incomplete team types remain Unknown. The client also reads App ID and device inventory for the selected team.
