@@ -137,6 +137,18 @@ struct CertificatesView: View {
                     }
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let values = try url.resourceValues(forKeys: [
+                        .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                    ])
+                    guard values.isRegularFile == true,
+                        values.isSymbolicLink != true,
+                        let size = values.fileSize,
+                        size > 0,
+                        size <= 8 * PKCS12Identity.maximumImportSize
+                    else {
+                        throw StoreError.preconditionFailed(
+                            "The selected certificate file is not a regular file or exceeds the safe size limit.")
+                    }
                     let data = try Data(contentsOf: url, options: [.mappedIfSafe])
                     let certificates = try Self.parseCertificateFile(data)
                     guard let leaf = certificates.first else {
