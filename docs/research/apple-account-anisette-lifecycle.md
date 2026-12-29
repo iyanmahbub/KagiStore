@@ -23,13 +23,14 @@ A full silent Apple Account refresh and remote Apple sign-out/revocation remain 
 
 ## Developer team selection
 
-The current KagiStore QH65B2 client implements read-only App ID and device inventory calls, but does not claim a verified team-list action. Therefore:
+The current KagiStore QH65B2 client now reads the account-level `listTeams.action` response and presents its returned team records. Team membership is classified only when the response contains recognizable evidence; unknown or incomplete team types remain Unknown. The client also reads App ID and device inventory for the selected team.
 
-- KagiStore never fabricates a list of teams or interprets a relay account's teams as native Apple membership.
-- Team ID candidates may be drawn from imported certificates and signature-verified provisioning profiles. These are suggestions only, not proof of membership.
-- The user may enter a Team ID directly. The value is validated and then both App ID and device inventory operations are performed with that native Apple session.
-- A non-empty inventory is recorded as evidence of team access. An empty inventory is still allowed for a newly created team, but the UI explicitly labels it as selected/unconfirmed rather than verified.
+- KagiStore never fabricates teams or interprets relay-account teams as native Apple membership.
+- A returned team record is shown with the portal's membership classification. The user can also enter a Team ID manually or select a candidate from imported signing material; imported candidates are suggestions, not proof of membership.
+- Team ID is validated and both App ID and device inventory operations are performed with that native Apple session before selection is saved.
+- A non-empty inventory is recorded as evidence of team access. An empty inventory is allowed for a new team, but the UI labels it selected/unconfirmed rather than verified.
 - Team selection is persisted per native Apple account. Removing that account also removes its team selection.
+- App IDs can be explicitly registered from the Certificates screen; KagiStore checks existing inventory first and refreshes the authoritative list after registration. Profile provisioning reuses an existing App ID where possible.
 - Imported certificates are associated with the selected team only when their certificate team matches and a valid, signature-verified profile for that team contains the exact leaf certificate DER. A matching team string alone is not enough.
 
 The Developer Portal client also validates team IDs at each public operation boundary, so callers cannot bypass the format check.
