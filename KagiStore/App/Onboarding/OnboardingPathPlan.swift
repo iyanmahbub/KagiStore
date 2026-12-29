@@ -9,12 +9,10 @@ import KagiStoreKit
 
 /// Which first-launch path this phone takes, decided before anything is shown.
 ///
-/// The two eras are not a preference. A device on iOS 27 answers the
-/// remote-pairing service itself, so it can be paired from this app with six
-/// digits and no computer; a device on 17.4–26 does not, so it needs either an
-/// imported pairing record or the certificate-only local HTTPS route. The plan
-/// is a value computed from the system version so the wizard, the tests and the
-/// support page all describe the same path.
+/// The path is a capability boundary, not a claim that a transport is available.
+/// iOS 27 exposes a remote-pairing service, but this build does not connect to it.
+/// Earlier supported versions can import a pairing record or use a certificate-only
+/// route. The plan keeps those limits consistent across the wizard and support pages.
 struct OnboardingPathPlan: Equatable {
     /// How the app will reach the device for the first time.
     enum Path: String, Equatable, CaseIterable {
@@ -22,14 +20,14 @@ struct OnboardingPathPlan: Equatable {
         case selfPairing
         /// iOS 17.4–26: a pairing record import, or certificate-only HTTPS.
         case pairingFileOrCertificate
-        /// Older than 17.4: this build cannot complete a first installation.
+        /// Older than 17.4: the app runs, but its on-device signing setup is unavailable.
         case unsupported
 
         var title: String {
             switch self {
             case .selfPairing: return "Automatic pairing status"
             case .pairingFileOrCertificate: return "Pairing record or certificate"
-            case .unsupported: return "Not supported on this iOS version"
+            case .unsupported: return "On-device signing unavailable"
             }
         }
 
@@ -95,7 +93,7 @@ struct OnboardingPathPlan: Equatable {
             switch self {
             case .welcome: return "Welcome"
             case .devicePath: return "How this phone connects"
-            case .selfPairing: return "Pair this iPhone"
+            case .selfPairing: return "Automatic pairing status"
             case .pairingFile: return "Import a pairing record"
             case .certificateOnly: return "Certificate-only mode"
             case .transport: return "Choose a transport"
@@ -110,7 +108,7 @@ struct OnboardingPathPlan: Equatable {
     let steps: [Step]
 
     /// The oldest iOS version this build can complete a first install on.
-    static let minimumSupportedVersion: (major: Int, minor: Int) = (17, 4)
+    static let minimumOnDeviceSigningVersion: (major: Int, minor: Int) = (17, 4)
     /// The first version that answers the remote-pairing service itself.
     static let selfPairingVersion: (major: Int, minor: Int) = (27, 0)
 
@@ -177,7 +175,7 @@ struct OnboardingPathPlan: Equatable {
     func codeCountdownText(_ presentation: PairingCodePresentation?) -> String? {
         guard path == .selfPairing else { return nil }
         guard let presentation else {
-            return "Ask the device for a code to start the \(SelfPairingSession.codeLength)-digit timer."
+            return "Automatic self-pairing is not connected in this build. Import a pairing record instead."
         }
         return "\(presentation.countdown) left for the \(SelfPairingSession.codeLength)-digit code"
     }
