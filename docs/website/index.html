@@ -123,7 +123,7 @@
       <ul class="hero-chips">
         <li class="hero-chip" data-i18n="chipBackends" data-i18n-fallback="4 signing backends"><strong>4</strong> signing backends</li>
         <li class="hero-chip" data-i18n="chipNoPc" data-i18n-fallback="First install needs a signer or computer">First install needs a signer or computer</li>
-        <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="iOS 17.4 and later">iOS <strong>17.4</strong> and later</li>
+        <li class="hero-chip" data-i18n="chipIos" data-i18n-fallback="App runtime iOS 17.0+ · signing iOS 17.4+">App runtime <strong>17.0+</strong> · signing <strong>17.4+</strong></li>
         <li class="hero-chip" data-i18n="chipVault" data-i18n-fallback="on-device AES-256 vault">on-device AES-256 vault</li>
       </ul>
       <ul class="hero-trust">
@@ -259,9 +259,14 @@
             <td>Import validation is available; live device transport is not yet available.</td>
           </tr>
           <tr>
-            <th scope="row">Earlier than iOS 17.4</th>
-            <td>Nothing is offered. The build refuses before it starts.</td>
-            <td>Not supported: the APIs the installer needs do not exist there.</td>
+            <th scope="row">iOS 17.0 – 17.3</th>
+            <td>The app can run, but on-device signing setup requires iOS 17.4 or later.</td>
+            <td>Use an external signer or computer-based installation route; on-device signing is unavailable.</td>
+          </tr>
+          <tr>
+            <th scope="row">Earlier than iOS 17.0</th>
+            <td>Below the app's deployment target.</td>
+            <td>KagiStore itself is not supported on this iOS release.</td>
           </tr>
         </tbody>
       </table>
