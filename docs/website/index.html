@@ -235,6 +235,7 @@
       A pairing record is a credential, not a signing identity. iOS 27 exposes a
       remote-pairing service, but KagiStore's live remote-pairing transport is not connected
       in this build. An imported record does not prove a live device connection.
+      App runtime begins at iOS 17.0+; on-device signing setup begins at iOS 17.4+.
     </p>
     <div class="table-wrap">
       <table class="table">
@@ -521,8 +522,9 @@
           connected in this build.
         </p>
         <p>
-          Mobile data, a hotspot, or a loopback profile does not change that limit.
-          Do not treat a stored pairing record as a connected device.
+          Direct link and authenticated device discovery are not available in this
+          build. Mobile data, a hotspot, or a loopback profile does not change that
+          limit; do not treat a stored pairing record as a connected device.
         </p>
       </details>
       <details>
