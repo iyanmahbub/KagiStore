@@ -18,6 +18,7 @@ struct AccountsView: View {
     @State private var nativeReauthenticationEmail: String?
     @State private var nativeTeamDrafts: [String: String] = [:]
     @State private var verifyingNativeTeamFor: String?
+    @State private var refreshingNativeSessionFor: String?
     @State private var showingAnisetteSheet = false
     @State private var showingNativeRemovalConfirmation = false
     @State private var nativeSessionPendingRemoval: AppleIDNativeSession?
@@ -238,6 +239,22 @@ struct AccountsView: View {
             }
 
             HStack {
+                Button {
+                    refreshingNativeSessionFor = accountIdentifier
+                    Task {
+                        await signingStore.refreshNativeAppleSession(session)
+                        refreshingNativeSessionFor = nil
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if refreshingNativeSessionFor == accountIdentifier {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(refreshingNativeSessionFor == accountIdentifier ? "Refreshing…" : "Refresh developer token")
+                    }
+                }
+                .disabled(refreshingNativeSessionFor != nil)
+                .accessibilityIdentifier("accounts.native.refreshDeveloperToken")
                 if session.grandSlamCredentials.accountIdentifier.adsid
                     != signingStore.activeNativeAppleAccountIdentifier
                 {
