@@ -293,13 +293,11 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
         if let match = existing.first(where: { $0.identifier == normalized }) { return match }
 
-        // Ten new App IDs per rolling week is a hard limit, and the portal
-        // answers a full account with a sentence that names no remedy. The
-        // ledger refuses first so the caller can say what ran out and when it
-        // clears; a re-sign of an existing App ID returned above and costs
-        // nothing.
-        try AppleIDAppIDUsageLedger.requireCreationCapacity(teamIdentifier: teamIdentifier)
-
+        // The local ledger is only a lower-bound estimate: it cannot see App
+        // IDs created on another device, and this session does not expose a
+        // verified free-versus-paid membership contract. Never block a paid
+        // team (or miscount a free team's remote activity) from local history.
+        // Apple's authenticated portal remains authoritative for quota refusal.
         let response = try await perform(
             action: "addAppId.action",
             body: [
