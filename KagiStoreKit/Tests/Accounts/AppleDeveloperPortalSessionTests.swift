@@ -209,6 +209,45 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2)
     }
 
+    func testMalformedAppIDInventoryDoesNotMasqueradeAsAnEmptyTeam() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["unexpected": true])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.appIDs(
+                session: try Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("A malformed response must not be treated as an empty App ID inventory")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(failure, .malformed("the App ID inventory contained no appIds array"))
+        }
+    }
+
+    func testAppIDRegistrationReusesCaseInsensitiveExistingIdentifier() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: [
+                "appIds": [[
+                    "identifier": "COM.EXAMPLE.APP",
+                    "appIdId": "existing-app-id",
+                    "name": "Example",
+                ]],
+            ])
+        let client = AppleDeveloperPortalClient(client: transport)
+        let appID = try await client.registerAppID(
+            identifier: "com.example.app",
+            name: "Example",
+            session: try Self.session(),
+            anisette: Self.anisette(),
+            teamIdentifier: "TEAM123456")
+        XCTAssertEqual(appID.appIDID, "existing-app-id")
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
     func testCertificateIssuanceSubmitsPEMAndPollsInventoryWithoutResubmitting() async throws {
         let transport = PortalStubTransport(
             resultCode: 0,
