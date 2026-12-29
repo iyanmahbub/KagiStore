@@ -18,6 +18,11 @@ struct AnisetteV3Context {
 }
 
 extension AnisetteGenerator {
+    /// A stable virtual Mac serial used in the Anisette client identity. Recent
+    /// Apple GrandSlam checks reject identities that omit a serial number.
+    /// Keep this value consistent across the Anisette header and cpd payload.
+    static let defaultClientSerialNumber = "C02000000000"
+
     func headersFromCandidates(
         selection: String,
         deviceName: String?,
@@ -188,7 +193,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0",
+            "X-Apple-I-SRL-NO": defaultClientSerialNumber,
         ]
     }
 
@@ -244,7 +249,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0",
+            "X-Apple-I-SRL-NO": defaultClientSerialNumber,
         ]
     }
 
