@@ -41,6 +41,20 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         )
     }
 
+    func testProductionTrustRootIsPinnedAndWellFormed() throws {
+        let key = try XCTUnwrap(
+            AnisetteCatalogTrust.trustedPublicKeys[AnisetteCatalogTrust.productionKeyID])
+        XCTAssertEqual(AnisetteCatalogTrust.productionKeyID, "kagistore-anisette-2026-01")
+        XCTAssertEqual(key.count, 32)
+    }
+
+    func testProductionManifestURLUsesHTTPSAndStableReleaseBranch() throws {
+        let url = try XCTUnwrap(AnisetteGenerator.serverManifestURL)
+        XCTAssertEqual(url.scheme, "https")
+        XCTAssertEqual(url.host, "raw.githubusercontent.com")
+        XCTAssertEqual(url.path, "/iyanmahbub/KagiStore/dev/docs/website/data/anisette-catalog.json")
+    }
+
     func testAcceptsCatalogOnlyWhenSignatureAndPinnedKeyMatch() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let (catalog, publicKey) = try makeSignedCatalog(
