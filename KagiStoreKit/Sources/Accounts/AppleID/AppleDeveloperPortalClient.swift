@@ -316,6 +316,100 @@ public struct AppleDeveloperPortalClient: Sendable {
             name: (entry?["name"] as? String) ?? name)
     }
 
+    /// Submits a KagiStore-generated PKCS#10 request to the authenticated
+    /// Developer Portal and resolves the resulting certificate from the
+    /// team's certificate inventory. The returned leaf is accepted only when
+    /// its public key matches the private key retained for this request.
+    public func issueDevelopmentCertificate(
+        request: CertificateIssuer.PendingRequest,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String,
+        machineName: String = "KagiStore"
+    ) async throws -> CertificateIssuer.IssuedCertificate {
+        let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
+        guard request.teamIdentifier == team,
+            !request.csrDER.isEmpty,
+            request.csrDER.count <= 64 * 1_024,
+            !request.keychainApplicationTag.isEmpty,
+            request.keychainApplicationTag.count <= 256
+        else {
+            throw Failure.invalidInput("The certificate request does not belong to the selected team or is invalid.")
+        }
+
+        let encodedCSR = request.csrDER.base64EncodedString(
+            options: [.lineLength64Characters, .endLineWithLineFeed])
+        let pemCSR = "-----BEGIN CERTIFICATE REQUEST-----\\n"
+            + encodedCSR
+            + "-----END CERTIFICATE REQUEST-----"
+        let submitted = try await perform(
+            action: "submitDevelopmentCSR.action",
+            body: [
+                "teamId": team,
+                "csrContent": pemCSR,
+                "machineName": Self.portalSafeName(machineName, fallback: "KagiStore"),
+                "machineId": UUID().uuidString.uppercased(),
+            ],
+            session: session,
+            anisette: anisette)
+        guard let certRequest = submitted["certRequest"] as? [String: Any],
+            let requestID = certRequest["certRequestId"] as? String,
+            !requestID.isEmpty
+        else {
+            throw Failure.malformed("the certificate request answer contained no request identifier")
+        }
+
+        // Certificate creation is asynchronous at Apple's portal. Poll only
+        // the read-only inventory; never resubmit the CSR on a delayed result.
+        let waits: [UInt64] = [0, 2, 5]
+        for (attempt, delay) in waits.enumerated() {
+            if delay > 0 {
+                try await Task.sleep(for: .seconds(delay))
+            }
+            try Task.checkCancellation()
+            let inventory = try await perform(
+                action: "listAllDevelopmentCerts.action",
+                body: ["teamId": team],
+                session: session,
+                anisette: anisette)
+            guard let certificates = inventory["certificates"] as? [[String: Any]] else {
+                throw Failure.malformed("the certificate inventory contained no certificate list")
+            }
+            for entry in certificates {
+                let certificateDER: Data?
+                if let data = entry["certContent"] as? Data {
+                    certificateDER = data
+                } else if let text = entry["certContent"] as? String {
+                    certificateDER = Data(base64Encoded: text)
+                } else {
+                    certificateDER = nil
+                }
+                guard let certificateDER, !certificateDER.isEmpty else { continue }
+                let issued = CertificateIssuer.IssuedCertificate(
+                    certificateDER: certificateDER)
+                #if canImport(Security)
+                    do {
+                        // A request ID match is useful inventory evidence, but
+                        // the cryptographic key match is the actual authority.
+                        _ = try CertificateIssuer.makeSigningIdentity(
+                            for: request,
+                            issuedCertificate: issued)
+                        return issued
+                    } catch {
+                        continue
+                    }
+                #else
+                    throw Failure.malformed("certificate key matching is unavailable on this platform")
+                #endif
+            }
+            if attempt == waits.count - 1 {
+                break
+            }
+        }
+        throw Failure.malformed(
+            "Apple accepted certificate request \\(requestID), but its matching certificate was not yet present in the team inventory. The request was not submitted again.")
+    }
+
     /// Revokes one certificate the account issued.
     ///
     /// The free-account allowance is limited in certificates as well as App IDs,
