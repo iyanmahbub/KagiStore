@@ -54,8 +54,8 @@ public struct AutoSigner: CodeSigner {
             let available = SigningCompatibility.capabilities(of: backend)
             guard plan.required.isSubset(of: available) else {
                 failures.append(
-                    "\\(backend.displayName) cannot start: missing capability bits "
-                        + "\\(plan.required.subtracting(available).rawValue).")
+                    "\(backend.displayName) cannot start: missing capability bits "
+                        + "\(plan.required.subtracting(available).rawValue).")
                 continue
             }
 
@@ -72,7 +72,7 @@ public struct AutoSigner: CodeSigner {
                 if let preflight = error as? SigningRunFailure,
                     preflight.executedBackend == nil {
                     failures.append(contentsOf: preflight.failures.map {
-                        "\\(backend.displayName): \\($0)"
+                        "\(backend.displayName): \($0)"
                     })
                     continue
                 }
@@ -85,7 +85,7 @@ public struct AutoSigner: CodeSigner {
                 throw SigningRunFailure(
                     attemptedBackends: [SigningBackendSelection.auto] + attempted,
                     executedBackend: executed,
-                    failures: causes.map { "\\(backend.displayName): \\($0)" })
+                    failures: causes.map { "\(backend.displayName): \($0)" })
             }
         }
 
