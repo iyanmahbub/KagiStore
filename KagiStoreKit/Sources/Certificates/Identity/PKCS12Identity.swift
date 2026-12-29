@@ -156,6 +156,23 @@ public final class PKCS12Identity: @unchecked Sendable {
     #endif
 
     #if canImport(Security)
+        /// Restores an issued-certificate identity after relaunch. Only the
+        /// non-secret certificate chain and opaque Keychain tag are persisted;
+        /// the private key itself remains a device-only Keychain item.
+        public static func restoreIssuedCertificate(
+            certificateDER: Data,
+            chainDER: [Data],
+            keychainApplicationTag: Data
+        ) throws -> PKCS12Identity {
+            let privateKey = try KeychainPrivateKeyStore.copyECKey(
+                applicationTag: keychainApplicationTag,
+                certificateDER: certificateDER)
+            return try fromIssuedCertificate(
+                certificateDER: certificateDER,
+                chainDER: chainDER,
+                privateKey: privateKey)
+        }
+
         /// Builds a first-party signing identity from a certificate issued for
         /// a KagiStore-generated CSR. The leaf certificate must cryptographically
         /// match the private key already held in Keychain; names and team labels
