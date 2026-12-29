@@ -118,14 +118,12 @@ public struct LoopbackProxy: Sendable, Equatable {
 
 /// Which transport an installation should use, in the order it should try.
 ///
-/// Three paths exist and they fail differently: a direct Wi-Fi or hotspot
-/// session is the only one that can install a freshly signed package, a
-/// loopback bridge carries a *paired* session over loopback when the networks do
-/// not meet, and a local HTTPS server can only deliver a certificate-only
-/// install that the device's own installer accepts. Choosing between them is
-/// therefore not "the first that works" — it depends on what is available and
-/// what the caller needs, and the route that cannot do the job is refused with
-/// its own reason rather than silently dropped.
+/// Direct Wi-Fi or Personal Hotspot can install a freshly signed package only
+/// after an authenticated device session is open. A local HTTPS server can
+/// deliver a certificate-only install accepted by the device's own installer.
+/// A local loopback profile is diagnostic only and is never an installation route.
+/// The route that cannot do the job is refused with its own reason rather than
+/// silently dropped.
 public struct DeviceTransportRouter: Sendable {
     /// One way to reach a device.
     public enum Route: Sendable, Equatable {
