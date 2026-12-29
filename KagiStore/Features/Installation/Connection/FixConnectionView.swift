@@ -16,7 +16,7 @@ import KagiStoreKit
 /// The screen is deliberately sequential. Each row keeps its own verdict, its own
 /// explanation and at most one action, so a person who reads only the first red
 /// row still knows what to do. The run never stops at the first failure: a stopped
-/// tunnel and a dead server are different problems, and hiding the second because
+/// local responder and an unavailable Anisette server are different problems, and hiding the second because
 /// the first is louder wastes the trip.
 struct FixConnectionView: View {
     @EnvironmentObject private var environment: AppEnvironment
@@ -24,7 +24,7 @@ struct FixConnectionView: View {
     @EnvironmentObject private var pairingStore: PairingStore
     @Environment(\.dismiss) private var dismiss
 
-    @StateObject private var loopback = LoopbackResponderModel()
+    @ObservedObject private var loopback = LoopbackResponderModel.shared
     @StateObject private var healer = ConnectionHealerModel()
     @State private var showingPairingImporter = false
     @State private var showingAnisetteSheet = false
