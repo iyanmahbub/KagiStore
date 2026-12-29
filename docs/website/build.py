@@ -376,7 +376,7 @@ SECTION_PAGE_LABELS = {
     "releases": "Releases",
     "install": "Install centre",
     "wizard": "Wizard",
-    "bootstrapper": "Computerless",
+    "bootstrapper": "On-device handoff",
     "assisted": "Computer-assisted",
     "pairing": "Pairing",
     "loopback": "Loopback",
@@ -7611,8 +7611,8 @@ PAGES = [
     Page(
         "index",
         "KagiStore — sources, signing and installation on your iPhone",
-        "KagiStore merges the app feeds you choose, signs packages with certificates "
-        "you control, and installs on the iPhone itself.",
+        "KagiStore merges the app feeds you choose, provides signing tools and supported "
+        "installation handoffs on the iPhone.",
         INDEX,
         shows_release_card=True,
     ),
@@ -7639,29 +7639,27 @@ PAGES = [
     ),
     Page(
         "bootstrapper",
-        "Computerless handoff — terminal-assisted package transfer",
-        "Use a-Shell or iSH to fetch a verified IPA and hand it to a signing app already "
-        "installed. The terminal does not sign or install the app.",
+        "On-device handoff — existing signer required",
+        "Fetch and verify a KagiStore IPA before handing it to an existing on-device signer. "
+        "The helper cannot sign or install the app.",
         BOOTSTRAP,
     ),
     Page(
         "ota-install",
-        "OTA install — itms-services manifest, direct package and deep links",
-        "Publish a signed manifest for the device's installer, download the package, "
-        "add a source and host the loopback profiles.",
+        "OTA handoff — verified manifest and local diagnostic profiles",
+        "Publish a verified signed manifest, hand off an existing package, and inspect local diagnostic profiles.",
         OTA,
     ),
     Page(
         "assisted",
         'Computer-assisted installation — what a Mac, Windows or Linux adds',
-        'The Mac build route, the pairing record a computer can make once, and an honest table of what Windows and Linux can and cannot do here.',
+        'The Mac build route, pairing-record import limits, and what Windows and Linux can and cannot do here.',
         ASSISTED,
     ),
     Page(
         "pairing",
-        "Pairing — a six-digit code on iOS 27, one file before it",
-        "Self-pairing on iOS 27, the record a computer writes once for iOS 17.4 to "
-        "26.x, what the record can do, and how to check that pairing worked.",
+        "Pairing records and transport status — KagiStore",
+        "Pairing-record import, validation and the current limits of live device transport in KagiStore.",
         PAIRING,
     ),
     Page(
@@ -7846,9 +7844,8 @@ PAGES = [
     ),
     Page(
         "loopback",
-        "Pairing — loopback bridge, profiles and iOS compatibility",
-        "What each iOS version allows, the two loopback profiles, and a DNS "
-        "configuration profile you can generate and remove yourself.",
+        "Local loopback responder and profile templates — KagiStore",
+        "What the local UDP responder and generated profile templates actually do, and what they do not provide.",
         LOOPBACK,
     ),
     Page(
@@ -8567,7 +8564,7 @@ def render_bootstrap_scripts() -> dict[str, str]:
 SHOWCASE_SCREENS = [
     ("storefront", "Storefront", ["Two sources, one row", "Checksum before download", "Available from 2 sources"]),
     ("backends", "Signing Backends", ["Auto · Core · Native · Standard", "Plan before write", "Live stage log"]),
-    ("pairing", "Pairing", ["Six-digit code", "Pairing record imported", "Loopback 51820"]),
+    ("pairing", "Pairing status", ["Pairing record imported", "Device identifier matched", "Live transport unavailable"]),
     ("today", "Today", ["2 new versions", "1 certificate expiring", "3 apps to refresh"]),
     ("games", "Games", ["Grid of covers", "Publisher and version", "Size before download"]),
     ("apps", "Apps", ["Categories", "Merged sources", "Search and filters"]),
