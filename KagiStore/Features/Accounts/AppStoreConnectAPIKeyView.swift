@@ -166,6 +166,13 @@ struct AppStoreConnectAPIKeyView: View {
                     }
                 }
                 .disabled(isCreatingProfile)
+                .onChange(of: selectedProfileType) { _, _ in
+                    selectedProfileCertificateIDs.removeAll()
+                    selectedProfileDeviceIDs.removeAll()
+                    if canUseSavedAPIKey {
+                        Task { await loadProfileResources() }
+                    }
+                }
 
                 TextField("Profile name", text: $profileName)
                     .disabled(isCreatingProfile)
