@@ -18,6 +18,19 @@ final class CertificateIssuerTests: XCTestCase {
         XCTAssertTrue(csr.suffix(4).elementsEqual([0x03, 0x02, 0x00, 0xAA]))
     }
 
+    func testCSRPEMEnvelopeIsSuitableForPortalSubmission() throws {
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("test-key".utf8))
+        let pem = try XCTUnwrap(
+            String(data: CertificateIssuer.pemEncodedRequest(request), encoding: .utf8))
+        XCTAssertTrue(pem.hasPrefix("-----BEGIN CERTIFICATE REQUEST-----\\n"))
+        XCTAssertTrue(pem.contains("MAA="))
+        XCTAssertTrue(pem.hasSuffix("-----END CERTIFICATE REQUEST-----\\n"))
+    }
+
     #if canImport(Security)
         func testGeneratedCSRKeysHaveDistinctDeviceOnlyKeychainTags() throws {
             let first = try CertificateIssuer.makeRequest(
