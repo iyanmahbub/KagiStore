@@ -11,7 +11,7 @@ import XCTest
 
 final class AnisetteServerCircuitBreakerTests: XCTestCase {
     func testEndpointFailurePersistsAcrossBreakerInstancesAndSuccessClearsIt() async throws {
-        let suite = "KagiStore.AnissetteCircuitBreaker.\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -37,7 +37,7 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
     }
 
     func testAppleServiceRefusalDoesNotMarkAnisetteEndpointUnavailable() async throws {
-        let suite = "KagiStore.AnissetteCircuitBreaker.\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -54,7 +54,7 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
     }
 
     func testAnisetteServerRejectionIsEligibleForCooldown() async throws {
-        let suite = "KagiStore.AnissetteCircuitBreaker.\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -72,7 +72,7 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
     }
 
     func testNonTimeoutTransportFailureDoesNotOpenCircuit() async throws {
-        let suite = "KagiStore.AnissetteCircuitBreaker.\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -87,8 +87,41 @@ final class AnisetteServerCircuitBreakerTests: XCTestCase {
         XCTAssertTrue(canAttempt)
     }
 
+    func testRawTimeoutIsNotAttributedToAnisetteServerWithoutEndpointContext() async throws {
+        let suite = "KagiStore.AnisetteCircuitBreaker.\\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let url = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+        let breaker = AnisetteServerCircuitBreaker(
+            defaults: defaults, storageKey: "breaker.test")
+        await breaker.recordFailure(URLError(.timedOut), for: url)
+        let canAttempt = await breaker.canAttempt(url)
+        XCTAssertTrue(canAttempt, "A timeout from Apple's service must not poison an Anisette endpoint.")
+    }
+
+    func testPersistedFailureKeyDoesNotContainTheCustomServerAddress() async throws {
+        let suite = "KagiStore.AnisetteCircuitBreaker.\\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let url = try XCTUnwrap(URL(string: "https://private-anisette.example.test"))
+        let breaker = AnisetteServerCircuitBreaker(
+            defaults: defaults, storageKey: "breaker.test")
+        await breaker.recordFailure(
+            AnisetteServerTransportError(urlErrorCode: URLError.timedOut.rawValue),
+            for: url)
+
+        let values = defaults.dictionary(forKey: "breaker.test") ?? [:]
+        let keys = values.keys
+        XCTAssertEqual(keys.count, 1)
+        XCTAssertFalse(keys.contains { $0.contains("private-anisette.example.test") })
+    }
+
     func testExpiredPersistedCooldownIsDiscardedOnInitialization() async throws {
-        let suite = "KagiStore.AnissetteCircuitBreaker.\(UUID().uuidString)"
+        let suite = "KagiStore.AnisetteCircuitBreaker.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         defer { defaults.removePersistentDomain(forName: suite) }
