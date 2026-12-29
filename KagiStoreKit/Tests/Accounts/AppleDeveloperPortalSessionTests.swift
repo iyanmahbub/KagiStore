@@ -226,6 +226,44 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         }
     }
 
+    func testMalformedAppIDInventoryRowFailsClosed() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["appIds": [["name": "Missing identifier"]]])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.appIDs(
+                session: try Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("An incomplete App ID row must not be silently omitted")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(
+                failure,
+                .malformed("an App ID inventory entry contained no valid bundle identifier"))
+        }
+    }
+
+    func testMalformedDeviceInventoryRowFailsClosed() async throws {
+        let transport = PortalStubTransport(
+            resultCode: 0,
+            message: nil,
+            payload: ["devices": [["deviceName": "Missing UDID"]]])
+        let client = AppleDeveloperPortalClient(client: transport)
+        do {
+            _ = try await client.devices(
+                session: try Self.session(),
+                anisette: Self.anisette(),
+                teamIdentifier: "TEAM123456")
+            XCTFail("An incomplete device row must not be silently omitted")
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            XCTAssertEqual(
+                failure,
+                .malformed("a registered device entry contained no usable device number"))
+        }
+    }
+
     func testAppIDRegistrationReusesCaseInsensitiveExistingIdentifier() async throws {
         let transport = PortalStubTransport(
             resultCode: 0,
