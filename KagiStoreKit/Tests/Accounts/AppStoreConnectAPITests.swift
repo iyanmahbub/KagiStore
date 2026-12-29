@@ -259,7 +259,7 @@ final class AppStoreConnectAPITests: XCTestCase {
         let data = try XCTUnwrap(root["data"] as? [String: Any])
         XCTAssertEqual(data["type"] as? String, "certificates")
         let attributes = try XCTUnwrap(data["attributes"] as? [String: String])
-        XCTAssertEqual(attributes["certificateType"], "IOS_DISTRIBUTION")
+        XCTAssertEqual(attributes["certificateType"], "DISTRIBUTION")
         XCTAssertEqual(attributes["csrContent"], csr.base64EncodedString())
     }
 
