@@ -28,6 +28,7 @@ private struct SigningStoreLoadSnapshot: Sendable {
     let accounts: [AccountSession]
     let nativeAppleSessions: [AppleIDNativeSession]
     let activeNativeAppleAccountIdentifier: String?
+    let nativeAppleTeamIdentifiers: [String: String]
     let activeAccountID: String?
     /// Per-app account choices, restored with the sessions they point at.
     let perAppAccountIDs: [String: String]
@@ -52,6 +53,8 @@ final class SigningStore: ObservableObject {
     /// Explicit account selection applies to Apple-account actions only; it
     /// does not alter the certificate pinned to a signing request.
     @Published private(set) var activeNativeAppleAccountIdentifier: String?
+    /// Verified Developer Program team selection, keyed by the native Apple DSID.
+    @Published private(set) var nativeAppleTeamIdentifiers: [String: String] = [:]
     var nativeAppleSession: AppleIDNativeSession? {
         guard let activeNativeAppleAccountIdentifier else { return nil }
         return nativeAppleSessions.first {
@@ -384,6 +387,12 @@ final class SigningStore: ObservableObject {
                 accounts: restoredAccounts,
                 nativeAppleSessions: nativeSessions,
                 activeNativeAppleAccountIdentifier: activeNativeIdentifier,
+                nativeAppleTeamIdentifiers: nativeSessions.reduce(into: [String: String]()) { result, session in
+                    let identifier = session.grandSlamCredentials.accountIdentifier
+                    if let team = try? sessionVault.selectedTeamIdentifier(for: identifier), let team {
+                        result[identifier.adsid] = team
+                    }
+                },
                 activeAccountID: activeAccountID,
                 perAppAccountIDs: perAppAccountIDs,
                 warnings: warnings)
@@ -395,6 +404,7 @@ final class SigningStore: ObservableObject {
         accounts = snapshot.accounts
         nativeAppleSessions = snapshot.nativeAppleSessions
         activeNativeAppleAccountIdentifier = snapshot.activeNativeAppleAccountIdentifier
+        nativeAppleTeamIdentifiers = snapshot.nativeAppleTeamIdentifiers
         activeAccountID = snapshot.activeAccountID
         perAppAccountIDs = snapshot.perAppAccountIDs
         if !snapshot.warnings.isEmpty {
@@ -935,6 +945,92 @@ final class SigningStore: ObservableObject {
             anisetteServerURL: SettingsStore.snapshot.anisetteServerURL)
     }
 
+    /// Team IDs already present in imported signing artifacts are useful
+    /// candidates, not proof of membership. The user still has to verify one
+    /// against the selected native Apple session before it is persisted.
+    var nativeAppleTeamCandidates: [String] {
+        let candidates = identities.compactMap(\.teamIdentifier)
+            + profiles.flatMap(\.teamIdentifiers)
+        return Array(Set(candidates.compactMap {
+            try? AppleDeveloperTeamIdentifier($0).rawValue
+        })).sorted()
+    }
+
+    func nativeAppleTeamIdentifier(for session: AppleIDNativeSession) -> String? {
+        nativeAppleTeamIdentifiers[session.grandSlamCredentials.accountIdentifier.adsid]
+    }
+
+    func nativeAppleSigningMaterialSummary(
+        for session: AppleIDNativeSession
+    ) -> (certificateLabels: [String], profileCount: Int) {
+        guard let team = nativeAppleTeamIdentifier(for: session) else {
+            return ([], 0)
+        }
+        let certificates = identities.filter {
+            $0.teamIdentifier?.caseInsensitiveCompare(team) == .orderedSame
+        }.map(\.label).sorted()
+        let matchingProfiles = profiles.filter {
+            $0.teamIdentifiers.contains { $0.caseInsensitiveCompare(team) == .orderedSame }
+        }
+        return (certificates, matchingProfiles.count)
+    }
+
+    /// A team selection is committed only after both read-only portal inventory
+    /// actions succeed for this exact native Apple session. No relay account
+    /// token or unverified team-list response is involved.
+    @discardableResult
+    func verifyAndSelectNativeAppleTeam(
+        _ rawTeamIdentifier: String,
+        for requestedSession: AppleIDNativeSession
+    ) async -> Bool {
+        let accountIdentifier = requestedSession.grandSlamCredentials.accountIdentifier
+        guard nativeAppleSessions.contains(where: {
+            $0.grandSlamCredentials.accountIdentifier == accountIdentifier
+        }) else {
+            portalUsageError = "That Apple Account session is no longer available."
+            return false
+        }
+        guard !isRefreshingPortalUsage else { return false }
+        let team: AppleDeveloperTeamIdentifier
+        do {
+            team = try AppleDeveloperTeamIdentifier(rawTeamIdentifier)
+        } catch {
+            portalUsageError = error.localizedDescription
+            return false
+        }
+
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            let inventory = try await portalAction(session: requestedSession) { session, anisette in
+                try await self.developerPortal.verifyTeamMembership(
+                    teamIdentifier: team.rawValue,
+                    session: session,
+                    anisette: anisette)
+            }
+            try AppleIDSessionVault(vault: vault).setSelectedTeamIdentifier(
+                inventory.teamIdentifier,
+                for: accountIdentifier)
+            nativeAppleTeamIdentifiers[accountIdentifier.adsid] = inventory.teamIdentifier
+            if activeNativeAppleAccountIdentifier == accountIdentifier.adsid {
+                portalAppIDs = inventory.appIDs
+                portalDevices = inventory.devices
+                portalUsageUpdatedAt = Date()
+            }
+            portalUsageError = nil
+            lastError = nil
+            return true
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            portalUsageError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
+            return false
+        } catch {
+            portalUsageError = (error as? LocalizedError)?.errorDescription
+                ?? error.localizedDescription
+            return false
+        }
+    }
+
     /// Reads the team's devices and App IDs from the Developer Portal with the
     /// signed-in Apple ID session.
     ///
@@ -1156,6 +1252,10 @@ final class SigningStore: ObservableObject {
         do {
             try AppleIDSessionVault(vault: vault).setActive(identifier)
             activeNativeAppleAccountIdentifier = identifier.adsid
+            portalAppIDs = []
+            portalDevices = []
+            portalUsageUpdatedAt = nil
+            portalUsageError = nil
             lastError = nil
         } catch {
             lastError = "The selected Apple Account could not be saved: \(error.localizedDescription)"
@@ -1185,6 +1285,7 @@ final class SigningStore: ObservableObject {
             nativeAppleSessions.removeAll {
                 $0.grandSlamCredentials.accountIdentifier == identifier
             }
+            nativeAppleTeamIdentifiers[identifier.adsid] = nil
             activeNativeAppleAccountIdentifier = AppleIDSessionVault(vault: vault)
                 .activeIdentifier()?.adsid
                 ?? nativeAppleSessions.last?.grandSlamCredentials.accountIdentifier.adsid

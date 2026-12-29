@@ -237,7 +237,7 @@ struct AppleIDSignInSheet: View {
                     Label(nativeSession.email, systemImage: "person.crop.circle.badge.checkmark")
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "Apple authentication is stored in the device Keychain: the GrandSlam exchange ran here, the two-factor prompt was answered here, and the session is what team selection and certificate requests use. Requests that the Developer Portal must authorize — team listing, App ID registration, profile issuance — still need the account's own entitlements, and a free account is limited to ten App IDs at a time."
+                        "Apple authentication is stored in the device Keychain. Team IDs are verified and selected per account from Accounts; KagiStore does not guess a team or treat imported certificate metadata as proof of membership."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)

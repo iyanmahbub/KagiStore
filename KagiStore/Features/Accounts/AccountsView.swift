@@ -15,6 +15,9 @@ struct AccountsView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
 
     @State private var showingSignIn = false
+    @State private var nativeReauthenticationEmail: String?
+    @State private var nativeTeamDrafts: [String: String] = [:]
+    @State private var verifyingNativeTeamFor: String?
     @State private var showingAnisetteSheet = false
     @State private var showingNativeRemovalConfirmation = false
     @State private var nativeSessionPendingRemoval: AppleIDNativeSession?
@@ -57,8 +60,9 @@ struct AccountsView: View {
                 }
             }
             .sheet(isPresented: $showingSignIn) {
-                AppleIDSignInSheet()
+                AppleIDSignInSheet(prefillEmail: nativeReauthenticationEmail)
                     .kagiEnvironment()
+            .onDismiss { nativeReauthenticationEmail = nil }
             }
             .sheet(isPresented: $showingAnisetteSheet) {
                 AnisetteServerSheet(
@@ -109,10 +113,86 @@ struct AccountsView: View {
                 }
             }
             Text(
-                "Native Apple session saved in Keychain. Full session refresh, team inventory, and Developer Portal issuance are unavailable until their authenticated contracts are verified."
+                "Native Apple session saved in Keychain. Verify a Developer Program team below; imported certificates and profiles are then matched against that account's selected team."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            let accountIdentifier = session.grandSlamCredentials.accountIdentifier.adsid
+            let selectedTeam = signingStore.nativeAppleTeamIdentifier(for: session)
+            let material = signingStore.nativeAppleSigningMaterialSummary(for: session)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Developer team")
+                    .font(.subheadline.weight(.medium))
+                TextField(
+                    "10-character Team ID",
+                    text: Binding(
+                        get: { nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "" },
+                        set: { nativeTeamDrafts[accountIdentifier] = $0 }
+                    )
+                )
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .font(.body.monospaced())
+                if !signingStore.nativeAppleTeamCandidates.isEmpty {
+                    Menu("Use a team from imported signing material") {
+                        ForEach(signingStore.nativeAppleTeamCandidates, id: \.self) { candidate in
+                            Button(candidate) {
+                                nativeTeamDrafts[accountIdentifier] = candidate
+                            }
+                        }
+                    }
+                    .font(.caption)
+                }
+                Button {
+                    verifyingNativeTeamFor = accountIdentifier
+                    Task {
+                        let succeeded = await signingStore.verifyAndSelectNativeAppleTeam(
+                            nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "",
+                            for: session)
+                        if succeeded {
+                            nativeTeamDrafts[accountIdentifier] = signingStore.nativeAppleTeamIdentifier(for: session)
+                        }
+                        verifyingNativeTeamFor = nil
+                    }
+                } label: {
+                    HStack(spacing: 7) {
+                        if verifyingNativeTeamFor == accountIdentifier {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(selectedTeam == nil ? "Verify & select team" : "Verify team again")
+                    }
+                }
+                .disabled(verifyingNativeTeamFor != nil || (nativeTeamDrafts[accountIdentifier] ?? selectedTeam ?? "").isEmpty)
+                if let selectedTeam {
+                    Label("Verified team · \(selectedTeam)", systemImage: "checkmark.seal.fill")
+                        .font(.caption)
+                        .foregroundStyle(Theme.success)
+                    Text("\(material.certificateLabels.count) matching certificates · \(material.profileCount) matching profiles")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Apple's current verified portal contract does not provide a team-list action. Enter a Team ID or choose one found in imported certificates/profiles; KagiStore checks App IDs and devices before saving it.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                if let portalError = signingStore.portalUsageError {
+                    Text(portalError)
+                        .font(.caption)
+                        .foregroundStyle(Theme.danger)
+                }
+            }
+            .padding(10)
+            .background(Theme.surfaceSecondary, in: RoundedRectangle(cornerRadius: 12))
+
+            if signingStore.expiredAppleAccountEmail?.caseInsensitiveCompare(session.email) == .orderedSame {
+                Button("Sign in again") {
+                    nativeReauthenticationEmail = session.email
+                    showingSignIn = true
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+
             HStack {
                 if session.grandSlamCredentials.accountIdentifier.adsid
                     != signingStore.activeNativeAppleAccountIdentifier
