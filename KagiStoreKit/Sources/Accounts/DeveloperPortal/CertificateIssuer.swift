@@ -211,7 +211,11 @@ public enum CertificateIssuer {
         var request = DERBuilder()
         request.appendTLV(tag: 0x30, content: info)
         request.appendTLV(tag: 0x30, content: algorithm.data)
-        request.appendTLV(tag: 0x04, content: signature)
+        // PKCS#10 CertificationRequest.signatureAlgorithm is followed by a
+        // BIT STRING, whose first content octet is the unused-bit count.
+        var signatureBits = Data([0])
+        signatureBits.append(signature)
+        request.appendTLV(tag: 0x03, content: signatureBits)
         return request.data
     }
 }
