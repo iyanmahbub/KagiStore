@@ -97,6 +97,7 @@ public enum CertificateIssuer {
         #endif
     }
 
+    #if canImport(Security)
     /// Resolves the generated EC key only after the returned certificate has
     /// been proven to contain the same public key. The private key never leaves
     /// Keychain and a mismatched/foreign certificate is rejected.
@@ -124,6 +125,8 @@ public enum CertificateIssuer {
             chainDER: issuedCertificate.chainDER,
             privateKey: privateKey)
     }
+
+    #endif
 
     /// Fails closed until KagiStore has an authenticated Apple Developer
     /// Portal contract. A relay `AccountSession.sessionToken` is never sent to
