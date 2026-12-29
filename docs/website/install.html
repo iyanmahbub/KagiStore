@@ -112,9 +112,9 @@
     <p class="eyebrow">Start here</p>
     <h2>Which iOS is on the phone?</h2>
     <p class="section-lead">
-      The install route changes with the version, and so does the pairing story.
-      Pick the band your phone reports in Settings › General › About; the requirements
-      below apply to that band alone.
+      The app's runtime floor is iOS 17.0 and its on-device signing floor is iOS 17.4.
+      Pairing records are a separate device-connection credential; the live transport
+      is not connected in this build. Pick the band below for the current limits.
     </p>
     <div class="segmented" role="group" aria-label="iOS version">
       <button class="segment" type="button" data-ios-band="27" aria-pressed="true">iOS 27+</button>
@@ -124,28 +124,28 @@
     </div>
     <div class="band-panels">
       <article class="band-panel" data-band-panel="27">
-        <h3>iOS 27 and later — the phone pairs itself</h3>
+        <h3>iOS 27 and later — system service, app transport not connected</h3>
         <ul class="checks">
-          <li><strong>Needs:</strong> nothing but the phone. No computer, no pairing file.</li>
-          <li><strong>Pairing:</strong> a six-digit code the phone shows and you type back.</li>
-          <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, and a loopback app if the tunnel is required.</li>
+          <li><strong>Needs:</strong> the same first-install signing route as other iOS versions.</li>
+          <li><strong>Pairing:</strong> the system service exists, but KagiStore does not yet connect to it.</li>
+          <li><strong>Available now:</strong> import and inspect a pairing record; this does not establish a live session.</li>
         </ul>
-        <p><a class="button small primary" href="bootstrapper.html">The no-computer route</a></p>
+        <p><a class="button small primary" href="wizard.html">Choose a supported install route</a></p>
       </article>
       <article class="band-panel" data-band-panel="26" hidden>
-        <h3>iOS 26.4 – 26.x — one pairing record, made once</h3>
+        <h3>iOS 26.4 – 26.x — pairing record import only</h3>
         <ul class="checks">
           <li><strong>Needs:</strong> a <code>.mobiledevicepairing</code> record, made once on a computer or by a second iOS device.</li>
-          <li><strong>Pairing:</strong> import the record; the loopback bridge carries the rest.</li>
+          <li><strong>Pairing:</strong> the record can be imported and checked; no live transport consumes it yet.</li>
           <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, Clash Mi or WireGuard.</li>
         </ul>
         <p><a class="button small primary" href="pairing.html">Make and import a record</a></p>
       </article>
       <article class="band-panel" data-band-panel="17" hidden>
-        <h3>iOS 17.4 – 26.3 — one record, and AFC for the copy</h3>
+        <h3>iOS 17.4 – 26.3 — lockdown record import only</h3>
         <ul class="checks">
           <li><strong>Needs:</strong> a pairing record made once on a computer; the phone copies the package over AFC.</li>
-          <li><strong>Pairing:</strong> import the record, then keep the loopback bridge running for the install.</li>
+          <li><strong>Pairing:</strong> the record can be imported and checked; the authenticated device transport is not available yet.</li>
           <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, Clash Mi or WireGuard.</li>
         </ul>
         <p><a class="button small primary" href="pairing.html#file">Pairing before iOS 27</a></p>
@@ -177,13 +177,13 @@
         <span class="centre-link">Open the wizard</span>
       </a>
       <a class="card centre-card" href="bootstrapper.html">
-        <h3>No computer</h3>
+        <h3>Existing signer required</h3>
         <p>A terminal on the iPhone, a loopback profile, and the package fetched and measured on the device.</p>
         <span class="centre-link">Computerless setup</span>
       </a>
       <a class="card centre-card" href="assisted.html">
         <h3>A computer nearby</h3>
-        <p>Xcode on a Mac, or a pairing record made once that the phone then uses by itself.</p>
+        <p>For a computerless first install, a signing app and a trusted KagiStore IPA must already be available. A pairing record alone is not enough.</p>
         <span class="centre-link">Computer-assisted</span>
       </a>
       <a class="card centre-card" href="ota-install.html">
@@ -251,8 +251,7 @@
         </p>
         <p>
           iOS asks for a restart before it grants the entitlement. On iOS 27 and later
-          the switch appears by itself once pairing starts, so you may only need to
-          confirm it.
+          Developer Mode does not install KagiStore or create a signing identity. Enable it only when the selected development-signing route requires it.
         </p>
       </li>
       <li>
@@ -273,9 +272,9 @@
         </p>
         <p>The console answers the questions this step asks:</p>
         <ul class="checks">
-          <li>A six-digit code in picture-in-picture — type it when KagiStore asks.</li>
-          <li>Your Apple ID, entered inside KagiStore. It talks to Apple directly.</li>
-          <li>The package this console measured, signed once and installed.</li>
+          <li>The console downloads and measures a package, then serves a local handoff.</li>
+          <li>The existing signing app or computer-based route performs the signature and installation.</li>
+          <li>Apple ID sign-in inside KagiStore is available only after KagiStore has been installed and launched.</li>
         </ul>
         <h4>Command reference</h4>
         <div class="table-wrap">
@@ -341,11 +340,12 @@
         <p><a class="button small ghost" href="help.html#trust">Trust guide</a></p>
       </article>
       <article class="card stack">
-        <h3>B. Terminal bootstrapper, no computer</h3>
+        <h3>B. Terminal helper (not an installer)</h3>
         <p>
-          Run the bootstrapper in a terminal app on the phone. It starts a console on
-          <code>127.0.0.1:8848</code>, pairs this device, takes your own Apple ID, and
-          hands the result to KagiStore so no second certificate is created.
+          Run the helper in a terminal app on the phone. It starts a local console on
+          <code>127.0.0.1:8848</code>, downloads and measures a package, and prepares
+          handoff links. It does not pair a device, request your Apple ID, sign an IPA,
+          create a certificate or install KagiStore.
         </p>
         <p class="hint">
           Shell: <strong>a-Shell</strong>, <strong>a-Shell mini</strong> or
@@ -386,10 +386,11 @@
     </div>
     <ol class="steps">
       <li>
-        <h3>Step 2 — pair and connect</h3>
+        <h3>Step 2 — pairing and connection status</h3>
         <p>
-          The loopback bridge, the profiles it needs, and what each iOS version
-          actually allows: <a href="loopback.html">pairing and connection</a>.
+          Pairing records can be imported and inspected, but the live device transport
+          is not connected in this build. A stored record is not a live session and does
+          not enable direct installation. See <a href="pairing.html">pairing limits</a>.
         </p>
       </li>
       <li>
@@ -444,9 +445,9 @@
       <article class="card">
         <h3>I have only my iPhone</h3>
         <p>
-          One route needs no computer and no paid membership: download the package
-          on the phone and open it in a signing app you already have. It needs that
-          app — iOS installs only what something with a signing identity signed.
+          One route can avoid a computer and paid membership only if a signing app is already
+          installed and configured and a trusted KagiStore IPA is available. Without
+          both, there is no supported iPhone-only first install.
         </p>
         <p><a class="button small ghost" href="#computerless">iPhone-only route</a></p>
       </article>
