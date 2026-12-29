@@ -782,7 +782,6 @@ final class SigningStore: ObservableObject {
                 }
             }
 
-            let anisette = try await currentAnisetteBundle()
             if !request.submissionAttempted {
                 // Persist the ambiguous in-flight state before contacting Apple.
                 // If the response is lost or the app exits, a retry searches the
@@ -790,11 +789,13 @@ final class SigningStore: ObservableObject {
                 request = request.withPortalSubmission(requestID: nil, attempted: true)
                 try savePendingCertificateRequest(request)
                 do {
-                    let requestID = try await developerPortal.submitDevelopmentCertificateRequest(
-                        request: request,
-                        session: session,
-                        anisette: anisette,
-                        teamIdentifier: team)
+                    let requestID = try await portalAction(session: session) { session, anisette in
+                        try await self.developerPortal.submitDevelopmentCertificateRequest(
+                            request: request,
+                            session: session,
+                            anisette: anisette,
+                            teamIdentifier: team)
+                    }
                     request = request.withPortalSubmission(
                         requestID: requestID,
                         attempted: true)
@@ -815,12 +816,14 @@ final class SigningStore: ObservableObject {
                     throw portalFailure
                 }
             }
-            let issued = try await developerPortal.resolveDevelopmentCertificate(
-                request: request,
-                requestID: request.portalRequestID,
-                session: session,
-                anisette: anisette,
-                teamIdentifier: team)
+            let issued = try await portalAction(session: session) { session, anisette in
+                try await self.developerPortal.resolveDevelopmentCertificate(
+                    request: request,
+                    requestID: request.portalRequestID,
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: team)
+            }
             guard importIssuedCertificate(
                 request: request,
                 issuedCertificate: issued)
