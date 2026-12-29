@@ -212,8 +212,8 @@ struct OnboardingPathPlan: Equatable {
     var blockedExplanation: String? {
         guard !isSupported else { return nil }
         return
-            "This device runs an iOS version KagiStore cannot sign on. The store, sources "
-            + "and file transfer still work; signing needs iOS \(Self.minimumOnDeviceSigningVersion.major)."
-            + "\(Self.minimumOnDeviceSigningVersion.minor) or later."
+            "KagiStore can run on this iOS version, but on-device signing needs iOS "
+            + "\(Self.minimumOnDeviceSigningVersion.major)."
+            + "\(Self.minimumOnDeviceSigningVersion.minor) or later. Use an external signer or computer-based route for signing."
     }
 }
