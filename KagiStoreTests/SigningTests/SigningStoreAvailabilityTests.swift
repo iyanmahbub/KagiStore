@@ -145,7 +145,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
             csrDER: Data([0x30, 0x03, 0x01, 0x01, 0x00]),
             commonName: "Apple Development",
             teamIdentifier: "TEAM123456",
-            keychainApplicationTag: Data("kagistore.csr.test".utf8))
+            keychainApplicationTag: Data("kagistore.csr.test".utf8),
+            portalRequestID: "portal-request-123",
+            submissionAttempted: true)
 
         try first.savePendingCertificateRequest(request)
 
@@ -157,6 +159,8 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(
             restored.pendingCertificateRequest?.keychainApplicationTag,
             request.keychainApplicationTag)
+        XCTAssertEqual(restored.pendingCertificateRequest?.portalRequestID, "portal-request-123")
+        XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
     }
 
     func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
