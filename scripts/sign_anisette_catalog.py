@@ -16,14 +16,70 @@ def canonical_payload_bytes(payload: dict) -> bytes:
     # Matches JSONEncoder(sortedKeys, withoutEscapingSlashes) for this ASCII payload contract.
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
+def _ascii_text(value: object, *, maximum: int, field: str, optional: bool = False) -> bool:
+    if optional and value is None:
+        return True
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= maximum
+        and value.isascii()
+        and not any(ord(character) < 0x20 or ord(character) == 0x7F for character in value)
+    )
+
+
 def validate_payload(payload: dict) -> None:
-    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
-        raise ValueError("Catalog payload must be an object with schema_version 1.")
+    if not isinstance(payload, dict) or set(payload) != {"schema_version", "key_id", "servers"}:
+        raise ValueError("Catalog payload must contain only schema_version, key_id and servers.")
+    if payload.get("schema_version") != 1:
+        raise ValueError("Catalog schema_version must be 1.")
     if payload.get("key_id") != KEY_ID:
         raise ValueError(f"Catalog key_id must be {KEY_ID}.")
     servers = payload.get("servers")
     if not isinstance(servers, list) or len(servers) > MAX_SERVERS:
         raise ValueError(f"Catalog servers must be an array of at most {MAX_SERVERS} entries.")
+
+    allowed_fields = {
+        "id", "url", "protocol_version", "adi_implementation",
+        "compatibility_group", "capabilities",
+    }
+    required_fields = allowed_fields - {"compatibility_group"}
+    identifiers: set[str] = set()
+    endpoints: set[str] = set()
+    for server in servers:
+        if not isinstance(server, dict) or not required_fields.issubset(server) or not set(server).issubset(allowed_fields):
+            raise ValueError("Each server entry has missing or unsupported fields.")
+        if not _ascii_text(server.get("id"), maximum=64, field="id"):
+            raise ValueError("Server id must be non-empty bounded ASCII.")
+        if server["id"] in identifiers:
+            raise ValueError("Server ids must be unique.")
+        identifiers.add(server["id"])
+        if not _ascii_text(server.get("url"), maximum=2048, field="url"):
+            raise ValueError("Server URL must be bounded ASCII.")
+        from urllib.parse import urlsplit
+        parsed = urlsplit(server["url"])
+        if (
+            parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.password is not None or parsed.query or parsed.fragment
+            or parsed.path not in ("", "/")
+        ):
+            raise ValueError("Every catalog endpoint must be a root HTTPS URL without credentials or query.")
+        endpoint = server["url"].rstrip("/")
+        if endpoint in endpoints:
+            raise ValueError("Server endpoints must be unique.")
+        endpoints.add(endpoint)
+        if server.get("protocol_version") != "v3":
+            raise ValueError("Only Anisette protocol v3 endpoints can be catalogued.")
+        if not _ascii_text(server.get("adi_implementation"), maximum=64, field="adi_implementation"):
+            raise ValueError("ADI implementation must be non-empty bounded ASCII.")
+        if not _ascii_text(server.get("compatibility_group"), maximum=64, field="compatibility_group", optional=True):
+            raise ValueError("Compatibility group must be bounded ASCII when present.")
+        capabilities = server.get("capabilities")
+        if (
+            not isinstance(capabilities, list)
+            or len(capabilities) != 3
+            or set(capabilities) != {"client_info_v3", "provision_v3", "headers_v3"}
+        ):
+            raise ValueError("A catalogued endpoint must declare the complete supported v3 capability set.")
 
 def load_pinned_private_key(encoded: str) -> Ed25519PrivateKey:
     try:
