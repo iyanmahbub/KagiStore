@@ -38,6 +38,13 @@ This note records the reference-source findings used to close the implementation
 - `KagiStore/Features/Certificates/CertificatesView.swift`
   - Automatic issuance action and manual PEM export/import fallback.
 
+## Final Phase 2 completion work
+
+- Added an explicit **Register App ID** action to the Certificates screen. It uses the active native Apple session and its selected team, validates the reverse-DNS identifier, checks the portal inventory first to avoid duplicate registration, and then refreshes Apple's authoritative App ID inventory.
+- The Certificates screen now lists the registered App IDs returned by Apple. The existing **Download profile** action continues to create/reuse the App ID and accepts the returned provisioning profile only after CMS signature, team, expiry and bundle-identifier checks.
+- Fixed a duplicate switch pattern in the certificate-submission error handler that would otherwise prevent the Swift source from compiling. Ambiguous transport/malformed outcomes still preserve the submitted state to prevent duplicate CSR requests; explicit portal refusals reset it for a safe retry.
+- Account-scoped team selection, multiple native Apple sessions, per-app signing account preferences, two-factor challenge expiry/cancellation and local session removal remain separate from relay-account credentials.
+
 ## Tests added or updated
 
 - `CertificateIssuerTests`: RSA SubjectPublicKeyInfo, PKCS#10 subject/attributes, BIT STRING signature, PEM envelope and RSA-2048 device-only Keychain key.
