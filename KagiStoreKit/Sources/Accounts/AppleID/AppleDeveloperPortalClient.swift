@@ -845,6 +845,42 @@ public struct AppleDeveloperPortalClient: Sendable {
         return encoded
     }
 
+    /// Reads the App Groups granted by the App ID's current team profile.
+    /// The CMS signature, team, bundle identifier and validity are verified
+    /// before any entitlement is used as an assignment baseline.
+    public func appGroupIdentifiers(
+        bundleIdentifier: String,
+        appName: String,
+        session: AppleIDNativeSession,
+        anisette: AnisetteHeaderBundle,
+        teamIdentifier: String
+    ) async throws -> [String] {
+        let data = try await developmentProfile(
+            bundleIdentifier: bundleIdentifier,
+            appName: appName,
+            session: session,
+            anisette: anisette,
+            teamIdentifier: teamIdentifier)
+        let profile: ProvisioningProfile
+        do {
+            profile = try ProvisioningProfile.parse(data)
+        } catch {
+            throw Failure.malformed("the App ID profile could not be parsed")
+        }
+        guard profile.isValid(),
+            profile.signatureVerified,
+            profile.matches(teamIdentifier: teamIdentifier),
+            profile.covers(bundleIdentifier: bundleIdentifier)
+        else {
+            throw Failure.malformed("the App ID profile is not a verified grant for this team and bundle identifier")
+        }
+        let values = profile.entitlements["com.apple.security.application-groups"] as? [String] ?? []
+        guard values.allSatisfy(Self.isAppGroupIdentifier) else {
+            throw Failure.malformed("the App ID profile contains an invalid App Group entitlement")
+        }
+        return Array(Set(values)).sorted()
+    }
+
     // MARK: - Transport
 
     /// One `QH65B2` action: XML-plist body, identity headers, plist answer.
