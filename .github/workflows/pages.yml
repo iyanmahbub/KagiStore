@@ -82,6 +82,13 @@ jobs:
         if: ${{ !inputs.override_validation }}
         continue-on-error: true
         run: python3 docs/website/build.py --check
+      - name: Upload the committed website snapshot before regeneration
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: committed-website-${{ github.run_id }}
+          path: docs/website
+          retention-days: 1
       - name: Generate a reconciliation artifact for stale committed pages
         if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
         run: python3 docs/website/build.py

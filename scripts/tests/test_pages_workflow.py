@@ -78,6 +78,13 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("Refuse deployment while committed pages are stale", self.text)
         self.assertIn("exit 1", self.text)
 
+
+    def test_stale_page_reconciliation_keeps_both_committed_and_generated_snapshots(self) -> None:
+        self.assertIn("committed-website-${{ github.run_id }}", self.text)
+        self.assertIn("generated-website-${{ github.run_id }}", self.text)
+        self.assertIn("Upload the committed website snapshot before regeneration", self.text)
+        self.assertIn("Upload the generated website snapshot for reconciliation", self.text)
+
     def test_the_gate_can_only_be_skipped_with_a_reason(self) -> None:
         self.assertIn("inputs.override_validation && inputs.override_reason == ''", self.text)
         self.assertIn("exit 1", self.text)
