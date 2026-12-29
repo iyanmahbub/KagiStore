@@ -45,6 +45,8 @@ This note records the reference-source findings used to close the implementation
 - Fixed a duplicate switch pattern in the certificate-submission error handler that would otherwise prevent the Swift source from compiling. Ambiguous transport/malformed outcomes still preserve the submitted state to prevent duplicate CSR requests; explicit portal refusals reset it for a safe retry.
 - Account-scoped team selection, multiple native Apple sessions, per-app signing account preferences, two-factor challenge expiry/cancellation and local session removal remain separate from relay-account credentials.
 - Portal inventory parsing now fails closed when the expected App ID/device arrays are absent instead of treating a malformed response as an empty team. Existing App ID identifiers are matched case-insensitively to avoid duplicate registration when Apple returns different casing. Regression tests cover malformed inventory and case-insensitive reuse; the team-list test fixtures now use valid ten-character Team IDs.
+- Added an account-scoped **Register device with Apple** workflow in Accounts. It validates and normalizes the UDID, reads the team's existing device inventory before writing, treats an existing UDID as an idempotent result, and refreshes App ID/device inventory after registration. The UI exposes registered device names and UDIDs and does not invent a UDID; the user must provide a real device identifier.
+- Routed account-level team discovery and certificate submit/inventory resolution through the shared Anisette regeneration and expired-session policy. The 2FA verifier now executes the challenge context retained by the authorizer rather than trusting a caller-supplied challenge payload with the same identifier.
 
 ## Tests added or updated
 
