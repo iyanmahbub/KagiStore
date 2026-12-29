@@ -1946,9 +1946,26 @@ final class SigningStore: ObservableObject {
                     groups, to: appID, session: session, anisette: anisette,
                     teamIdentifier: teamIdentifier)
             }
+            let refreshedProfile = try await portalAction(session: session) { session, anisette in
+                try await ProfileProvisioner.request(
+                    .init(
+                        bundleIdentifier: appID.identifier,
+                        displayName: appID.name,
+                        deviceUDIDs: [],
+                        wildcard: false),
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier,
+                    portal: self.developerPortal)
+            }
+            importProfile(data: refreshedProfile.rawData)
+            guard profiles.contains(where: { $0.uuid == refreshedProfile.uuid }) else {
+                throw StoreError.preconditionFailed(
+                    "App Group assignments were saved, but the refreshed provisioning profile could not be persisted.")
+            }
             portalUsageError = nil
             lastError = nil
-            log.info("signing", "updated App Group assignments for \(appID.identifier)")
+            log.info("signing", "updated App Group assignments and refreshed profile for \(appID.identifier)")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
             portalUsageError = failure.errorDescription
