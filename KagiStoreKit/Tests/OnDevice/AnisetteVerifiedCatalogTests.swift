@@ -44,7 +44,7 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
     func testProductionTrustRootIsPinnedAndWellFormed() throws {
         let key = try XCTUnwrap(
             AnisetteCatalogTrust.trustedPublicKeys[AnisetteCatalogTrust.productionKeyID])
-        XCTAssertEqual(AnisetteCatalogTrust.productionKeyID, "kagistore-anisette-2026-01")
+        XCTAssertEqual(AnisetteCatalogTrust.productionKeyID, "kagistore-anisette-2026-12")
         XCTAssertEqual(key.count, 32)
     }
 
