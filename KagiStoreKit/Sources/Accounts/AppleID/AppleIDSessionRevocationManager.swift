@@ -10,7 +10,7 @@ import Foundation
 
 /// A privacy-safe local record of a user-requested session invalidation.
 public struct AppleIDSessionRevocationAuditEvent: Sendable, Equatable {
-    public enum Reason: String, Sendable {
+    public enum Reason: String, Sendable, Equatable {
         case userSignOut
         case accountRemoval
     }
@@ -73,7 +73,7 @@ public actor AppleIDSessionRevocationManager {
 
     /// Stable, non-reversible identifier for a local audit event. Callers must
     /// never write the raw Apple ID, DSID, token or session cookie to logs.
-    public nonisolated static func auditIdentifier(for scope: String) -> String {
+    public static func auditIdentifier(for scope: String) -> String {
         let digest = SHA256.hash(data: Data(scope.utf8))
         return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
     }
