@@ -57,6 +57,40 @@ The signer verifies that the private key derives exactly the public key
 provided through the repository variable before it writes a catalog. Missing
 or mismatched material fails closed. The workflow is restricted to `dev`.
 
+## First-time key generation
+
+On an owner-controlled machine with the pinned `cryptography` dependency
+installed, run:
+
+```sh
+python3 scripts/provision_anisette_signing_key.py
+```
+
+The helper creates a private seed file with mode `0600` and a public-key file
+inside `~/.config/kagistore/anisette-signing/`. It refuses to overwrite an
+existing pair. Keep a separately encrypted offline backup of the private seed.
+The script prints only the public key and its SHA-256 fingerprint, never the
+private seed.
+
+After reviewing the fingerprint out-of-band, provision the private seed to
+GitHub without copying it into the repository:
+
+```sh
+gh secret set ANISETTE_CATALOG_SIGNING_KEY_BASE64 \\\
+  < ~/.config/kagistore/anisette-signing/anisette-catalog-ed25519.private.b64
+gh variable set ANISETTE_CATALOG_PINNED_PUBLIC_KEY_BASE64 \\\
+  --body "$(cat ~/.config/kagistore/anisette-signing/anisette-catalog-ed25519.public.b64)"
+gh variable set ANISETTE_CATALOG_KEY_ID --body "kagistore-anisette-2026-12"
+gh variable set ANISETTE_CATALOG_SIGNING_ENABLED --body "true"
+```
+
+The same public key must be added to the signed app's Info.plist dictionary
+`KagiStoreAnisetteTrustedPublicKeys`, with the matching key ID. Set
+`KagiStoreAnisetteCatalogURL` only to the HTTPS URL where the signed catalog
+will be published. Do not enable the workflow until the app release containing
+the matching public key is ready. The helper does not configure GitHub or
+modify an app bundle automatically.
+
 ## Key rotation
 
 1. Generate a new Ed25519 keypair in an owner-controlled secure environment.
