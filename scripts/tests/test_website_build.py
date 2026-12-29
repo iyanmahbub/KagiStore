@@ -225,6 +225,14 @@ class DownloadOfferTests(unittest.TestCase):
         self.assertNotIn("releases/latest/download/KagiStore.ipa", html)
         self.assertIn("GitHub asset URL alone is not proof", html)
 
+
+    def test_computerless_page_hands_the_ipa_to_the_existing_signer(self):
+        html = build.render(
+            next(page for page in build.PAGES if page.slug == "bootstrapper"))
+        self.assertIn("Hand it to the existing signer", html)
+        self.assertIn("the terminal", html)
+        self.assertNotIn("Open it in KagiStore", html)
+
     def test_computerless_copy_requires_an_existing_signer_and_package(self):
         html = build.render(
             next(page for page in build.PAGES if page.slug == "bootstrapper"))

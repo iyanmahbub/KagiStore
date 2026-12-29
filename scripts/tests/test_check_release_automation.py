@@ -83,6 +83,17 @@ class WorkflowPreflightTests(unittest.TestCase):
         self.assertIn(old, text, f"fixture no longer contains {old!r}")
         path.write_text(text.replace(old, new))
 
+
+    def test_the_apple_signature_gate_is_required_in_both_publish_workflows(self) -> None:
+        self.assertIn("scripts/verify_adhoc_ipa.sh", (self.workflows / "release.yml").read_text())
+        self.assertTrue((REPO_ROOT / "scripts" / "verify_adhoc_ipa.sh").is_file())
+
+    def test_publisher_must_not_claim_verification_without_macOS(self) -> None:
+        self.edit("publish-release.yml", "runs-on: macos-26", "runs-on: ubuntu-latest")
+        self.assertIn(
+            "publish-release.yml must use macOS to verify Apple code signatures",
+            self.problems())
+
     def testTheCommittedWiringPasses(self) -> None:
         self.assertEqual(self.problems(), [])
 

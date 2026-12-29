@@ -4388,11 +4388,10 @@ BOOTSTRAP = """
         </p>
       </article>
       <article class="card">
-        <h3>The package</h3>
+        <h3>A verified KagiStore IPA</h3>
         <p>
-          Download the latest <code>.ipa</code> or <code>.tipa</code> from
-          <a href="releases.html">Releases</a>. Save it to <em>On My iPhone</em> so the
-          terminal can see it.
+          Use the release-gated link below. If Releases has no verified IPA, this
+          route cannot start yet; do not substitute an unverified package.
         </p>
       </article>
       <article class="card">
@@ -4445,11 +4444,11 @@ BOOTSTRAP = """
         </p>
       </li>
       <li>
-        <h3>Open it in KagiStore</h3>
+        <h3>Hand it to the existing signer</h3>
         <p>
-          Use the Files app (or a-Shell's <code>open</code> command) to open the
-          <code>.ipa</code> with KagiStore. The import sheet shows the bundle, the
-          version and the entitlements it found before anything is signed.
+          In Files, share the verified <code>.ipa</code> with the signing app you
+          already installed. That app signs and installs KagiStore; the terminal
+          does not. Open KagiStore only after the signer reports a successful install.
         </p>
       </li>
     </ol>
