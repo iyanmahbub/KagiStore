@@ -36,6 +36,15 @@ final class BootstrapProgressStoreTests: XCTestCase {
         XCTAssertEqual(try relaunchedStore.startIfNeeded(), .initialize)
     }
 
+    func testInstalledAppCanBeginAtInitializationAndCannotSkipToValidation() throws {
+        XCTAssertThrowsError(try store.startIfNeeded(initialState: .validate)) { error in
+            XCTAssertEqual(error as? BootstrapProgressStore.StoreError, .invalidInitialState(.validate))
+        }
+        XCTAssertNil(try store.currentState())
+        XCTAssertEqual(try store.startIfNeeded(initialState: .initialize), .initialize)
+        XCTAssertEqual(try store.advance(to: .validate), .validate)
+    }
+
     func testOnlyLegalTransitionsCanBePersisted() throws {
         _ = try store.startIfNeeded()
 
