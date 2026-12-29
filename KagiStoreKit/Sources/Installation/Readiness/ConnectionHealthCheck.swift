@@ -9,7 +9,7 @@ import Foundation
 /// One line of the connection checklist, and the rules that move it.
 ///
 /// The four checks a person needs before an install can work — a network that
-/// reaches the internet, a usable pairing record, a loopback tunnel that answers
+/// reaches the internet, a usable pairing record, a local UDP responder whose in-process self-test answers
 /// and an Anisette server that responds — are modelled here as data so the
 /// wizard's state machine is testable without a socket, a device or a server.
 /// Nothing in this file performs I/O; the app supplies each verdict.
