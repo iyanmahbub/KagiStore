@@ -136,8 +136,10 @@ public struct AppStoreConnectBundleIDCapability: Sendable, Equatable, Identifiab
 }
 
 /// iOS signing certificate types supported by the App Store Connect API.
-public enum AppStoreConnectCertificateType: String, Sendable, CaseIterable {
+public enum AppStoreConnectCertificateType: String, Sendable, CaseIterable, Hashable {
+    case development = "DEVELOPMENT"
     case iOSDevelopment = "IOS_DEVELOPMENT"
+    case distribution = "DISTRIBUTION"
     case iOSDistribution = "IOS_DISTRIBUTION"
 }
 
@@ -172,7 +174,7 @@ public struct AppStoreConnectCertificate: Sendable, Equatable, Identifiable {
 }
 
 /// Provisioning profile types exposed by Apple's documented App Store Connect API.
-public enum AppStoreConnectProfileType: String, Sendable, CaseIterable {
+public enum AppStoreConnectProfileType: String, Sendable, CaseIterable, Hashable {
     case iOSDevelopment = "IOS_APP_DEVELOPMENT"
     case iOSAppStore = "IOS_APP_STORE"
     case iOSAdHoc = "IOS_APP_ADHOC"
