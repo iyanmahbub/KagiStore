@@ -482,9 +482,9 @@ public struct AppleDeveloperPortalClient: Sendable {
                 break
             }
         }
-        let reference = requestID.map { "Apple request \\($0)" } ?? "the pending CSR"
+        let reference = requestID.map { "Apple request \($0)" } ?? "the pending CSR"
         throw Failure.malformed(
-            "\\(reference) was not yet present as a certificate matching the Keychain key. KagiStore will keep the request pending and will not submit it again.")
+            "\(reference) was not yet present as a certificate matching the Keychain key. KagiStore will keep the request pending and will not submit it again.")
     }
 
     /// Convenience operation for callers that do not persist intermediate state.
