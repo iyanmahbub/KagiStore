@@ -24,6 +24,20 @@ final class RemotePairingTunnelListenerNegotiatorTests: XCTestCase {
         XCTAssertEqual(listener["transportProtocolType"] as? String, "tcp")
     }
 
+    func testCreateListenerRequestCanSelectQUICTransport() throws {
+        let secret = Data((0..<32).map(UInt8.init))
+        let data = try RemotePairingTunnelListenerNegotiator.makeCreateListenerRequest(
+            sharedSecret: secret,
+            transportProtocolType: .quic)
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let request = try XCTUnwrap(object["request"] as? [String: Any])
+        let wrapper = try XCTUnwrap(request["_0"] as? [String: Any])
+        let listener = try XCTUnwrap(wrapper["createListener"] as? [String: Any])
+        XCTAssertEqual(listener["key"] as? String, secret.base64EncodedString())
+        XCTAssertEqual(listener["transportProtocolType"] as? String, "quic")
+    }
+
     func testCreateListenerRejectsWrongSecretLength() {
         XCTAssertThrowsError(try RemotePairingTunnelListenerNegotiator.makeCreateListenerRequest(
             sharedSecret: Data(repeating: 0, count: 31)))
