@@ -203,7 +203,7 @@ public struct DeviceTransportRouter: Sendable {
             case .localServerUntrusted:
                 return "Install the local CA on the device, then retry."
             case .installRequiresAuthenticatedSession:
-                return "Join the device's network so a direct session can be opened."
+                return "This operation requires an authenticated device session; network proximity alone is not enough."
             }
         }
     }
