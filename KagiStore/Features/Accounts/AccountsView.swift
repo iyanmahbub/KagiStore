@@ -153,7 +153,7 @@ struct AccountsView: View {
                 if let teams = signingStore.nativeAppleTeams[accountIdentifier], !teams.isEmpty {
                     Menu("Choose an Apple team") {
                         ForEach(teams) { team in
-                            Button("\(team.name) · \(team.membership.rawValue.capitalized)") {
+                            Button("\(team.name) · \(team.membership.rawValue.capitalized)\(team.status.isEmpty ? "" : " · \(team.status)")") {
                                 nativeTeamDrafts[accountIdentifier] = team.teamIdentifier
                             }
                         }
