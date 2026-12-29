@@ -89,6 +89,7 @@ final class CertificateIssuerTests: XCTestCase {
                 XCTAssertEqual(
                     attributes?[kSecAttrAccessible as String] as? String,
                     kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+                XCTAssertEqual(attributes?[kSecAttrKeySizeInBits as String] as? Int, 2048)
             }
         }
     #endif
