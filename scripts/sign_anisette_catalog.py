@@ -56,7 +56,10 @@ def validate_payload(payload: dict) -> None:
         if not _ascii_text(server.get("url"), maximum=2048, field="url"):
             raise ValueError("Server URL must be bounded ASCII.")
         from urllib.parse import urlsplit
-        parsed = urlsplit(server["url"])
+        try:
+            parsed = urlsplit(server["url"])
+        except ValueError as exc:
+            raise ValueError("Every catalog endpoint must be a valid HTTPS URL.") from exc
         if (
             parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
             or parsed.password is not None or parsed.query or parsed.fragment
@@ -77,6 +80,7 @@ def validate_payload(payload: dict) -> None:
         if (
             not isinstance(capabilities, list)
             or len(capabilities) != 3
+            or not all(isinstance(capability, str) for capability in capabilities)
             or set(capabilities) != {"client_info_v3", "provision_v3", "headers_v3"}
         ):
             raise ValueError("A catalogued endpoint must declare the complete supported v3 capability set.")
