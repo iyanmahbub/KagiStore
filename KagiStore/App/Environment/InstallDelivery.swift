@@ -110,12 +110,36 @@ enum EnvironmentDelivery {
                 availability.message
                     + " Pairing-record import/export is not device pairing. Existing OTA and IPA export remain the iOS 17+ fallbacks.")
         case .ota:
-            let (link, digest) = try await LocalInstallDelivery.deliver(
-                url: url, inspector: inspector, server: server)
-            await MainActor.run {
-                AppEnvironment.shared.lastInstallLink = link
+            do {
+                let (link, digest) = try await LocalInstallDelivery.deliver(
+                    url: url, inspector: inspector, server: server)
+                await MainActor.run {
+                    AppEnvironment.shared.lastInstallLink = link
+                }
+                return .otaHandoffOpened(link, sha256: digest)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let otaError {
+                if Task.isCancelled { throw CancellationError() }
+                let documents = FileManager.default.urls(
+                    for: .documentDirectory, in: .userDomainMask).first ?? workspace
+                let exports = exportsDirectory(documentsDirectory: documents)
+                do {
+                    try FileManager.default.createDirectory(
+                        at: exports, withIntermediateDirectories: true)
+                    let exported = try exportAtomically(
+                        sourceURL: url, named: url.lastPathComponent, in: exports)
+                    return .otaFallbackExported(
+                        exported.url,
+                        sha256: exported.sha256,
+                        reason: otaError.localizedDescription)
+                } catch let exportError {
+                    throw InstallFailure.deliveryFailed(
+                        "The OTA handoff failed (\\(otaError.localizedDescription)); "
+                            + "the verified Files export fallback also failed "
+                            + "(\\(exportError.localizedDescription)).")
+                }
             }
-            return .otaHandoffOpened(link, sha256: digest)
         }
     }
 }
