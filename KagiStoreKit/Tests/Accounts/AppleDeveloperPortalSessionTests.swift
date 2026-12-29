@@ -420,7 +420,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                     "appIdId": "app-1",
                     "name": "Example",
                 ]],
-                "provisioningProfile": ["encodedProfile": "%%%not-base64%%%"],
+                "provisioningProfile": ["encodedProfile": "AQID%%%BA=="],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         do {
