@@ -81,7 +81,7 @@ public enum CertificateIssuer {
         let cleanTeam = teamIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !cleanName.isEmpty, cleanName.utf8.count <= 128,
             (10...32).contains(cleanTeam.count),
-            cleanTeam.allSatisfy({ $0.isASCII && $0.isLetterOrNumber })
+            cleanTeam.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
         else {
             throw IssuerError.badResponse
         }
