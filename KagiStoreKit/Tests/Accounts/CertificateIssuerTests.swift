@@ -51,9 +51,9 @@ final class CertificateIssuerTests: XCTestCase {
             keychainApplicationTag: Data("test-key".utf8))
         let pem = try XCTUnwrap(
             String(data: CertificateIssuer.pemEncodedRequest(request), encoding: .utf8))
-        XCTAssertTrue(pem.hasPrefix("-----BEGIN CERTIFICATE REQUEST-----\\n"))
+        XCTAssertTrue(pem.hasPrefix("-----BEGIN CERTIFICATE REQUEST-----\n"))
         XCTAssertTrue(pem.contains("MAA="))
-        XCTAssertTrue(pem.hasSuffix("-----END CERTIFICATE REQUEST-----\\n"))
+        XCTAssertTrue(pem.hasSuffix("-----END CERTIFICATE REQUEST-----\n"))
     }
 
     #if canImport(Security)
