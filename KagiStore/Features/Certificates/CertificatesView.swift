@@ -614,6 +614,19 @@ struct CertificatesView: View {
                                 .font(.caption.weight(.semibold))
                         }
                         .accessibilityIdentifier("certificates.csr.import")
+                        if signingStore.pendingCertificateRequest?.submissionAttempted != true {
+                            Button {
+                                do {
+                                    try signingStore.markPendingCertificateRequestSubmittedManually()
+                                } catch {
+                                    signingStore.lastError = error.localizedDescription
+                                }
+                            } label: {
+                                Label("I submitted this CSR on Apple's website", systemImage: "checkmark.circle")
+                                    .font(.caption.weight(.medium))
+                            }
+                            .accessibilityIdentifier("certificates.csr.markSubmitted")
+                        }
                         Button(role: .destructive) {
                             signingStore.clearPendingCertificateRequest(discardPrivateKey: true)
                         } label: {
