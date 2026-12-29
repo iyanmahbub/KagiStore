@@ -82,6 +82,47 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testStoredSigningIdentityEncodesNativeIssuedCertificateMetadata() throws {
+        let record = StoredSigningIdentity(
+            label: "Apple Development",
+            p12Base64: nil,
+            password: nil,
+            profileBase64: "",
+            certificateFingerprint: String(repeating: "a", count: 64),
+            issuedCertificateDERBase64: "AQID",
+            issuedChainDERBase64: ["BAUG"],
+            issuedKeychainTagBase64: "a2FnaXN0b3JlLmNzci50ZXN0"
+        )
+
+        let data = try JSONEncoder().encode(record)
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["issuedCertificateDERBase64"] as? String, "AQID")
+        XCTAssertEqual(object["issuedChainDERBase64"] as? [String], ["BAUG"])
+        XCTAssertEqual(
+            object["issuedKeychainTagBase64"] as? String,
+            "a2FnaXN0b3JlLmNzci50ZXN0")
+
+        let restored = try JSONDecoder().decode(StoredSigningIdentity.self, from: data)
+        XCTAssertEqual(restored.issuedCertificateDERBase64, "AQID")
+        XCTAssertEqual(restored.issuedChainDERBase64, ["BAUG"])
+        XCTAssertEqual(restored.issuedKeychainTagBase64, "a2FnaXN0b3JlLmNzci50ZXN0")
+    }
+
+    func testStoredSigningIdentityDecodesLegacyIndexWithoutIssuedFields() throws {
+        let legacy = Data(
+            """
+            {"label":"Legacy","p12Base64":"AQID","password":"test","profileBase64":"","certificateFingerprint":null}
+            """.utf8)
+
+        let restored = try JSONDecoder().decode(StoredSigningIdentity.self, from: legacy)
+
+        XCTAssertEqual(restored.label, "Legacy")
+        XCTAssertNil(restored.issuedCertificateDERBase64)
+        XCTAssertNil(restored.issuedChainDERBase64)
+        XCTAssertNil(restored.issuedKeychainTagBase64)
+    }
+
     func testLegacyPKCS12IdentityPersistsAcrossStoreReload() async {
         let vault = InMemoryCredentialVault()
         let first = SigningStore(vault: vault)
