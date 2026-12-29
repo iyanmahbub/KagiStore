@@ -41,33 +41,9 @@ final class AnisetteVerifiedCatalogTests: XCTestCase {
         )
     }
 
-    func testCommittedProductionCatalogVerifiesWithPinnedRoot() throws {
-        let payload = AnisetteCatalogPayload(
-            generatedAtUTC: "2026-12-29T18:00:00Z",
-            expiresAtUTC: "2026-12-31T06:00:00Z",
-            keyID: AnisetteCatalogTrust.productionKeyID,
-            servers: [])
-        let signed = AnisetteSignedCatalog(
-            payload: payload,
-            signatureBase64: "zMEUN+TFdp91YKIzlf04oDx0rNwbZVfapFoQ6H0s9v5iwHVAVBXKo5gXxNCqMXvDqvVBBlSHwU7UU7FMkHTVBw==")
-        XCTAssertNotNil(AnisetteCatalogVerifier.verify(
-            signed,
-            trustedPublicKeys: AnisetteCatalogTrust.trustedPublicKeys,
-            now: Date(timeIntervalSince1970: 1_798_567_200)))
-    }
-
-    func testProductionTrustRootIsPinnedAndWellFormed() throws {
-        let key = try XCTUnwrap(
-            AnisetteCatalogTrust.trustedPublicKeys[AnisetteCatalogTrust.productionKeyID])
-        XCTAssertEqual(AnisetteCatalogTrust.productionKeyID, "kagistore-anisette-2026-12")
-        XCTAssertEqual(key.count, 32)
-    }
-
-    func testProductionManifestURLUsesHTTPSAndStableReleaseBranch() throws {
-        let url = try XCTUnwrap(AnisetteGenerator.serverManifestURL)
-        XCTAssertEqual(url.scheme, "https")
-        XCTAssertEqual(url.host, "raw.githubusercontent.com")
-        XCTAssertEqual(url.path, "/iyanmahbub/KagiStore/dev/docs/website/data/anisette-catalog.json")
+    func testProductionCatalogRemainsDisabledWithoutProvisionedTrustRoot() {
+        XCTAssertTrue(AnisetteCatalogTrust.trustedPublicKeys.isEmpty)
+        XCTAssertNil(AnisetteGenerator.serverManifestURL)
     }
 
     func testAcceptsCatalogOnlyWhenSignatureAndPinnedKeyMatch() throws {
