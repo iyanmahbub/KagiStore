@@ -70,6 +70,8 @@ struct InstallationView: View {
 
                 SignerHandoffSection()
 
+                LiveContainerHandoffSection()
+
                 InstallTargetSection()
 
                 Section("Continue") {
