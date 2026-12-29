@@ -22,13 +22,13 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let serviceURL: URL
         let anisette: AnisetteHeaderBundle
         let challenge: NativeAppleTwoFactorChallenge
-        let createdAt: Date
         var state = NativeAppleTwoFactorStateMachine()
     }
 
     private let sessionVault: AppleIDSessionVault
     private let exchange: AppleIDGrandSlamSRPExchange
     private var pending: [UUID: PendingSignIn] = [:]
+    private var expiryTasks: [UUID: Task<Void, Never>] = [:]
 
     public init(vault: CredentialVault) {
         self.sessionVault = AppleIDSessionVault(vault: vault)
@@ -41,10 +41,6 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         serviceURL: URL,
         anisette: AnisetteHeaderBundle
     ) async throws -> NativeAppleAccountAuthorization {
-        pruneExpiredChallenges()
-        guard pending.count < AppleIDTwoFactorChallengePolicy.maximumPendingCount else {
-            throw AppleIDServiceError.tooManyPendingVerificationChallenges
-        }
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard cleanEmail.contains("@"), !password.isEmpty,
             let configuredService = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString)
@@ -71,7 +67,6 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 sessionHeaders: result.sessionHeaders,
                 credentials: credentials)
             let triggeredHeaders = try await prepareTwoFactor(initialChallenge)
-            try Task.checkCancellation()
             let challenge = NativeAppleTwoFactorChallenge(
                 id: initialChallenge.id,
                 email: cleanEmail,
@@ -83,14 +78,13 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 credentials: credentials)
             pending[challenge.id] = PendingSignIn(
                 email: cleanEmail, password: password, serviceURL: gsServiceURL,
-                anisette: anisette, challenge: challenge, createdAt: .now)
+                anisette: anisette, challenge: challenge)
             return .verificationRequired(challenge)
         }
 
         let tokenResult = try await requestDeveloperToken(
             credentials: credentials, serviceURL: gsServiceURL,
             anisette: anisette, sessionHeaders: result.sessionHeaders)
-        try Task.checkCancellation()
         let session = try AppleIDNativeSession(
             email: cleanEmail, grandSlamCredentials: credentials,
             portalCredentials: tokenResult.credentials, serviceURL: gsServiceURL,
@@ -103,12 +97,11 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         _ code: String,
         for challenge: NativeAppleTwoFactorChallenge
     ) async throws -> NativeAppleAccountAuthorization {
-        pruneExpiredChallenges()
         guard var context = pending[challenge.id],
             context.challenge.email == challenge.email,
             context.state.beginSubmission()
         else {
-            throw AppleIDServiceError.verificationChallengeExpired
+            throw AppleIDServiceError.invalidInput("This Apple verification challenge is no longer active.")
         }
         pending[challenge.id] = context
         var verificationAccepted = false
@@ -116,7 +109,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             var sessionHeaders = try await executeTwoFactor(challenge, code: code)
             verificationAccepted = true
             _ = context.state.markVerified()
-            pending[challenge.id] = nil
+            clearPendingChallenge(challenge.id)
             let refreshedRequest = GrandSlamSRPRequest(
                 email: context.email, password: context.password,
                 serviceURL: context.serviceURL, anisette: context.anisette,
@@ -142,7 +135,6 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 serviceURL: context.serviceURL,
                 anisette: context.anisette,
                 sessionHeaders: sessionHeaders)
-            try Task.checkCancellation()
             let session = try AppleIDNativeSession(
                 email: context.email, grandSlamCredentials: authenticated,
                 portalCredentials: tokenResult.credentials, serviceURL: context.serviceURL,
@@ -153,7 +145,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             if let serviceError = error as? AppleIDServiceError,
                 case .verificationCompleted = serviceError
             {
-                pending[challenge.id] = nil
+                clearPendingChallenge(challenge.id)
                 throw error
             }
             if verificationAccepted {
@@ -166,21 +158,6 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 pending[challenge.id] = retryable
             }
             throw error
-        }
-    }
-
-    public func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {
-        pending[challenge.id] = nil
-    }
-
-    /// Expired challenges are removed before accepting new work or a code.
-    /// This bounds how long the actor retains the password needed to finish
-    /// Apple's post-2FA session exchange.
-    private func pruneExpiredChallenges(now: Date = .now) {
-        pending = pending.filter { _, context in
-            !AppleIDTwoFactorChallengePolicy.isExpired(
-                createdAt: context.createdAt,
-                now: now)
         }
     }
 
