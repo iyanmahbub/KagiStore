@@ -8,21 +8,12 @@
 import CryptoKit
 import Foundation
 
-/// Application-owned Ed25519 trust anchors. The private signing key is
-/// never stored in this repository; release automation reads it from the
-/// ANISETTE_CATALOG_SIGNING_KEY_BASE64 secret. Keep old public keys until every
-/// catalog they signed has expired before removing them from this map.
+/// Production trust remains empty until the repository owner provisions a real
+/// Ed25519 keypair, pins its public key here, and stores the matching private
+/// key in the release secret manager. Never substitute a placeholder key.
 public enum AnisetteCatalogTrust {
-    public static let productionKeyID = "kagistore-anisette-2026-12"
-    private static let productionPublicKeyBase64 =
-        "hZasMtyBzyDvSP6W2lea98OE0hR3P9OGZ4g61P2Mi1Q="
-
-    public static let trustedPublicKeys: [String: Data] = {
-        guard let key = Data(base64Encoded: productionPublicKeyBase64),
-            key.count == 32
-        else { return [:] }
-        return [productionKeyID: key]
-    }()
+    public static let productionKeyID = "kagistore-anisette-production"
+    public static let trustedPublicKeys: [String: Data] = [:]
 }
 
 /// Signed catalog payload. The signature covers this exact logical payload,
