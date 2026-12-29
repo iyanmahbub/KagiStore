@@ -35,6 +35,31 @@ final class NativeAppleAccountAuthorizerTests: XCTestCase {
         XCTAssertFalse(String(describing: adsid).contains("apple-adsid"))
     }
 
+    func testGrandSlamRemoteRevocationFailsClosedWithoutAnAppleContract() async throws {
+        let account = try AppleIDAccountIdentifier(adsid: "revocation-test-account")
+        let grandSlam = try AppleIDGrandSlamCredentials(
+            accountIdentifier: account,
+            idmsToken: "idms-token",
+            sessionKey: Data(repeating: 0x31, count: 32),
+            sessionCookie: Data([0x41]))
+        let portal = try AppleDeveloperPortalCredentials(
+            accountIdentifier: account,
+            developerToken: "developer-token")
+        let session = try AppleIDNativeSession(
+            email: "revocation@example.test",
+            grandSlamCredentials: grandSlam,
+            portalCredentials: portal,
+            serviceURL: URL(string: "https://gsa.apple.com")!,
+            sessionHeaders: [:])
+        let authorizer = GrandSlamNativeAppleAccountAuthorizer(vault: InMemoryCredentialVault())
+        do {
+            try await authorizer.revokeSessionRemotely(session)
+            XCTFail("GrandSlam remote revocation must not claim success without a supported Apple contract")
+        } catch let error as AppleIDServiceError {
+            XCTAssertEqual(error, .remoteRevocationUnavailable)
+        }
+    }
+
     func testTwoFactorChallengeExpiresAtFiveMinuteBoundary() {
         let created = Date(timeIntervalSince1970: 1_000)
         XCTAssertFalse(AppleIDTwoFactorChallengePolicy.isExpired(
