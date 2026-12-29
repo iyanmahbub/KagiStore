@@ -316,7 +316,7 @@ public struct AnisetteGenerator: Sendable {
             if let urlError = error as? URLError,
                 !Self.isAppleServiceHost(host)
             {
-                throw AnisetteServerTransportError(urlErrorCode: urlError.errorCode)
+                throw AnisetteServerTransportError(urlErrorCode: urlError.code.rawValue)
             }
             throw error
         }
