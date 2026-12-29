@@ -8,6 +8,12 @@
 import CryptoKit
 import Foundation
 
+/// Application-owned trust anchors. No production key is pinned until its
+/// ownership and release-distribution process have been independently verified.
+public enum AnisetteCatalogTrust {
+    public static let trustedPublicKeys: [String: Data] = [:]
+}
+
 /// Signed catalog payload. The signature covers this exact logical payload,
 /// encoded with JSONEncoder's sorted-key and unescaped-slash options.
 public struct AnisetteCatalogPayload: Codable, Sendable, Equatable {
