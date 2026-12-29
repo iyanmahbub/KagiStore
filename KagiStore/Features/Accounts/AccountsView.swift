@@ -87,7 +87,7 @@ struct AccountsView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    ForEach(signingStore.nativeAppleSessions, id: \.email) { session in
+                    ForEach(signingStore.nativeAppleSessions, id: \.grandSlamCredentials.accountIdentifier.adsid) { session in
                         nativeSessionRow(session)
                     }
                     ForEach(signingStore.accounts, id: \.appleIDEmail) { account in
@@ -191,8 +191,8 @@ struct AccountsView: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(material.certificateLabels, id: \.self) { label in
-                            Label(label, systemImage: "checkmark.shield")
+                        ForEach(material.certificateLabels.indices, id: \.self) { index in
+                            Label(material.certificateLabels[index], systemImage: "checkmark.shield")
                                 .font(.caption2)
                                 .lineLimit(1)
                         }
