@@ -7,12 +7,12 @@
 import Foundation
 import KagiStoreKit
 
-/// The three ways a first install can start, written the way a person chooses
-/// between them rather than the way the code branches.
+/// The supported setup choices, written the way a person chooses between them.
+/// Automatic self-pairing remains reserved until its live transport is integrated.
 ///
 /// `OnboardingPathPlan` still decides what this phone can do — that answer comes
 /// from the system version and cannot be changed by tapping. This type only says
-/// which of the three offers the plan allows, and which screen each one opens.
+/// which supported offers the plan allows, and which screen each one opens.
 struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
     enum Kind: String, Sendable {
         /// Reserved for the future live self-pairing transport; not offered until it is wired.
@@ -32,10 +32,8 @@ struct OnboardingSetupChoice: Identifiable, Equatable, Sendable {
 
     /// The offers this plan allows, in the order a person should consider them.
     ///
-    /// An unsupported version is offered nothing: the wizard shows the reason
-    /// instead of a choice that cannot be completed. A handoff that already holds
-    /// a certificate still shows all three — importing a second identity is a
-    /// decision the user is allowed to make.
+    /// An unsupported on-device signing version is offered no local signing choices.
+    /// The wizard shows the capability limit instead of a route that cannot complete.
     static func available(for plan: OnboardingPathPlan) -> [OnboardingSetupChoice] {
         guard plan.isSupported else { return [] }
         var choices: [OnboardingSetupChoice] = []
