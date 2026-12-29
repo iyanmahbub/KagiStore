@@ -150,6 +150,11 @@ final class SigningStore: ObservableObject {
     /// the seven-day development profile.
     let developerPortal: AppleDeveloperPortalClient
     private var pendingNativeChallenge: NativeAppleTwoFactorChallenge?
+    /// Cancellation handles for in-flight Anisette and Developer Portal work,
+    /// keyed by the exact native Apple account DSID.
+    private var activeNativePortalCancellations: [String: [UUID: () -> Void]] = [:]
+    /// Tombstones close the race between a user's removal tap and Keychain deletion.
+    private var revokingNativeAppleAccountIDs: Set<String> = []
     private let log: StoreLog
     private let profilesDirectory: URL
     private let identityIndexKey = "identities"
@@ -1612,16 +1617,41 @@ final class SigningStore: ObservableObject {
     /// One retry and no more: an expired token stays expired no matter how many
     /// identities behind it are fresh, and a retry loop against Apple's portal is
     /// exactly the behaviour that gets an account rate-limited.
-    private func portalAction<T>(
+    private func portalAction<T: Sendable>(
         session: AppleIDNativeSession,
-        _ operation: (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+        _ operation: @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
-        guard !session.portalCredentials.isExpired() else {
-            markAppleSessionExpired(session)
-            throw AppleDeveloperPortalClient.Failure.sessionExpired
+        let accountID = session.grandSlamCredentials.accountIdentifier.adsid
+        guard isNativeAppleSessionAvailable(accountID),
+            !session.portalCredentials.isExpired()
+        else {
+            if isNativeAppleSessionAvailable(accountID) {
+                markAppleSessionExpired(session)
+                throw AppleDeveloperPortalClient.Failure.sessionExpired
+            }
+            throw AppleIDServiceError.sessionInvalidated
         }
+
+        let requestID = UUID()
+        let requestTask = Task { @MainActor in
+            try await self.runPortalAction(session: session, operation)
+        }
+        activeNativePortalCancellations[accountID, default: [:]][requestID] = {
+            requestTask.cancel()
+        }
+        defer {
+            activeNativePortalCancellations[accountID]?[requestID] = nil
+            if activeNativePortalCancellations[accountID]?.isEmpty == true {
+                activeNativePortalCancellations[accountID] = nil
+            }
+        }
+
         do {
-            let result = try await runPortalAction(session: session, operation)
+            let result = try await requestTask.value
+            try Task.checkCancellation()
+            guard isNativeAppleSessionAvailable(accountID) else {
+                throw AppleIDServiceError.sessionInvalidated
+            }
             serviceBusyUntil = nil
             return result
         } catch let failure as AppleDeveloperPortalClient.Failure {
@@ -1633,21 +1663,55 @@ final class SigningStore: ObservableObject {
         }
     }
 
-    private func runPortalAction<T>(
+    private func isNativeAppleSessionAvailable(_ accountID: String) -> Bool {
+        !revokingNativeAppleAccountIDs.contains(accountID)
+            && nativeAppleSessions.contains {
+                $0.grandSlamCredentials.accountIdentifier.adsid == accountID
+            }
+    }
+
+    private func runPortalAction<T: Sendable>(
         session: AppleIDNativeSession,
-        _ operation: (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+        _ operation: @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
+        let accountID = session.grandSlamCredentials.accountIdentifier.adsid
+        try Task.checkCancellation()
+        guard isNativeAppleSessionAvailable(accountID) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
         let anisette = try await currentAnisetteBundle()
+        try Task.checkCancellation()
+        guard isNativeAppleSessionAvailable(accountID) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
         do {
-            return try await operation(session, anisette)
+            let result = try await operation(session, anisette)
+            try Task.checkCancellation()
+            guard isNativeAppleSessionAvailable(accountID) else {
+                throw AppleIDServiceError.sessionInvalidated
+            }
+            return result
         } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
             log.notice(
                 "signing",
                 "portal refused the Apple ID token; retrying once with a regenerated machine identity")
         }
+        try Task.checkCancellation()
+        guard isNativeAppleSessionAvailable(accountID) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
         let renewed = try await currentAnisetteBundle(regenerate: true)
+        try Task.checkCancellation()
+        guard isNativeAppleSessionAvailable(accountID) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
         do {
-            return try await operation(session, renewed)
+            let result = try await operation(session, renewed)
+            try Task.checkCancellation()
+            guard isNativeAppleSessionAvailable(accountID) else {
+                throw AppleIDServiceError.sessionInvalidated
+            }
+            return result
         } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
             markAppleSessionExpired(session)
             throw AppleDeveloperPortalClient.Failure.sessionExpired
@@ -2188,6 +2252,7 @@ final class SigningStore: ObservableObject {
                 pendingNativeChallenge = nil
                 nativeVerificationDelivery = nil
                 let identifier = session.grandSlamCredentials.accountIdentifier
+                revokingNativeAppleAccountIDs.remove(identifier.adsid)
                 nativeAppleSessions.removeAll {
                     $0.grandSlamCredentials.accountIdentifier == identifier
                 }
@@ -2268,9 +2333,13 @@ final class SigningStore: ObservableObject {
 
     func removeNativeAppleSessionLocally(_ requestedSession: AppleIDNativeSession? = nil) async {
         guard let session = requestedSession ?? nativeAppleSession else { return }
+        let identifier = session.grandSlamCredentials.accountIdentifier
+        let accountID = identifier.adsid
+        revokingNativeAppleAccountIDs.insert(accountID)
+        let cancellations = activeNativePortalCancellations.removeValue(forKey: accountID) ?? [:]
+        cancellations.values.forEach { $0() }
         do {
             try await nativeAppleAuthorizer.removeSessionLocally(session)
-            let identifier = session.grandSlamCredentials.accountIdentifier
             nativeAppleSessions.removeAll {
                 $0.grandSlamCredentials.accountIdentifier == identifier
             }
@@ -2285,6 +2354,7 @@ final class SigningStore: ObservableObject {
             verificationCodeRequired = false
             lastError = nil
         } catch {
+            revokingNativeAppleAccountIDs.remove(accountID)
             lastError = error.localizedDescription
         }
     }
