@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pairing — loopback bridge, profiles and iOS compatibility</title>
-<meta name="description" content="What each iOS version allows, the two loopback profiles, and a DNS configuration profile you can generate and remove yourself.">
+<title>Local loopback responder and profile templates — KagiStore</title>
+<meta name="description" content="What the local UDP responder and generated profile templates actually do, and what they do not provide.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="KagiStore">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Pairing — loopback bridge, profiles and iOS compatibility">
+<meta property="og:title" content="Local loopback responder and profile templates — KagiStore">
 <meta property="og:description" content="What each iOS version allows, the two loopback profiles, and a DNS configuration profile you can generate and remove yourself.">
 <meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
 <meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/loopback.html">
@@ -87,7 +87,7 @@
   <div class="shell section-nav-inner">
         <a href="install.html">Install centre</a>
         <a href="wizard.html">Wizard</a>
-        <a href="bootstrapper.html">Computerless</a>
+        <a href="bootstrapper.html">On-device handoff</a>
         <a href="assisted.html">Computer-assisted</a>
         <a href="pairing.html">Pairing</a>
         <a href="loopback.html" aria-current="page">Loopback</a>
@@ -98,69 +98,68 @@
 </nav>
 <main id="main">
 <section class="page-head">
-  <p class="eyebrow">Step 2</p>
-  <h1>Pair, connect, keep the connection</h1>
+  <p class="eyebrow">Local diagnostics</p>
+  <h1>A local responder is not a device connection</h1>
   <p class="lead">
-    Some jobs need the phone to reach a service on the same device: signing helpers,
-    install handoffs and the loopback bridge. This page covers what each iOS version
-    allows and how to keep a connection from being cut.
+    KagiStore can start a UDP responder on <code>127.0.0.1:51820</code> and run a
+    local Noise handshake/reflection self-test. It does not forward packets to a
+    second iPhone, authenticate RemotePairing/RSD, list device apps or install them.
   </p>
 </section>
 
 <section class="section" id="compatibility">
   <div class="shell">
-    <h2>What your iOS version allows</h2>
+    <h2>iOS compatibility boundaries</h2>
     <table class="table">
       <thead>
-        <tr><th>iOS</th><th>On-device signing</th><th>Loopback bridge</th><th>JIT</th></tr>
+        <tr><th>iOS</th><th>App runtime</th><th>On-device signing</th><th>Remote device transport</th></tr>
       </thead>
       <tbody>
         <tr>
-          <td>17.4 to 26.3</td>
-          <td>Yes, with your own certificate</td>
-          <td>Required for install handoff</td>
-          <td>Needs a paired helper</td>
+          <td>17.0 – 17.3</td>
+          <td>Supported</td>
+          <td>Unavailable; signing setup requires 17.4+</td>
+          <td>Not connected in this build</td>
         </tr>
         <tr>
-          <td>26.4 to 26.7</td>
-          <td>Yes, with your own certificate</td>
-          <td>Required; pairing code on device</td>
-          <td>Needs a paired helper</td>
+          <td>17.4 – 26.x</td>
+          <td>Supported</td>
+          <td>Supported by the on-device signing path</td>
+          <td>Not connected in this build</td>
         </tr>
         <tr>
           <td>27 and later</td>
-          <td>Yes, including the terminal bootstrapper</td>
-          <td>Optional; direct handoff where available</td>
-          <td>Depends on entitlements the build carries</td>
+          <td>Supported</td>
+          <td>Supported by the on-device signing path</td>
+          <td>The OS exposes remote pairing; KagiStore transport is not connected</td>
         </tr>
       </tbody>
     </table>
     <p class="notice">
-      KagiStore reports a capability as unavailable when the OS does not grant it.
-      The table above is the same information the app shows in Settings, and the
-      app is the authority for your specific device.
+      A pairing record, a VPN interface, and a local UDP listener are three different
+      things. None of them alone is an authenticated device session.
     </p>
   </div>
 </section>
 
 <section class="section alt" id="connection">
   <div class="shell">
-    <h2>Wi-Fi, hotspot, or the phone alone</h2>
+    <h2>Wi-Fi, hotspot and mobile data</h2>
     <div class="grid two">
       <article class="card">
-        <h3>Same Wi-Fi</h3>
+        <h3>Network path</h3>
         <p>
-          The simplest case: the phone and the service are on one network. Private
-          Wi-Fi addresses are refused by the source validator, so a source feed must
-          be public even when the bridge is local.
+          Wi-Fi, a Personal Hotspot or mobile data can provide network access. They
+          cannot create a missing RemotePairing/RSD transport or make an imported
+          pairing record authenticate a device.
         </p>
       </article>
       <article class="card">
-        <h3>Personal hotspot</h3>
+        <h3>What the responder does</h3>
         <p>
-          When a network blocks local traffic, a hotspot gives the phone a clean
-          interface. Mobile data mode in Settings keeps large downloads off the
-          hotspot until you allow them.
+          The app binds a local UDP socket, answers the Noise handshake and reflects
+          permitted packets to its own loopback target. The server has no forwarding
+          or outbound connection to another device.
         </p>
       </article>
     </div>
@@ -169,90 +168,88 @@
 
 <section class="section alt" id="routes">
   <div class="shell">
-    <p class="eyebrow">Connection routes</p>
-    <h2>Four ways to keep the bridge up</h2>
+    <p class="eyebrow">Local profile artifacts</p>
+    <h2>What each route actually provides</h2>
     <p class="section-lead">
-      The bridge is one address — <code>127.0.0.1:51820</code> — reached four ways.
-      Pick one; running two at once does not make it faster.
+      These files configure or describe a local responder. They are not remote
+      installation transports and should not be enabled in expectation of device
+      listing or IPA installation.
     </p>
     <div class="table-wrap">
       <table class="table method-table">
-        <caption>Loopback and direct routes</caption>
+        <caption>Loopback artifacts and their limits</caption>
         <thead>
           <tr>
-            <th scope="col">Route</th>
+            <th scope="col">Artifact</th>
             <th scope="col">File</th>
-            <th scope="col">Works over</th>
-            <th scope="col">Best for</th>
+            <th scope="col">What it provides</th>
+            <th scope="col">What it does not provide</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Clash Mi</th>
-            <td><a href="loopback.yaml" download><code>loopback.yaml</code></a>, added in one tap</td>
-            <td>Wi-Fi, mobile data, and Airplane Mode with Wi-Fi on</td>
-            <td>Most people. The profile is named <em>KagiStore Loopback</em> and stays switched on.</td>
+            <th scope="row">KagiStore local UDP responder</th>
+            <td>Settings › Connectivity</td>
+            <td>Local listener at <code>127.0.0.1:51820</code> and an in-process Noise self-test.</td>
+            <td>No forwarding to <code>10.7.0.1:49152</code>, no remote device session.</td>
           </tr>
           <tr>
-            <th scope="row">Clash-style client in TUN mode</th>
+            <th scope="row">Clash-style YAML</th>
             <td><a href="loopback.yaml" download><code>loopback.yaml</code></a></td>
-            <td>Wi-Fi and mobile data</td>
-            <td>A client that already runs a TUN interface: import the same profile and leave the tunnel on.</td>
+            <td>A local TUN/profile template that can be imported and inspected.</td>
+            <td>No authenticated RemotePairing/RSD service or second-device access.</td>
           </tr>
           <tr>
-            <th scope="row">WireGuard</th>
+            <th scope="row">WireGuard-style profile</th>
             <td><a href="Loopback.conf" download><code>Loopback.conf</code></a></td>
-            <td>Wi-Fi and mobile data</td>
-            <td>A tunnel client you already keep. The endpoint is answered on the device itself at <code>127.0.0.1:51820</code>; no keys are generated here.</td>
+            <td>The published template describes a local endpoint and route.</td>
+            <td>The published file has no key material and is not a ready-to-use remote tunnel.</td>
           </tr>
           <tr>
-            <th scope="row">Direct connection, no VPN</th>
-            <td>One lockdown pairing file</td>
-            <td>Same Wi-Fi, or a Personal Hotspot</td>
-            <td>Two devices on one network. KagiStore sweeps the subnet for <code>_remotepairing._tcp</code> and matches the tag before it connects.</td>
+            <th scope="row">Direct connection</th>
+            <td><a href="direct-connection.html">Direct Connection</a></td>
+            <td>Pairing-record import and validation.</td>
+            <td>Live discovery, authenticated services, app listing and direct install are unavailable.</td>
           </tr>
         </tbody>
       </table>
     </div>
     <p class="cta-row">
-      <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
-      <a class="button small ghost" href="Loopback.conf" download>Download Loopback.conf</a>
+      <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Import local YAML template</a>
+      <a class="button small ghost" href="Loopback.conf" download>Inspect Loopback.conf</a>
     </p>
     <p class="fineprint">
-      A route that reports "connection refused" is not running: check the profile is
-      active, then retry from <a href="install.html#steps">the install steps</a>.
+      Importing a profile does not create a device connection. For the current
+      device transport boundary, see <a href="devices.html">Devices</a>.
     </p>
   </div>
 </section>
 
 <section class="section" id="profiles">
   <div class="shell">
-    <h2>Loopback profiles</h2>
+    <h2>Profile templates</h2>
     <p class="section-lead">
-      Two files, generated from the same constants the app uses. Download the one
-      your client reads, or copy the text into the app that needs it.
+      The app can export local profile files from its stored identity. The static
+      website copies are templates for inspection; they do not carry the app's
+      Keychain keys or establish a remote device tunnel.
     </p>
     <div class="grid two">
       <article class="card stack">
         <h3>Loopback.yaml</h3>
-        <p>For a client that reads a Clash-style configuration.</p>
+        <p>Clash-style local TUN template.</p>
         <pre class="code"><code data-include="profiles/Loopback.yaml"></code></pre>
         <div class="copy-row">
-          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml">Add to Clash Mi</a>
+          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml">Import local template</a>
           <a class="button small ghost" href="profiles/Loopback.yaml" download>Download</a>
           <button class="button small ghost" type="button" data-copy-target="[data-include='profiles/Loopback.yaml']">Copy</button>
         </div>
-        <p class="fineprint">
-          The first button hands the same file to Clash Mi in one tap. The two
-          addresses serve identical bytes.
-        </p>
       </article>
       <article class="card stack">
         <h3>Loopback.conf</h3>
-        <p>For a client that reads a WireGuard-style configuration.</p>
+        <p>WireGuard-style template; the published file contains no private keys.</p>
         <pre class="code"><code data-include="profiles/Loopback.conf"></code></pre>
         <div class="copy-row">
-          <a class="button small primary" href="profiles/Loopback.conf" download>Download</a>
+          <a class="button small ghost" href="profiles/Loopback.conf" download>Download</a>
           <a class="button small ghost" href="Loopback.conf" download>Root copy</a>
           <button class="button small ghost" type="button" data-copy-target="[data-include='profiles/Loopback.conf']">Copy</button>
         </div>
@@ -263,12 +260,11 @@
 
 <section class="section alt" id="dns-profile">
   <div class="shell">
-    <h2>Anti-revocation DNS profile</h2>
+    <h2>Custom DNS profile</h2>
     <p class="section-lead">
-      A configuration profile can point the phone's DNS at a resolver you run, which
-      is one way to keep a signing check from reaching a server you no longer trust.
-      Generate the profile here; install it from Files, and remove it from Settings
-      when you no longer need it.
+      A configuration profile can point the phone's DNS at a resolver you control.
+      It changes DNS settings only; it cannot prevent Apple's certificate revocation
+      checks, make a revoked certificate valid, or replace a signing identity.
     </p>
     <form class="tool form-grid" data-dns-form>
       <label>Resolver address (host or IP)
@@ -290,8 +286,8 @@
       </div>
     </div>
     <p class="notice">
-      This profile configures DNS. It does not install a VPN, does not change what a
-      certificate proves, and cannot make a revoked certificate valid.
+      This profile configures DNS only. It does not install a VPN, change certificate
+      status, bypass Apple's revocation checks, or make a revoked certificate valid.
     </p>
   </div>
 </section>
