@@ -321,8 +321,8 @@ final class SigningStore: ObservableObject {
                             let tagText = entry.issuedKeychainTagBase64,
                             let keychainTag = Data(base64Encoded: tagText),
                             let chainTexts = entry.issuedChainDERBase64,
-                            chainTexts.count <= 8,
-                            let chain = Optional(chainTexts.compactMap(Data.init(base64Encoded:))) {
+                            chainTexts.count <= 8 {
+                            let chain = chainTexts.compactMap { Data(base64Encoded: $0) }
                             guard chain.count == chainTexts.count else {
                                 throw VaultError.unexpectedData
                             }
@@ -573,6 +573,74 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Registers a certificate issued for a KagiStore-generated CSR.
+    /// Only public certificate material and the opaque Keychain tag are stored
+    /// in the identity index; the private key remains device-only in Keychain.
+    @discardableResult
+    func importIssuedCertificate(
+        request: CertificateIssuer.PendingRequest,
+        issuedCertificate: CertificateIssuer.IssuedCertificate,
+        profileData: Data? = nil
+    ) -> Bool {
+        importNotice = nil
+        lastError = nil
+        do {
+            let identity = try CertificateIssuer.makeSigningIdentity(
+                for: request,
+                issuedCertificate: issuedCertificate)
+            if let profileData {
+                let profile = try ProvisioningProfile.parse(profileData)
+                guard profile.signatureVerified,
+                    try DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER,
+                        in: profileData),
+                    profile.matches(teamIdentifier: request.teamIdentifier)
+                else {
+                    throw StoreError.profileUnavailable(
+                        "The downloaded profile does not authorize the issued certificate and requested team.")
+                }
+            }
+            var entries: [StoredSigningIdentity]
+            do {
+                let data = Data(try vault.readString(forKey: identityIndexKey).utf8)
+                guard data.count <= 16 * 1_048_576 else { throw VaultError.unexpectedData }
+                entries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
+                guard entries.count <= 64 else { throw VaultError.unexpectedData }
+            } catch VaultError.notFound {
+                entries = []
+            }
+            entries.removeAll {
+                certificateFingerprint(for: $0) == identity.stableReference
+            }
+            entries.append(StoredSigningIdentity(
+                label: identity.label,
+                p12Base64: nil,
+                password: nil,
+                profileBase64: (profileData ?? Data()).base64EncodedString(),
+                certificateFingerprint: identity.stableReference,
+                issuedCertificateDERBase64: issuedCertificate.certificateDER.base64EncodedString(),
+                issuedChainDERBase64: issuedCertificate.chainDER.map { $0.base64EncodedString() },
+                issuedKeychainTagBase64: request.keychainApplicationTag.base64EncodedString()))
+            guard entries.count <= 64 else { throw VaultError.unexpectedData }
+            let encoded = try JSONEncoder().encode(entries)
+            guard encoded.count <= 16 * 1_048_576,
+                let string = String(data: encoded, encoding: .utf8)
+            else { throw VaultError.unexpectedData }
+            try vault.store(string: string, forKey: identityIndexKey)
+
+            identities.removeAll { $0.stableReference == identity.stableReference }
+            identities.append(identity)
+            identityRevision &+= 1
+            if let profileData { importProfile(data: profileData) }
+            log.info("signing", "Registered Apple-issued certificate (identity.label)")
+            return true
+        } catch {
+            lastError = "Could not register the issued Apple certificate: \(error.localizedDescription)"
+            log.error("signing", lastError ?? "")
+            return false
+        }
+    }
+
     /// Restores a validated certificate batch as one Keychain index update.
     /// Provisioning profiles are staged before the Keychain commit and rolled
     /// back if any profile move fails, so a partial batch is never reported as
@@ -766,15 +834,17 @@ final class SigningStore: ObservableObject {
             return []
         }
         return entries.compactMap { entry in
-            guard let p12 = Data(base64Encoded: entry.p12Base64),
-                p12.count <= PKCS12Identity.maximumImportSize
+            guard let p12Text = entry.p12Base64,
+                let p12 = Data(base64Encoded: p12Text),
+                p12.count <= PKCS12Identity.maximumImportSize,
+                let password = entry.password
             else { return nil }
             let profile = Data(base64Encoded: entry.profileBase64)
             guard (profile?.count ?? 0) <= ProvisioningProfile.maximumImportSize else { return nil }
             return BackupBundle.SavedCertificate(
                 label: entry.label,
                 p12: p12,
-                password: entry.password,
+                password: password,
                 profile: (profile?.isEmpty ?? true) ? nil : profile)
         }
     }
@@ -820,6 +890,17 @@ final class SigningStore: ObservableObject {
                 let text = String(data: encoded, encoding: .utf8)
             else { throw VaultError.unexpectedData }
             try vault.store(string: text, forKey: identityIndexKey)
+        }
+        identities.first(where: { $0.stableReference == stableReference }).map { identity in
+            if let issuedEntry = entries.first(where: {
+                certificateFingerprint(for: $0) == stableReference
+                    && $0.issuedKeychainTagBase64 != nil
+            }), let tagText = issuedEntry.issuedKeychainTagBase64,
+                let tag = Data(base64Encoded: tagText) {
+                try? KeychainPrivateKeyStore.deleteGeneratedECKey(applicationTag: tag)
+            } else {
+                try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER)
+            }
         }
         identities.removeAll { $0.stableReference == stableReference }
         revocation.removeValue(forKey: stableReference)
@@ -950,7 +1031,10 @@ final class SigningStore: ObservableObject {
                     p12Base64: entry.p12Base64,
                     password: entry.password,
                     profileBase64: Data().base64EncodedString(),
-                    certificateFingerprint: entry.certificateFingerprint)
+                    certificateFingerprint: entry.certificateFingerprint,
+                    issuedCertificateDERBase64: entry.issuedCertificateDERBase64,
+                    issuedChainDERBase64: entry.issuedChainDERBase64,
+                    issuedKeychainTagBase64: entry.issuedKeychainTagBase64)
             }
             if didClearProfile {
                 let encoded = try JSONEncoder().encode(entries)
