@@ -40,7 +40,6 @@ struct CertificatesView: View {
     @State private var appIDReport: AppIDSlotReport?
     @State private var profileBundleIdentifier = ""
     @State private var isProvisioningProfile = false
-    @State private var pendingCertificateRequest: CertificateIssuer.PendingRequest?
     @State private var exportedCertificateRequest: ExportedCertificateRequestDocument?
     @State private var isImportingIssuedCertificate = false
 
@@ -130,7 +129,7 @@ struct CertificatesView: View {
                 allowsMultipleSelection: false
             ) { result in
                 do {
-                    guard let request = pendingCertificateRequest,
+                    guard let request = signingStore.pendingCertificateRequest,
                         let url = try result.get().first
                     else {
                         throw StoreError.preconditionFailed(
@@ -149,7 +148,7 @@ struct CertificatesView: View {
                     if signingStore.importIssuedCertificate(
                         request: request,
                         issuedCertificate: issued) {
-                        pendingCertificateRequest = nil
+                        signingStore.clearPendingCertificateRequest()
                     }
                 } catch {
                     signingStore.lastError =
@@ -537,13 +536,13 @@ struct CertificatesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple certificate")
                         .font(.caption.weight(.semibold))
-                    if pendingCertificateRequest == nil {
+                    if signingStore.pendingCertificateRequest == nil {
                         Button {
                             do {
                                 let request = try CertificateIssuer.makeRequest(
                                     commonName: "Apple Development",
                                     teamIdentifier: portalTeamIdentifier)
-                                pendingCertificateRequest = request
+                                try signingStore.savePendingCertificateRequest(request)
                                 exportedCertificateRequest = ExportedCertificateRequestDocument(
                                     data: request.csrDER)
                             } catch {
@@ -567,6 +566,13 @@ struct CertificatesView: View {
                                 .font(.caption.weight(.semibold))
                         }
                         .accessibilityIdentifier("certificates.csr.import")
+                        Button(role: .destructive) {
+                            signingStore.clearPendingCertificateRequest(discardPrivateKey: true)
+                        } label: {
+                            Label("Discard request", systemImage: "trash")
+                                .font(.caption.weight(.medium))
+                        }
+                        .accessibilityIdentifier("certificates.csr.discard")
                     }
                     Divider()
                     Text("Request a development profile")
