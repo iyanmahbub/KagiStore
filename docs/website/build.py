@@ -5307,7 +5307,6 @@ INSTALL_GUIDE = """
 </section>
 
 """
-"""
 
 # Term of use, in four cards: the licence, the responsibility, the privacy
 # paragraph and the list of things this project does not promise.
