@@ -1170,8 +1170,8 @@ LOOPBACK = """
         <h3>What the responder does</h3>
         <p>
           The app binds a local UDP socket, answers the Noise handshake and reflects
-          permitted packets to its own loopback target. The server has no forwarding
-          or outbound connection to another device.
+          permitted packets to its own loopback target. There is no forwarding or outbound connection
+          to another device.
         </p>
       </article>
     </div>
