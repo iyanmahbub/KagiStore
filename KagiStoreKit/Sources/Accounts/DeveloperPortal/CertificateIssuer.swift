@@ -86,7 +86,7 @@ public enum CertificateIssuer {
             throw IssuerError.badResponse
         }
         #if canImport(Security)
-            let keychainApplicationTag = Data("kagistore.csr.\\(UUID().uuidString)".utf8)
+            let keychainApplicationTag = Data("kagistore.csr.\(UUID().uuidString)".utf8)
             var retainGeneratedKey = false
             defer {
                 if !retainGeneratedKey {
