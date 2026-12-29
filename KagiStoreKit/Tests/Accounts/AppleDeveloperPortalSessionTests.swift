@@ -115,12 +115,12 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                         "type": "Company/Organization",
                     ],
                     [
-                        "teamId": "UNKNOWN1234",
+                        "teamId": "UNKNOWN123",
                         "name": "Unclassified Team",
                         "type": "Other",
                     ],
                     [
-                        "teamId": "FREEEMPTY123",
+                        "teamId": "FREEEMPTY1",
                         "name": "Personal Team without membership array",
                         "type": "Individual",
                     ],
@@ -132,7 +132,7 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             anisette: Self.anisette())
 
         XCTAssertEqual(teams.map(\.teamIdentifier), [
-            "FREE123456", "PAID123456", "UNKNOWN1234", "FREEEMPTY123",
+            "FREE123456", "PAID123456", "UNKNOWN123", "FREEEMPTY1",
         ])
         XCTAssertEqual(teams[0].membership, .free)
         XCTAssertEqual(teams[1].membership, .paid)
