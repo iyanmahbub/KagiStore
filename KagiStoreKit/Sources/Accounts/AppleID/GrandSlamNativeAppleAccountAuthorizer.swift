@@ -62,6 +62,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let (gsServiceURL, urlBag) = try await loadURLBag(
             serviceURL: configuredService,
             anisette: anisette)
+        try Task.checkCancellation()
         let request = GrandSlamSRPRequest(
             email: cleanEmail, password: password,
             serviceURL: gsServiceURL, anisette: anisette)
@@ -134,6 +135,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         var verificationAccepted = false
         do {
             var sessionHeaders = try await executeTwoFactor(context.challenge, code: code)
+            try Task.checkCancellation()
             try await requireCurrentSession(email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: "account:" + context.challenge.credentials.accountIdentifier.adsid,
@@ -300,6 +302,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             serviceURL: session.serviceURL,
             anisette: anisette,
             sessionHeaders: session.sessionHeaders)
+        try Task.checkCancellation()
         guard await sessionRevocation.isCurrent(generation, for: accountKey) else {
             throw AppleIDServiceError.sessionInvalidated
         }
