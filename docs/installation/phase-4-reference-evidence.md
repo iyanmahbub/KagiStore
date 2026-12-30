@@ -485,3 +485,11 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added XCTest fault-injection coverage for a failed trust-pin deletion and restoration of the previous record/pin, plus source-contract checks for trust-save ordering and removal rollback.
 
 **Validation boundary:** these tests are authored but not run. The changes do not remove the external Apple entitlement/signing, Xcode build, XCTest, or physical-device validation gates.
+
+## Device-scoped provider operation enforcement
+
+- Packet Tunnel controller operations now require the active provider configuration's UDID to match the requested device before sending app-list, install, uninstall, or status IPC. A mismatch returns an explicit device-mismatch error and sends no operation request.
+- Device-scoped disconnect now refuses to stop a provider session configured for a different UDID. Pairing Details uses the record's UDID for status refresh, installation, app removal, disconnect, and trust revocation.
+- Added source-contract regression coverage for UDID binding across the controller and Pairing UI. This prevents one device's Pairing Details screen from acting on another device merely because the extension has one globally active VPN session.
+
+**Validation boundary:** source-contract checks and XCTest remain unrun; this change has not been compiled or exercised against multiple physical devices.
