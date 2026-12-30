@@ -70,9 +70,11 @@ public struct ParallelAFCUploadPlan: Equatable, Sendable {
         let laneCount = max(1, min(wanted, fileSize))
         var lanes: [Lane] = []
         lanes.reserveCapacity(laneCount)
+        let baseLength = fileSize / laneCount
+        let remainder = fileSize % laneCount
         for index in 0..<laneCount {
-            let start = fileSize * index / laneCount
-            let end = fileSize * (index + 1) / laneCount
+            let start = baseLength * index + min(remainder, index)
+            let end = baseLength * (index + 1) + min(remainder, index + 1)
             guard end > start else { continue }
             lanes.append(Lane(index: index, offset: start, length: end - start))
         }
