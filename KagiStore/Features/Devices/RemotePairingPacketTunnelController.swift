@@ -682,6 +682,8 @@ final class RemotePairingPacketTunnelController {
         at sourceURL: URL,
         deviceUDID: String
     ) async throws {
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer { if scoped { sourceURL.stopAccessingSecurityScopedResource() } }
         let profile = try ProvisioningProfile.parse(contentsOf: sourceURL)
         guard profile.signatureVerified, profile.isValid() else {
             throw ProvisioningProfile.ProfileError.invalidSignature
@@ -709,11 +711,7 @@ final class RemotePairingPacketTunnelController {
             throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
         }
         let stagedURL = directory.appendingPathComponent(UUID().uuidString + ".mobileprovision")
-        let scoped = sourceURL.startAccessingSecurityScopedResource()
-        defer {
-            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
-            try? FileManager.default.removeItem(at: stagedURL)
-        }
+        defer { try? FileManager.default.removeItem(at: stagedURL) }
         try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
