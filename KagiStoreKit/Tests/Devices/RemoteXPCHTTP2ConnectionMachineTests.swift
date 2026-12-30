@@ -81,6 +81,18 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         XCTAssertNil(machine.pendingHeaderBlockStreamIdentifier)
     }
 
+    func testReceiveWindowReplenishmentBuildsMatchingWindowUpdate() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        let update = try machine.makeWindowUpdateFrame(
+            streamIdentifier: 0, byteCount: 983_041)
+        XCTAssertEqual(update.type, 0x8)
+        XCTAssertEqual(update.streamIdentifier, 0)
+        XCTAssertEqual(
+            try RemoteXPCHTTP2WindowUpdate.decode(update).increment,
+            983_041)
+        XCTAssertEqual(machine.flowControl.connectionReceiveWindow, 1_048_576)
+    }
+
     func testDataConsumesConnectionAndStreamFlowControl() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
