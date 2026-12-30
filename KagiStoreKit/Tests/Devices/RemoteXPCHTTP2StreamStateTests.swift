@@ -39,6 +39,11 @@ final class RemoteXPCHTTP2StreamStateTests: XCTestCase {
         try state.sendInitialHeaders(on: 3, endStream: false)
     }
 
+    func testClientStreamIdentifierCannotUseReservedHighBit() {
+        var state = RemoteXPCHTTP2StreamState()
+        XCTAssertThrowsError(try state.sendInitialHeaders(on: 0x8000_0001, endStream: false))
+    }
+
     func testClientStreamIdentifiersMustIncreaseMonotonically() throws {
         var state = RemoteXPCHTTP2StreamState()
         try state.sendInitialHeaders(on: 3, endStream: false)
