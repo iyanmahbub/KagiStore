@@ -159,9 +159,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
                     switch state {
                     case .ready:
                         self.connection.stateUpdateHandler = nil
-                        self.lock.lock()
-                        self.isReady = true
-                        self.lock.unlock()
+                        self.lock.withLock { self.isReady = true }
                         continuation.resume()
                     case .failed(let error):
                         self.connection.stateUpdateHandler = nil
