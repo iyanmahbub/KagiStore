@@ -289,6 +289,12 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         else { return nil }
 
         let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        let directoryValues = try directory.resourceValues(forKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey
+        ])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            return nil
+        }
         let fileURL = directory.appendingPathComponent(identifier.uuidString + ".ipa")
         guard fileURL.standardizedFileURL.deletingLastPathComponent()
             == directory.standardizedFileURL
