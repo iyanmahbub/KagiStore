@@ -13,7 +13,7 @@ The phase audit found substantial functionality already present. This phase exte
 - `BatchCloner`: bounded clone planning, bundle-ID derivation, collision avoidance, and original-package preservation.
 - `EntitlementsPolicy`: provisioning-profile grant-subset enforcement and identity-derived entitlement values.
 - `BundleDependencyGraph` / `IPAInspector`: nested app/extension/framework structure and static signing-readiness findings.
-- `LocalFileTransferServer`: a pure HTTP/WebDAV route and authorization policy. This is not itself a running network server or a complete Web Manager.
+- `LocalFileTransferServer`: a pure HTTP/WebDAV route and authorization policy. This is not itself a running network server or a complete Web Manager. An open policy is now strictly read-only: only the drop page is unauthenticated; file GET/PUT/DELETE and WebDAV operations require credentials.
 
 ## New implementation — Debian package metadata and dependency analysis
 
@@ -43,7 +43,7 @@ The capability review considered public feature descriptions for RyukSign and Ks
 
 This document is an implementation record, not a phase-completion claim. The following still require implementation or end-to-end integration:
 
-- A running authenticated HTTP/WebDAV listener and user-facing Web Manager lifecycle. The current `LocalFileTransferServer` only supplies route/auth policy.
+- A running authenticated HTTP/WebDAV listener and user-facing Web Manager lifecycle. The current `LocalFileTransferServer` only supplies route/auth policy. Its unauthenticated mode is explicitly read-only; network binding and filesystem operations still need an authenticated runtime.
 - User-visible dependency review for .deb packages, including actionable resolution of missing external dependencies.
 - Complete handling of `.bundle` payloads and separately provisioned `.appex` injection; the current injector supports dylib/framework linking and optional injection into existing extension executables, not arbitrary extension-bundle insertion.
 - Verify every post-injection nested code object and regenerate/verify CodeResources through the existing Phase 3 signing pipeline; no parallel signer is introduced.
