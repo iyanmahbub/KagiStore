@@ -116,7 +116,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         try fileManager.removeItem(at: fileURL)
     }
 
-    private static func isSafeRemoteStagingPath(_ path: String) -> Bool {
+    static func isSafeRemoteStagingPath(_ path: String) -> Bool {
         let prefix = "/PublicStaging/KagiStore-"
         guard path.hasPrefix(prefix), path.hasSuffix(".ipa") else { return false }
         let identifier = path.dropFirst(prefix.count).dropLast(4)
