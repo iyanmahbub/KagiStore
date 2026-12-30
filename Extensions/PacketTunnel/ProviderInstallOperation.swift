@@ -72,7 +72,7 @@ actor ProviderInstallOperation {
         progressStage = "Preparing transfer"
         task = Task { [weak self] in
             do {
-                _ = try await session.installPackage(
+                let installResult = try await session.installPackage(
                     at: packageURL,
                     progress: { update in
                     guard let value = update.percentComplete,
@@ -91,6 +91,10 @@ actor ProviderInstallOperation {
                     stagingPath: { path in
                         await self?.recordStagingPath(id: id, path: path)
                     })
+                if installResult.stagingFileRemoved {
+                    remoteStagingPath = nil
+                    persist(state: state, message: nil)
+                }
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(id: id, state: "installed", message: nil)
             } catch is CancellationError {
@@ -107,7 +111,7 @@ actor ProviderInstallOperation {
     }
 
     func cleanupInterruptedStaging(using session: RemoteServiceDiscoveryDeviceSession) async {
-        guard ["interrupted", "failed", "cancelled"].contains(state),
+        guard ["interrupted", "failed", "cancelled", "installed"].contains(state),
             let journal, let entry = try? journal.load(),
             entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
             let remoteStagingPath = entry.remoteStagingPath
