@@ -397,3 +397,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - The journal now keeps up to 16 independent device-UDID entries, so a stale package on one device does not overwrite another device's recovery state. Only terminal entries without a remote staging path may be pruned when the bounded journal is full; active or orphaned entries are never discarded.
 
 - The App Group recovery journal now stores up to 16 per-device records, migrates the earlier single-entry format, and loads/restores only the active session's UDID. This prevents switching paired devices from overwriting another device's interrupted-install or remote-staging recovery data.
+
+- Packet-flow reads now observe task cancellation, close the packet interface, clear bounded pending buffers and resume the suspended read continuation with CancellationError. Provider startup/shutdown cancellation can therefore unwind a blocked NEPacketTunnelFlow read rather than waiting indefinitely for another packet.
