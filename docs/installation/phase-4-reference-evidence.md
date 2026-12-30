@@ -174,3 +174,16 @@ Accordingly, this work advances the RSD lockdown/AFC transport layer but does no
 Protocol cross-check: the current `pymobiledevice3/remote/remotexpc.py` implementation documents the HTTP/2 preface, SETTINGS/WINDOW_UPDATE values, stream 1/3 channel setup, ordering constraint, and first device-handshake message sequence: https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remotexpc.py. This was used as protocol evidence for an independent implementation; no source code was copied.
 
 **Remaining:** this is a deterministic bootstrap encoder only. It is not yet connected to a Network.framework socket, does not wait for/ACK peer SETTINGS, does not send the device handshake over a live connection, and does not receive/decode peer_info. Consequently it does not close the socket-backed RSD/RemoteXPC blocker.
+
+
+## Socket-backed RSD/RemoteXPC control session
+
+- Added `NetworkRemoteXPCByteStream`, a bounded Network.framework TCP stream with explicit lifecycle, timeout/cancellation, exact-byte reads and closed-state handling.
+- Added `RemoteServiceDiscoveryNetworkClient`. It sends the HTTP/2 bootstrap sequence, accepts peer WINDOW_UPDATE before peer SETTINGS, validates peer SETTINGS, sends SETTINGS ACK, sends the RSD device Handshake on root stream 1 with message identifier 1, and incrementally receives RemoteXPC messages until the peer Handshake catalogue is decoded.
+- The live session retains the RSD control socket and exposes the validated catalogue plus a service-plan resolver.
+- The RSD catalogue is bound to the exact `UniqueDeviceID` from the trusted pairing record supplied by the caller. Missing or mismatched device identity fails closed; IP address, Bonjour advertisement, and port are not treated as device identity.
+- Added tests for pairing-UDID match/mismatch, missing identity, invalid identity input, and socket pre-connect/invalid-read safety.
+
+**Scope boundary:** this is the first live RSD TCP/HTTP2/RemoteXPC control-session implementation, but it still requires a pre-existing authenticated, routable tunnel. It does not establish RemotePairing, complete Pair-Verify for the CoreDevice tunnel profile, create the TLS-PSK/CDTunnel packet carrier, or connect this session to `TunnelDeviceLink`. The current parser handles the bounded RSD bootstrap exchange; it is not a general multiplexed RemoteXPC client for arbitrary services. InstallationProxy and Misagent remain unimplemented. Tests are authored but not run, and no live iPhone interoperability is claimed.
+
+Protocol basis: [pymobiledevice3 RemoteXPC connection](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remotexpc.py) and [RSD service discovery](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remote_service_discovery.py). No third-party source code was copied.
