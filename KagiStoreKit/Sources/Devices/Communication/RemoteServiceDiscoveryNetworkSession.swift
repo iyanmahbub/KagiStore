@@ -81,11 +81,15 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
         guard lock.withLock({ isReady && !isClosed }) else {
             throw StreamError.notConnected
         }
-        try await withCheckedThrowingContinuation { continuation in
-            connection.send(content: bytes, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume() }
-            })
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.send(content: bytes, completion: .contentProcessed { error in
+                    if let error { continuation.resume(throwing: error) }
+                    else { continuation.resume() }
+                })
+            }
+        } onCancel: {
+            self.close()
         }
     }
 
