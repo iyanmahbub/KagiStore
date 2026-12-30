@@ -76,6 +76,8 @@ public actor RemoteServiceDiscoveryPlistService {
     }
 
     public func close() {
+        #if canImport(Network)
         (stream as? NetworkAFCStreamConnection)?.close()
+        #endif
     }
 }
