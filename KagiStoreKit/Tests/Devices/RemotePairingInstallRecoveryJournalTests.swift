@@ -155,6 +155,40 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         XCTAssertEqual(recovered.operationID, entry.operationID)
     }
 
+    func testProtectedStagedFileNamesRetainActiveAndInterruptedTransfersOnly() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let journal = RemotePairingInstallRecoveryJournal(
+            fileURL: directory.appendingPathComponent("install-recovery.json"))
+        let installingName = UUID().uuidString + ".ipa"
+        let interruptedName = UUID().uuidString + ".ipa"
+        let terminalName = UUID().uuidString + ".ipa"
+
+        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(), deviceUDID: "active-device",
+            stagedFileName: installingName,
+            artifactSHA256: String(repeating: "a", count: 64),
+            state: "installing"))
+        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(), deviceUDID: "interrupted-device",
+            stagedFileName: interruptedName,
+            artifactSHA256: String(repeating: "b", count: 64),
+            state: "interrupted"))
+        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(), deviceUDID: "finished-device",
+            stagedFileName: terminalName,
+            artifactSHA256: String(repeating: "c", count: 64),
+            state: "installed"))
+
+        let protected = try journal.protectedStagedFileNames()
+        XCTAssertEqual(protected, Set([installingName, interruptedName]))
+        XCTAssertFalse(protected.contains(terminalName))
+    }
+
     func testJournalRejectsMalformedAndOversizedPayloads() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
