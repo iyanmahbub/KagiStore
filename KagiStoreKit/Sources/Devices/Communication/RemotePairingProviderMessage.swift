@@ -23,13 +23,17 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
     public let fileName: String?
     public let sha256: String?
     public let bundleIdentifier: String?
+    public let pageOffset: Int?
+    public let pageLimit: Int?
 
     public init(
         operation: Operation,
         requestID: UUID = UUID(),
         fileName: String? = nil,
         sha256: String? = nil,
-        bundleIdentifier: String? = nil
+        bundleIdentifier: String? = nil,
+        pageOffset: Int? = nil,
+        pageLimit: Int? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -37,6 +41,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         self.fileName = fileName
         self.sha256 = sha256
         self.bundleIdentifier = bundleIdentifier
+        self.pageOffset = pageOffset
+        self.pageLimit = pageLimit
     }
 }
 
@@ -47,13 +53,19 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
     public let state: String
     public let message: String?
     public let apps: [DeviceAppRecord]?
+    public let totalCount: Int?
+    public let nextOffset: Int?
+    public let isComplete: Bool?
 
     public init(
         requestID: UUID,
         succeeded: Bool,
         state: String,
         message: String? = nil,
-        apps: [DeviceAppRecord]? = nil
+        apps: [DeviceAppRecord]? = nil,
+        totalCount: Int? = nil,
+        nextOffset: Int? = nil,
+        isComplete: Bool? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -61,5 +73,8 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         self.state = state
         self.message = message.map { String($0.prefix(512)) }
         self.apps = apps
+        self.totalCount = totalCount
+        self.nextOffset = nextOffset
+        self.isComplete = isComplete
     }
 }
