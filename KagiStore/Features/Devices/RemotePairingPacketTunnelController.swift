@@ -306,7 +306,6 @@ final class RemotePairingPacketTunnelController {
                 entry.progressFraction = response.progressFraction ?? entry.progressFraction
                 entry.progressStage = response.progressStage ?? entry.progressStage
                 entry.message = response.message
-                try journal.save(entry)
             } catch {
                 if providerWasConnected {
                     // Keep the active state so the UI can retry status polling;
@@ -315,8 +314,8 @@ final class RemotePairingPacketTunnelController {
                 } else {
                     entry.state = "interrupted"
                     entry.message = "The provider operation could not be recovered. Verify the app on the device before retrying."
+                    try? journal.save(entry)
                 }
-                try? journal.save(entry)
             }
         }
         return entry
