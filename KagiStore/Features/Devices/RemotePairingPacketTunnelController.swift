@@ -89,7 +89,7 @@ final class RemotePairingPacketTunnelController {
 
     func installPackage(
         at sourceURL: URL,
-        progress: (@Sendable (Double) -> Void)? = nil
+        progress: (@Sendable (Double, String?) -> Void)? = nil
     ) async throws {
         guard sourceURL.pathExtension.lowercased() == "ipa" else {
             throw NSError(
@@ -171,11 +171,11 @@ final class RemotePairingPacketTunnelController {
                     through: session
                 )
                 if let fraction = status.progressFraction {
-                    progress?(min(max(fraction, 0), 1))
+                    progress?(min(max(fraction, 0), 1), status.progressStage)
                 }
                 switch status.state {
                 case "installed":
-                    progress?(1)
+                    progress?(1, "Complete")
                     return
                 case "failed":
                     throw NSError(
