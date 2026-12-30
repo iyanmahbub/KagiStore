@@ -90,6 +90,35 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         XCTAssertNil(machine.pendingHeaderBlockStreamIdentifier)
     }
 
+    func testCompletedHeaderBlockCanBeDecodedThroughConnectionMachine() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x82, 0x86])))
+        var decoder = RemoteXPCHPACKDecoder()
+        let decoded = try XCTUnwrap(machine.decodeNextHeaderBlock(using: &decoder))
+        XCTAssertEqual(decoded.streamIdentifier, 1)
+        XCTAssertEqual(decoded.fields, [
+            .init(name: ":method", value: "GET"),
+            .init(name: ":scheme", value: "http")
+        ])
+        XCTAssertFalse(decoded.endsStream)
+        XCTAssertNil(try machine.decodeNextHeaderBlock(using: &decoder))
+    }
+
+    func testHPACKFailureClosesConnectionAndDiscardsQueuedBlocks() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x00, 0x81, 0xff])))
+        var decoder = RemoteXPCHPACKDecoder()
+        XCTAssertThrowsError(try machine.decodeNextHeaderBlock(using: &decoder))
+        XCTAssertEqual(machine.state, .closed)
+        XCTAssertTrue(machine.completedHeaderBlocks.isEmpty)
+    }
+
     func testReceiveWindowReplenishmentBuildsMatchingWindowUpdate() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         let update = try machine.makeWindowUpdateFrame(
