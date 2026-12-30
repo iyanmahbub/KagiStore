@@ -59,7 +59,7 @@ final class RemotePairingPacketTunnelController {
     /// by the install task's catch path. All controller instances share this
     /// main-actor registry so only one provider cancellation/stop sequence can
     /// own a given operation ID at a time.
-    private static var cancellationTasks: [UUID: Task<Void, Never>] = [:]
+    private static var cancellationTasks: [UUID: Task<Bool, Never>] = [:]
 
     func start(
         device: DiscoveredDevice,
@@ -210,9 +210,12 @@ final class RemotePairingPacketTunnelController {
         let fileName = UUID().uuidString + ".ipa"
         let stagedURL = directory.appendingPathComponent(fileName)
         let scoped = sourceURL.startAccessingSecurityScopedResource()
+        var mayRemoveStagedFile = true
         defer {
             if scoped { sourceURL.stopAccessingSecurityScopedResource() }
-            try? FileManager.default.removeItem(at: stagedURL)
+            if mayRemoveStagedFile {
+                try? FileManager.default.removeItem(at: stagedURL)
+            }
         }
         let sourceValues = try sourceURL.resourceValues(forKeys: [
             .isRegularFileKey, .isSymbolicLinkKey
@@ -320,7 +323,11 @@ final class RemotePairingPacketTunnelController {
         } catch {
             // Wait until the provider has stopped using the shared IPA before
             // the defer below removes the staged file.
-            await cancelInstallation(operationID: operationID)
+            // Keep the App Group copy if neither a terminal provider
+            // state nor provider shutdown can be confirmed. The bounded stale
+            // transfer cleanup can remove it later; deleting it now could race
+            // a still-running InstallationProxy reader.
+            mayRemoveStagedFile = await cancelInstallation(operationID: operationID)
             throw error
         }
     }
@@ -330,27 +337,34 @@ final class RemotePairingPacketTunnelController {
     /// state; provider shutdown is the bounded fallback if the operation cannot
     /// be observed stopping, because the shared IPA must not be removed while
     /// the extension may still be reading it.
-    func cancelInstallation(operationID: UUID) async {
+    /// Returns true only when the provider reports a terminal operation state
+    /// or iOS confirms that this provider has disconnected. Callers must retain
+    /// the shared IPA if the result is false.
+    func cancelInstallation(operationID: UUID) async -> Bool {
         if let existing = Self.cancellationTasks[operationID] {
-            await existing.value
-            return
+            return await existing.value
         }
         let task = Task { @MainActor [self] in
             await performCancellation(operationID: operationID)
         }
         Self.cancellationTasks[operationID] = task
-        await task.value
+        let safeToRemove = await task.value
         Self.cancellationTasks[operationID] = nil
+        return safeToRemove
     }
 
-    private func performCancellation(operationID: UUID) async {
+    private func performCancellation(operationID: UUID) async -> Bool {
         do {
             let manager = try await activeManager()
             guard manager.connection.status == .connected,
                 let session = manager.connection as? NETunnelProviderSession
             else {
-                try? await stop()
-                return
+                if manager.connection.status == .disconnected
+                    || manager.connection.status == .invalid
+                {
+                    return true
+                }
+                return await stopAndConfirm()
             }
 
             let cancellation = try await Self.send(
@@ -360,8 +374,7 @@ final class RemotePairingPacketTunnelController {
                 ),
                 through: session)
             guard cancellation.succeeded, cancellation.state != "unknown" else {
-                try? await stop()
-                return
+                return await stopAndConfirm()
             }
 
             let deadline = Date().addingTimeInterval(30)
@@ -372,18 +385,26 @@ final class RemotePairingPacketTunnelController {
                         operationID: operationID
                     ),
                     through: session)
-                if status.installHasReachedTerminalState { return }
+                if status.installHasReachedTerminalState { return true }
                 guard status.state == "installing" || status.state == "cancelling" else {
-                    try? await stop()
-                    return
+                    return await stopAndConfirm()
                 }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         } catch {
-            // If provider IPC cannot prove the transfer has stopped, disconnect
-            // the provider. stopTunnel awaits its install task before teardown.
+            // Provider IPC cannot prove the operation stopped; only a confirmed
+            // iOS disconnect permits the caller to remove the shared IPA.
         }
-        try? await stop()
+        return await stopAndConfirm()
+    }
+
+    private func stopAndConfirm() async -> Bool {
+        do {
+            try await stop()
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Reconciles the last durable provider operation without ever
