@@ -104,6 +104,24 @@ extension RemoteServiceDiscoveryInstallationServiceTests {
         XCTAssertEqual(uninstall["ApplicationIdentifier"] as? String, "com.example.app")
     }
 
+    func testPostInstallTransportFailureRemainsAnUnknownDeviceOutcome() {
+        let uncertain = RemoteServiceDiscoveryInstallationProxyClient.InstallError
+            .outcomeUnknown("connection closed before Complete")
+        let rejected = RemoteServiceDiscoveryInstallationProxyClient.InstallError
+            .deviceRejected("installation rejected")
+
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(uncertain))
+        XCTAssertFalse(
+            RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(rejected))
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
+                uncertain, taskIsCancelled: false, installCommandWasSent: true))
+        XCTAssertFalse(
+            RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
+                rejected, taskIsCancelled: false, installCommandWasSent: true))
+    }
+
     func testMisagentRequestShapesAndStatusValidation() throws {
         let profile = Data([0x01, 0x02, 0x03])
         let install = RemoteServiceDiscoveryMisagentClient.makeInstallRequest(profileData: profile)
