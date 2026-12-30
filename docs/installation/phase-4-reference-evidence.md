@@ -461,3 +461,10 @@ The newest implementation updates are summarized here; earlier dated follow-up e
 - Regression coverage distinguishes pre-command failures, uncertain post-command failures, missing completion, and explicit device rejection.
 
 This is a fail-closed source-level safeguard. It does not provide a device-side cancellation API or prove how a specific iOS version behaves after a control-stream failure.
+
+
+### Recovery-journal write failure during an active transfer
+
+- If the provider cannot persist the operation identity or remote staging path, it now cancels the active install task immediately and marks journal capability invalid.
+- The install client's cancellation path preserves the remote staging path rather than attempting an unsafe delete. Subsequent installs remain disabled while journal integrity is invalid.
+- This avoids continuing an installation after losing the only durable reference needed to reconcile or clean up its device-side staged package.
