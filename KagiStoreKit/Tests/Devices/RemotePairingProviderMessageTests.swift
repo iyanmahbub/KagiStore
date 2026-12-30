@@ -1,0 +1,55 @@
+import XCTest
+@testable import KagiStoreKit
+
+final class RemotePairingProviderMessageTests: XCTestCase {
+    func testRequestRoundTripsWithoutSecretFields() throws {
+        let request = RemotePairingProviderRequest(
+            operation: .installPackage,
+            fileName: "123E4567-E89B-12D3-A456-426614174000.ipa",
+            sha256: String(repeating: "a", count: 64)
+        )
+        let decoded = try JSONDecoder().decode(
+            RemotePairingProviderRequest.self,
+            from: JSONEncoder().encode(request)
+        )
+
+        XCTAssertEqual(decoded.version, 1)
+        XCTAssertEqual(decoded.requestID, request.requestID)
+        XCTAssertEqual(decoded.operation, .installPackage)
+        XCTAssertEqual(decoded.fileName, request.fileName)
+        XCTAssertEqual(decoded.sha256, request.sha256)
+    }
+
+    func testListingResponseRoundTripsAppRecords() throws {
+        let response = RemotePairingProviderResponse(
+            requestID: UUID(),
+            succeeded: true,
+            state: "listed",
+            apps: [
+                DeviceAppRecord(
+                    bundleIdentifier: "com.example.app",
+                    name: "Example",
+                    versionString: "1.2"
+                )
+            ]
+        )
+        let decoded = try JSONDecoder().decode(
+            RemotePairingProviderResponse.self,
+            from: JSONEncoder().encode(response)
+        )
+
+        XCTAssertEqual(decoded.requestID, response.requestID)
+        XCTAssertEqual(decoded.apps?.count, 1)
+        XCTAssertEqual(decoded.apps?.first?.bundleIdentifier, "com.example.app")
+    }
+
+    func testResponseBoundsFailureMessage() {
+        let response = RemotePairingProviderResponse(
+            requestID: UUID(),
+            succeeded: false,
+            state: "failed",
+            message: String(repeating: "x", count: 1_000)
+        )
+        XCTAssertEqual(response.message?.count, 512)
+    }
+}
