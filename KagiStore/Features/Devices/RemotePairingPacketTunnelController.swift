@@ -668,7 +668,7 @@ final class RemotePairingPacketTunnelController {
             through: session)
         guard response.succeeded, response.state == "profiles-listed",
             let profiles = response.provisioningProfiles,
-            profiles.count <= RemoteServiceDiscoveryMisagentClient.maximumReturnedProfiles
+            profiles.count <= RemotePairingProvisioningProfileSummary.maximumIPCCount
         else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 31,
