@@ -314,7 +314,7 @@ struct SettingsView: View {
             Picker("Default channel", selection: $settingsStore.preferredChannel) {
                 Text("Tunnel")
                     .tag(InstallRequest.Channel.tunnel)
-                    .disabled(directInstallAvailability != .available)
+                    .disabled(!RemotePairingPacketTunnelController.providerExtensionIsEmbedded)
                 Text("OTA").tag(InstallRequest.Channel.ota)
                 Text("Export").tag(InstallRequest.Channel.export)
             }
