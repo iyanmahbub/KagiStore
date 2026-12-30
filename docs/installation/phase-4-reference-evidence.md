@@ -383,3 +383,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - A new install is blocked if the previous journaled AFC staging file cannot be safely removed. This preserves the orphan path for retry instead of overwriting the only recovery record and leaking an unknown staged package on the device.
 
 - The concrete `PacketTunnelDeviceLink.connect(pairing:)` now consumes only a saved RemotePairing device-identifier record, loads its user-confirmed Ed25519 trust pin, performs fresh Bonjour locator discovery, rejects zero/multiple same-name candidates, reuses a matching authenticated session, and stops a different active target before reconnecting. `AppEnvironment` injects its existing Keychain credential vault; the link no longer exposes a permanently unsupported connect method.
+
+- Direct Install Queue delivery now computes the signed IPA digest before staging, requires the App Group copy to match that digest, and re-hashes the source after InstallationProxy completion. A changed source file cannot produce a device-installed receipt.
