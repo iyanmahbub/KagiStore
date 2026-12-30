@@ -669,6 +669,13 @@ final class RemotePairingPacketTunnelController {
         in directory: URL,
         now: Date = Date()
     ) {
+        // If the shared recovery journal cannot be read, do not perform
+        // destructive age-based cleanup. An old file may still be referenced
+        // by a provider operation whose terminal state was never confirmed.
+        guard let journal = RemotePairingInstallRecoveryJournal(),
+            let protectedNames = try? journal.protectedStagedFileNames()
+        else { return }
+
         let cutoff = now.addingTimeInterval(-86_400)
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory,
@@ -676,7 +683,8 @@ final class RemotePairingPacketTunnelController {
             options: [.skipsHiddenFiles])
         else { return }
         for file in files where file.pathExtension.lowercased() == "ipa" {
-            guard UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
+            guard !protectedNames.contains(file.lastPathComponent),
+                UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
                 let values = try? file.resourceValues(forKeys: [
                     .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey
                 ]),
