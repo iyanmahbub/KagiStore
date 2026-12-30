@@ -87,7 +87,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         availableAFCConnections: Int = ParallelAFCUploadPlan.maximumLanes,
         escrowBag: Data? = nil,
         progress: (@Sendable (Progress) -> Void)? = nil,
-        stagingPath: (@Sendable (String) async -> Void)? = nil
+        stagingPath: (@Sendable (String?) async -> Void)? = nil
     ) async throws -> InstallResult {
         guard packageURL.isFileURL,
             packageURL.pathExtension.lowercased() == "ipa"
@@ -137,9 +137,11 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
                     percentComplete: min(max(fraction * 100, 0), 100)))
             }
         } catch {
-            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
-                at: remotePath, using: afcPlan, escrowBag: escrowBag
-            )
+            do {
+                try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                    at: remotePath, using: afcPlan, escrowBag: escrowBag)
+                await stagingPath?(nil)
+            } catch {}
             throw error
         }
 
@@ -148,9 +150,11 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             serviceStream = try await RemoteServiceDiscoveryNetworkServiceConnector
                 .connectLockdownService(using: installPlan, escrowBag: escrowBag)
         } catch {
-            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
-                at: remotePath, using: afcPlan, escrowBag: escrowBag
-            )
+            do {
+                try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                    at: remotePath, using: afcPlan, escrowBag: escrowBag)
+                await stagingPath?(nil)
+            } catch {}
             throw error
         }
 
@@ -195,6 +199,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
                     at: remotePath, using: afcPlan, escrowBag: escrowBag
                 )
                 removed = true
+                await stagingPath?(nil)
             } catch {
                 removed = false
             }
@@ -206,9 +211,11 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             )
         } catch {
             plistService.close()
-            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
-                at: remotePath, using: afcPlan, escrowBag: escrowBag
-            )
+            do {
+                try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                    at: remotePath, using: afcPlan, escrowBag: escrowBag)
+                await stagingPath?(nil)
+            } catch {}
             throw error
         }
     }
