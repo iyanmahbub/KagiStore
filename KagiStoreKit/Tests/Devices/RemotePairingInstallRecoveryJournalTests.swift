@@ -52,6 +52,35 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         XCTAssertNil(try journal.load())
     }
 
+    func testLegacySingleEntryJournalMigratesWhenAnotherDeviceIsSaved() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("install-recovery.json")
+        let journal = RemotePairingInstallRecoveryJournal(fileURL: fileURL)
+        let legacy = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(),
+            deviceUDID: "legacy-device",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "d", count: 64),
+            state: "interrupted"
+        )
+        try JSONEncoder().encode(legacy).write(to: fileURL)
+        XCTAssertEqual(try journal.load(deviceUDID: "legacy-device"), legacy)
+
+        let second = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(),
+            deviceUDID: "second-device",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "e", count: 64)
+        )
+        try journal.save(second)
+        XCTAssertEqual(try journal.load(deviceUDID: "legacy-device"), legacy)
+        XCTAssertEqual(try journal.load(deviceUDID: "second-device"), second)
+    }
+
     func testJournalRejectsUnsafeTransferNameAndMalformedDigest() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
