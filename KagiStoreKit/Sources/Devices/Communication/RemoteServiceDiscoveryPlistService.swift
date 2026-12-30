@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// Bounded length-prefixed binary-plist service transport for lockdown-style
+/// Bounded length-prefixed XML-plist service transport for lockdown-style
 /// services opened through RSDCheckin. Request/response ordering is serialized
 /// by each workflow caller; this is not a multiplexed RemoteXPC channel.
 public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
@@ -27,7 +27,7 @@ public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
 
     public func send(_ dictionary: [String: Any]) async throws {
         let payload = try PropertyListSerialization.data(
-            fromPropertyList: dictionary, format: .binary, options: 0
+            fromPropertyList: dictionary, format: .xml, options: 0
         )
         guard !payload.isEmpty else { throw ServiceError.invalidFrameLength }
         guard payload.count <= Self.maximumPropertyListByteCount else {
