@@ -223,6 +223,7 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("func resolveInterruptedInstall(", controller)
         self.assertIn("I verified no installation is still running", pairing_ui)
         self.assertIn("final outcome remains unknown", pairing_ui)
+        self.assertIn('isInstalling || recoveryEntry?.state == "interrupted"', pairing_ui)
 
     def test_device_link_preserves_trust_rotation_and_scopes_install(self):
         source = (
