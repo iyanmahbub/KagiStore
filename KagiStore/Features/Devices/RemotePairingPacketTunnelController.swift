@@ -107,6 +107,7 @@ final class RemotePairingPacketTunnelController {
     func installPackage(
         at sourceURL: URL,
         operationID: UUID = UUID(),
+        bundleIdentifier: String? = nil,
         expectedSHA256: String? = nil,
         progress: (@Sendable (Double, String?) -> Void)? = nil
     ) async throws {
@@ -197,6 +198,7 @@ final class RemotePairingPacketTunnelController {
                 operation: .installPackage,
                 fileName: fileName,
                 sha256: digest,
+                bundleIdentifier: bundleIdentifier,
                 operationID: operationID
             ),
             through: session
