@@ -70,7 +70,7 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 error as? RemoteServiceDiscoveryLockdownCheckinClient.CheckinError,
-                .serviceRejected("ServiceProhibited")
+                .serviceRejected("com.apple.afc: ServiceProhibited")
             )
         }
     }
