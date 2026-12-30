@@ -42,7 +42,7 @@ final class AFCParallelUploadTests: XCTestCase {
         XCTAssertEqual(plan.lanes.count, 4)
         XCTAssertTrue(plan.isParallel)
         XCTAssertTrue(plan.coversFileExactly)
-        XCTAssertEqual(plan.lanes.map(\.offset), [0, 10 * 1_024 * 1_024, 20 * 1_024 * 1_024, 30 * 1_024 * 1_024 + 13])
+        XCTAssertEqual(plan.lanes.map(\.offset), [0, 10 * 1_024 * 1_024 + 4, 20 * 1_024 * 1_024 + 8, 30 * 1_024 * 1_024 + 12])
         XCTAssertEqual(plan.lanes.reduce(0) { $0 + $1.length }, size)
     }
 
