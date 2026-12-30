@@ -49,10 +49,25 @@ final class RemoteXPCHPACKDecoderTests: XCTestCase {
         }
     }
 
-    func testRejectsHuffmanEncodedStringRatherThanMisdecoding() throws {
+    func testDecodesRFC7541HuffmanEncodedRequestHeader() throws {
         var decoder = RemoteXPCHPACKDecoder()
-        XCTAssertThrowsError(try decoder.decode(Data([0x00, 0x81, 0xff]))) {
-            XCTAssertEqual($0 as? RemoteXPCHPACKDecoder.DecoderError, .huffmanNotSupported)
+        let block = Data([
+            0x40, 0x8c,
+            0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff,
+            0x84, 0x9c, 0xb4, 0x50, 0x75, 0x2a, 0x4f
+        ])
+        XCTAssertEqual(try decoder.decode(block), [
+            .init(name: "www.example.com", value: "no-cache")
+        ])
+    }
+
+    func testRejectsHuffmanEOSAndInvalidPadding() throws {
+        var decoder = RemoteXPCHPACKDecoder()
+        XCTAssertThrowsError(try decoder.decode(Data([0x00, 0x84, 0xff, 0xff, 0xff, 0xff]))) {
+            XCTAssertEqual($0 as? RemoteXPCHPACKDecoder.DecoderError, .invalidHuffman)
+        }
+        XCTAssertThrowsError(try decoder.decode(Data([0x00, 0x81, 0x00]))) {
+            XCTAssertEqual($0 as? RemoteXPCHPACKDecoder.DecoderError, .invalidHuffman)
         }
     }
 
