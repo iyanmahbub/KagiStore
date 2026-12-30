@@ -471,7 +471,7 @@ public actor InstallPipeline {
     /// Default delivery routes packages to the workspace for the channel's
     /// own handler; the app-level composition supplies real delivery.
     public static let defaultDeliver: Deliverer = { url, request, _, _ in
-        switch channel {
+        switch request.channel {
         case .export:
             // Export is complete once the file exists where the caller can
             // hand it to Files; nothing else to do here.
@@ -483,7 +483,7 @@ public actor InstallPipeline {
         case .tunnel, .ota:
             // Real transport lives in the device layer; the app wires it in.
             throw InstallFailure.channelUnavailable(
-                "\(channel.rawValue) channel is not configured")
+                "\(request.channel.rawValue) channel is not configured")
         }
     }
 }
