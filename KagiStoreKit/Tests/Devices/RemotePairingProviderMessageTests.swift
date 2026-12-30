@@ -3,7 +3,7 @@ import XCTest
 
 final class RemotePairingProviderMessageTests: XCTestCase {
     func testInstallTerminalStateAllowsSafeTransferCleanup() {
-        for state in ["installed", "failed", "cancelled"] {
+        for state in ["installed", "failed", "cancelled", "abandoned"] {
             let response = RemotePairingProviderResponse(
                 requestID: UUID(), succeeded: true, state: state)
             XCTAssertTrue(response.installHasReachedTerminalState, state)
@@ -13,6 +13,18 @@ final class RemotePairingProviderMessageTests: XCTestCase {
                 requestID: UUID(), succeeded: false, state: state)
             XCTAssertFalse(response.installHasReachedTerminalState, state)
         }
+    }
+
+    func testInterruptedResolutionRequestCarriesOperationIdentifier() throws {
+        let operationID = UUID()
+        let request = RemotePairingProviderRequest(
+            operation: .resolveInterruptedInstall,
+            operationID: operationID)
+        let decoded = try JSONDecoder().decode(
+            RemotePairingProviderRequest.self,
+            from: JSONEncoder().encode(request))
+        XCTAssertEqual(decoded.operation, .resolveInterruptedInstall)
+        XCTAssertEqual(decoded.operationID, operationID)
     }
 
     func testInstallStatusAcknowledgesKnownTerminalOutcomes() {
