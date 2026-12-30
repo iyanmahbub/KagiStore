@@ -88,6 +88,13 @@ final class RemotePairingPacketTunnelController {
     }
 
     func installPackage(at sourceURL: URL) async throws {
+        guard sourceURL.pathExtension.lowercased() == "ipa" else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 4,
+                userInfo: [NSLocalizedDescriptionKey: "Select an IPA package to install."]
+            )
+        }
         let manager = try await activeManager()
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
