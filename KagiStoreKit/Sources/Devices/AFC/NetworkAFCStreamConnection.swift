@@ -155,29 +155,33 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
     }
 
     private func waitUntilReady() async throws {
-        try await withCheckedThrowingContinuation { continuation in
-            connection.stateUpdateHandler = { [weak self] state in
-                guard let self else {
-                    continuation.resume(throwing: ConnectionError.closed)
-                    return
-                }
-                switch state {
-                case .ready:
-                    self.connection.stateUpdateHandler = nil
-                    self.lock.lock()
-                    self.isReady = true
-                    self.lock.unlock()
-                    continuation.resume()
-                case .failed(let error):
-                    self.connection.stateUpdateHandler = nil
-                    continuation.resume(throwing: error)
-                case .cancelled:
-                    self.connection.stateUpdateHandler = nil
-                    continuation.resume(throwing: ConnectionError.closed)
-                default:
-                    break
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.stateUpdateHandler = { [weak self] state in
+                    guard let self else {
+                        continuation.resume(throwing: ConnectionError.closed)
+                        return
+                    }
+                    switch state {
+                    case .ready:
+                        self.connection.stateUpdateHandler = nil
+                        self.lock.lock()
+                        self.isReady = true
+                        self.lock.unlock()
+                        continuation.resume()
+                    case .failed(let error):
+                        self.connection.stateUpdateHandler = nil
+                        continuation.resume(throwing: error)
+                    case .cancelled:
+                        self.connection.stateUpdateHandler = nil
+                        continuation.resume(throwing: ConnectionError.closed)
+                    default:
+                        break
+                    }
                 }
             }
+        } onCancel: {
+            self.connection.cancel()
         }
     }
 
