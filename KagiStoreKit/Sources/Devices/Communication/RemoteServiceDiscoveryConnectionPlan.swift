@@ -24,6 +24,15 @@ public struct RemoteServiceDiscoveryEndpoint: Sendable, Equatable {
         self.host = normalizedHost
         self.port = port
     }
+
+    /// Builds the RSD endpoint from the parameters returned by an authenticated
+    /// CDTunnel handshake; the caller still must ensure the negotiated route is active.
+    public init(cdtunnelInfo: RemotePairingCDTunnelInfo) throws {
+        try self.init(
+            host: cdtunnelInfo.serverAddress,
+            port: cdtunnelInfo.serverRSDPort
+        )
+    }
 }
 
 /// An explicit, source-backed routing decision for one advertised RSD service.
