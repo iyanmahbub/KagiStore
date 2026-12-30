@@ -131,9 +131,11 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         let info = try await lifecycle.establish()
         XCTAssertEqual(info.serverAddress, "fd00::2")
         XCTAssertEqual(info.serverRSDPort, 58783)
-        XCTAssertEqual(await lifecycle.state, .readyForPacketRoute)
-        XCTAssertEqual(try await lifecycle.negotiatedRSDEndpoint().host, "fd00::2")
-        XCTAssertEqual(try await lifecycle.negotiatedRSDEndpoint().port, 58783)
+        let readyState = await lifecycle.state
+        let endpoint = try await lifecycle.negotiatedRSDEndpoint()
+        XCTAssertEqual(readyState, .readyForPacketRoute)
+        XCTAssertEqual(endpoint.host, "fd00::2")
+        XCTAssertEqual(endpoint.port, 58783)
         XCTAssertEqual(Data(tunnel.sent?.prefix(8) ?? Data()), Data("CDTunnel".utf8))
         XCTAssertFalse(tunnel.cancelled)
     }
@@ -158,7 +160,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
                 .invalidTimeout
             )
         }
-        XCTAssertEqual(await lifecycle.state, .idle)
+        let state = await lifecycle.state
+        XCTAssertEqual(state, .idle)
         XCTAssertNil(tunnel.sent)
     }
 
@@ -178,7 +181,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
             XCTFail("Malformed CDTunnel response must fail")
         } catch {
             XCTAssertTrue(tunnel.cancelled)
-            if case .failed = await lifecycle.state {} else {
+            let state = await lifecycle.state
+            if case .failed = state {} else {
                 XCTFail("Lifecycle must enter failed state")
             }
         }
@@ -196,8 +200,12 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         )
         _ = try await lifecycle.establish()
         await lifecycle.cancel()
-        XCTAssertEqual(await lifecycle.state, .cancelled)
-        XCTAssertThrowsError(try await lifecycle.negotiatedRSDEndpoint())
+        let state = await lifecycle.state
+        XCTAssertEqual(state, .cancelled)
+        do {
+            _ = try await lifecycle.negotiatedRSDEndpoint()
+            XCTFail("Cancelled lifecycle must not expose an RSD endpoint")
+        } catch {}
         XCTAssertTrue(tunnel.cancelled)
     }
 }
