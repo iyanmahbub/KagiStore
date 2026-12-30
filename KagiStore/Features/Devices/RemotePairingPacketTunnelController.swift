@@ -142,8 +142,12 @@ final class RemotePairingPacketTunnelController {
             if scoped { sourceURL.stopAccessingSecurityScopedResource() }
             try? FileManager.default.removeItem(at: stagedURL)
         }
+        let sourceValues = try sourceURL.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey
+        ])
         let sourceAttributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
-        guard let sourceSize = sourceAttributes[.size] as? NSNumber,
+        guard sourceValues.isRegularFile == true, sourceValues.isSymbolicLink != true,
+            let sourceSize = sourceAttributes[.size] as? NSNumber,
             sourceSize.uint64Value > 0, sourceSize.uint64Value <= 2_000_000_000
         else {
             throw NSError(
@@ -153,6 +157,16 @@ final class RemotePairingPacketTunnelController {
             )
         }
         try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+        let stagedValues = try stagedURL.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey
+        ])
+        guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 6,
+                userInfo: [NSLocalizedDescriptionKey: "The staged IPA is not a regular file."]
+            )
+        }
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: stagedURL.path
