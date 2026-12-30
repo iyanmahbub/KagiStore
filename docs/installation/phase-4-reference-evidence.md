@@ -36,7 +36,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 | Pairing | Lockdown/RemotePairing record import/export, device-only credential storage, Bonjour discovery, Pair-Verify state machine, encrypted RPPairing control channel and listener negotiation; listener requests now support both TCP and QUIC. | Protocol components exist; production app flow is not wired end to end. |
 | VPN | Keychain-backed loopback identity, Noise responder, IPv4 reflection, WireGuard-compatible profile generation. Added a Pairing-screen control to start/stop the responder and share its profile. | Local loopback setup is exposed. It is not a general VPN, remote-device bridge, or installation transport. |
 | CDTunnel | Handshake codec/session, IPv6 packet validation/bridge contracts, QUIC datagram adapter, raw-public-key-pinned Network.framework QUIC DATAGRAM connection factory, and NetworkExtension packet-flow adapter. | Partial: QUIC listener negotiation and authenticated datagram connection are implemented at source level; CDTunnel handshake/packet routing integration and a Packet Tunnel Provider target/entitlement remain absent. |
-| RSD | Strict RSD catalogue parser accepts JSON payloads and native version-5 RemoteXPC object dictionaries; version-7 client handshake builder; bounded HTTP/2 frame, control, stream, flow-control and connection state components; incremental RemoteXPC envelope/object decoders and version-5 object codec including file-transfer descriptors. | Partial: no HPACK decoder, socket-backed HTTP/2/RSD session, complete peer/service authentication, or service-channel integration. |
+| RSD | Strict RSD catalogue parser accepts JSON payloads and native version-5 RemoteXPC object dictionaries; version-7 client handshake builder; bounded HTTP/2 frame, control, stream, flow-control and connection state components; HPACK static/dynamic-table and RFC 7541 Huffman decoding; incremental RemoteXPC envelope/object decoders and version-5 object codec including file-transfer descriptors. | Partial: HPACK decoding is implemented, but no socket-backed HTTP/2/RSD session, complete peer/service authentication, or service-channel integration exists. |
 | Device services | Validated InstallationProxy/Misagent/AFC request/response contracts and operation coordinator. | Incomplete: no concrete production DeviceServiceChannel is connected to an authenticated RSD service. |
 | Direct/device-to-device install | TunnelDeviceLink intentionally fails closed and advertises no capabilities. | Not implemented. |
 | LiveContainer | LiveContainerBridge models the three variants and URL handoff. This pass adds a dedicated Installation screen action, allowlisted scheme detection, package inspection, trusted local-HTTPS serving, safe URLComponents query encoding, and a callback to KagiStore. | Integrated at source level; actual guest installation and callback behavior still require physical-device verification. |
@@ -99,3 +99,13 @@ The following public protocol references were consulted to cross-check the obser
 - RPPairing protocol research: https://jkcoxson.com/blog/rppairing-spec — cross-check for pairing/tunnel-to-RSD sequence and RemoteXPC framing.
 
 These references establish protocol observations, not Apple-supported public API contracts. Compatibility with future iOS releases and live device behavior remains unverified.
+
+
+## HPACK completion within the RSD protocol layer
+
+- Added a bounded HPACK decoder with the RFC 7541 static table, per-connection dynamic table, incremental indexing, never-indexed and non-indexed literals, table-size updates, and strict header/string/count limits.
+- Implemented RFC 7541 Appendix B Huffman decoding using the published protocol code table. The decoder rejects the EOS symbol, invalid code paths, non-EOS padding, and padding longer than seven bits; decoded output remains bounded.
+- Connected completed HTTP/2 header blocks to the decoder. A compression error closes the HTTP/2 connection and discards queued blocks because continuing with uncertain dynamic-table state would desynchronize all subsequent header decoding.
+- Added XCTest cases for RFC Huffman vectors, EOS/padding rejection, dynamic-table behavior, bounds, and connection fail-closed behavior.
+
+**Remaining boundary:** this is the compression layer only. It does not provide a socket-backed HTTP/2 client, complete request/response header semantics, TLS/RSD peer authentication, or an authenticated service channel. XCTest and Swift compilation have not been run in this environment.
