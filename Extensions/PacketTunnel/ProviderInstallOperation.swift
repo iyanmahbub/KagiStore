@@ -177,6 +177,10 @@ actor ProviderInstallOperation {
         persist(state: state, message: message)
     }
 
+    func canInstall() -> Bool {
+        journal != nil && journalIsValid
+    }
+
     func snapshot(for id: UUID) -> Snapshot {
         guard operationID == id else {
             return Snapshot(
