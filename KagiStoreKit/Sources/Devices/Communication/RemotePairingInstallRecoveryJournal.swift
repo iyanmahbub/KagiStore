@@ -22,6 +22,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         public var progressFraction: Double
         public var progressStage: String
         public var message: String?
+        public var remoteStagingPath: String?
 
         public init(
             operationID: UUID,
@@ -32,7 +33,8 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             state: String = "installing",
             progressFraction: Double = 0,
             progressStage: String = "Preparing transfer",
-            message: String? = nil
+            message: String? = nil,
+            remoteStagingPath: String? = nil
         ) {
             version = 1
             self.operationID = operationID
@@ -44,6 +46,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             self.progressFraction = min(max(progressFraction, 0), 1)
             self.progressStage = String(progressStage.prefix(80))
             self.message = message.map { String($0.prefix(512)) }
+            self.remoteStagingPath = remoteStagingPath
         }
     }
 
@@ -113,6 +116,13 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         try fileManager.removeItem(at: fileURL)
     }
 
+    private static func isSafeRemoteStagingPath(_ path: String) -> Bool {
+        let prefix = "/PublicStaging/KagiStore-"
+        guard path.hasPrefix(prefix), path.hasSuffix(".ipa") else { return false }
+        let identifier = path.dropFirst(prefix.count).dropLast(4)
+        return UUID(uuidString: String(identifier)) != nil
+    }
+
     private static var fileProtectionAttributes: [FileAttributeKey: Any] {
         #if os(iOS) || os(tvOS) || os(watchOS)
         return [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
@@ -139,7 +149,8 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             entry.artifactSHA256.allSatisfy({ $0.isHexDigit }),
             entry.progressFraction.isFinite,
             (0...1).contains(entry.progressFraction),
-            ["installing", "cancelling", "installed", "failed", "cancelled", "interrupted"].contains(entry.state)
+            ["installing", "cancelling", "installed", "failed", "cancelled", "interrupted"].contains(entry.state),
+            entry.remoteStagingPath.map(Self.isSafeRemoteStagingPath) ?? true
         else { throw JournalError.invalidEntry }
     }
 }
