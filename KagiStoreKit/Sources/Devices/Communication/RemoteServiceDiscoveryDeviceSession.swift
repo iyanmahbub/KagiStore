@@ -84,7 +84,7 @@ public actor RemoteServiceDiscoveryDeviceSession {
     public func installPackage(
         at url: URL,
         progress: (@Sendable (RemoteServiceDiscoveryInstallationProxyClient.Progress) -> Void)? = nil,
-        stagingPath: (@Sendable (String) async -> Void)? = nil
+        stagingPath: (@Sendable (String?) async -> Void)? = nil
     ) async throws -> RemoteServiceDiscoveryInstallationProxyClient.InstallResult {
         try await session.validateRoute()
         let result = try await RemoteServiceDiscoveryInstallationProxyClient.install(
