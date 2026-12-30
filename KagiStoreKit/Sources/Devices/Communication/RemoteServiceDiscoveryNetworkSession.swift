@@ -226,7 +226,8 @@ public final class RemoteServiceDiscoveryNetworkSession: @unchecked Sendable {
     public func connectionPlan(for serviceName: String) throws
         -> RemoteServiceDiscoveryConnectionPlan {
         try RemoteServiceDiscoveryConnectionPlan.resolve(
-            endpoint: endpoint, catalogue: catalogue, serviceName: serviceName
+            endpoint: endpoint, catalogue: catalogue, serviceName: serviceName,
+            routeAuthorization: routeAuthorization
         )
     }
 
