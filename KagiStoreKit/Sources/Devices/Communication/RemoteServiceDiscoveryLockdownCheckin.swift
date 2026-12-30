@@ -74,7 +74,7 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
     private func sendPropertyList(_ object: [String: Any]) async throws {
         let payload = try PropertyListSerialization.data(
             fromPropertyList: object,
-            format: .binary,
+            format: .xml,
             options: 0
         )
         guard !payload.isEmpty, payload.count <= Self.maximumPropertyListByteCount else {
