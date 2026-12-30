@@ -577,10 +577,14 @@ final class RemotePairingPacketTunnelController {
     }
 
     func stop() async throws {
+        guard let hostBundleID = Bundle.main.bundleIdentifier else {
+            throw ControllerError.missingHostBundleIdentifier
+        }
+        let providerID = hostBundleID + providerSuffix
         let managers = try await Self.loadManagers()
         guard let manager = managers.first(where: {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
-                .providerBundleIdentifier.hasSuffix(providerSuffix) == true
+                .providerBundleIdentifier == providerID
         }) else { return }
         manager.connection.stopVPNTunnel()
         let deadline = Date().addingTimeInterval(10)
