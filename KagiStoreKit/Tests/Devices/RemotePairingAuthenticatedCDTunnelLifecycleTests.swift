@@ -151,13 +151,17 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         XCTAssertEqual(info.serverRSDPort, 58783)
         let handshakeState = await lifecycle.state
         XCTAssertEqual(handshakeState, .readyForPacketRoute)
-        XCTAssertThrowsError(try lifecycle.negotiatedRSDEndpoint())
+        do {
+            _ = try await lifecycle.negotiatedRSDEndpoint()
+            XCTFail("RSD must remain unavailable before packet-route activation")
+        } catch {}
         let route = FakePacketRoute()
         try await lifecycle.activatePacketRoute(using: route)
         let readyState = await lifecycle.state
         let endpoint = try await lifecycle.negotiatedRSDEndpoint()
         XCTAssertEqual(readyState, .ready)
-        XCTAssertTrue(await route.activated)
+        let routeActivated = await route.activated
+        XCTAssertTrue(routeActivated)
         XCTAssertEqual(endpoint.host, "fd00::2")
         XCTAssertEqual(endpoint.port, 58783)
         XCTAssertEqual(Data(tunnel.sent?.prefix(8) ?? Data()), Data("CDTunnel".utf8))
@@ -233,7 +237,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
             XCTFail("Cancelled lifecycle must not expose an RSD endpoint")
         } catch {}
         XCTAssertTrue(tunnel.cancelled)
-        XCTAssertTrue(await route.closed)
+        let routeClosed = await route.closed
+        XCTAssertTrue(routeClosed)
     }
 
     func testPacketRouteFailureNeverExposesRSDAndClosesTunnel() async throws {
@@ -257,9 +262,13 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         if case .failed = state {} else {
             XCTFail("The lifecycle must fail closed when route activation fails")
         }
-        XCTAssertTrue(await route.closed)
+        let routeClosed = await route.closed
+        XCTAssertTrue(routeClosed)
         XCTAssertTrue(tunnel.cancelled)
-        XCTAssertThrowsError(try lifecycle.negotiatedRSDEndpoint())
+        do {
+            _ = try await lifecycle.negotiatedRSDEndpoint()
+            XCTFail("Failed packet route must not expose RSD")
+        } catch {}
     }
 }
 #endif
