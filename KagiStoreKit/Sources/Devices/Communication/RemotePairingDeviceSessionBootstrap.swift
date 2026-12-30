@@ -17,6 +17,11 @@ public enum RemotePairingDeviceSessionBootstrap {
 
     /// Convenience entry point from the untrusted Bonjour discovery result.
     /// The endpoint is only a locator; the full Pair-Verify flow still runs.
+    static func outerCarrierIPv6Address(from host: NWEndpoint.Host) -> String? {
+        guard case .ipv6(let address) = host else { return nil }
+        return String(address.debugDescription.split(separator: "%", maxSplits: 1).first ?? "")
+    }
+
     public static func open(
         discoveredDevice: DiscoveredDevice,
         pairingRecord: PairingRecord,
@@ -83,14 +88,8 @@ public enum RemotePairingDeviceSessionBootstrap {
                 tlsTimeout: timeout,
                 cdtunnelTimeout: timeout
             )
-            let outerCarrierIPv6Address: String?
-            if case .ipv6(let address) = verified.controlHost {
-                outerCarrierIPv6Address = String(
-                    address.debugDescription.split(separator: "%", maxSplits: 1).first ?? "")
-            } else {
-                outerCarrierIPv6Address = nil
-            }
-            try await configurePacketTunnel(info, outerCarrierIPv6Address)
+            try await configurePacketTunnel(
+                info, Self.outerCarrierIPv6Address(from: verified.controlHost))
             try await lifecycle.activatePacketRoute(using: packetRoute)
             let authorization = try await lifecycle.makeRSDRouteAuthorization(
                 expectedDeviceUDID: pairingRecord.deviceUDID
