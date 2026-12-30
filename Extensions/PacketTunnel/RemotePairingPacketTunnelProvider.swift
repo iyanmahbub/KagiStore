@@ -223,7 +223,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 guard let operationID = request.operationID,
                     let fileName = request.fileName,
                     let expectedDigest = request.sha256,
-                    let fileURL = try transferFileURL(named: fileName),
+                    let fileURL = try transferFileURL(named: fileName, expectedExtension: "ipa"),
                     try Self.matchesSHA256(fileURL, expected: expectedDigest)
                 else {
                     throw ProviderError.invalidConfiguration
@@ -296,6 +296,53 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     progressFraction: snapshot.progressFraction,
                     progressStage: snapshot.progressStage
                 )
+            case .listProvisioningProfiles:
+                let payloads = try await session.provisioningProfiles()
+                let profiles = try payloads.map { payload -> RemotePairingProvisioningProfileSummary in
+                    let profile = try ProvisioningProfile.parse(payload)
+                    return RemotePairingProvisioningProfileSummary(
+                        uuid: profile.uuid,
+                        name: profile.name,
+                        teamName: profile.teamName,
+                        expirationDate: profile.expirationDate,
+                        signatureVerified: profile.signatureVerified
+                    )
+                }.sorted { $0.expirationDate < $1.expirationDate }
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "profiles-listed",
+                    provisioningProfiles: profiles
+                )
+            case .installProvisioningProfile:
+                guard let fileName = request.fileName,
+                    let expectedDigest = request.sha256,
+                    let fileURL = try transferFileURL(
+                        named: fileName, expectedExtension: "mobileprovision"),
+                    try Self.matchesSHA256(fileURL, expected: expectedDigest)
+                else { throw ProviderError.invalidConfiguration }
+                let profile = try ProvisioningProfile.parse(contentsOf: fileURL)
+                guard profile.signatureVerified, profile.isValid() else {
+                    throw ProviderError.invalidConfiguration
+                }
+                try await session.installProvisioningProfile(profile.rawData)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "profile-installed",
+                    message: profile.uuid
+                )
+            case .removeProvisioningProfile:
+                guard let identifier = request.profileIdentifier,
+                    UUID(uuidString: identifier) != nil
+                else { throw ProviderError.invalidConfiguration }
+                try await session.removeProvisioningProfile(identifier: identifier)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "profile-removed",
+                    message: identifier
+                )
             case .uninstallApplication:
                 guard let identifier = request.bundleIdentifier,
                     Self.isValidBundleIdentifier(identifier)
@@ -317,9 +364,13 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         }
     }
 
-    private func transferFileURL(named fileName: String) throws -> URL? {
-        guard fileName.hasSuffix(".ipa"),
-            let identifier = UUID(uuidString: String(fileName.dropLast(4))),
+    private func transferFileURL(
+        named fileName: String,
+        expectedExtension: String
+    ) throws -> URL? {
+        let suffix = "." + expectedExtension
+        guard fileName.lowercased().hasSuffix(suffix),
+            let identifier = UUID(uuidString: String(fileName.dropLast(suffix.count))),
             let group = Bundle.main.object(
                 forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
             ) as? String, !group.isEmpty,
@@ -335,7 +386,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             return nil
         }
-        let fileURL = directory.appendingPathComponent(identifier.uuidString + ".ipa")
+        let fileURL = directory.appendingPathComponent(identifier.uuidString + suffix)
         guard fileURL.standardizedFileURL.deletingLastPathComponent()
             == directory.standardizedFileURL
         else { return nil }
