@@ -93,6 +93,7 @@ public enum RemotePairingDeviceSessionBootstrap {
             )
         } catch {
             await lifecycle.cancel()
+            await packetInterface.close()
             verified.close()
             throw error
         }
