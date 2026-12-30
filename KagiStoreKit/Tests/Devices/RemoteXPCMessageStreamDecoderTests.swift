@@ -26,6 +26,18 @@ final class RemoteXPCMessageStreamDecoderTests: XCTestCase {
         XCTAssertNil(try decoder.nextMessage())
     }
 
+    func testDecodesObjectGraphThroughIncrementalMessageStream() throws {
+        let object = RemoteXPCValue.dictionary(["MessageType": .string("Handshake")])
+        let body = try RemoteXPCObjectCodec.encode(object)
+        let message = RemoteXPCMessageEnvelope(flags: 0x101, messageIdentifier: 9, body: body)
+        var decoder = RemoteXPCMessageStreamDecoder()
+        try decoder.append(try RemoteXPCMessageCodec.encode(message))
+        let decoded = try XCTUnwrap(decoder.nextObjectMessage())
+        XCTAssertEqual(decoded.flags, 0x101)
+        XCTAssertEqual(decoded.messageIdentifier, 9)
+        XCTAssertEqual(decoded.object, object)
+    }
+
     func testInvalidMagicPoisonsDecoder() throws {
         var decoder = RemoteXPCMessageStreamDecoder()
         var bytes = Data(repeating: 0, count: RemoteXPCMessageCodec.messageHeaderByteCount)
