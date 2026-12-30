@@ -536,3 +536,14 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added regression assertions for unresolved-install retry gating, full route teardown, and device-scoped cancellation/recovery.
 
 **Validation boundary:** implementation and regression tests are committed at source level. The Python suite and XCTest were not executed, and no Xcode/Swift build or physical-device validation was available in this session.
+
+
+## Phase 4 — recovery persistence and provider reconnect cleanup
+
+- Recovered InstallationProxy status is now written back to the durable journal before it is returned as reconciled UI state. This prevents a later provider relaunch from reinterpreting a confirmed terminal result as an old in-progress operation.
+- Provider reconnect now attempts cleanup of the exact remote AFC staging path for a known terminal operation immediately after loading its journal. An interrupted operation is deliberately not cleaned or promoted; the cleanup gate continues to require explicit reconciliation.
+- Pairing Details disables the new IPA action while the selected device has an unresolved interrupted operation and explains that recovery must be resolved first.
+- The provider startup cancellation race now uses the same full route-revocation path as ordinary provider shutdown.
+- Regression checks cover the durable status write, UI retry gate, startup cleanup, and both provider teardown paths.
+
+**Validation boundary:** these changes are committed as source-level implementation. Automated tests have been authored but not run; Xcode compilation, XCTest execution, Apple entitlement approval, and physical-device interoperability remain outstanding.
