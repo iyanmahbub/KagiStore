@@ -9,11 +9,10 @@ import Foundation
 
 /// Protocol-level HTTP/2 connection coordinator for the RSD RemoteXPC carrier.
 ///
-/// This machine validates connection control frames and coordinates the
-/// separately tested stream/flow-control state. It intentionally rejects
-/// unsupported server push and does not decode HPACK header blocks; it is not
-/// a complete RSD client until a compatible XPC serializer and service adapter
-/// are connected above it.
+/// This machine validates connection control frames, coordinates stream and
+/// flow-control state, and provides bounded HPACK decoding for completed header
+/// blocks. It is not a complete RSD client until socket-backed transport and
+/// authenticated service adapters are connected above it.
 public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     public enum ConnectionState: Equatable, Sendable {
         case awaitingPeerSettings
@@ -98,7 +97,35 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         }
     }
 
-    /// Removes the oldest complete HPACK block for decoding by the caller.
+    /// A successfully decoded response header block.
+    public struct DecodedHeaderBlock: Sendable, Equatable {
+        public let streamIdentifier: UInt32
+        public let fields: [RemoteXPCHPACKDecoder.HeaderField]
+        public let endsStream: Bool
+    }
+
+    /// Decodes the oldest complete header block. Compression failure closes
+    /// the connection because its dynamic-table state can no longer be trusted.
+    public mutating func decodeNextHeaderBlock(
+        using decoder: inout RemoteXPCHPACKDecoder
+    ) throws -> DecodedHeaderBlock? {
+        guard state == .active else { throw ConnectionError.invalidState }
+        guard let block = completedHeaderBlocks.first else { return nil }
+        do {
+            let fields = try decoder.decode(block.fragment)
+            completedHeaderBlocks.removeFirst()
+            return DecodedHeaderBlock(
+                streamIdentifier: block.streamIdentifier,
+                fields: fields,
+                endsStream: block.endsStream)
+        } catch {
+            state = .closed
+            completedHeaderBlocks.removeAll(keepingCapacity: false)
+            throw error
+        }
+    }
+
+    /// Removes the oldest encoded HPACK block without decoding it.
     public mutating func takeCompletedHeaderBlock() -> RemoteXPCHTTP2HeaderBlock? {
         guard !completedHeaderBlocks.isEmpty else { return nil }
         return completedHeaderBlocks.removeFirst()
