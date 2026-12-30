@@ -167,6 +167,7 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         let installingName = UUID().uuidString + ".ipa"
         let interruptedName = UUID().uuidString + ".ipa"
         let terminalName = UUID().uuidString + ".ipa"
+        let abandonedName = UUID().uuidString + ".ipa"
 
         try journal.save(RemotePairingInstallRecoveryJournal.Entry(
             operationID: UUID(), deviceUDID: "active-device",
@@ -183,10 +184,16 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             stagedFileName: terminalName,
             artifactSHA256: String(repeating: "c", count: 64),
             state: "installed"))
+        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(), deviceUDID: "abandoned-device",
+            stagedFileName: abandonedName,
+            artifactSHA256: String(repeating: "d", count: 64),
+            state: "abandoned"))
 
         let protected = try journal.protectedStagedFileNames()
         XCTAssertEqual(protected, Set([installingName, interruptedName]))
         XCTAssertFalse(protected.contains(terminalName))
+        XCTAssertFalse(protected.contains(abandonedName))
     }
 
     func testJournalRejectsMalformedAndOversizedPayloads() throws {
