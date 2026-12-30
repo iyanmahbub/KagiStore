@@ -268,3 +268,11 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - `TunnelDeviceLink` now accepts only an already authenticated `RemoteServiceDiscoveryDeviceSession` and exposes the actually implemented install/list/remove capabilities. It remains fail-closed when no such session is supplied. Profile renewal is not advertised: installing a profile with Misagent is not the same as issuing/renewing one through Apple Developer Portal.
 
 **Remaining production blockers:** the app still has no end-to-end factory that takes a saved pairing record plus the independently confirmed peer pin and completes the live raw-socket Pair-Verify exchange; Bonjour discovery currently does not retain a connectable service endpoint for that factory. The CDTunnel packet carrier is still not protocol-verified/wired to the packet bridge, and there is no Packet Tunnel Provider app-extension target/approved entitlement. Therefore a real live-device `TunnelDeviceLink` session cannot yet be bootstrapped by the app, even though its authenticated-session operation adapter is now implemented. No direct-install readiness is claimed.
+
+
+## Live Pair-Verify bootstrap integration
+
+- Added `DiscoveredDevice.remotePairingEndpoint` to reconstruct the Bonjour service locator without treating it as identity proof.
+- Added `RemotePairingPairVerifyCoordinator`: it opens the raw RPPairing control channel, validates the peer handshake, performs the state-1/state-2/state-3/state-4 `verifyManualPairing` exchange with the saved host identity and Keychain-backed peer trust pin, and returns only after mutual Pair-Verify verification. Each callback stage has a bounded timeout and cancels the channel on failure.
+- Added `RemotePairingDeviceSessionBootstrap.open`: composes the verified control channel, TCP listener negotiation, TLS-PSK tunnel, CDTunnel handshake, injected packet-route activation, route-authorized RSD handshake and `RemoteServiceDiscoveryDeviceSession` construction. The expected RSD UniqueDeviceID is bound to the imported pairing record.
+- This removes the previous missing live Pair-Verify coordinator and session-bootstrap seam. The bootstrap still requires a real `RemotePairingCDTunnelPacketRoute` implementation supplied by a Packet Tunnel Provider integration; no placeholder transport is substituted.
