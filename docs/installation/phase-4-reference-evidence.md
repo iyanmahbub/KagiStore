@@ -516,3 +516,13 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added XCTest coverage for retaining active/interrupted entries while excluding terminal installed entries.
 
 **Validation boundary:** source and test changes are committed. XCTest/Python execution, Xcode build, and physical-device verification were not performed in this environment.
+
+
+## Phase 4 — explicit interrupted-install reconciliation
+
+- Added a versioned provider IPC operation for resolving an interrupted InstallationProxy operation after the user independently verifies that no installation is still running.
+- The provider accepts this operation only for the matching device UDID, operation ID, and interrupted state with no live local install task. It records an "abandoned" outcome, never upgrades the unknown result to "installed", and retries remote staging cleanup on the next authenticated session if cleanup cannot complete immediately.
+- Added a destructive confirmation step in Pairing Details. The user must explicitly confirm that installation is no longer running; the UI warns that the final outcome remains unknown and requires checking the device before retrying.
+- Added tests for the new IPC operation, terminal cleanup classification, journal retention, and source-level UI/provider wiring.
+
+**Validation boundary:** code and tests are committed, but no Python/XCTest execution, Swift build, Packet Tunnel entitlement validation, or physical-device recovery test has been run. The user-confirmation path is implemented at source level only.
