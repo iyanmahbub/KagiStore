@@ -46,9 +46,18 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         guard !isClosed else { return nil }
         guard pendingRead == nil else { throw InterfaceError.mismatchedProtocolMetadata }
 
-        return try await withCheckedThrowingContinuation { continuation in
-            pendingRead = continuation
-            beginReadIfNeeded()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard !Task.isCancelled else {
+                    isClosed = true
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                pendingRead = continuation
+                beginReadIfNeeded()
+            }
+        } onCancel: {
+            Task { await self.cancelPendingRead() }
         }
     }
 
@@ -70,6 +79,15 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         let continuation = pendingRead
         pendingRead = nil
         continuation?.resume(returning: nil)
+    }
+
+    private func cancelPendingRead() {
+        isClosed = true
+        pendingPackets.removeAll(keepingCapacity: false)
+        pendingPacketByteCount = 0
+        let continuation = pendingRead
+        pendingRead = nil
+        continuation?.resume(throwing: CancellationError())
     }
 
     private func beginReadIfNeeded() {
