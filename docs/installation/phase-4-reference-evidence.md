@@ -451,3 +451,13 @@ The newest implementation updates are summarized here; earlier dated follow-up e
 - Added journal regression coverage proving that an interrupted outcome retains its exact remote staging path and operation identity.
 
 **Validation limitation:** source changes and test coverage are committed, but XCTest, Xcode build, CI and physical-device validation were not run. The interrupted-state path requires real-device reconciliation before it can be considered operationally complete.
+
+
+### Post-command uncertainty rule
+
+- The InstallationProxy client now tracks whether the device's `Install` command was sent.
+- Before command submission, ordinary upload/connection failures may clean up a remote staging file when cleanup succeeds.
+- After command submission, transport loss, route failure, malformed progress, response-limit exhaustion and missing completion all preserve the remote staging path. Only an explicit device-reported install rejection is treated as a terminal failure eligible for cleanup.
+- Regression coverage distinguishes pre-command failures, uncertain post-command failures, missing completion, and explicit device rejection.
+
+This is a fail-closed source-level safeguard. It does not provide a device-side cancellation API or prove how a specific iOS version behaves after a control-stream failure.
