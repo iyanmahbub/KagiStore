@@ -39,7 +39,8 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
     var diagnostics: DeviceLinkDiagnostics {
         get async {
-            switch await state {
+            let currentState = await state
+            switch currentState {
             case .ready(let udid):
                 return DeviceLinkDiagnostics(
                     stage: .negotiation,
