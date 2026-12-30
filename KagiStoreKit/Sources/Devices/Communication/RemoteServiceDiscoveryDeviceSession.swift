@@ -43,7 +43,11 @@ public actor RemoteServiceDiscoveryDeviceSession {
     /// Reports only services actually advertised by this authenticated RSD
     /// catalogue. Installation requires both InstallationProxy and AFC staging.
     public func negotiatedCapabilities() async -> DeviceLinkCapabilities {
-        guard (try? await session.validateRoute()) != nil else { return [] }
+        do {
+            try await session.validateRoute()
+        } catch {
+            return []
+        }
         let hasInstallationProxy = (try? session.connectionPlan(
             for: RemoteServiceDiscoveryInstallationProxyClient.serviceName)) != nil
         let hasAFC = (try? session.connectionPlan(
@@ -53,7 +57,7 @@ public actor RemoteServiceDiscoveryDeviceSession {
             result.formUnion([.listInstalledApps, .removeApplication])
         }
         if hasInstallationProxy && hasAFC {
-            result.formUnion([.installPackage, .cancelInstall, .fileTransfer])
+            result.formUnion([.installPackage, .cancelInstall])
         }
         return result
     }
