@@ -101,6 +101,24 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         return session
     }
 
+    private actor FakePacketRoute: RemotePairingCDTunnelPacketRoute {
+        enum RouteError: Error { case rejected }
+        private(set) var activated = false
+        private(set) var closed = false
+        private var shouldFail = false
+
+        func setFailure() { shouldFail = true }
+
+        func activate(using info: RemotePairingCDTunnelInfo) async throws {
+            guard !shouldFail, info.clientMTU >= 1_280 else { throw RouteError.rejected }
+            activated = true
+        }
+
+        func close() async {
+            closed = true
+        }
+    }
+
     private func cdtunnelResponse() throws -> Data {
         let body = try JSONSerialization.data(withJSONObject: [
             "clientParameters": [
@@ -131,9 +149,15 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         let info = try await lifecycle.establish()
         XCTAssertEqual(info.serverAddress, "fd00::2")
         XCTAssertEqual(info.serverRSDPort, 58783)
+        let handshakeState = await lifecycle.state
+        XCTAssertEqual(handshakeState, .readyForPacketRoute)
+        XCTAssertThrowsError(try lifecycle.negotiatedRSDEndpoint())
+        let route = FakePacketRoute()
+        try await lifecycle.activatePacketRoute(using: route)
         let readyState = await lifecycle.state
         let endpoint = try await lifecycle.negotiatedRSDEndpoint()
-        XCTAssertEqual(readyState, .readyForPacketRoute)
+        XCTAssertEqual(readyState, .ready)
+        XCTAssertTrue(await route.activated)
         XCTAssertEqual(endpoint.host, "fd00::2")
         XCTAssertEqual(endpoint.port, 58783)
         XCTAssertEqual(Data(tunnel.sent?.prefix(8) ?? Data()), Data("CDTunnel".utf8))
@@ -199,6 +223,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
             tunnelFactory: { _, _, _ in tunnel }
         )
         _ = try await lifecycle.establish()
+        let route = FakePacketRoute()
+        try await lifecycle.activatePacketRoute(using: route)
         await lifecycle.cancel()
         let state = await lifecycle.state
         XCTAssertEqual(state, .cancelled)
@@ -207,6 +233,33 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
             XCTFail("Cancelled lifecycle must not expose an RSD endpoint")
         } catch {}
         XCTAssertTrue(tunnel.cancelled)
+        XCTAssertTrue(await route.closed)
+    }
+
+    func testPacketRouteFailureNeverExposesRSDAndClosesTunnel() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: try cdtunnelResponse())
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, _ in tunnel }
+        )
+        _ = try await lifecycle.establish()
+        let route = FakePacketRoute()
+        await route.setFailure()
+        do {
+            try await lifecycle.activatePacketRoute(using: route)
+            XCTFail("A failed packet route must not promote the session")
+        } catch {}
+        let state = await lifecycle.state
+        if case .failed = state {} else {
+            XCTFail("The lifecycle must fail closed when route activation fails")
+        }
+        XCTAssertTrue(await route.closed)
+        XCTAssertTrue(tunnel.cancelled)
+        XCTAssertThrowsError(try lifecycle.negotiatedRSDEndpoint())
     }
 }
 #endif
