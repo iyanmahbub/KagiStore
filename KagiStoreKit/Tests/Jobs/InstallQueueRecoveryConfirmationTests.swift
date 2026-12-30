@@ -45,27 +45,33 @@ final class InstallQueueRecoveryConfirmationTests: XCTestCase {
             checkpointStore: checkpointStore)
         await queue.prepareForStartup()
 
-        XCTAssertFalse(try await queue.confirmRecoveredDeviceInstall(
+        let wrongDevice = try await queue.confirmRecoveredDeviceInstall(
             operationID: jobID,
             deviceUDID: "another-device",
             bundleIdentifier: bundleIdentifier,
-            version: "1.0"))
-        XCTAssertFalse(try await queue.confirmRecoveredDeviceInstall(
+            version: "1.0")
+        XCTAssertFalse(wrongDevice)
+        let wrongBundle = try await queue.confirmRecoveredDeviceInstall(
             operationID: jobID,
             deviceUDID: deviceUDID,
             bundleIdentifier: "com.example.other",
-            version: "1.0"))
-        XCTAssertEqual(await jobStore.state(of: jobID.uuidString), .interrupted)
+            version: "1.0")
+        XCTAssertFalse(wrongBundle)
+        let interruptedState = await jobStore.state(of: jobID.uuidString)
+        XCTAssertEqual(interruptedState, .interrupted)
 
-        XCTAssertTrue(try await queue.confirmRecoveredDeviceInstall(
+        let confirmed = try await queue.confirmRecoveredDeviceInstall(
             operationID: jobID,
             deviceUDID: deviceUDID,
             bundleIdentifier: bundleIdentifier,
-            version: "1.2"))
-        XCTAssertEqual(await jobStore.state(of: jobID.uuidString), .completed)
+            version: "1.2")
+        XCTAssertTrue(confirmed)
+        let completedState = await jobStore.state(of: jobID.uuidString)
+        XCTAssertEqual(completedState, .completed)
 
+        let checkpoints = try await checkpointStore.all()
         let checkpoint = try XCTUnwrap(
-            await checkpointStore.all().first(where: { $0.jobID == jobID.uuidString }))
+            checkpoints.first(where: { $0.jobID == jobID.uuidString }))
         XCTAssertEqual(checkpoint.state, .completed)
         XCTAssertEqual(
             checkpoint.operation?.stage,
