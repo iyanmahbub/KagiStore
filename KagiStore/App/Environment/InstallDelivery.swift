@@ -104,11 +104,11 @@ enum EnvironmentDelivery {
                 in: exports)
             return .exported(exported.url, sha256: exported.sha256)
         case .tunnel:
-            let availability = DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
-                transportConfigured: false)
-            throw InstallFailure.channelUnavailable(
-                availability.message
-                    + " Pairing-record import/export is not device pairing. Existing OTA and IPA export remain the iOS 17+ fallbacks.")
+            let controller = RemotePairingPacketTunnelController()
+            let deviceUDID = try await controller.activeDeviceUDID()
+            try await controller.installPackage(at: url)
+            let digest = try InstallPipeline.artifactSHA256(at: url)
+            return .deviceInstalled(deviceUDID: deviceUDID, sha256: digest)
         case .ota:
             do {
                 let (link, digest) = try await LocalInstallDelivery.deliver(
