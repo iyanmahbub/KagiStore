@@ -222,10 +222,12 @@ public struct RemoteXPCHPACKDecoder: Sendable {
         guard cursor <= data.count, length <= data.count - cursor else {
             throw DecoderError.truncatedInput
         }
-        guard !huffman else { throw DecoderError.huffmanNotSupported }
-        let bytes = data[cursor..<(cursor + length)]
+        let encoded = Data(data[cursor..<(cursor + length)])
         cursor += length
-        guard let value = String(data: Data(bytes), encoding: .utf8) else {
+        let decoded = huffman
+            ? try decodeHuffman(encoded, maximumSize: maximumSize)
+            : encoded
+        guard let value = String(data: decoded, encoding: .utf8) else {
             throw DecoderError.invalidUTF8
         }
         return value
