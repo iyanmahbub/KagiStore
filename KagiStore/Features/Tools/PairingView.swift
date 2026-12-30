@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import UniformTypeIdentifiers
 import KagiStoreKit
 
 /// Pairing records: list, import, export, and connection status.
@@ -607,6 +608,11 @@ private struct PairingDetailSheet: View {
     @State private var installedApps: [DeviceAppRecord] = []
     @State private var listingStatus: String?
     @State private var pendingUninstallBundleID: String?
+    @State private var showProfileImporter = false
+    @State private var isRefreshingProfiles = false
+    @State private var deviceProfiles: [RemotePairingProvisioningProfileSummary] = []
+    @State private var profileStatus: String?
+    @State private var pendingProfileRemoval: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -757,6 +763,60 @@ private struct PairingDetailSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section("Provisioning profiles") {
+                    if providerStatus == "connected" {
+                        Button {
+                            Task { await refreshProvisioningProfiles() }
+                        } label: {
+                            if isRefreshingProfiles {
+                                Label("Loading profiles…", systemImage: "arrow.clockwise")
+                            } else {
+                                Label("Refresh device profiles", systemImage: "arrow.clockwise")
+                            }
+                        }
+                        .disabled(isRefreshingProfiles)
+                        Button {
+                            showProfileImporter = true
+                        } label: {
+                            Label("Install Apple-issued profile…", systemImage: "person.crop.rectangle.stack")
+                        }
+                        ForEach(deviceProfiles) { profile in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(profile.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    StatusPill(
+                                        text: profile.signatureVerified ? "verified" : "unverified",
+                                        color: profile.signatureVerified ? Theme.success : Theme.warning)
+                                }
+                                Text(profile.uuid)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                                Text("\(profile.teamName ?? "Unknown team") · expires \(Theme.shortDate(profile.expirationDate))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contextMenu {
+                                Button("Remove profile", role: .destructive) {
+                                    pendingProfileRemoval = profile.uuid
+                                }
+                            }
+                        }
+                        if let profileStatus {
+                            Text(profileStatus)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Only CMS-signature-verified, currently valid Apple-issued profiles can be installed. This manages profiles already issued by Apple; it does not renew or create them.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Connect the authenticated device tunnel to inspect or manage its provisioning profiles.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Section {
                     Button("Use as preferred") {
                         store.setPreferred(record)
@@ -779,6 +839,23 @@ private struct PairingDetailSheet: View {
             await downloadStore.prepareInstallQueue()
             await refreshProviderStatus()
             await monitorRecoveredInstallation()
+        }
+        .confirmationDialog(
+            "Remove this provisioning profile?",
+            isPresented: Binding(
+                get: { pendingProfileRemoval != nil },
+                set: { if !$0 { pendingProfileRemoval = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Remove profile", role: .destructive) {
+                guard let identifier = pendingProfileRemoval else { return }
+                pendingProfileRemoval = nil
+                Task { await removeProvisioningProfile(identifier: identifier) }
+            }
+            Button("Cancel", role: .cancel) { pendingProfileRemoval = nil }
+        } message: {
+            Text("This removes the selected profile from the connected device. It does not revoke the Apple certificate or create a replacement profile.")
         }
         .confirmationDialog(
             "Uninstall this app from the device?",
@@ -808,6 +885,14 @@ private struct PairingDetailSheet: View {
             Button("Keep recovery record", role: .cancel) {}
         } message: {
             Text("Only continue after checking the device and confirming that no installation is still running. KagiStore will mark the old operation as abandoned and clean up its staging file. This does not prove whether the app was installed; verify the app before retrying.")
+        }
+        .fileImporter(
+            isPresented: $showProfileImporter,
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            Task { await installProvisioningProfile(at: url) }
         }
         .fileImporter(
             isPresented: $showIPAImporter,
@@ -951,6 +1036,44 @@ private struct PairingDetailSheet: View {
             listingStatus = "Uninstalled \(bundleIdentifier) from the device."
         } catch {
             listingStatus = "Uninstall failed: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func refreshProvisioningProfiles() async {
+        isRefreshingProfiles = true
+        defer { isRefreshingProfiles = false }
+        do {
+            deviceProfiles = try await RemotePairingPacketTunnelController()
+                .provisioningProfiles(deviceUDID: record.deviceUDID)
+            profileStatus = "Loaded \(deviceProfiles.count) provisioning profiles from the authenticated device."
+        } catch {
+            deviceProfiles = []
+            profileStatus = "Could not load device profiles: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func installProvisioningProfile(at url: URL) async {
+        do {
+            try await RemotePairingPacketTunnelController().installProvisioningProfile(
+                at: url, deviceUDID: record.deviceUDID)
+            profileStatus = "Apple-issued provisioning profile installed. Refresh to confirm the device inventory."
+            await refreshProvisioningProfiles()
+        } catch {
+            profileStatus = "Profile installation failed: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func removeProvisioningProfile(identifier: String) async {
+        do {
+            try await RemotePairingPacketTunnelController().removeProvisioningProfile(
+                identifier: identifier, deviceUDID: record.deviceUDID)
+            deviceProfiles.removeAll { $0.uuid.caseInsensitiveCompare(identifier) == .orderedSame }
+            profileStatus = "Removed provisioning profile \(identifier)."
+        } catch {
+            profileStatus = "Profile removal failed: \(error.localizedDescription)"
         }
     }
 
