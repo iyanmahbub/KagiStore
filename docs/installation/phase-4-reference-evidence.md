@@ -387,3 +387,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Direct Install Queue delivery now computes the signed IPA digest before staging, requires the App Group copy to match that digest, and re-hashes the source after InstallationProxy completion. A changed source file cannot produce a device-installed receipt.
 
 - A missing App Group journal can be created for a first install; an unreadable, malformed or oversized existing journal now blocks new provider installs instead of being overwritten. This preserves unknown recovery state and prevents losing the only record of an orphaned device staging file.
+
+- AFC removal now treats the protocol's `AFC_E_OBJECT_NOT_FOUND` status (8) as an idempotent cleanup success. This prevents a failed transfer that never created the remote file from leaving a stale journal path that would block every future install. Unexpected AFC statuses remain hard failures.
