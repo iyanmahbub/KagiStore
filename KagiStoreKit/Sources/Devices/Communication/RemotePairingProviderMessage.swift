@@ -61,6 +61,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
 /// Metadata only. Profile bytes remain in the protected App Group transfer
 /// directory and are never serialized through provider IPC.
 public struct RemotePairingProvisioningProfileSummary: Codable, Sendable, Identifiable {
+    public static let maximumIPCCount = 128
     public let uuid: String
     public let name: String
     public let teamName: String?
