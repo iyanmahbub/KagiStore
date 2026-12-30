@@ -33,7 +33,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard activeSession != nil else { return [] }
-        return [.installPackage, .listInstalledApps, .removeApplication, .fileTransfer]
+        return [.installPackage, .listInstalledApps, .removeApplication]
     }
 
     public var sessionIdentifier: String? {
