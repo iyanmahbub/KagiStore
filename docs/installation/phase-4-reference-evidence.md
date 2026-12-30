@@ -307,3 +307,6 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - Hardened stored-pin validation to reject NUL characters in peer identifiers as well as device identifiers.
 - Updated pairing guidance to describe the current library implementation and the still-missing signed Packet Tunnel Provider/app connection integration, rather than incorrectly stating that no authenticated transport components exist.
 - Direct install remains fail-closed. The trust UI is now present, but there is no Packet Tunnel Provider target/entitlement or app-managed packet-flow handoff. This work does not claim live device installation.
+
+
+- Pairing record details now display the stored peer fingerprint and confirmation date when a compatible trust pin exists, and provide an explicit destructive action to revoke that pin from the device-only Keychain. Revocation removes the local trust anchor; it does not claim to revoke a remote Apple pairing session.
