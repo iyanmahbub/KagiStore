@@ -90,5 +90,29 @@ public enum RemotePairingDeviceSessionBootstrap {
             throw error
         }
     }
+
+    /// Returns the app's DeviceLink adapter after every authentication and
+    /// route gate has succeeded. No partially connected link is returned.
+    public static func openLink(
+        discoveredDevice: DiscoveredDevice,
+        pairingRecord: PairingRecord,
+        trustStore: RemotePairingPeerTrustStore,
+        packetInterface: any RemotePairingCDTunnelPacketInterface,
+        rsdPeerIdentifier: UUID,
+        timeout: TimeInterval = 12,
+        escrowBag: Data? = nil
+    ) async throws -> TunnelDeviceLink {
+        let session = try await open(
+            discoveredDevice: discoveredDevice,
+            pairingRecord: pairingRecord,
+            trustStore: trustStore,
+            packetInterface: packetInterface,
+            rsdPeerIdentifier: rsdPeerIdentifier,
+            timeout: timeout,
+            escrowBag: escrowBag
+        )
+        return TunnelDeviceLink(authenticatedSession: session)
+    }
+
 }
 #endif
