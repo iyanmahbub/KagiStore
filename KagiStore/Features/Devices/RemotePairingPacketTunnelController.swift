@@ -296,15 +296,12 @@ final class RemotePairingPacketTunnelController {
                         operationID: operationID
                     ),
                     through: session)
-                switch status.state {
-                case "cancelled", "failed", "installed":
-                    return
-                case "installing", "cancelling":
-                    try await Task.sleep(for: .milliseconds(250))
-                default:
+                if status.installHasReachedTerminalState { return }
+                guard status.state == "installing" || status.state == "cancelling" else {
                     try? await stop()
                     return
                 }
+                try await Task.sleep(for: .milliseconds(250))
             }
         } catch {
             // If provider IPC cannot prove the transfer has stopped, disconnect
