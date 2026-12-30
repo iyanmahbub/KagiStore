@@ -117,6 +117,7 @@ final class RemotePairingPacketTunnelController {
             withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
+        Self.removeExpiredTransferFiles(in: directory)
         let fileName = UUID().uuidString + ".ipa"
         let stagedURL = directory.appendingPathComponent(fileName)
         let scoped = sourceURL.startAccessingSecurityScopedResource()
@@ -374,6 +375,31 @@ final class RemotePairingPacketTunnelController {
             } catch {
                 continuation.resume(throwing: error)
             }
+        }
+    }
+
+
+    /// Removes only UUID-named IPA files older than one day. This recovers
+    /// host-crash leftovers without touching recent or non-package App Group data.
+    private static func removeExpiredTransferFiles(
+        in directory: URL,
+        now: Date = Date()
+    ) {
+        let cutoff = now.addingTimeInterval(-86_400)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles])
+        else { return }
+        for file in files where file.pathExtension.lowercased() == "ipa" {
+            guard UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
+                let values = try? file.resourceValues(forKeys: [
+                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey
+                ]),
+                values.isRegularFile == true, values.isSymbolicLink != true,
+                let modified = values.contentModificationDate, modified < cutoff
+            else { continue }
+            try? FileManager.default.removeItem(at: file)
         }
     }
 
