@@ -503,7 +503,7 @@ private struct PairingDetailSheet: View {
                 }
                 Section("Authenticated connection") {
                     LabeledContent("Session", value: "Not connected")
-                    LabeledContent("Transport", value: "Unavailable in this build")
+                    LabeledContent("Transport", value: "Provider integration pending")
                     Text(transportAvailability.message)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
