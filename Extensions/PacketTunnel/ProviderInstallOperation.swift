@@ -53,7 +53,7 @@ actor ProviderInstallOperation {
     ) throws -> Bool {
         guard state != "installing", state != "cancelling" else { return false }
         guard let journal else { throw ProviderError.recoveryJournalUnavailable }
-        var entry = RemotePairingInstallRecoveryJournal.Entry(
+        let entry = RemotePairingInstallRecoveryJournal.Entry(
             operationID: id,
             deviceUDID: session.deviceUDID,
             stagedFileName: packageURL.lastPathComponent,
@@ -145,14 +145,15 @@ actor ProviderInstallOperation {
 
     private func persist(state: String, message: String?) {
         guard let journal, let currentID = operationID,
-            let existing = try? journal.load(), var entry = existing,
-            entry.operationID == currentID
+            let existing = try? journal.load(),
+            existing.operationID == currentID
         else { return }
-        entry.state = state
-        entry.progressFraction = progressFraction ?? entry.progressFraction
-        entry.progressStage = progressStage ?? entry.progressStage
-        entry.message = message
-        try? journal.save(entry)
+        var updated = existing
+        updated.state = state
+        updated.progressFraction = progressFraction ?? updated.progressFraction
+        updated.progressStage = progressStage ?? updated.progressStage
+        updated.message = message
+        try? journal.save(updated)
     }
 
     private static func digest(of url: URL) throws -> String {
