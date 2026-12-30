@@ -967,14 +967,17 @@ struct AppDetailsView: View {
             Picker("Delivery", selection: $deliveryChannel) {
                 Text("Export IPA").tag(InstallRequest.Channel.export)
                 Text("OTA handoff").tag(InstallRequest.Channel.ota)
+                Text("Paired device").tag(InstallRequest.Channel.tunnel)
             }
             .pickerStyle(.segmented)
             PrimaryButton(
                 title: isInstalling ? "Starting…" : installTitle,
                 systemImage: deliveryChannel == .export
-                    ? "square.and.arrow.down" : "arrow.up.forward.app",
+                    ? "square.and.arrow.down"
+                    : (deliveryChannel == .ota ? "arrow.up.forward.app" : "iphone.and.arrow.down"),
                 isEnabled: !isInstalling && !isDownloadingForLibrary
                     && installableLink != nil && managementActions.contains(.sign)
+                    && (deliveryChannel != .tunnel || InstallTargetResolver.storedDeviceUDID() != nil)
             ) {
                 startInstall()
             }
@@ -1014,7 +1017,9 @@ struct AppDetailsView: View {
             }
             Text(deliveryChannel == .export
                 ? "Downloads, signs and exports the IPA to Files. It is not installed on a device."
-                : "Downloads and signs, then opens iOS's OTA handoff. KagiStore cannot confirm installation.")
+                : (deliveryChannel == .ota
+                    ? "Downloads and signs, then opens iOS's OTA handoff. KagiStore cannot confirm installation."
+                    : "Downloads and signs, then installs through the authenticated RemotePairing device session. A saved device record and confirmed peer fingerprint are required."))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             if let link = installableLink {
