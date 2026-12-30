@@ -220,9 +220,9 @@ final class RemotePairingPacketTunnelController {
     func recoverInstallation(deviceUDID: String) async -> RemotePairingInstallRecoveryJournal.Entry? {
         guard let journal = RemotePairingInstallRecoveryJournal(),
             let loaded = try? journal.load(),
-            var entry = loaded,
-            entry.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+            loaded.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
         else { return nil }
+        var entry = loaded
 
         if entry.state == "installing" || entry.state == "cancelling" {
             do {
