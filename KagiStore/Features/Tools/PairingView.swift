@@ -33,7 +33,7 @@ struct PairingView: View {
                     Label("1. Pair with a supported host", systemImage: "1.circle")
                     Label("2. Import the resulting pairing file", systemImage: "2.circle")
                     Label("3. Authenticate a session before device operations", systemImage: "3.circle")
-                    Text("The authenticated RemotePairing protocol and QUIC packet-route components are implemented in KagiStoreKit. A signed Packet Tunnel Provider target and app-managed live connection flow are still required before this app can expose direct installation. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export for delivery.")
+                    Text("The authenticated RemotePairing protocol, QUIC packet route, Packet Tunnel Provider target, shared Keychain credential handoff, and app-managed connection flow are implemented. Direct installation still requires Apple to grant the Network Extension entitlement and a signed provisioning profile. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export if iOS rejects the provider configuration.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     // The guide is where the four connection routes are written
