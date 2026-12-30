@@ -17,6 +17,20 @@ final class RemoteXPCObjectCodecTests: XCTestCase {
         XCTAssertEqual(try RemoteXPCObjectCodec.decode(encoded), value)
     }
 
+    func testSimpleDictionaryMatchesVersionFiveWireLayout() throws {
+        let encoded = try RemoteXPCObjectCodec.encode(
+            .dictionary(["k": .string("v")]))
+        let expected = Data([
+            0x42, 0x37, 0x13, 0x42, 0x05, 0x00, 0x00, 0x00,
+            0x00, 0xf0, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00,
+            0x6b, 0x00, 0x00, 0x00,
+            0x00, 0x90, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+            0x76, 0x00, 0x00, 0x00
+        ])
+        XCTAssertEqual(encoded, expected)
+    }
+
     func testMessageEnvelopeRoundTripIncludesFlagsAndIdentifier() throws {
         let value = RemoteXPCValue.dictionary(["MessageType": .string("Handshake")])
         let bytes = try RemoteXPCObjectCodec.encodeMessage(
