@@ -232,7 +232,14 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         _ = try await lifecycle.establish()
         let route = FakePacketRoute()
         try await lifecycle.activatePacketRoute(using: route)
+        let authorization = try await lifecycle.makeRSDRouteAuthorization(
+            expectedDeviceUDID: "device-udid"
+        )
         await lifecycle.cancel()
+        do {
+            try await authorization.validate()
+            XCTFail("Cancellation must revoke previously issued RSD authority")
+        } catch {}
         let state = await lifecycle.state
         XCTAssertEqual(state, .cancelled)
         do {
