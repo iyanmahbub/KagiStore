@@ -526,3 +526,13 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added tests for the new IPC operation, terminal cleanup classification, journal retention, and source-level UI/provider wiring.
 
 **Validation boundary:** code and tests are committed, but no Python/XCTest execution, Swift build, Packet Tunnel entitlement validation, or physical-device recovery test has been run. The user-confirmation path is implemented at source level only.
+
+
+## Phase 4 — unresolved-install retry gate, route teardown, and device-scoped cancellation
+
+- Tightened provider install admission: a new install may replace only an idle or known terminal journal state. An interrupted operation is blocked even when no AFC staging path was recorded, because InstallationProxy may already have accepted the install command. Provider capabilities now withhold install/cancel until that interrupted outcome is explicitly reconciled.
+- Added explicit authenticated-route revocation to the RSD route authorization. Provider shutdown now closes the RSD socket and then revokes the lifecycle, closing the QUIC packet bridge, datagram transport, packet interface, and authenticated CDTunnel control session rather than relying on object deallocation.
+- Scoped cancellation, its provider-stop fallback, and install recovery to the exact selected device UDID. A stale operation for one device can no longer issue a stop against a different device occupying the single Packet Tunnel provider slot.
+- Added regression assertions for unresolved-install retry gating, full route teardown, and device-scoped cancellation/recovery.
+
+**Validation boundary:** implementation and regression tests are committed at source level. The Python suite and XCTest were not executed, and no Xcode/Swift build or physical-device validation was available in this session.
