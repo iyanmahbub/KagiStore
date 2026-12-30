@@ -320,8 +320,10 @@ struct SettingsView: View {
             }
             LabeledContent(
                 "Direct device transport",
-                value: "Loopback responder only")
-            Text("The loopback responder below answers a real handshake, but there is still no authenticated RemotePairing/RSD installation adapter: direct device installation stays unavailable, and the loopback route reaches this device only. Use OTA handoff or signed IPA export for anything on another device.")
+                value: RemotePairingPacketTunnelController.providerExtensionIsEmbedded
+                    ? "Packet Tunnel Provider embedded"
+                    : "Provider extension missing")
+            Text("Direct installation requires a saved RemotePairing device record, a user-confirmed peer fingerprint, a nearby device advertisement, and a live authenticated provider session. The provider and Apple entitlement must be accepted by the signed build before connection can succeed.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("settings.install.transportUnavailable")
@@ -349,7 +351,7 @@ struct SettingsView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(
-                    "The local server supports the on-device OTA handoff after its trust profile is installed. It does not provide an authenticated RemotePairing/RSD device transport; direct device installation remains unavailable."
+                    "The local server supports the on-device OTA handoff after its trust profile is installed. Direct device installation uses the embedded Packet Tunnel Provider and remains gated by peer authentication and the signed Network Extension entitlement."
                 )
                 Text("Certificate trust: \(localInstallTrust.message)")
                 Text("Tunnel unavailable: \(directInstallAvailability.message)")
@@ -359,7 +361,7 @@ struct SettingsView: View {
 
     private var directInstallAvailability: DirectDeviceInstallAvailability {
         DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
-            transportConfigured: false)
+            transportConfigured: RemotePairingPacketTunnelController.providerExtensionIsEmbedded)
     }
 
     /// Evaluation is cheap and local, but it touches the keychain, so it is read
