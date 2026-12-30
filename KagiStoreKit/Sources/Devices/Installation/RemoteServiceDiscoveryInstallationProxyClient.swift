@@ -40,6 +40,41 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
     public static let maximumProgressResponses = 10_000
     public static let maximumBrowseResults = 100_000
 
+
+    static func makeInstallRequest(
+        packagePath: String,
+        clientOptions: [String: Any]
+    ) -> [String: Any] {
+        [
+            "Command": "Install",
+            "PackagePath": packagePath,
+            "ClientOptions": clientOptions
+        ]
+    }
+
+    static func makeBrowseRequest() -> [String: Any] {
+        [
+            "Command": "Browse",
+            "ClientOptions": [
+                "ReturnAttributes": [
+                    "CFBundleIdentifier", "CFBundleDisplayName",
+                    "ApplicationType", "Path", "Version"
+                ]
+            ]
+        ]
+    }
+
+    static func makeUninstallRequest(
+        bundleIdentifier: String,
+        clientOptions: [String: Any]
+    ) -> [String: Any] {
+        [
+            "Command": "Uninstall",
+            "ApplicationIdentifier": bundleIdentifier,
+            "ClientOptions": clientOptions
+        ]
+    }
+
     /// Uploads and installs a local IPA. The supplied RSD session must already
     /// be bound to the UDID in the trusted pairing record. InstallationProxy
     /// is the component that commits the install; AFC upload alone never does.
@@ -110,11 +145,9 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
 
         let plistService = RemoteServiceDiscoveryPlistService(stream: serviceStream)
         do {
-            try await plistService.send([
-                "Command": "Install",
-                "PackagePath": remotePath,
-                "ClientOptions": clientOptions
-            ])
+            try await plistService.send(
+                makeInstallRequest(packagePath: remotePath, clientOptions: clientOptions)
+            )
             var completed = false
             for _ in 0..<maximumProgressResponses {
                 let response = try await plistService.receive()
@@ -180,15 +213,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         defer { service.close() }
 
-        try await service.send([
-            "Command": "Browse",
-            "ClientOptions": [
-                "ReturnAttributes": [
-                    "CFBundleIdentifier", "CFBundleDisplayName",
-                    "ApplicationType", "Path", "Version"
-                ]
-            ]
-        ])
+        try await service.send(makeBrowseRequest())
         var results: [[String: Any]] = []
         for _ in 0..<maximumProgressResponses {
             let response = try await service.receive()
@@ -225,11 +250,9 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         defer { service.close() }
 
-        try await service.send([
-            "Command": "Uninstall",
-            "ApplicationIdentifier": bundleIdentifier,
-            "ClientOptions": clientOptions
-        ])
+        try await service.send(
+            makeUninstallRequest(bundleIdentifier: bundleIdentifier, clientOptions: clientOptions)
+        )
         for _ in 0..<maximumProgressResponses {
             let response = try await service.receive()
             if let error = response["Error"] as? String, !error.isEmpty {
