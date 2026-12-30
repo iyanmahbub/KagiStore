@@ -32,6 +32,11 @@ final class LibraryStore: ObservableObject {
     private var packageTransactions = Set<String>()
     private var operationHistory: LibraryManagementStore?
 
+    /// A corrupt or hostile index must not trigger unbounded allocation or
+    /// create ambiguous duplicate bundle-identifier rows during restoration.
+    private static let maximumPersistedIndexBytes = 16 * 1_024 * 1_024
+    private static let maximumPersistedEntries = 10_000
+
     struct BatchRemovalResult: Identifiable, Equatable {
         enum Status: String, Equatable { case succeeded, failed, skipped }
         let bundleIdentifier: String
@@ -65,16 +70,37 @@ final class LibraryStore: ObservableObject {
     func load() {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
-            let data = try Data(contentsOf: fileURL)
+            let values = try fileURL.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+            ])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                let fileSize = values.fileSize, fileSize >= 0,
+                fileSize <= Self.maximumPersistedIndexBytes
+            else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+
+            let data = try Data(contentsOf: fileURL, options: [.mappedIfSafe])
+            guard data.count <= Self.maximumPersistedIndexBytes else {
+                throw CocoaError(.fileReadTooLarge)
+            }
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            entries = try decoder.decode([LibraryEntry].self, from: data)
+            let restored = try decoder.decode([LibraryEntry].self, from: data)
+            guard restored.count <= Self.maximumPersistedEntries,
+                Set(restored.map(\\.bundleIdentifier)).count == restored.count
+            else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+
+            // Publish only after the entire index passes structural checks.
+            entries = restored
             loadDeviceListingRecord()
             revision &+= 1
             persistenceError = nil
         } catch {
-            persistenceError = "The saved Library could not be read. Existing package files were left untouched."
-            log.error("library", "Library index could not be loaded.")
+            persistenceError = "The saved Library could not be read safely. The original index and package files were left untouched."
+            log.error("library", "Library index failed bounded structural validation.")
         }
     }
 
@@ -82,10 +108,24 @@ final class LibraryStore: ObservableObject {
     func save() -> Bool {
         revision &+= 1
         do {
+            guard entries.count <= Self.maximumPersistedEntries else {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                let values = try fileURL.resourceValues(forKeys: [
+                    .isRegularFileKey, .isSymbolicLinkKey,
+                ])
+                guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                    throw CocoaError(.fileWriteInvalidFileName)
+                }
+            }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             encoder.dateEncodingStrategy = .iso8601
             let data = try encoder.encode(entries)
+            guard data.count <= Self.maximumPersistedIndexBytes else {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true)
