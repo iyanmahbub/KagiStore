@@ -163,6 +163,22 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertNotIn('"interrupted"', start)
         self.assertNotIn('"interrupted"', can_install)
 
+    def test_provider_reconnect_attempts_terminal_remote_staging_cleanup(self):
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        start = provider.split("override func startTunnel(", 1)[1].split(
+            "override func stopTunnel(", 1
+        )[0]
+        self.assertIn("await installOperation.restore(for: session)", start)
+        self.assertIn(
+            "installOperation.cleanupInterruptedStaging(using: session)", start
+        )
+        self.assertLess(
+            start.index("installOperation.restore(for: session)"),
+            start.index("cleanupInterruptedStaging(using: session)"),
+        )
+
     def test_provider_shutdown_revokes_the_full_packet_route(self):
         provider = (
             ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
