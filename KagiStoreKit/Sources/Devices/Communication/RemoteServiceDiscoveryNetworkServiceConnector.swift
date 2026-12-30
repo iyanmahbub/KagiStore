@@ -37,7 +37,7 @@ public enum RemoteServiceDiscoveryNetworkServiceConnector {
                 stream: stream
             )
             try await checkin.start(escrowBag: escrowBag)
-            try await session.validateRoute()
+            try await plan.validateRoute()
             return stream
         } catch {
             stream.close()
