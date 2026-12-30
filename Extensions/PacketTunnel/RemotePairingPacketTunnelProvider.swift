@@ -80,6 +80,11 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             do {
                 let session = try await openAuthenticatedSession()
                 await installOperation.restore(for: session)
+                // Reconcile any terminal operation's exact remote staging
+                // file as soon as its authenticated device session returns.
+                // Interrupted operations remain protected until explicit user
+                // confirmation; cleanup failure never blocks tunnel readiness.
+                _ = await installOperation.cleanupInterruptedStaging(using: session)
                 guard !Task.isCancelled else {
                     await session.closeAndRevokeRoute()
                     throw CancellationError()
