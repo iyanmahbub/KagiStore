@@ -152,10 +152,7 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
                 var text = rawAlternative.trimmingCharacters(in: .whitespaces)
                 // Architecture restrictions and build profiles are retained as
                 // unsupported qualifiers rather than silently misinterpreted.
-                if let range = text.range(of: #"<[^>]*>"#, options: .regularExpression) {
-                    text.removeSubrange(range)
                 }
-                if let range = text.range(of: #"\[[^\]]*\]"#, options: .regularExpression) {
                     text.removeSubrange(range)
                 }
                 text = text.trimmingCharacters(in: .whitespaces)
