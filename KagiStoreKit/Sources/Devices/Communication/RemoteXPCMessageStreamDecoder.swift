@@ -75,6 +75,23 @@ public struct RemoteXPCMessageStreamDecoder: Sendable {
         return message
     }
 
+    /// Decodes the next envelope and its versioned XPC object graph as one
+    /// operation. An invalid object body poisons the stream because its request
+    /// correlation cannot safely continue after a malformed peer message.
+    public mutating func nextObjectMessage() throws -> RemoteXPCDecodedMessage? {
+        guard let envelope = try nextMessage() else { return nil }
+        do {
+            let object = try RemoteXPCObjectCodec.decode(envelope.body)
+            return RemoteXPCDecodedMessage(
+                flags: envelope.flags,
+                messageIdentifier: envelope.messageIdentifier,
+                object: object)
+        } catch {
+            poison()
+            throw error
+        }
+    }
+
     public mutating func reset() {
         buffer.removeAll(keepingCapacity: false)
         isPoisoned = false
@@ -95,5 +112,19 @@ public struct RemoteXPCMessageStreamDecoder: Sendable {
         (0..<8).reduce(UInt64.zero) { value, index in
             value | (UInt64(buffer[offset + index]) << (index * 8))
         }
+    }
+}
+
+
+/// A fully decoded RemoteXPC message with its wrapper metadata preserved.
+public struct RemoteXPCDecodedMessage: Sendable, Equatable {
+    public let flags: UInt32
+    public let messageIdentifier: UInt64
+    public let object: RemoteXPCValue
+
+    public init(flags: UInt32, messageIdentifier: UInt64, object: RemoteXPCValue) {
+        self.flags = flags
+        self.messageIdentifier = messageIdentifier
+        self.object = object
     }
 }
