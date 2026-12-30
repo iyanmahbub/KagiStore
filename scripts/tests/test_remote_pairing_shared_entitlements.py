@@ -54,13 +54,35 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         project = (ROOT / "project.yml").read_text(encoding="utf-8")
         self.assertIn("  KagiStorePacketTunnel:", project)
         self.assertIn("      - target: KagiStorePacketTunnel\n        embed: true", project)
+        host_entitlements = read_plist("KagiStore/Resources/KagiStore.entitlements")
         provider_entitlements = read_plist(
             "Extensions/PacketTunnel/KagiStorePacketTunnel.entitlements"
         )
+        for entitlements in (host_entitlements, provider_entitlements):
+            self.assertIn(
+                "packet-tunnel-provider",
+                entitlements.get("com.apple.developer.networking.networkextension", []),
+            )
         self.assertIn(
-            "packet-tunnel-provider",
-            provider_entitlements.get("com.apple.developer.networking.networkextension", []),
+            "PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).packet-tunnel",
+            project,
         )
+        provider_info = read_plist("Extensions/PacketTunnel/Info.plist")
+        self.assertEqual(
+            provider_info.get("NSExtension", {}).get("NSExtensionPointIdentifier"),
+            "com.apple.networkextension.packet-tunnel",
+        )
+        self.assertEqual(
+            provider_info.get("NSExtension", {}).get("NSExtensionPrincipalClass"),
+            "$(PRODUCT_MODULE_NAME).RemotePairingPacketTunnelProvider",
+        )
+        provider_source = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("NEPacketTunnelProvider", provider_source)
+        self.assertIn("override func startTunnel(", provider_source)
+        self.assertIn("override func stopTunnel(", provider_source)
+        self.assertIn("override func handleAppMessage(", provider_source)
 
     def test_peer_trust_ui_stages_shared_pair_before_local_pin(self):
         source = (ROOT / "KagiStore/Features/Tools/PairingView.swift").read_text(
