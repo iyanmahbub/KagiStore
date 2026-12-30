@@ -98,8 +98,8 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         }
     }
 
-    /// Reads exactly the requested byte count, preserving AFC's packet framing
-    /// even when TCP splits a header or payload across multiple receives.
+    /// Reads exactly the requested byte count with a bounded idle timeout,
+    /// preserving AFC packet framing across TCP receive boundaries.
     public func receive(count: Int) async throws -> Data {
         guard count > 0, count <= AFCPacketCodec.maximumPacketLength else {
             throw ConnectionError.invalidReadCount
@@ -107,25 +107,49 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         let ready = lock.withLock { isReady && !isClosed }
         guard ready else { throw ConnectionError.notConnected }
 
+        return try await withThrowingTaskGroup(of: Data.self) { group in
+            group.addTask { try await self.receiveExactlyWithoutTimeout(count) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(30))
+                throw ConnectionError.timedOut
+            }
+            do {
+                guard let result = try await group.next() else {
+                    throw ConnectionError.closed
+                }
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+
+    private func receiveExactlyWithoutTimeout(_ count: Int) async throws -> Data {
         var result = Data()
         result.reserveCapacity(count)
         while result.count < count {
             let remaining = count - result.count
-            let chunk: Data = try await withCheckedThrowingContinuation { continuation in
-                connection.receive(
-                    minimumIncompleteLength: 1,
-                    maximumLength: remaining
-                ) { content, _, isComplete, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else if let content, !content.isEmpty {
-                        continuation.resume(returning: content)
-                    } else if isComplete {
-                        continuation.resume(throwing: ConnectionError.closed)
-                    } else {
-                        continuation.resume(throwing: ConnectionError.closed)
+            let chunk: Data = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    connection.receive(
+                        minimumIncompleteLength: 1,
+                        maximumLength: remaining
+                    ) { content, _, isComplete, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else if let content, !content.isEmpty {
+                            continuation.resume(returning: content)
+                        } else if isComplete {
+                            continuation.resume(throwing: ConnectionError.closed)
+                        } else {
+                            continuation.resume(throwing: ConnectionError.closed)
+                        }
                     }
                 }
+            } onCancel: {
+                self.close()
             }
             guard chunk.count <= remaining else {
                 close()
