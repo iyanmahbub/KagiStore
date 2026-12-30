@@ -29,6 +29,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
     private let queue: DispatchQueue
     private let lock = NSLock()
     private var isReady = false
+    private var isStarted = false
     private var isClosed = false
 
     public init(
@@ -53,10 +54,11 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
             throw ConnectionError.invalidTimeout
         }
         lock.lock()
-        guard !isClosed, !isReady else {
+        guard !isClosed, !isStarted else {
             lock.unlock()
             throw ConnectionError.notConnected
         }
+        isStarted = true
         lock.unlock()
 
         connection.start(queue: queue)
@@ -161,13 +163,16 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
                 }
                 switch state {
                 case .ready:
+                    self.connection.stateUpdateHandler = nil
                     self.lock.lock()
                     self.isReady = true
                     self.lock.unlock()
                     continuation.resume()
                 case .failed(let error):
+                    self.connection.stateUpdateHandler = nil
                     continuation.resume(throwing: error)
                 case .cancelled:
+                    self.connection.stateUpdateHandler = nil
                     continuation.resume(throwing: ConnectionError.closed)
                 default:
                     break
