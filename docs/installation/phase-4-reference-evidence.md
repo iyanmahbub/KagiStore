@@ -401,3 +401,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Packet-flow reads now observe task cancellation, close the packet interface, clear bounded pending buffers and resume the suspended read continuation with CancellationError. Provider startup/shutdown cancellation can therefore unwind a blocked NEPacketTunnelFlow read rather than waiting indefinitely for another packet.
 
 - Provider shutdown now awaits the cancelled startup task before reporting the tunnel stopped. Cancellation also propagates through the authenticated CDTunnel lifecycle and QUIC listener negotiation, and the packet-flow read continuation is resumed on cancellation so a startup blocked waiting for an IPv6 packet can unwind.
+
+- Bootstrap failure cleanup now covers Pair-Verify failures and QUIC packet-route construction failures as well as later CDTunnel/RSD failures. The provider-owned packet interface is closed on every failed bootstrap path, preventing an unconsumed packet-flow read from surviving a rejected connection attempt.
