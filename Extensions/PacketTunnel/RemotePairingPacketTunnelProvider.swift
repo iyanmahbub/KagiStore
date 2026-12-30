@@ -18,6 +18,11 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         init(_ handler: @escaping (Error?) -> Void) { self.handler = handler }
     }
 
+    private final class StopCompletionBox: @unchecked Sendable {
+        let handler: () -> Void
+        init(_ handler: @escaping () -> Void) { self.handler = handler }
+    }
+
     private final class MessageCompletionBox: @unchecked Sendable {
         let handler: (Data?) -> Void
         init(_ handler: @escaping (Data?) -> Void) { self.handler = handler }
@@ -114,9 +119,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         startInProgress = false
         stateLock.unlock()
         pendingStart?.cancel()
-        Task {
+        let completion = StopCompletionBox(completionHandler)
+        Task { [completion] in
             await session?.close()
-            completionHandler()
+            completion.handler()
         }
     }
 
