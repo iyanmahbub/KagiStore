@@ -336,3 +336,5 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 
 
 Apple's current Xcode guidance explicitly requires enabling the Network Extensions capability on the containing app target; the provider extension also needs the matching signed provider entitlement. The project now declares packet-tunnel-provider in both targets, but only Apple-issued provisioning profiles can establish whether the team is authorized to use it.
+
+- Trust revocation and credential deletion now stop the Packet Tunnel first and remove the extension-shared trust pin or staged pairing record. Deleting an imported RemotePairing record no longer leaves an extension-only copy usable; the app-side trust pin is retained only when the user deleted the pairing record rather than explicitly revoking peer trust.
