@@ -19,7 +19,7 @@ public actor InstallPipeline {
     /// Delivery stage: hands a signed package to the channel and returns a
     /// channel receipt when an externally observable result exists.
     public typealias Deliverer = @Sendable (
-        URL, InstallRequest.Channel, @Sendable (Double, String?) -> Void
+        URL, InstallRequest, UUID, @Sendable (Double, String?) -> Void
     ) async throws -> InstallDeliveryResult?
     /// App-specific admission check run before identity lookup or signing.
     public typealias DeliveryPreflight = @Sendable (InstallRequest) async throws -> Void
@@ -99,7 +99,10 @@ public actor InstallPipeline {
 
     /// Runs the pipeline to completion, reporting stage transitions.
     /// Throws `InstallFailure` when a stage cannot proceed.
-    public func run(_ request: InstallRequest) async throws -> SigningResult {
+    public func run(
+        _ request: InstallRequest,
+        operationID: UUID = UUID()
+    ) async throws -> SigningResult {
         let policySnapshot = request.signingPolicy
             ?? signingPolicyStore?.snapshot()
             ?? SigningPolicySnapshot(configuration: signingConfiguration)
@@ -326,7 +329,7 @@ public actor InstallPipeline {
         let deliveryResult: InstallDeliveryResult?
         do {
             let deliveryProgressHandler = progressHandler
-            deliveryResult = try await deliver(signedURL, request.channel) { fraction, stage in
+            deliveryResult = try await deliver(signedURL, request, operationID) { fraction, stage in
                 deliveryProgressHandler?(InstallProgress(
                     stage: .delivering,
                     fraction: InstallProgress.fraction(
@@ -467,7 +470,7 @@ public actor InstallPipeline {
 
     /// Default delivery routes packages to the workspace for the channel's
     /// own handler; the app-level composition supplies real delivery.
-    public static let defaultDeliver: Deliverer = { url, channel, _ in
+    public static let defaultDeliver: Deliverer = { url, request, _, _ in
         switch channel {
         case .export:
             // Export is complete once the file exists where the caller can
