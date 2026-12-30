@@ -35,6 +35,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         case malformedReset
         case malformedPriority
         case malformedHeaders
+        case headerBlockTooLarge
         case malformedData
         case peerGoAway(lastStreamIdentifier: UInt32, errorCode: UInt32)
     }
@@ -58,6 +59,9 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     public private(set) var pendingPingReplies: [Data] = []
     public private(set) var pendingSettingsReplies = 0
     public private(set) var lastPeerStreamIdentifier: UInt32 = 0
+
+    public static let maximumHeaderBlockByteCount = 1 * 1_024 * 1_024
+    public static let maximumCompletedHeaderBlockCount = 32
     public private(set) var pendingHeaderBlockStreamIdentifier: UInt32?
     public private(set) var completedHeaderBlocks: [RemoteXPCHTTP2HeaderBlock] = []
 
@@ -320,8 +324,14 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         try streams.receiveHeaders(
             on: frame.streamIdentifier, endStream: frame.flags & 0x1 != 0)
         let fragment = Data(frame.payload[offset..<(frame.payload.count - padding)])
+        guard fragment.count <= Self.maximumHeaderBlockByteCount else {
+            throw ConnectionError.headerBlockTooLarge
+        }
         let endsStream = frame.flags & 0x1 != 0
         if frame.flags & 0x4 != 0 {
+            guard completedHeaderBlocks.count < Self.maximumCompletedHeaderBlockCount else {
+                throw ConnectionError.headerBlockTooLarge
+            }
             completedHeaderBlocks.append(
                 RemoteXPCHTTP2HeaderBlock(
                     streamIdentifier: frame.streamIdentifier,
@@ -344,11 +354,14 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         else {
             throw ConnectionError.malformedHeaders
         }
-        guard frame.payload.count <= 16_777_215 - pendingHeaderBlock.count else {
-            throw ConnectionError.malformedHeaders
+        guard frame.payload.count <= Self.maximumHeaderBlockByteCount - pendingHeaderBlock.count else {
+            throw ConnectionError.headerBlockTooLarge
         }
         pendingHeaderBlock.append(frame.payload)
         if frame.flags & 0x4 != 0 {
+            guard completedHeaderBlocks.count < Self.maximumCompletedHeaderBlockCount else {
+                throw ConnectionError.headerBlockTooLarge
+            }
             completedHeaderBlocks.append(
                 RemoteXPCHTTP2HeaderBlock(
                     streamIdentifier: frame.streamIdentifier,
