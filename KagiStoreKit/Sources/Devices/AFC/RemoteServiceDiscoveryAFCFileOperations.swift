@@ -34,6 +34,7 @@ public enum RemoteServiceDiscoveryAFCFileOperations {
             .connectLockdownService(using: servicePlan, escrowBag: escrowBag)
         defer { stream.close() }
 
+        try await servicePlan.validateRoute()
         let request = AFCPacket(
             packetNumber: 0,
             operation: AFCPacketOperation.removePath.rawValue,
@@ -54,6 +55,7 @@ public enum RemoteServiceDiscoveryAFCFileOperations {
             let status = AFCPacketCodec.uint64(in: response.payload)
         else { throw OperationError.malformedResponse }
         guard status == 0 else { throw OperationError.deviceRejected(status) }
+        try await servicePlan.validateRoute()
     }
 }
 #endif
