@@ -49,9 +49,10 @@ public extension CredentialVault {
 /// device through backups or migrations.
 public final class KeychainVault: CredentialVault, @unchecked Sendable {
     private let service: String
+    private let accessGroup: String?
     private let queue = DispatchQueue(label: "kagistore.vault")
 
-    public init(service: String? = nil) {
+    public init(service: String? = nil, accessGroup: String? = nil) {
         let bundleIdentifier =
             BrandingConfiguration.bundleIdentifier
             ?? Bundle.main.bundleIdentifier
@@ -60,6 +61,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
             service
             ?? BrandingConfiguration.credentialServiceIdentifier
             ?? "\(bundleIdentifier).credentials"
+        self.accessGroup = accessGroup
     }
 
     public func store(_ secret: Data, forKey key: String) throws {
@@ -70,6 +72,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
                     kSecAttrService as String: service,
                     kSecAttrAccount as String: key,
                 ]
+                if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
                 var update = [String: Any]()
                 update[kSecValueData as String] = secret
                 let updateStatus = SecItemUpdate(
@@ -102,6 +105,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
                     kSecReturnData as String: true,
                     kSecMatchLimit as String: kSecMatchLimitOne,
                 ]
+                if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
                 var result: CFTypeRef?
                 let status = SecItemCopyMatching(query as CFDictionary, &result)
                 if status == errSecItemNotFound {
@@ -125,6 +129,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
                     kSecAttrService as String: service,
                     kSecAttrAccount as String: key,
                 ]
+                if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
                 let status = SecItemDelete(query as CFDictionary)
                 guard status == errSecSuccess || status == errSecItemNotFound else {
                     throw VaultError.accessDenied
