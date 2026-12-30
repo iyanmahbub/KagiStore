@@ -352,6 +352,11 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         completedDataFrames.removeAll { $0.streamIdentifier == frame.streamIdentifier }
         queuedDataByteCount -= removedBytes
         completedHeaderBlocks.removeAll { $0.streamIdentifier == frame.streamIdentifier }
+        if pendingHeaderBlockStreamIdentifier == frame.streamIdentifier {
+            pendingHeaderBlockStreamIdentifier = nil
+            pendingHeaderBlock.removeAll(keepingCapacity: false)
+            pendingHeaderBlockEndsStream = false
+        }
     }
 
     private func receivePriority(_ frame: RemoteXPCHTTP2Frame) throws {
