@@ -55,7 +55,8 @@ public struct RemoteXPCHTTP2StreamState: Sendable, Equatable {
         on identifier: UInt32,
         endStream: Bool
     ) throws {
-        guard identifier > 0, identifier & 1 == 1,
+        guard identifier > 0, identifier <= 0x7fff_ffff,
+            identifier & 1 == 1,
             identifier > highestClientStreamIdentifier
         else {
             throw StreamError.invalidClientStreamIdentifier
