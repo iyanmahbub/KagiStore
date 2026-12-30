@@ -241,7 +241,23 @@ public enum RemoteServiceDiscoveryNetworkClient {
     public static let defaultRSDPort: UInt16 = 58_783
     public static let handshakeTimeout: Duration = .seconds(10)
 
+    /// Opens RSD only with authority minted by an activated packet-route lifecycle.
     public static func connect(
+        using authorization: RemoteServiceDiscoveryRouteAuthorization,
+        peerIdentifier: UUID,
+        timeout: TimeInterval = 12
+    ) async throws -> RemoteServiceDiscoveryNetworkSession {
+        try await connect(
+            endpoint: authorization.endpoint,
+            peerIdentifier: peerIdentifier,
+            expectedDeviceUDID: authorization.expectedDeviceUDID,
+            timeout: timeout
+        )
+    }
+
+    /// Internal transport entry point. External callers must use the opaque
+    /// route authorization so a raw endpoint cannot bypass packet-route gating.
+    static func connect(
         endpoint: RemoteServiceDiscoveryEndpoint,
         peerIdentifier: UUID,
         expectedDeviceUDID: String,
