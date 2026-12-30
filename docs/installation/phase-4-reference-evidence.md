@@ -351,3 +351,12 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Added receipt-validation XCTest cases for valid, empty-device, digest-mismatch, and wrong-channel direct-install receipts. XCTest remains unexecuted.
 - Runtime gates remain: the Network Extension packet-tunnel-provider entitlement and App Group must be present in the signed provisioning profiles. Apple's current documentation says the entitlement is required and the App Group must be registered for the app/team. The source tree cannot establish whether the user's free Developer Program team can obtain either capability; no entitlement availability is assumed.
 - Still pending: progress streaming from InstallationProxy into queue rows, cancellation propagation all the way into the provider's active installation operation, interrupted-transfer recovery semantics, extension entitlement/App Group provisioning confirmation, XcodeGen/build/XCTest and physical-device validation. No build or tests were run.
+
+
+## Phase 4 follow-up — InstallationProxy progress and cancellation
+
+- Provider installation is now a request-correlated operation rather than a long blocking IPC call. The host receives an operation ID, then polls bounded status messages while the extension performs InstallationProxy work.
+- The provider reports validated percentage progress (only finite values in the 0–100 range); the host normalizes it to 0–1 and forwards it through the InstallPipeline delivery progress callback into the existing serialized queue and Downloads activity rows.
+- The provider accepts cancellation for the matching operation ID. Cancelling the host install task stops the Packet Tunnel; provider shutdown cancels the active InstallationProxy task and closes the authenticated RSD/CDTunnel session. Staged IPA cleanup occurs on provider completion/cancellation and on the host transfer scope exit.
+- Only a terminal provider state of installed becomes a deviceInstalled receipt. Failed, cancelled, unknown, or stale operation IDs never become success.
+- Added IPC serialization assertions for operation IDs and progress metadata. No Xcode build, XCTest, CI, or hardware validation was run.
