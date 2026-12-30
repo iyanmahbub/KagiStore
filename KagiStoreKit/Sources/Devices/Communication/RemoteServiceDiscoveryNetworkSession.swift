@@ -235,7 +235,16 @@ public final class RemoteServiceDiscoveryNetworkSession: @unchecked Sendable {
         )
     }
 
+    /// Closes the RSD control socket without changing route ownership.
     public func close() { stream.close() }
+
+    /// Revokes the owning CDTunnel/QUIC packet route as part of provider
+    /// teardown. This is separate from close() so synchronous failure cleanup
+    /// can still close the socket without pretending async route shutdown ran.
+    public func closeAuthenticatedRoute() async {
+        await routeAuthorization?.close()
+    }
+
     deinit { stream.close() }
 }
 
