@@ -205,38 +205,41 @@ final class RemotePairingPacketTunnelController {
 
         do {
             try await withTaskCancellationHandler {
-            let deadline = Date().addingTimeInterval(900)
-            while Date() < deadline {
-                try Task.checkCancellation()
-                let status = try await Self.send(
-                    RemotePairingProviderRequest(
-                        operation: .installStatus,
-                        operationID: operationID
-                    ),
-                    through: session
-                )
-                if let fraction = status.progressFraction {
-                    progress?(min(max(fraction, 0), 1), status.progressStage)
-                }
-                switch status.state {
-                case "installed":
-                    progress?(1, "Complete")
-                    return
-                case "failed":
-                    throw NSError(
-                        domain: "KagiStore.RemotePairingProvider",
-                        code: 5,
-                        userInfo: [NSLocalizedDescriptionKey: status.message ?? "InstallationProxy failed."]
+                let deadline = Date().addingTimeInterval(900)
+                while Date() < deadline {
+                    try Task.checkCancellation()
+                    let status = try await Self.send(
+                        RemotePairingProviderRequest(
+                            operation: .installStatus,
+                            operationID: operationID
+                        ),
+                        through: session
                     )
-                case "cancelled", "cancelling":
-                    throw CancellationError()
-                case "installing":
-                    try await Task.sleep(for: .milliseconds(500))
-                default:
-                    throw ControllerError.providerUnavailable
+                    if let fraction = status.progressFraction {
+                        progress?(min(max(fraction, 0), 1), status.progressStage)
+                    }
+                    switch status.state {
+                    case "installed":
+                        progress?(1, "Complete")
+                        return
+                    case "failed":
+                        throw NSError(
+                            domain: "KagiStore.RemotePairingProvider",
+                            code: 5,
+                            userInfo: [
+                                NSLocalizedDescriptionKey:
+                                    status.message ?? "InstallationProxy failed."
+                            ]
+                        )
+                    case "cancelled", "cancelling":
+                        throw CancellationError()
+                    case "installing":
+                        try await Task.sleep(for: .milliseconds(500))
+                    default:
+                        throw ControllerError.providerUnavailable
+                    }
                 }
-            }
-            throw ControllerError.connectionTimedOut
+                throw ControllerError.connectionTimedOut
             } onCancel: {
                 Task { @MainActor in
                     await RemotePairingPacketTunnelController()
