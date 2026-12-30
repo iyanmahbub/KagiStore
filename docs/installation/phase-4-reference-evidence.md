@@ -297,3 +297,13 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - A provider target cannot be represented as operational merely by adding Swift source: it must be correctly embedded, signed with the matching Network Extension entitlement, configured through the app's VPN manager flow, and supplied a real `NEPacketTunnelFlow`. The current free-Developer-Program setup is not evidence that Apple has granted that managed capability. No entitlement was fabricated and no app target was given an unsupported entitlement.
 - The app's current Devices screen also does not invoke `RemotePairingDeviceSessionBootstrap.openLink`; the bootstrap is a library capability, not yet a user-facing connection flow. Therefore direct paired-device install remains unavailable in the shipped app until the provider target, entitlement, shared credential/session handoff, and app UI orchestration are implemented and signed.
 - Validation is source-level only. No Xcode build, XCTest, CI run, or physical-device test was performed.
+
+
+## Phase 4 follow-up — user-confirmed peer trust workflow
+
+- Added a Pairing UI flow for a discovered RemotePairing service to create a peer trust pin. The service advertisement remains an untrusted locator; it is never used as the source of peer key material.
+- The user must select an imported RemotePairing record that carries a device identifier, provide the device UDID, peer identifier, and 32-byte Ed25519 public key obtained through an independent trusted channel, calculate the SHA-256 fingerprint, and type the complete fingerprint before the pin is saved to the device-only Keychain.
+- Saving is rejected unless the typed fingerprint matches the public key and the entered UDID matches the selected pairing record. The UI does not initiate Pair-Verify or claim that the peer is currently connected.
+- Hardened stored-pin validation to reject NUL characters in peer identifiers as well as device identifiers.
+- Updated pairing guidance to describe the current library implementation and the still-missing signed Packet Tunnel Provider/app connection integration, rather than incorrectly stating that no authenticated transport components exist.
+- Direct install remains fail-closed. The trust UI is now present, but there is no Packet Tunnel Provider target/entitlement or app-managed packet-flow handoff. This work does not claim live device installation.
