@@ -223,6 +223,12 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 else {
                     throw ProviderError.invalidConfiguration
                 }
+                guard await installOperation.canInstall() else {
+                    throw ProviderError.recoveryJournalUnavailable
+                }
+                guard !(await installOperation.isBusy()) else {
+                    throw ProviderError.duplicateStart
+                }
                 guard await installOperation.cleanupInterruptedStaging(using: session) else {
                     throw ProviderError.staleStagingCleanupFailed
                 }
