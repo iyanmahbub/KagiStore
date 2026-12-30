@@ -96,7 +96,12 @@ actor ProviderInstallOperation {
         packageURL: URL,
         bundleIdentifier: String?
     ) throws -> Bool {
-        guard state != "installing", state != "cancelling" else { return false }
+        // An interrupted operation is not a safe predecessor for a new
+        // install, even when no remote staging path was recorded: the device
+        // may already have accepted InstallationProxy's Install command.
+        // Only a fresh/known terminal state may be replaced in the journal.
+        guard ["idle", "installed", "failed", "cancelled", "abandoned"].contains(state)
+        else { return false }
         guard journalIsValid, let journal else {
             throw OperationError.recoveryJournalUnavailable
         }
@@ -231,6 +236,7 @@ actor ProviderInstallOperation {
 
     func canInstall() -> Bool {
         journal != nil && journalIsValid
+            && ["idle", "installed", "failed", "cancelled", "abandoned"].contains(state)
     }
 
     func isBusy() -> Bool {
