@@ -18,6 +18,9 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         case cancelInstall
         case resolveInterruptedInstall
         case uninstallApplication
+        case listProvisioningProfiles
+        case installProvisioningProfile
+        case removeProvisioningProfile
     }
 
     public let version: Int
@@ -29,6 +32,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
     public let pageOffset: Int?
     public let pageLimit: Int?
     public let operationID: UUID?
+    public let profileIdentifier: String?
 
     public init(
         operation: Operation,
@@ -38,7 +42,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         bundleIdentifier: String? = nil,
         pageOffset: Int? = nil,
         pageLimit: Int? = nil,
-        operationID: UUID? = nil
+        operationID: UUID? = nil,
+        profileIdentifier: String? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -49,6 +54,33 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         self.pageOffset = pageOffset
         self.pageLimit = pageLimit
         self.operationID = operationID
+        self.profileIdentifier = profileIdentifier
+    }
+}
+
+/// Metadata only. Profile bytes remain in the protected App Group transfer
+/// directory and are never serialized through provider IPC.
+public struct RemotePairingProvisioningProfileSummary: Codable, Sendable, Identifiable {
+    public let uuid: String
+    public let name: String
+    public let teamName: String?
+    public let expirationDate: Date
+    public let signatureVerified: Bool
+
+    public var id: String { uuid }
+
+    public init(
+        uuid: String,
+        name: String,
+        teamName: String?,
+        expirationDate: Date,
+        signatureVerified: Bool
+    ) {
+        self.uuid = uuid
+        self.name = String(name.prefix(160))
+        self.teamName = teamName.map { String($0.prefix(120)) }
+        self.expirationDate = expirationDate
+        self.signatureVerified = signatureVerified
     }
 }
 
@@ -59,6 +91,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
     public let state: String
     public let message: String?
     public let apps: [DeviceAppRecord]?
+    public let provisioningProfiles: [RemotePairingProvisioningProfileSummary]?
     public let totalCount: Int?
     public let nextOffset: Int?
     public let isComplete: Bool?
@@ -78,6 +111,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         state: String,
         message: String? = nil,
         apps: [DeviceAppRecord]? = nil,
+        provisioningProfiles: [RemotePairingProvisioningProfileSummary]? = nil,
         totalCount: Int? = nil,
         nextOffset: Int? = nil,
         isComplete: Bool? = nil,
@@ -91,6 +125,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         self.state = state
         self.message = message.map { String($0.prefix(512)) }
         self.apps = apps
+        self.provisioningProfiles = provisioningProfiles
         self.totalCount = totalCount
         self.nextOffset = nextOffset
         self.isComplete = isComplete
