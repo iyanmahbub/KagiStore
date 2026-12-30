@@ -239,6 +239,21 @@ final class RemotePairingPacketTunnelController {
         return response.state
     }
 
+    func providerCapabilities() async throws -> DeviceLinkCapabilities {
+        let manager = try await activeManager()
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        let response = try await Self.send(
+            RemotePairingProviderRequest(operation: .status),
+            through: session
+        )
+        guard response.succeeded, response.state == "connected" else {
+            throw ControllerError.providerUnavailable
+        }
+        return DeviceLinkCapabilities(rawValue: response.capabilitiesRawValue ?? 0)
+    }
+
     func installedApps(deviceUDID: String) async -> DeviceAppListing {
         do {
             let manager = try await activeManager()
