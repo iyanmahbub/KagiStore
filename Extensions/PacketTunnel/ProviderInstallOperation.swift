@@ -79,7 +79,8 @@ actor ProviderInstallOperation {
     func start(
         id: UUID,
         session: RemoteServiceDiscoveryDeviceSession,
-        packageURL: URL
+        packageURL: URL,
+        bundleIdentifier: String?
     ) throws -> Bool {
         guard state != "installing", state != "cancelling" else { return false }
         guard journalIsValid, let journal else {
@@ -89,7 +90,8 @@ actor ProviderInstallOperation {
             operationID: id,
             deviceUDID: session.deviceUDID,
             stagedFileName: packageURL.lastPathComponent,
-            artifactSHA256: try Self.digest(of: packageURL))
+            artifactSHA256: try Self.digest(of: packageURL),
+            bundleIdentifier: bundleIdentifier)
         try journal.save(entry)
         operationID = id
         deviceUDID = session.deviceUDID
