@@ -170,21 +170,59 @@ final class RemotePairingPacketTunnelController {
             else {
                 return .unavailable(.unauthenticated, deviceUDID: deviceUDID, at: Date())
             }
-            let response = try await Self.send(
-                RemotePairingProviderRequest(operation: .listInstalledApps),
-                through: session
-            )
-            guard response.succeeded, response.state == "listed",
-                let apps = response.apps
-            else {
-                return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+
+            var allApps: [DeviceAppRecord] = []
+            var expectedTotal: Int?
+            var offset = 0
+            let pageLimit = 50
+            while true {
+                let request = RemotePairingProviderRequest(
+                    operation: .listInstalledApps,
+                    pageOffset: offset,
+                    pageLimit: pageLimit
+                )
+                let response = try await Self.send(request, through: session)
+                guard response.succeeded, response.state == "listed",
+                    let rows = response.apps,
+                    let total = response.totalCount, total >= 0, total <= 10_000,
+                    let complete = response.isComplete
+                else {
+                    return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                }
+                if let expectedTotal, expectedTotal != total {
+                    return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                }
+                expectedTotal = total
+                guard rows.count <= pageLimit,
+                    rows.count <= total - min(offset, total)
+                else {
+                    return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                }
+                allApps.append(contentsOf: rows)
+                guard allApps.count <= total else {
+                    return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                }
+                if complete {
+                    guard response.nextOffset == nil, allApps.count == total else {
+                        return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                    }
+                    break
+                }
+                guard let next = response.nextOffset,
+                    next == offset + rows.count, next > offset,
+                    allApps.count < total
+                else {
+                    return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+                }
+                offset = next
             }
+
             let page = DeviceListingPage(
                 provenance: DeviceListingProvenance(
                     deviceUDID: deviceUDID,
                     completeness: .complete
                 ),
-                apps: apps
+                apps: allApps
             )
             return .listed(page)
         } catch {
