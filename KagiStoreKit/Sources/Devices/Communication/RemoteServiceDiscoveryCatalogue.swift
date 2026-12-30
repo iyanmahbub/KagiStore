@@ -228,7 +228,7 @@ public struct RemoteServiceDiscoveryCatalogue: Sendable, Equatable {
             return result
         case .dictionary(let values):
             return jsonCompatibleObject(values)
-        case .data:
+        case .data, .fileTransfer:
             return nil
         }
     }
