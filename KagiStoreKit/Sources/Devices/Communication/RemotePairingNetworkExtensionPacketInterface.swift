@@ -210,7 +210,8 @@ public enum RemotePairingNetworkExtensionSettings {
         var sawZero = false
         for byte in bytes {
             for bit in stride(from: 7, through: 0, by: -1) {
-                let isSet = (byte & (1 << bit)) != 0
+                let bitMask = UInt8(1) << bit
+                let isSet = (byte & bitMask) != 0
                 if sawZero && isSet { return false }
                 if !isSet { sawZero = true }
             }
