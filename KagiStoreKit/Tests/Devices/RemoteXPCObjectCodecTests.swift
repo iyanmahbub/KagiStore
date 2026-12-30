@@ -54,6 +54,12 @@ final class RemoteXPCObjectCodecTests: XCTestCase {
         XCTAssertEqual(decoded.value, value)
     }
 
+    func testFileTransferDescriptorRoundTripsTransferIdentifierAndSize() throws {
+        let descriptor = RemoteXPCValue.fileTransfer(identifier: 5, byteCount: 12_345)
+        let encoded = try RemoteXPCObjectCodec.encode(descriptor)
+        XCTAssertEqual(try RemoteXPCObjectCodec.decode(encoded), descriptor)
+    }
+
     func testDictionaryEncodingIsDeterministic() throws {
         let first = RemoteXPCValue.dictionary(["z": .uint64(1), "a": .string("one")])
         let second = RemoteXPCValue.dictionary(["a": .string("one"), "z": .uint64(1)])
