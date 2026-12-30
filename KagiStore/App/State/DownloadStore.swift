@@ -453,14 +453,17 @@ final class DownloadStore: ObservableObject {
             guard confirmed else { return false }
 
             var item = items[index]
-            item.installOperation = InstallOperation(
+            var recoveredOperation = InstallOperation(
                 id: operationID,
                 title: item.title,
                 bundleIdentifier: bundleIdentifier,
                 deviceUDID: deviceUDID,
                 route: InstallRequest.Channel.tunnel.rawValue,
-                state: .deviceReported,
-                evidence: evidence)
+                state: .awaitingDeviceEvidence)
+            guard recoveredOperation.recordDeviceReport(
+                bundleIdentifier: bundleIdentifier, version: version)
+            else { return false }
+            item.installOperation = recoveredOperation
             item.completionNotice =
                 "InstallationProxy completed and the live device app listing reports \(bundleIdentifier) \(version)."
             items[index] = item
@@ -486,17 +489,19 @@ final class DownloadStore: ObservableObject {
             let bundleIdentifier = snapshot.bundleIdentifier,
             let version = snapshot.deviceReportedVersion
         else { return nil }
-        return InstallOperation(
+        var operation = InstallOperation(
             id: id,
             title: record.title,
             bundleIdentifier: bundleIdentifier,
             deviceUDID: snapshot.deviceUDID,
             route: snapshot.route,
             startedAt: snapshot.startedAt,
-            state: .deviceReported,
-            evidence: .deviceReported(
-                bundleIdentifier: bundleIdentifier, version: version),
+            state: .awaitingDeviceEvidence,
             attempts: max(1, snapshot.recoveryAttempts))
+        guard operation.recordDeviceReport(
+            bundleIdentifier: bundleIdentifier, version: version)
+        else { return nil }
+        return operation
     }
 
     /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
