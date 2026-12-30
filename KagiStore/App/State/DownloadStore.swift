@@ -412,6 +412,10 @@ final class DownloadStore: ObservableObject {
         if insertedRecoveredRow { persistHistory() }
     }
 
+    func hasCompletedInstallHistory(operationID: UUID) -> Bool {
+        completedHistoryIDs.contains(operationID)
+    }
+
     /// Commits an interrupted install as completed only after the live
     /// provider journal and a fresh device app listing agree on target + bundle.
     func confirmRecoveredDeviceInstall(
