@@ -13,6 +13,13 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         XCTAssertEqual(try RemoteXPCHTTP2Settings.decode(frame)?.initialWindowSize, 1_048_576)
     }
 
+    func testFirstPeerFrameMustBeSettings() {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        XCTAssertThrowsError(
+            try machine.receive(RemoteXPCHTTP2Frame(
+                type: 0x6, flags: 0, streamIdentifier: 0, payload: Data(repeating: 0, count: 8))))
+    }
+
     func testPeerSettingsActivatesConnectionAndAckConsumesOutstandingSettings() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.noteLocalSettingsSent()
