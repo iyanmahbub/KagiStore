@@ -120,7 +120,7 @@ final class LibraryLifecycleTests: XCTestCase {
 extension LibraryLifecycleTests {
     func testLibraryIndexRejectsDuplicateBundleIdentifiersWithoutReplacingCurrentState() throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("library-duplicate-index-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("library-duplicate-index-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let indexURL = root.appendingPathComponent("library.json")
