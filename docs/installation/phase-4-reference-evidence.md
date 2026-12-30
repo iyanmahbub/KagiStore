@@ -64,7 +64,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 
 - Added `RemoteXPCHTTP2StreamState.swift`: client connection preface constant and client-initiated stream lifecycle tracking for request/response HEADERS, DATA, END_STREAM and RST_STREAM; enforces odd, monotonically increasing client stream IDs and peer concurrent-stream limits. Ten XCTest cases cover preface bytes, half-close/close transitions, invalid/reserved-bit IDs, response-header ordering, stream limits, remote-end enforcement and reset behavior. This state tracker does not parse HPACK or validate header blocks, CONTINUATION sequences, PUSH_PROMISE, PRIORITY, GOAWAY or the full RFC connection state machine. Tests are authored but not run.
 
-- Added `RemoteXPCHTTP2FlowControl.swift`: bounded connection and per-stream send/receive windows, peer INITIAL_WINDOW_SIZE delta application, peer MAX_FRAME_SIZE tracking, validated WINDOW_UPDATE accounting, explicit receive-credit replenishment, and closed-stream/overflow rejection. Seven regression cases cover stream registration, SETTINGS deltas, negative windows and recovery, dual-window enforcement, receive-credit replenishment, overflow/closed streams, and frame-size tracking. This remains a flow-control state component, not a complete HTTP/2 implementation: HPACK, HEADERS/CONTINUATION processing, stream lifecycle transitions, SETTINGS ACK orchestration, connection preface, and RemoteXPC object serialization are still outstanding. Tests are authored but not run.
+- Added `RemoteXPCHTTP2FlowControl.swift`: bounded connection and per-stream send/receive windows, peer INITIAL_WINDOW_SIZE delta application, peer MAX_FRAME_SIZE tracking, validated WINDOW_UPDATE accounting, explicit receive-credit replenishment, and closed-stream/overflow rejection. Seven regression cases cover stream registration, SETTINGS deltas, negative windows and recovery, dual-window enforcement, receive-credit replenishment, overflow/closed streams, and frame-size tracking. This remains a flow-control state component, not a complete HTTP/2 implementation: HPACK decoding, HEADERS/CONTINUATION reassembly, stream lifecycle transitions, SETTINGS ACK orchestration, connection-preface constants, and RemoteXPC object serialization are now present as separate protocol components. Socket-backed integration and complete RFC interoperability remain outstanding. Tests are authored but not run.
 
 - Added `RemoteXPCWireCodec.swift`: a bounded incremental HTTP/2 frame codec (9-byte frame header, stream-ID reserved-bit validation, frame-size and receive-buffer limits) plus RemoteXPC message envelope framing and XPC object header/version checks. This is a protocol foundation only; it intentionally does not claim a complete HTTP/2/HPACK or XPC implementation.
 - Added `RemoteXPCWireCodecTests.swift` covering partial reads, coalesced frames, stream-ID validation, frame limits, message round trips, malformed headers and object-version rejection. These tests are authored but have not been run.
@@ -72,9 +72,9 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 
 ## Remaining blockers — do not mark Phase 4 complete yet
 
-1. **QUIC/CDTunnel:** connect the new pinned QUIC DATAGRAM flow to the correct CDTunnel control-handshake and packet lifecycle, including timeout, cancellation, MTU and reconnect behavior. The current factory only proves QUIC TLS peer-key authentication and opens a datagram flow; it does not claim a usable IP tunnel.
+1. **QUIC/CDTunnel:** connect the new pinned QUIC DATAGRAM flow to the correct CDTunnel control-handshake and packet lifecycle, including timeout, cancellation, MTU and reconnect behavior. The current factory only proves QUIC TLS peer-key authentication and opens a datagram flow; the CDTunnel handshake and packet lifecycle are not connected into a usable IP tunnel.
 2. **VPN provider:** add and sign a Packet Tunnel Provider only if the required Network Extension entitlement is actually available. The current project.yml has no Packet Tunnel Provider target; the current free developer setup cannot be assumed to have the entitlement.
-3. **RSD/RemoteXPC:** finish HPACK, HTTP/2 stream/SETTINGS/window management, XPC object serialization, handshake UUID/session negotiation, authenticated service opening and peer/service identity validation. The new frame codec is not yet a network client.
+3. **RSD/RemoteXPC:** connect the implemented HPACK, HTTP/2 frame/stream/SETTINGS/window, RemoteXPC object and handshake components into a socket-backed client; finish request encoding, response correlation, authenticated service opening and peer/service identity validation. The new frame codec is not yet a network client.
 4. **AFC/InstallationProxy/Misagent:** implement concrete service channels, staged package transfer, install operation status/cancellation, profile operations and post-install reconciliation.
 5. **Device-to-device:** wire discovery → authenticated peer verification → tunnel → RSD → service authorization → install → result verification. No step may infer trust from discovery metadata.
 6. **LiveContainer verification:** run the new handoff on supported LiveContainer v1/v2/v3 builds, confirm the exact install URL contract and guest-app result, and verify callback/recovery behavior. KagiStore currently records only that iOS opened the container URL; it does not claim the guest app was installed.
@@ -101,7 +101,7 @@ The following public protocol references were consulted to cross-check the obser
 These references establish protocol observations, not Apple-supported public API contracts. Compatibility with future iOS releases and live device behavior remains unverified.
 
 
-## HPACK completion within the RSD protocol layer
+## RSD protocol-layer follow-up — HPACK and HTTP/2 response bodies
 
 - Added a bounded HPACK decoder with the RFC 7541 static table, per-connection dynamic table, incremental indexing, never-indexed and non-indexed literals, table-size updates, and strict header/string/count limits.
 - Implemented RFC 7541 Appendix B Huffman decoding using the published protocol code table. The decoder rejects the EOS symbol, invalid code paths, non-EOS padding, and padding longer than seven bits; decoded output remains bounded.
@@ -109,3 +109,12 @@ These references establish protocol observations, not Apple-supported public API
 - Added XCTest cases for RFC Huffman vectors, EOS/padding rejection, dynamic-table behavior, bounds, and connection fail-closed behavior.
 
 **Remaining boundary:** this is the compression layer only. It does not provide a socket-backed HTTP/2 client, complete request/response header semantics, TLS/RSD peer authentication, or an authenticated service channel. XCTest and Swift compilation have not been run in this environment.
+
+
+## Additional HTTP/2 response validation and DATA buffering
+
+- Added strict response-header semantics after HPACK decoding: lowercase token names, pseudo-header ordering and uniqueness, required three-digit `:status`, forbidden connection-specific headers, `TE: trailers` validation, consistent duplicate content lengths, and bounded field count/aggregate bytes.
+- Added a bounded per-stream DATA body collector. It accepts fragmented and zero-length DATA payloads, enforces configured maximum body size and declared Content-Length, rejects overrun/mismatch, and exposes a body only after END_STREAM.
+- Added focused XCTest coverage for header semantics, malformed pseudo-headers, content-length conflicts, body fragmentation, size limits and premature reads.
+
+**Still not an end-to-end transport:** these are reusable protocol components. The DATA collector is not connected to a socket-backed session or the RemoteXPC file-transfer registry, and it is not an AFC file-transfer implementation. No concrete AFC, InstallationProxy or Misagent service channel has been connected.
