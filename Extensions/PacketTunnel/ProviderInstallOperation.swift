@@ -29,33 +29,50 @@ actor ProviderInstallOperation {
     private var message: String?
     private var progressStage: String?
     private var remoteStagingPath: String?
+    private var deviceUDID: String?
     private var task: Task<Void, Never>?
     private let journal: RemotePairingInstallRecoveryJournal?
     private var journalIsValid = true
 
     init(journal: RemotePairingInstallRecoveryJournal? = RemotePairingInstallRecoveryJournal()) {
         self.journal = journal
-        if let journal {
-            do {
-                if let entry = try journal.load() {
+    }
+
+    func restore(for session: RemoteServiceDiscoveryDeviceSession) {
+        guard let journal else {
+            journalIsValid = false
+            return
+        }
+        do {
+            guard let entry = try journal.load(deviceUDID: session.deviceUDID) else {
+                operationID = nil
+                deviceUDID = session.deviceUDID
+                state = "idle"
+                progressFraction = nil
+                progressStage = nil
+                remoteStagingPath = nil
+                message = nil
+                journalIsValid = true
+                return
+            }
             operationID = entry.operationID
+            deviceUDID = entry.deviceUDID
             state = ["installing", "cancelling"].contains(entry.state)
                 ? "interrupted" : entry.state
             progressFraction = entry.progressFraction
             progressStage = entry.progressStage
             remoteStagingPath = entry.remoteStagingPath
             message = entry.message
-                    if state == "interrupted" {
-                        var interrupted = entry
-                        interrupted.state = "interrupted"
-                        interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
-                        self.message = interrupted.message
-                        try journal.save(interrupted)
-                    }
-                }
-            } catch {
-                journalIsValid = false
+            journalIsValid = true
+            if state == "interrupted" {
+                var interrupted = entry
+                interrupted.state = "interrupted"
+                interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
+                self.message = interrupted.message
+                try journal.save(interrupted)
             }
+        } catch {
+            journalIsValid = false
         }
     }
 
@@ -75,6 +92,7 @@ actor ProviderInstallOperation {
             artifactSHA256: try Self.digest(of: packageURL))
         try journal.save(entry)
         operationID = id
+        deviceUDID = session.deviceUDID
         remoteStagingPath = nil
         state = "installing"
         progressFraction = 0
@@ -209,7 +227,8 @@ actor ProviderInstallOperation {
 
     private func persist(state: String, message: String?) {
         guard let journal, let currentID = operationID,
-            let existing = try? journal.load(),
+            let deviceUDID,
+            let existing = try? journal.load(deviceUDID: deviceUDID),
             existing.operationID == currentID
         else { return }
         var updated = existing
