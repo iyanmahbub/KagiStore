@@ -557,6 +557,7 @@ private struct PairingDetailSheet: View {
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
+    @State private var installTask: Task<Void, Never>?
     @State private var installProgress: Double?
     @State private var installProgressStage: String?
     @State private var isRefreshingApps = false
@@ -644,6 +645,11 @@ private struct PairingDetailSheet: View {
                             else { Label("Install IPA on device…", systemImage: "arrow.down.app") }
                         }
                         .disabled(isInstalling)
+                        if isInstalling {
+                            Button("Cancel installation", role: .cancel) {
+                                installTask?.cancel()
+                            }
+                        }
                     } else {
                         Text("Open Nearby RemotePairing services, verify the peer fingerprint, and connect. The provider must complete Pair-Verify, CDTunnel, QUIC and RSD before iOS reports a connected session.")
                             .font(.footnote)
@@ -714,7 +720,10 @@ private struct PairingDetailSheet: View {
             allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
-            Task { await installIPA(at: url) }
+            installTask = Task { @MainActor in
+                await installIPA(at: url)
+                installTask = nil
+            }
         }
     }
 
