@@ -198,13 +198,16 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
 public final class RemoteServiceDiscoveryNetworkSession: @unchecked Sendable {
     public let endpoint: RemoteServiceDiscoveryEndpoint
     public let catalogue: RemoteServiceDiscoveryCatalogue
+    public let deviceUDID: String
     private let stream: NetworkRemoteXPCByteStream
 
     fileprivate init(endpoint: RemoteServiceDiscoveryEndpoint,
                      catalogue: RemoteServiceDiscoveryCatalogue,
+                     deviceUDID: String,
                      stream: NetworkRemoteXPCByteStream) {
         self.endpoint = endpoint
         self.catalogue = catalogue
+        self.deviceUDID = deviceUDID
         self.stream = stream
     }
 
@@ -228,6 +231,9 @@ public enum RemoteServiceDiscoveryNetworkClient {
         case peerClosed
         case handshakeTimedOut
         case invalidHandshakeMessage
+        case invalidExpectedDeviceIdentifier
+        case missingDeviceIdentifier
+        case deviceIdentityMismatch(expected: String, actual: String)
         case invalidDataPadding
         case unsupportedPeerFrameSize(Int)
     }
@@ -238,8 +244,12 @@ public enum RemoteServiceDiscoveryNetworkClient {
     public static func connect(
         endpoint: RemoteServiceDiscoveryEndpoint,
         peerIdentifier: UUID,
+        expectedDeviceUDID: String,
         timeout: TimeInterval = 12
     ) async throws -> RemoteServiceDiscoveryNetworkSession {
+        guard !expectedDeviceUDID.isEmpty, expectedDeviceUDID.utf8.count <= 256,
+            expectedDeviceUDID == expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { throw ClientError.invalidExpectedDeviceIdentifier }
         let stream = try NetworkRemoteXPCByteStream(
             host: endpoint.host, port: endpoint.port
         )
@@ -259,13 +269,39 @@ public enum RemoteServiceDiscoveryNetworkClient {
             try await stream.send(handshake)
 
             let catalogue = try await receiveCatalogue(stream)
+            let deviceUDID = try validateDeviceIdentity(
+                catalogue: catalogue, expectedDeviceUDID: expectedDeviceUDID
+            )
             return RemoteServiceDiscoveryNetworkSession(
-                endpoint: endpoint, catalogue: catalogue, stream: stream
+                endpoint: endpoint, catalogue: catalogue,
+                deviceUDID: deviceUDID, stream: stream
             )
         } catch {
             stream.close()
             throw error
         }
+    }
+
+
+    /// Binds the RSD catalogue to the UDID from the already trusted pairing
+    /// record. Bonjour/IP/port alone are not an identity assertion.
+    public static func validateDeviceIdentity(
+        catalogue: RemoteServiceDiscoveryCatalogue,
+        expectedDeviceUDID: String
+    ) throws -> String {
+        guard !expectedDeviceUDID.isEmpty,
+            expectedDeviceUDID.utf8.count <= 256,
+            expectedDeviceUDID == expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
+        else { throw ClientError.invalidExpectedDeviceIdentifier }
+        guard let actual = catalogue.property(named: "UniqueDeviceID")?.stringValue,
+            !actual.isEmpty
+        else { throw ClientError.missingDeviceIdentifier }
+        guard actual.caseInsensitiveCompare(expectedDeviceUDID) == .orderedSame else {
+            throw ClientError.deviceIdentityMismatch(
+                expected: expectedDeviceUDID, actual: actual
+            )
+        }
+        return actual
     }
 
     private static func receivePeerSettingsAndAcknowledge(
