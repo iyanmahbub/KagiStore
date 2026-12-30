@@ -42,6 +42,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             nextOffset: 50,
             isComplete: false,
             progressFraction: 0.42,
+            progressStage: "Uploading package",
             capabilitiesRawValue: DeviceLinkCapabilities.installPackage.rawValue
         )
         let decoded = try JSONDecoder().decode(
@@ -56,6 +57,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.nextOffset, 50)
         XCTAssertEqual(decoded.isComplete, false)
         XCTAssertEqual(decoded.progressFraction, 0.42)
+        XCTAssertEqual(decoded.progressStage, "Uploading package")
         XCTAssertEqual(
             decoded.capabilitiesRawValue,
             DeviceLinkCapabilities.installPackage.rawValue)
