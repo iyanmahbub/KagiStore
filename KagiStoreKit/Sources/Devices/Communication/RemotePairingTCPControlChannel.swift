@@ -48,6 +48,7 @@ public final class RemotePairingTCPControlChannel: @unchecked Sendable {
     private var sendSequence: UInt32 = 0
     private var receiveInProgress = false
     private var encryptedStream: RemotePairingEncryptedControlStream?
+    private weak var encryptedPairVerifySession: RemotePairingPairVerifySession?
 
     public init(endpoint: NWEndpoint, queue: DispatchQueue = .global(qos: .userInitiated)) {
         connection = NWConnection(to: endpoint, using: .tcp)
@@ -219,6 +220,20 @@ public final class RemotePairingTCPControlChannel: @unchecked Sendable {
         guard pairVerifySession.state == .verified,
             let sharedSecret = pairVerifySession.authenticatedSharedSecret
         else { throw ChannelError.pairVerifyNotComplete }
+
+        lock.lock()
+        if encryptedStream != nil {
+            let sameSession = encryptedPairVerifySession === pairVerifySession
+            lock.unlock()
+            guard sameSession else { throw ChannelError.plaintextDisabledAfterVerification }
+            return
+        }
+        guard storedState == .ready else {
+            lock.unlock()
+            throw ChannelError.notConnected
+        }
+        lock.unlock()
+
         let codec = try RemotePairingEncryptedControlStream(
             authenticatedSharedSecret: sharedSecret)
         lock.lock()
@@ -228,6 +243,7 @@ public final class RemotePairingTCPControlChannel: @unchecked Sendable {
             throw ChannelError.plaintextDisabledAfterVerification
         }
         encryptedStream = codec
+        encryptedPairVerifySession = pairVerifySession
     }
 
     /// Sends one JSON object using message.streamEncrypted._0 (base64).
@@ -341,6 +357,9 @@ public final class RemotePairingTCPControlChannel: @unchecked Sendable {
         timeoutWorkItem?.cancel()
         timeoutWorkItem = nil
         receiveInProgress = false
+        encryptedStream?.close()
+        encryptedStream = nil
+        encryptedPairVerifySession = nil
         lock.unlock()
         connection.cancel()
         pending?(.failure(ChannelError.closed))
