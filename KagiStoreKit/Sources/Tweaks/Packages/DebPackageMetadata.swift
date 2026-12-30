@@ -11,7 +11,7 @@ import Foundation
 /// metadata only: it never executes maintainer scripts or installs system files.
 public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
     public struct Constraint: Sendable, Equatable {
-        public enum Relation: String, Sendable {
+        public enum Relation: String, Sendable, Equatable {
             case lessThan = "<<"
             case lessThanOrEqual = "<="
             case equal = "="
@@ -233,7 +233,7 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
 /// repository or executed as maintainer scripts.
 public enum DebDependencyResolver {
     public struct Finding: Sendable, Equatable, Identifiable {
-        public enum Kind: String, Sendable {
+        public enum Kind: String, Sendable, Equatable, Hashable {
             case missingDependency
             case conflict
             case dependencyCycle
