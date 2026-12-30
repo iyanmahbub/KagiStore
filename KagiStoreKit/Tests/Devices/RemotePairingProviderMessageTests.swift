@@ -124,6 +124,47 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         }
     }
 
+    func testProvisioningProfileOperationsAndSummaryRoundTrip() throws {
+        let profileID = UUID().uuidString
+        for operation in [
+            RemotePairingProviderRequest.Operation.listProvisioningProfiles,
+            .installProvisioningProfile,
+            .removeProvisioningProfile
+        ] {
+            let request = RemotePairingProviderRequest(
+                operation: operation,
+                fileName: operation == .installProvisioningProfile
+                    ? UUID().uuidString + ".mobileprovision" : nil,
+                sha256: operation == .installProvisioningProfile
+                    ? String(repeating: "a", count: 64) : nil,
+                profileIdentifier: operation == .removeProvisioningProfile
+                    ? profileID : nil)
+            let decoded = try JSONDecoder().decode(
+                RemotePairingProviderRequest.self,
+                from: JSONEncoder().encode(request))
+            XCTAssertEqual(decoded.operation, operation)
+            XCTAssertEqual(decoded.profileIdentifier, request.profileIdentifier)
+        }
+
+        let summary = RemotePairingProvisioningProfileSummary(
+            uuid: profileID,
+            name: "Development Profile",
+            teamName: "KagiStore Team",
+            expirationDate: Date(timeIntervalSince1970: 1_900_000_000),
+            signatureVerified: true)
+        let response = RemotePairingProviderResponse(
+            requestID: UUID(),
+            succeeded: true,
+            state: "profiles-listed",
+            provisioningProfiles: [summary])
+        let decoded = try JSONDecoder().decode(
+            RemotePairingProviderResponse.self,
+            from: JSONEncoder().encode(response))
+        XCTAssertEqual(decoded.provisioningProfiles?.count, 1)
+        XCTAssertEqual(decoded.provisioningProfiles?.first?.uuid, profileID)
+        XCTAssertEqual(decoded.provisioningProfiles?.first?.signatureVerified, true)
+    }
+
     func testResponseBoundsFailureMessage() {
         let response = RemotePairingProviderResponse(
             requestID: UUID(),
