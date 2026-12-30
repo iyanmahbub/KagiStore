@@ -74,14 +74,14 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 
 ## Remaining blockers — do not mark Phase 4 complete yet
 
-1. **QUIC/CDTunnel:** connect the new pinned QUIC DATAGRAM flow to the correct CDTunnel control-handshake and packet lifecycle, including timeout, cancellation, MTU and reconnect behavior. The current factory only proves QUIC TLS peer-key authentication and opens a datagram flow; the CDTunnel handshake and packet lifecycle are not connected into a usable IP tunnel.
-2. **VPN provider:** add and sign a Packet Tunnel Provider only if the required Network Extension entitlement is actually available. The current project.yml has no Packet Tunnel Provider target; the current free developer setup cannot be assumed to have the entitlement.
-3. **RSD/RemoteXPC:** connect the implemented HPACK, HTTP/2 frame/stream/SETTINGS/window, RemoteXPC object and handshake components into a socket-backed client; finish request encoding, response correlation, authenticated service opening and peer/service identity validation. The new frame codec is not yet a network client.
-4. **AFC/InstallationProxy/Misagent:** implement concrete service channels, staged package transfer, install operation status/cancellation, profile operations and post-install reconciliation.
-5. **Device-to-device:** wire discovery → authenticated peer verification → tunnel → RSD → service authorization → install → result verification. No step may infer trust from discovery metadata.
-6. **LiveContainer verification:** run the new handoff on supported LiveContainer v1/v2/v3 builds, confirm the exact install URL contract and guest-app result, and verify callback/recovery behavior. KagiStore currently records only that iOS opened the container URL; it does not claim the guest app was installed.
-7. **Validation:** run Swift/XCTest and an Xcode build on an Apple-platform runner, then test with two physical iOS devices and the required entitlements. No such run is claimed in this pass.
-
+1. **Apple capability provisioning:** verify that the Developer Program team can enable the Network Extensions packet-tunnel-provider entitlement and the configured App Group, and that both host and extension provisioning profiles contain the matching signed entitlements. Source declarations do not prove Apple authorization.
+2. **Project/build validation:** generate the Xcode project and compile the host app plus Packet Tunnel extension with Swift 6 strict concurrency. No XcodeGen/Xcode build or compiler validation has been run in this environment.
+3. **Automated tests:** execute the KagiStoreKit and app XCTest suites, including the new provider IPC, recovery journal, AFC progress, receipt binding and lifecycle tests. Tests are authored but not run.
+4. **Physical-device transport validation:** verify Pair-Verify, pinned peer identity, CDTunnel, QUIC DATAGRAM packet routing, RSD service catalogue identity, AFC upload, InstallationProxy Browse/Install/Uninstall, progress, cancellation and disconnect/reconnect on supported iOS devices.
+5. **Recovery reconciliation:** the App Group journal conservatively restores provider operation state and orphaned staging cleanup, and Pairing Details displays it. It does not yet automatically reconstruct a lost Install Queue history receipt after a host crash; the user must verify an interrupted install on the device.
+6. **Misagent/profile workflow:** profile copy/install/remove primitives exist, but a complete user-facing provisioning-profile renewal workflow is not implemented or advertised as a negotiated capability.
+7. **LiveContainer verification:** test the v1/v2/v3 handoff contract on supported builds, confirm the guest-app result and callback/recovery behavior. Opening the URL is not proof that the guest app installed.
+8. **Release gate:** validate extension lifecycle under app termination, provider termination, network loss, device lock, and insufficient App Group/Network Extension entitlements. Until these checks pass, Phase 4 remains source-implemented but not production-validated.
 
 ## Follow-up implementation — HTTP/2 control-frame validation
 
