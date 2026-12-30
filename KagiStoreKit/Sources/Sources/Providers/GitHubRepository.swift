@@ -1,6 +1,6 @@
 //
 //  GitHubRepository.swift
-//  KagiStoreKit
+//  KagiStore
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
@@ -34,33 +34,81 @@ public struct GitHubRepository: Equatable, Hashable, Sendable {
         URL(string: "https://api.github.com/repos/\(slug)/releases")!
     }
 
-    /// Parses `owner/name`, a `https://github.com/owner/name` link, or
-    /// the matching API endpoint.
+    /// Parses `owner/name`, a canonical GitHub repository URL, or the
+    /// corresponding GitHub releases API URL. Arbitrary hosts and URL
+    /// decorations are rejected rather than silently reinterpreted as GitHub.
     public init(_ input: String) throws {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let normalized: String
+        guard !text.isEmpty, text.utf8.count <= 2_048 else {
+            throw RepositoryError.invalidRepository
+        }
+
+        let pathParts: [String]
         if text.contains("://") {
-            guard let url = URL(string: text) else {
+            guard
+                let components = URLComponents(string: text),
+                components.scheme?.lowercased() == "https",
+                let host = components.host?.lowercased(),
+                host == "github.com" || host == "api.github.com",
+                components.user == nil,
+                components.password == nil,
+                components.port == nil,
+                components.query == nil,
+                components.fragment == nil,
+                !components.percentEncodedPath.contains("%")
+            else {
                 throw RepositoryError.invalidRepository
             }
-            normalized = url.path
+
+            let parts = components.path.split(separator: "/").map(String.init)
+            if host == "api.github.com" {
+                guard parts.count == 3 || parts.count == 4,
+                    parts[0] == "repos",
+                    parts.count == 3 || parts[3] == "releases"
+                else {
+                    throw RepositoryError.invalidRepository
+                }
+                pathParts = Array(parts.dropFirst())
+            } else {
+                guard parts.count == 2 || parts.count == 3,
+                    parts.count == 2 || parts[2] == "releases"
+                else {
+                    throw RepositoryError.invalidRepository
+                }
+                pathParts = parts
+            }
         } else {
-            normalized = "/" + text
+            // Also accept the unambiguous host-prefixed form copied from a
+            // browser address bar without its scheme.
+            let parts = text.split(separator: "/").map(String.init)
+            if parts.first == "github.com" {
+                pathParts = Array(parts.dropFirst())
+                guard pathParts.count == 2 || (pathParts.count == 3 && pathParts[2] == "releases") else {
+                    throw RepositoryError.invalidRepository
+                }
+            } else if parts.first == "api.github.com" {
+                guard parts.count == 4,
+                    parts[1] == "repos",
+                    parts[3] == "releases"
+                else {
+                    throw RepositoryError.invalidRepository
+                }
+                pathParts = [parts[2], parts[3 - 0]]
+                // The API shorthand is intentionally handled below using its
+                // explicit owner/repository positions.
+                pathParts.removeAll()
+                pathParts.append(parts[2])
+                pathParts.append(parts[3 - 0])
+            } else {
+                pathParts = parts
+            }
         }
 
-        let parts = normalized.split(separator: "/").map(String.init)
-        guard parts.count >= 2 else { throw RepositoryError.invalidRepository }
-
-        // The API form is /repos/owner/name/releases — drop the prefix
-        // and any trailing segments.
-        var components = parts
-        if components.first == "api.github.com" || components.first == "github.com" {
-            components.removeFirst()
+        guard pathParts.count == 2 else {
+            throw RepositoryError.invalidRepository
         }
-        if components.first == "repos" { components.removeFirst() }
-        guard components.count >= 2 else { throw RepositoryError.invalidRepository }
-        let owner = components[0]
-        var repo = components[1]
+        let owner = pathParts[0]
+        var repo = pathParts[1]
         if repo.hasSuffix(".git") { repo = String(repo.dropLast(4)) }
 
         let allowed = CharacterSet(
