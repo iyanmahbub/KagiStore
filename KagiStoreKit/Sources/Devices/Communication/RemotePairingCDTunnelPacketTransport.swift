@@ -187,3 +187,28 @@ public actor RemotePairingCDTunnelPacketBridge {
         await packetInterface.close()
     }
 }
+
+
+/// Activation boundary for a complete host packet route. Implementations must
+/// configure the host interface from the negotiated CDTunnel parameters and
+/// prove that a packet-preserving carrier is ready before returning.
+public protocol RemotePairingCDTunnelPacketRoute: Sendable {
+    func activate(using info: RemotePairingCDTunnelInfo) async throws
+    func close() async
+}
+
+/// The bridge can become an active route only after its MTU is reconciled with
+/// the authenticated CDTunnel handshake. Its injected transport must already
+/// be a real packet-preserving carrier; a TLS byte stream is not accepted here.
+extension RemotePairingCDTunnelPacketBridge: RemotePairingCDTunnelPacketRoute {
+    public func activate(using info: RemotePairingCDTunnelInfo) async throws {
+        guard maximumTransmissionUnit <= info.clientMTU else {
+            throw BridgeError.invalidMTU
+        }
+        try start()
+    }
+
+    public func close() async {
+        await stop()
+    }
+}
