@@ -36,7 +36,7 @@ final class RemoteXPCHTTP2StreamStateTests: XCTestCase {
         try state.sendInitialHeaders(on: 1, endStream: false)
         XCTAssertThrowsError(try state.sendInitialHeaders(on: 1, endStream: false))
         XCTAssertThrowsError(try state.sendInitialHeaders(on: 2, endStream: false))
-        XCTAssertThrowsError(try state.sendInitialHeaders(on: 3, endStream: false))
+        try state.sendInitialHeaders(on: 3, endStream: false)
     }
 
     func testClientStreamIdentifiersMustIncreaseMonotonically() throws {
