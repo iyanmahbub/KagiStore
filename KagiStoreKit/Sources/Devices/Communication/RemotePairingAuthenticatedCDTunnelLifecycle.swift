@@ -153,7 +153,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
     public func activatePacketRoute(
         using route: any RemotePairingCDTunnelPacketRoute
     ) async throws {
-        guard storedState == .ready, let storedInfo else {
+        guard storedState == .readyForPacketRoute, let storedInfo else {
             if storedState == .ready || storedState == .activatingPacketRoute {
                 throw LifecycleError.packetRouteAlreadyActivated
             }
@@ -199,7 +199,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
 
     /// The endpoint is exposed only after the packet route has activated.
     public func negotiatedRSDEndpoint() throws -> RemoteServiceDiscoveryEndpoint {
-        guard storedState == .readyForPacketRoute, let storedInfo else {
+        guard storedState == .ready, let storedInfo else {
             throw LifecycleError.missingNegotiatedParameters
         }
         return try RemoteServiceDiscoveryEndpoint(cdtunnelInfo: storedInfo)
