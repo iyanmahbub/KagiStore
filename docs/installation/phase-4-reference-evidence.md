@@ -403,3 +403,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Provider shutdown now awaits the cancelled startup task before reporting the tunnel stopped. Cancellation also propagates through the authenticated CDTunnel lifecycle and QUIC listener negotiation, and the packet-flow read continuation is resumed on cancellation so a startup blocked waiting for an IPv6 packet can unwind.
 
 - Bootstrap failure cleanup now covers Pair-Verify failures and QUIC packet-route construction failures as well as later CDTunnel/RSD failures. The provider-owned packet interface is closed on every failed bootstrap path, preventing an unconsumed packet-flow read from surviving a rejected connection attempt.
+
+- Provider status suppresses install/cancel capabilities if the shared recovery journal is unavailable or corrupt. A live RSD service catalogue alone is not enough to advertise installation readiness; the provider must also be able to persist safe recovery state.
