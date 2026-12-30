@@ -555,6 +555,7 @@ private struct PairingDetailSheet: View {
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
+    @State private var installProgress: Double?
     @State private var isRefreshingApps = false
     @State private var installedApps: [DeviceAppRecord] = []
     @State private var listingStatus: String?
@@ -643,6 +644,12 @@ private struct PairingDetailSheet: View {
                         Button("Disconnect device tunnel", role: .destructive) {
                             Task { await disconnectProvider() }
                         }
+                    }
+                    if isInstalling, let installProgress {
+                        ProgressView(value: installProgress)
+                        Text("InstallationProxy · \(Int(installProgress * 100))%")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     if let installStatus {
                         Text(installStatus)
@@ -769,10 +776,14 @@ private struct PairingDetailSheet: View {
     @MainActor
     private func installIPA(at url: URL) async {
         isInstalling = true
+        installProgress = 0
         installStatus = nil
         defer { isInstalling = false }
         do {
-            try await RemotePairingPacketTunnelController().installPackage(at: url)
+            try await RemotePairingPacketTunnelController().installPackage(at: url) { fraction in
+                Task { @MainActor in installProgress = fraction }
+            }
+            installProgress = 1
             installStatus = "Installed. InstallationProxy completed the device install request."
         } catch {
             installStatus = "Installation failed: \(error.localizedDescription)"
