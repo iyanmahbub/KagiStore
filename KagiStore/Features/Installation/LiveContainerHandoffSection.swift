@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import CryptoKit
 import UniformTypeIdentifiers
 import UIKit
 import KagiStoreKit
@@ -109,7 +110,14 @@ struct LiveContainerHandoffSection: View {
                 throw LiveContainerHandoffFailure.unsafePackage
             }
 
+            let sourceAttributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
+            guard let sourceSize = sourceAttributes[.size] as? NSNumber,
+                sourceSize.uint64Value > 0, sourceSize.uint64Value <= 2_000_000_000
+            else {
+                throw LiveContainerHandoffFailure.unsafePackage
+            }
             let packageData = try Data(contentsOf: sourceURL, options: [.mappedIfSafe])
+            let sourceDigest = SHA256.hash(data: packageData)
             let packageInfo = try environment.inspector.inspect(packageData)
 
             let folder = AppEnvironment.workspaceDirectory
@@ -121,6 +129,16 @@ struct LiveContainerHandoffSection: View {
             let stagedURL = folder.appendingPathComponent(
                 "\(UUID().uuidString)-\(safeStem).ipa")
             try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+            let stagedValues = try stagedURL.resourceValues(forKeys: [
+                .isRegularFileKey, .isSymbolicLinkKey
+            ])
+            guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true,
+                SHA256.hash(data: try Data(contentsOf: stagedURL, options: [.mappedIfSafe]))
+                    == sourceDigest
+            else {
+                try? FileManager.default.removeItem(at: stagedURL)
+                throw LiveContainerHandoffFailure.unsafePackage
+            }
 
             let token = InstallServer.ServedPackage.newToken()
             guard let packageURL = InstallServer.packageURL(token: token) else {
