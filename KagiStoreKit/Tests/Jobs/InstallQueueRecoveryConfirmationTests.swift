@@ -39,7 +39,7 @@ final class InstallQueueRecoveryConfirmationTests: XCTestCase {
 
         let queue = InstallQueue(
             pipeline: InstallPipeline(material: { _ in
-                throw InstallFailure.invalidPackage("not expected to run")
+                throw CancellationError()
             }),
             jobStore: jobStore,
             checkpointStore: checkpointStore)
