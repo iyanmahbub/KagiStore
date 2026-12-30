@@ -155,7 +155,7 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
                 if let range = text.range(of: #"<[^>]*>"#, options: .regularExpression) {
                     text.removeSubrange(range)
                 }
-                if let range = text.range(of: # "\\[[^\\]]*\\]" #, options: .regularExpression) {
+                if let range = text.range(of: #"\\[[^\\]]*\\]"#, options: .regularExpression) {
                     text.removeSubrange(range)
                 }
                 text = text.trimmingCharacters(in: .whitespaces)
