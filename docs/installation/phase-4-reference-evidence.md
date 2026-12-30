@@ -162,3 +162,15 @@ Protocol cross-checks: [pymobiledevice3 RSD service implementation](https://gith
 7. LiveContainer handoff and all physical-device/Xcode/XCTest checks remain unverified.
 
 Accordingly, this work advances the RSD lockdown/AFC transport layer but does not enable direct device installation or justify marking Phase 4 complete.
+
+
+## RemoteXPC HTTP/2 bootstrap sequence
+
+- Added `RemoteXPCHTTP2BootstrapSequence`, a clean-room byte-sequence builder for the modern RSD HTTP/2 startup: client connection preface, SETTINGS (100 concurrent streams and 16 MiB initial stream window), connection WINDOW_UPDATE, root-channel HEADERS/DATA, reply-channel HEADERS, and the two channel-control DATA wrappers.
+- Preserves the observed ordering requirement: stream 3 HEADERS is emitted before the stream 1 termination marker; the reply-channel INIT_HANDSHAKE wrapper follows on stream 3.
+- Added a separate helper for the actual RSD device Handshake dictionary at root-channel RemoteXPC message identifier 1, after the empty bootstrap message identifier 0. The previous helper's default message identifier was corrected from 0 to 1 for this post-bootstrap request.
+- Added tests for exact HTTP/2 frame order/stream IDs, negotiated window settings, connection WINDOW_UPDATE amount, invalid limits, and the post-bootstrap RemoteXPC message identifier.
+
+Protocol cross-check: the current `pymobiledevice3/remote/remotexpc.py` implementation documents the HTTP/2 preface, SETTINGS/WINDOW_UPDATE values, stream 1/3 channel setup, ordering constraint, and first device-handshake message sequence: https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remotexpc.py. This was used as protocol evidence for an independent implementation; no source code was copied.
+
+**Remaining:** this is a deterministic bootstrap encoder only. It is not yet connected to a Network.framework socket, does not wait for/ACK peer SETTINGS, does not send the device handshake over a live connection, and does not receive/decode peer_info. Consequently it does not close the socket-backed RSD/RemoteXPC blocker.
