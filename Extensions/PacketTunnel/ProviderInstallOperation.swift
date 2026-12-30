@@ -88,7 +88,7 @@ actor ProviderInstallOperation {
 
     private func update(id: UUID, fraction: Double) {
         guard operationID == id, state == "installing" else { return }
-        progressFraction = min(max(fraction, 0), 1)
+        progressFraction = max(progressFraction ?? 0, min(max(fraction, 0), 1))
     }
 
     private func finish(id: UUID, state: String, message: String?) {
