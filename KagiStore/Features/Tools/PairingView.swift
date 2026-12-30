@@ -586,14 +586,7 @@ private struct PairingDetailSheet: View {
                             .textSelection(.enabled)
                         LabeledContent("Confirmed", value: trustPin.confirmedAt.formatted(date: .abbreviated, time: .shortened))
                         Button("Remove peer trust pin", role: .destructive) {
-                            do {
-                                try RemotePairingPeerTrustStore(vault: vault).remove(
-                                    deviceUDID: record.deviceUDID)
-                                self.trustPin = nil
-                                trustPinError = nil
-                            } catch {
-                                trustPinError = "The trust pin could not be removed."
-                            }
+                            Task { await revokePeerTrust() }
                         }
                     } else {
                         Text("No user-confirmed peer key is stored for this record.")
@@ -703,6 +696,24 @@ private struct PairingDetailSheet: View {
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task { await installIPA(at: url) }
+        }
+    }
+
+    @MainActor
+    private func revokePeerTrust() async {
+        do {
+            try await RemotePairingPacketTunnelController().stop()
+            try RemotePairingPeerTrustStore(vault: vault).remove(
+                deviceUDID: record.deviceUDID
+            )
+            try RemotePairingSharedCredentialStore().removeTrustPin(
+                deviceUDID: record.deviceUDID
+            )
+            trustPin = nil
+            trustPinError = nil
+            providerStatus = "disconnected"
+        } catch {
+            trustPinError = "The tunnel could not be stopped or the trust pin could not be revoked: \(error.localizedDescription)"
         }
     }
 
