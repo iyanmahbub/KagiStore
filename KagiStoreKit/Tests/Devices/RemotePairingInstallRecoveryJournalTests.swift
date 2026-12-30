@@ -1,0 +1,83 @@
+import Foundation
+import XCTest
+@testable import KagiStoreKit
+
+final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
+    func testJournalRoundTripsBoundedInstallStateAndClearsOnlyMatchingOperation() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let journal = RemotePairingInstallRecoveryJournal(
+            fileURL: directory.appendingPathComponent("install-recovery.json"))
+        let operationID = UUID()
+        let fileName = UUID().uuidString + ".ipa"
+        let entry = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: operationID,
+            deviceUDID: "device-123",
+            stagedFileName: fileName,
+            artifactSHA256: String(repeating: "a", count: 64),
+            progressFraction: 0.45,
+            progressStage: "Uploading package"
+        )
+
+        try journal.save(entry)
+        XCTAssertEqual(try journal.load(), entry)
+
+        try journal.clear(operationID: UUID())
+        XCTAssertEqual(try journal.load(), entry)
+
+        try journal.clear(operationID: operationID)
+        XCTAssertNil(try journal.load())
+    }
+
+    func testJournalRejectsUnsafeTransferNameAndMalformedDigest() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let journal = RemotePairingInstallRecoveryJournal(
+            fileURL: directory.appendingPathComponent("install-recovery.json"))
+        let operationID = UUID()
+
+        let unsafeName = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: operationID,
+            deviceUDID: "device-123",
+            stagedFileName: "../payload.ipa",
+            artifactSHA256: String(repeating: "a", count: 64)
+        )
+        XCTAssertThrowsError(try journal.save(unsafeName))
+
+        let invalidDigest = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: operationID,
+            deviceUDID: "device-123",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: "not-a-digest"
+        )
+        XCTAssertThrowsError(try journal.save(invalidDigest))
+    }
+
+    func testJournalRejectsOutOfRangeProgressAndUnknownState() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let journal = RemotePairingInstallRecoveryJournal(
+            fileURL: directory.appendingPathComponent("install-recovery.json"))
+        let entry = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(),
+            deviceUDID: "device-123",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "b", count: 64),
+            state: "surprise",
+            progressFraction: 0.5
+        )
+        XCTAssertThrowsError(try journal.save(entry))
+    }
+}
