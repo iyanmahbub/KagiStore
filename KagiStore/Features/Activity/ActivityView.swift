@@ -150,7 +150,9 @@ private struct ActivityJobRow: View {
                 switch item.deliveryChannel {
                 case .some(.ota): "OTA handoff opened"
                 case .some(.export): "Signed IPA exported"
-                case .some(.tunnel): "Verify device result"
+                case .some(.tunnel):
+                    item.completionNotice?.hasPrefix("InstallationProxy confirmed") == true
+                        ? "Installed on paired device" : "Verify device result"
                 case .none: "Verify previous result"
                 }
             } else {
