@@ -41,7 +41,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 | Misagent/profile services | RSD-backed profile copy/install/remove primitives exist. | Not exposed as a complete user-facing renewal workflow; do not advertise profile renewal capability. |
 | Direct/device install | Install Queue preflight, confirmed trust-pin lookup, unique Bonjour match, provider session, signed-artifact digest binding, InstallationProxy receipt, Store/Library entry points and recovery journal. | Integrated at source level; no successful physical-device installation is claimed. |
 | Device listing | Authenticated InstallationProxy Browse with bounded pagination and complete-list consistency checks, connected to DeviceListingService. | Implemented at source level; live app listing remains unverified. |
-| LiveContainer | Variant-aware handoff, URL allowlisting, package inspection and trusted local-HTTPS serving. | Handoff source is integrated; guest installation and callback contract still need device verification. |
+| LiveContainer | Variant-aware handoff, exact `livecontainer[2|3]://install?url=...` URL contract, package inspection, 2 GB bound, staged-copy SHA-256 verification and trusted local-HTTPS serving. | Handoff source is integrated; guest installation still needs device verification. |
 | Installation verification | Device receipt bound to UDID + signed IPA SHA-256; interrupted operations remain unconfirmed and require reconciliation. | Source-level receipt/recovery logic and explicit user-confirmed Install Queue reconciliation are implemented; physical install confirmation still needs validation. |
 
 ## Changes in this Phase 4 pass
@@ -80,7 +80,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 4. **Physical-device transport validation:** verify Pair-Verify, pinned peer identity, CDTunnel, QUIC DATAGRAM packet routing, RSD service catalogue identity, AFC upload, InstallationProxy Browse/Install/Uninstall, progress, cancellation and disconnect/reconnect on supported iOS devices.
 5. **Recovery reconciliation:** after a host crash, Pairing Details requires the provider journal to report InstallationProxy completion, a fresh installed-app listing to contain the exact bundle on the same UDID, and explicit user confirmation. That confirmation transactionally completes the interrupted queue ledger/checkpoint. This workflow is implemented in source but still needs physical-device validation.
 6. **Misagent/profile workflow:** profile copy/install/remove primitives exist, but a complete user-facing provisioning-profile renewal workflow is not implemented or advertised as a negotiated capability.
-7. **LiveContainer verification:** test the v1/v2/v3 handoff contract on supported builds, confirm the guest-app result and callback/recovery behavior. Opening the URL is not proof that the guest app installed.
+7. **LiveContainer verification:** test the v1/v2/v3 handoff contract on supported builds and confirm the guest-app result. The upstream install handler consumes the `url` query; KagiStore does not claim a callback or infer guest installation from opening the URL.
 8. **Release gate:** validate extension lifecycle under app termination, provider termination, network loss, device lock, and insufficient App Group/Network Extension entitlements. Until these checks pass, Phase 4 remains source-implemented but not production-validated.
 
 ## Follow-up implementation — HTTP/2 control-frame validation
@@ -415,3 +415,8 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Cancellation now targets only the matching InstallationProxy operation. When the provider confirms a terminal state, the Packet Tunnel stays connected for subsequent device actions; if cancellation cannot be verified within the bounded wait, provider shutdown is used as a safe fallback before the shared IPA is removed. Provider responses expose a terminal-state predicate, with tests covering installed/failed/cancelled versus active/unknown states.
 - Provider recovery-journal update failures are no longer silently ignored. A failed write or operation-identity mismatch disables subsequent installs and exposes a manual-verification warning rather than pretending recovery state remains durable.
 - Provider shutdown now matches KagiStore's exact `<host bundle id>.packet-tunnel` identifier; it no longer stops an unrelated VPN provider merely because its bundle identifier shares the `.packet-tunnel` suffix.
+
+
+## Latest source-level hardening
+
+The newest implementation updates are summarized here; earlier dated follow-up entries below preserve the historical progression and should not be read as the current blocker list. Cancellation now leaves the Packet Tunnel connected when the provider confirms a terminal operation state, and falls back to provider shutdown only when safe cancellation cannot be verified. Provider recovery-journal write/identity failures disable further installs instead of being silently ignored. Provider shutdown is scoped to the exact KagiStore extension bundle identifier. These changes are source-authored and still require the build, XCTest and device release gates above.
