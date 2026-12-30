@@ -258,7 +258,7 @@ public enum DebDependencyResolver {
         let selected = Array(byName.values)
         let providedBy = Dictionary(grouping: selected.flatMap { package in
             package.provides.map { ($0, package) }
-        }, by: { $0.0 }).mapValues { $0.map(\.1) }
+        }, by: { $0.0 }).mapValues { $0.map { $0.1 } }
 
         var dependencies: [String: Set<String>] = [:]
         for package in selected {
