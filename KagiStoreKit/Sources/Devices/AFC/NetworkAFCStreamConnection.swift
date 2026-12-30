@@ -53,13 +53,12 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         guard timeout.isFinite, timeout > 0, timeout <= 30 else {
             throw ConnectionError.invalidTimeout
         }
-        lock.lock()
-        guard !isClosed, !isStarted else {
-            lock.unlock()
-            throw ConnectionError.notConnected
+        let mayStart = lock.withLock { () -> Bool in
+            guard !isClosed, !isStarted else { return false }
+            isStarted = true
+            return true
         }
-        isStarted = true
-        lock.unlock()
+        guard mayStart else { throw ConnectionError.notConnected }
 
         connection.start(queue: queue)
         do {
@@ -85,9 +84,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
 
     /// Sends one complete AFC packet. AFC callers serialize requests per stream.
     public func send(_ data: Data) async throws {
-        lock.lock()
-        let ready = isReady && !isClosed
-        lock.unlock()
+        let ready = lock.withLock { isReady && !isClosed }
         guard ready else { throw ConnectionError.notConnected }
 
         try await withCheckedThrowingContinuation { continuation in
@@ -107,9 +104,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         guard count > 0, count <= AFCPacketCodec.maximumPacketLength else {
             throw ConnectionError.invalidReadCount
         }
-        lock.lock()
-        let ready = isReady && !isClosed
-        lock.unlock()
+        let ready = lock.withLock { isReady && !isClosed }
         guard ready else { throw ConnectionError.notConnected }
 
         var result = Data()
@@ -143,14 +138,13 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
 
     /// Closes the underlying TCP stream. It is safe to call more than once.
     public func close() {
-        lock.lock()
-        guard !isClosed else {
-            lock.unlock()
-            return
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard !isClosed else { return false }
+            isClosed = true
+            isReady = false
+            return true
         }
-        isClosed = true
-        isReady = false
-        lock.unlock()
+        guard shouldCancel else { return }
         connection.cancel()
     }
 
