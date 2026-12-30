@@ -61,6 +61,12 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
         guard checkinReply["Request"] as? String == "RSDCheckin" else {
             throw CheckinError.unexpectedCheckinResponse
         }
+        if let rawError = checkinReply["Error"] {
+            guard let error = rawError as? String else {
+                throw CheckinError.unexpectedCheckinResponse
+            }
+            throw CheckinError.serviceRejected("\(serviceName): \(error)")
+        }
 
         let serviceReply = try await receivePropertyList()
         guard serviceReply["Request"] as? String == "StartService" else {
