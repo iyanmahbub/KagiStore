@@ -33,7 +33,7 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
     private var isClosed = false
 
     public init(host: String, port: UInt16,
-                queue: DispatchQueue = DispatchQueue(label: "app.kagistore.rs d-stream")) throws {
+                queue: DispatchQueue = DispatchQueue(label: "app.kagistore.rsd-stream")) throws {
         guard !host.isEmpty, host.utf8.count <= 255, !host.contains("\0"),
             let endpointPort = NWEndpoint.Port(rawValue: port), port != 0
         else { throw StreamError.invalidEndpoint }
@@ -89,7 +89,30 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
         }
     }
 
-    public func receiveExactly(_ count: Int) async throws -> Data {
+    public func receiveExactly(_ count: Int, timeout: TimeInterval = 10) async throws -> Data {
+        guard timeout.isFinite, timeout > 0, timeout <= 30 else {
+            throw StreamError.invalidTimeout
+        }
+        return try await withThrowingTaskGroup(of: Data.self) { group in
+            group.addTask { try await self.receiveExactlyWithoutTimeout(count) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(timeout))
+                throw StreamError.timedOut
+            }
+            do {
+                guard let result = try await group.next() else {
+                    throw StreamError.closed
+                }
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+
+    private func receiveExactlyWithoutTimeout(_ count: Int) async throws -> Data {
         guard count > 0, count <= Self.maximumReadByteCount else {
             throw StreamError.invalidReadCount
         }
@@ -301,14 +324,15 @@ public enum RemoteServiceDiscoveryNetworkClient {
                 }
                 let payload = try unpaddedDataPayload(frame)
                 try decoder.append(payload)
-                while let message = try decoder.nextObjectMessage() {
-                    guard case .dictionary(let dictionary) = message.object,
+                while let envelope = try decoder.nextMessage() {
+                    // Empty XPC wrappers are channel-control markers, not peer_info.
+                    guard !envelope.body.isEmpty else { continue }
+                    let object = try RemoteXPCObjectCodec.decode(envelope.body)
+                    guard case .dictionary(let dictionary) = object,
                         dictionary["MessageType"] == .string("Handshake")
                     else { continue }
-                    let objectBytes = try RemoteXPCObjectCodec.encode(message.object)
-                    return try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(
-                        objectBytes
-                    )
+                    let objectBytes = try RemoteXPCObjectCodec.encode(object)
+                    return try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(objectBytes)
                 }
             case 0x4:
                 guard frame.streamIdentifier == 0 else {
@@ -357,7 +381,7 @@ public enum RemoteServiceDiscoveryNetworkClient {
         guard length <= RemoteXPCHTTP2FrameCodec.defaultMaximumFrameSize else {
             throw ClientError.unsupportedPeerFrameSize(length)
         }
-        let payload = try await stream.receiveExactly(length)
+        let payload = length == 0 ? Data() : try await stream.receiveExactly(length)
         var codec = RemoteXPCHTTP2FrameCodec()
         try codec.append(header + payload)
         guard let frame = try codec.nextFrame() else {
