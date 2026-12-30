@@ -68,7 +68,7 @@ public struct GitHubRepository: Equatable, Hashable, Sendable {
                 else {
                     throw RepositoryError.invalidRepository
                 }
-                pathParts = Array(parts.dropFirst())
+                pathParts = [parts[1], parts[2]]
             } else {
                 guard parts.count == 2 || parts.count == 3,
                     parts.count == 2 || parts[2] == "releases"
