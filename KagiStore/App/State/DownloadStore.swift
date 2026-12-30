@@ -1419,6 +1419,8 @@ final class DownloadStore: ObservableObject {
             return "The iOS OTA handoff was opened. KagiStore cannot confirm that the device installed the app."
         case .some(.otaFallbackExported(_, _, let reason)):
             return "The OTA handoff could not be completed (\(reason)). A verified signed IPA was exported to Files > On My iPhone > KagiStore > Exports instead; it has not been installed."
+        case .some(.deviceInstalled(let deviceUDID, _)):
+            return "InstallationProxy confirmed installation on the paired device (\(deviceUDID))."
         case .none:
             switch channel {
             case .export:
@@ -1453,6 +1455,8 @@ final class DownloadStore: ObservableObject {
             deliveryStatus = .exported
         case .some(.otaHandoffOpened(_, _)):
             deliveryStatus = .otaHandoffAccepted
+        case .some(.deviceInstalled):
+            deliveryStatus = .deviceInstallConfirmed
         case .none where cancelled:
             deliveryStatus = .cancelled
         case .none where failureReason != nil && diagnostic?.stage == .delivering:
