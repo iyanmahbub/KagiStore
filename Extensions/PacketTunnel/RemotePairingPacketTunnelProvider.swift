@@ -172,10 +172,12 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             switch request.operation {
             case .status:
                 try await session.validateRoute()
+                let capabilities = await session.negotiatedCapabilities()
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
                     succeeded: true,
-                    state: "connected"
+                    state: "connected",
+                    capabilitiesRawValue: capabilities.rawValue
                 )
             case .listInstalledApps:
                 guard let offset = request.pageOffset,
