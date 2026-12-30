@@ -25,7 +25,7 @@ public struct RemoteXPCHPACKDecoder: Sendable {
         case invalidInteger
         case integerOverflow
         case invalidUTF8
-        case huffmanNotSupported
+        case invalidHuffman
         case invalidTableSize
         case tableSizeUpdateAfterHeader
         case headerListTooLarge
@@ -229,6 +229,74 @@ public struct RemoteXPCHPACKDecoder: Sendable {
             throw DecoderError.invalidUTF8
         }
         return value
+    }
+
+
+    private struct HuffmanNode {
+        var zero: Int = -1
+        var one: Int = -1
+        var symbol: Int = -1
+    }
+
+    private static let huffmanCodebookData = Data(base64Encoded: "AAAf+A0Af//YFw///+IcD///4xwP///kHA///+UcD///5hwP///nHA///+gcAP//6hg////8Hg///+kcD///6hw////9Hg///+scD///7BwP///tHA///+4cD///7xwP///wHA////EcD///8hw////+Hg////McD///9BwP///1HA////YcD///9xwP///4HA////kcD///+hwP///7HAAAABQGAAAD+AoAAAP5CgAAD/oMAAAf+Q0AAAAVBgAAAPgIAAAH+gsAAAP6CgAAA/sKAAAA+QgAAAf7CwAAAPoIAAAAFgYAAAAXBgAAABgGAAAAAAUAAAABBQAAAAIFAAAAGQYAAAAaBgAAABsGAAAAHAYAAAAdBgAAAB4GAAAAHwYAAABcBwAAAPsIAAB//A8AAAAgBgAAD/sMAAAD/AoAAB/6DQAAACEGAAAAXQcAAABeBwAAAF8HAAAAYAcAAABhBwAAAGIHAAAAYwcAAABkBwAAAGUHAAAAZgcAAABnBwAAAGgHAAAAaQcAAABqBgAAAGsHAAAAbAcAAABtBwAAAG4HAAAAbwcAAABwBwAAAHEHAAAAcgcAAAD8CAAAAHMHAAAA/QgAAB/7DQAH//ATAAAf/A0AAD/8DgAAACIGAAB//Q8AAAADBQAAACMGAAAABAUAAAAkBgAAAAUFAAAAJQYAAAAmBgAAACcGAAAABgUAAAB0BwAAAHUHAAAAKAYAAAApBgAAACoGAAAABwUAAAArBgAAAHYHAAAALAYAAAAIBQAAAAkFAAAALQYAAAB3BwAAAHgHAAAAeQcAAAB6BwAAAHsHAAB//g8AAAf8CwAAP/0OAAAf/Q0P///8HAAP/+YUAD//0hYAD//nFAAP/+gUAD//0xYAP//UFgA//9UWAH//2RcAP//WFgB//9oXAH//2xcAf//cFwB//90XAH//3hcA///rGAB//98XAP//7BgA///tGAA//9cWAH//4BcA///uGAB//+EXAH//4hcAf//jFwB//+QXAB//3BUAP//YFgB//+UXAD//2RYAf//mFwB//+cXAP//7xgAP//aFgAf/90VAA//6RQAP//bFgA//9wWAH//6BcAf//pFwAf/94VAH//6hcAP//dFgA//94WAP//8BgAH//fFQA//98WAH//6xcAf//sFwAf/+AVAB//4RUAP//gFgAf/+IVAH//7RcAP//hFgB//+4XAH//7xcAD//qFAA//+IWAD//4xYAP//kFgB///AXAD//5RYAP//mFgB///EXA///4BoD///hGgAP/+sUAAf/8RMAP//nFgB///IXAD//6BYB///sGQP//+IaA///4xoD///kGgf//94bB///3xsD///lGgD///EYAf//7RkAB//yEwAf/+MVA///5hoH///gGwf//+EbA///5xoH///iGwD///IYAB//5BUAH//lFQP//+gaA///6RoP///9HAf//+MbB///5BsH///lGwAP/+wUAP//8xgAD//tFAAf/+YVAD//6RYAH//nFQAf/+gVAH//8xcAP//qFgA//+sWAf//7hkB///vGQD///QYAP//9RgD///qGgB///QXA///6xoH///mGwP//+waA///7RoH///nGwf//+gbB///6RsH///qGwf//+sbD////hwH///sGwf//+0bB///7hsH///vGwf///AbA///7ho/////Hg==")!
+    private static let huffmanTrie: [HuffmanNode] = {
+        let bytes = Array(huffmanCodebookData)
+        var nodes = [HuffmanNode()]
+        for symbol in 0..<257 {
+            let offset = symbol * 5
+            let code = (UInt32(bytes[offset]) << 24) | (UInt32(bytes[offset + 1]) << 16)
+                | (UInt32(bytes[offset + 2]) << 8) | UInt32(bytes[offset + 3])
+            let bitCount = Int(bytes[offset + 4])
+            var node = 0
+            for bitOffset in stride(from: bitCount - 1, through: 0, by: -1) {
+                let bit = (code >> UInt32(bitOffset)) & 1
+                let next = bit == 0 ? nodes[node].zero : nodes[node].one
+                if next == -1 {
+                    let created = nodes.count
+                    nodes.append(HuffmanNode())
+                    if bit == 0 { nodes[node].zero = created } else { nodes[node].one = created }
+                    node = created
+                } else {
+                    node = next
+                }
+            }
+            nodes[node].symbol = symbol
+        }
+        return nodes
+    }()
+
+    private static func decodeHuffman(_ input: Data, maximumSize: Int) throws -> Data {
+        var output = Data()
+        output.reserveCapacity(min(input.count * 2, maximumSize))
+        var node = 0
+        var trailingBits = 0
+        var trailingAllOnes = true
+
+        for byte in input {
+            for shift in stride(from: 7, through: 0, by: -1) {
+                let bit = (byte >> UInt8(shift)) & 1
+                let next = bit == 0 ? huffmanTrie[node].zero : huffmanTrie[node].one
+                guard next >= 0 else { throw DecoderError.invalidHuffman }
+                node = next
+                trailingBits += 1
+                if bit == 0 { trailingAllOnes = false }
+                let symbol = huffmanTrie[node].symbol
+                if symbol >= 0 {
+                    guard symbol != 256 else { throw DecoderError.invalidHuffman }
+                    guard output.count < maximumSize else { throw DecoderError.stringTooLarge }
+                    output.append(UInt8(symbol))
+                    node = 0
+                    trailingBits = 0
+                    trailingAllOnes = true
+                }
+            }
+        }
+        if node != 0 {
+            guard trailingBits <= 7, trailingAllOnes else {
+                throw DecoderError.invalidHuffman
+            }
+        }
+        return output
     }
 
     /// RFC 7541 Appendix A, one-based HPACK static-table index order.
