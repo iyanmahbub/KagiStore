@@ -41,6 +41,13 @@ actor ProviderInstallOperation {
     func restore(for session: RemoteServiceDiscoveryDeviceSession) {
         guard let journal else {
             journalIsValid = false
+            operationID = nil
+            deviceUDID = session.deviceUDID
+            state = "recovery-unavailable"
+            remoteStagingPath = nil
+            progressFraction = nil
+            progressStage = nil
+            message = "The shared recovery journal is unavailable."
             return
         }
         do {
@@ -73,6 +80,13 @@ actor ProviderInstallOperation {
             }
         } catch {
             journalIsValid = false
+            operationID = nil
+            deviceUDID = session.deviceUDID
+            state = "recovery-unavailable"
+            remoteStagingPath = nil
+            progressFraction = nil
+            progressStage = nil
+            message = "The shared recovery journal is unreadable; device installation is disabled."
         }
     }
 
