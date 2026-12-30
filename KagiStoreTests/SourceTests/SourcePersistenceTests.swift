@@ -76,6 +76,29 @@ final class SourcePersistenceTests: XCTestCase {
         XCTAssertTrue(restored.hasCustomDisplayName)
     }
 
+    func testEqualSourceOrderRestoresWithDeterministicURLTieBreak() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("source-order-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("sources.json")
+        let records = [
+            SourceRecord(feedURL: URL(string: "https://z.example/feed.json")!, sortOrder: 4),
+            SourceRecord(feedURL: URL(string: "https://a.example/feed.json")!, sortOrder: 4),
+            SourceRecord(feedURL: URL(string: "https://m.example/feed.json")!, sortOrder: 2),
+        ]
+        try JSONEncoder().encode(records).write(to: file)
+
+        let store = SourceStore(
+            client: SourceClient(cacheDirectory: directory.appendingPathComponent("cache", isDirectory: true)),
+            fileURL: file)
+        await store.load()
+
+        XCTAssertEqual(
+            store.records.map { $0.feedURL.host },
+            ["m.example", "a.example", "z.example"])
+    }
+
     func testMissingSourceFileInitializesDefaults() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(
