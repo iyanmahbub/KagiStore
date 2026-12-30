@@ -14,6 +14,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         case status
         case listInstalledApps
         case installPackage
+        case installStatus
+        case cancelInstall
         case uninstallApplication
     }
 
@@ -25,6 +27,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
     public let bundleIdentifier: String?
     public let pageOffset: Int?
     public let pageLimit: Int?
+    public let operationID: UUID?
 
     public init(
         operation: Operation,
@@ -33,7 +36,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         sha256: String? = nil,
         bundleIdentifier: String? = nil,
         pageOffset: Int? = nil,
-        pageLimit: Int? = nil
+        pageLimit: Int? = nil,
+        operationID: UUID? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -43,6 +47,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.pageOffset = pageOffset
         self.pageLimit = pageLimit
+        self.operationID = operationID
     }
 }
 
@@ -56,6 +61,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
     public let totalCount: Int?
     public let nextOffset: Int?
     public let isComplete: Bool?
+    public let progressFraction: Double?
 
     public init(
         requestID: UUID,
@@ -65,7 +71,8 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         apps: [DeviceAppRecord]? = nil,
         totalCount: Int? = nil,
         nextOffset: Int? = nil,
-        isComplete: Bool? = nil
+        isComplete: Bool? = nil,
+        progressFraction: Double? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -76,5 +83,6 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         self.totalCount = totalCount
         self.nextOffset = nextOffset
         self.isComplete = isComplete
+        self.progressFraction = progressFraction.map { min(max($0, 0), 1) }
     }
 }
