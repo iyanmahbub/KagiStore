@@ -169,6 +169,7 @@ final class RemotePairingPacketTunnelController {
 
     func installPackage(
         at sourceURL: URL,
+        deviceUDID: String,
         operationID: UUID = UUID(),
         bundleIdentifier: String? = nil,
         expectedSHA256: String? = nil,
@@ -181,7 +182,7 @@ final class RemotePairingPacketTunnelController {
                 userInfo: [NSLocalizedDescriptionKey: "Select an IPA package to install."]
             )
         }
-        let manager = try await activeManager()
+        let manager = try await activeManager(for: deviceUDID)
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
@@ -459,8 +460,11 @@ final class RemotePairingPacketTunnelController {
         return entry
     }
 
-    func uninstallApplication(bundleIdentifier: String) async throws {
-        let manager = try await activeManager()
+    func uninstallApplication(
+        bundleIdentifier: String,
+        deviceUDID: String
+    ) async throws {
+        let manager = try await activeManager(for: deviceUDID)
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
@@ -488,8 +492,10 @@ final class RemotePairingPacketTunnelController {
         return identifier
     }
 
-    func providerStatus() async throws -> String {
-        let manager = try await activeManager()
+    func providerStatus(deviceUDID: String? = nil) async throws -> String {
+        let manager = try await deviceUDID.map { _ in () } == nil
+            ? activeManager()
+            : activeManager(for: deviceUDID!)
         guard let session = manager.connection as? NETunnelProviderSession else {
             throw ControllerError.providerUnavailable
         }
@@ -518,7 +524,7 @@ final class RemotePairingPacketTunnelController {
 
     func installedApps(deviceUDID: String) async -> DeviceAppListing {
         do {
-            let manager = try await activeManager()
+            let manager = try await activeManager(for: deviceUDID)
             guard manager.connection.status == .connected,
                 let session = manager.connection as? NETunnelProviderSession
             else {
@@ -582,6 +588,15 @@ final class RemotePairingPacketTunnelController {
         } catch {
             return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
         }
+    }
+
+    private func activeManager(for deviceUDID: String) async throws -> NETunnelProviderManager {
+        let manager = try await activeManager()
+        guard let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+            .providerConfiguration?["deviceUDID"] as? String,
+            configuredUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+        else { throw ControllerError.providerUnavailable }
+        return manager
     }
 
     private func activeManager() async throws -> NETunnelProviderManager {
@@ -670,7 +685,7 @@ final class RemotePairingPacketTunnelController {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    func stop() async throws {
+    func stop(deviceUDID: String? = nil) async throws {
         guard let hostBundleID = Bundle.main.bundleIdentifier else {
             throw ControllerError.missingHostBundleIdentifier
         }
@@ -680,6 +695,13 @@ final class RemotePairingPacketTunnelController {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerBundleIdentifier == providerID
         }) else { return }
+        if let deviceUDID {
+            let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+                .providerConfiguration?["deviceUDID"] as? String
+            guard configuredUDID?.caseInsensitiveCompare(deviceUDID) == .orderedSame else {
+                return
+            }
+        }
         manager.connection.stopVPNTunnel()
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
