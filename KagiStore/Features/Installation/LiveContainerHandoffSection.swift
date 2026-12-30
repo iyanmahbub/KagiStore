@@ -133,8 +133,9 @@ struct LiveContainerHandoffSection: View {
                 .isRegularFileKey, .isSymbolicLinkKey
             ])
             guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true,
-                SHA256.hash(data: try Data(contentsOf: stagedURL, options: [.mappedIfSafe]))
-                    == sourceDigest
+                Data(SHA256.hash(
+                    data: try Data(contentsOf: stagedURL, options: [.mappedIfSafe])))
+                    == Data(sourceDigest)
             else {
                 try? FileManager.default.removeItem(at: stagedURL)
                 throw LiveContainerHandoffFailure.unsafePackage
