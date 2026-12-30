@@ -249,8 +249,11 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 let snapshot = await installOperation.snapshot(for: operationID)
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
-                    succeeded: snapshot.state == "installing"
-                        || snapshot.state == "installed",
+                    // succeeded describes whether the requested operation ID
+                    // was found, not whether the installation itself succeeded.
+                    // Failed, cancelled and interrupted are valid terminal/status
+                    // results; only an unknown ID is an IPC lookup failure.
+                    succeeded: snapshot.state != "unknown",
                     state: snapshot.state,
                     message: snapshot.message,
                     progressFraction: snapshot.progressFraction,
@@ -264,9 +267,14 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 let snapshot = await installOperation.snapshot(for: operationID)
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
-                    succeeded: true,
+                    // A cancellation request for an unknown operation must
+                    // not be acknowledged as accepted. Existing operations may
+                    // already be terminal, in which case their state is returned.
+                    succeeded: snapshot.state != "unknown",
                     state: snapshot.state,
-                    progressFraction: snapshot.progressFraction
+                    message: snapshot.message,
+                    progressFraction: snapshot.progressFraction,
+                    progressStage: snapshot.progressStage
                 )
             case .uninstallApplication:
                 guard let identifier = request.bundleIdentifier,
