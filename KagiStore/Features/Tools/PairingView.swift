@@ -552,6 +552,7 @@ private struct PairingDetailSheet: View {
     @State private var trustPin: RemotePairingPeerTrustPin?
     @State private var trustPinError: String?
     @State private var providerStatus = "Checking…"
+    @State private var recoveryNotice: String?
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
@@ -603,6 +604,12 @@ private struct PairingDetailSheet: View {
                 }
                 Section("Authenticated connection") {
                     LabeledContent("Provider session", value: providerStatus)
+                    if let recoveryNotice {
+                        Text(recoveryNotice)
+                            .font(.footnote)
+                            .foregroundStyle(recoveryNotice.hasPrefix("Last direct install was confirmed")
+                                ? Theme.success : Theme.warning)
+                    }
                     if providerStatus == "connected" {
                         Button {
                             Task { await refreshInstalledApps() }
@@ -737,10 +744,29 @@ private struct PairingDetailSheet: View {
 
     @MainActor
     private func refreshProviderStatus() async {
+        let controller = RemotePairingPacketTunnelController()
         do {
-            providerStatus = try await RemotePairingPacketTunnelController().providerStatus()
+            providerStatus = try await controller.providerStatus()
         } catch {
             providerStatus = "disconnected"
+        }
+        guard record.identityKind == .deviceIdentifier else { return }
+        guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID) else {
+            recoveryNotice = nil
+            return
+        }
+        let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
+        switch entry.state {
+        case "installed":
+            recoveryNotice = "Last direct install was confirmed by InstallationProxy on \(date)."
+        case "installing":
+            recoveryNotice = "A direct installation is still running (\(Int(entry.progressFraction * 100))%). Keep this device connected."
+        case "interrupted":
+            recoveryNotice = "A previous installation was interrupted. Verify the app on the device before retrying; KagiStore will not assume it failed or succeeded."
+        case "failed", "cancelled":
+            recoveryNotice = "Previous installation \(entry.state) on \(date). \(entry.message ?? "")"
+        default:
+            recoveryNotice = nil
         }
     }
 
