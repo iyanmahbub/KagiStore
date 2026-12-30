@@ -13,7 +13,7 @@ import Foundation
 /// supplied by the platform Packet Tunnel Provider integration.
 public enum RemotePairingDeviceSessionBootstrap {
     public typealias PacketTunnelConfigurator =
-        @Sendable (RemotePairingCDTunnelInfo) async throws -> Void
+        @Sendable (RemotePairingCDTunnelInfo, String?) async throws -> Void
 
     /// Convenience entry point from the untrusted Bonjour discovery result.
     /// The endpoint is only a locator; the full Pair-Verify flow still runs.
@@ -83,7 +83,13 @@ public enum RemotePairingDeviceSessionBootstrap {
                 tlsTimeout: timeout,
                 cdtunnelTimeout: timeout
             )
-            try await configurePacketTunnel(info)
+            let outerCarrierIPv6Address: String?
+            if case .ipv6(let address) = verified.controlHost {
+                outerCarrierIPv6Address = String(describing: address)
+            } else {
+                outerCarrierIPv6Address = nil
+            }
+            try await configurePacketTunnel(info, outerCarrierIPv6Address)
             try await lifecycle.activatePacketRoute(using: packetRoute)
             let authorization = try await lifecycle.makeRSDRouteAuthorization(
                 expectedDeviceUDID: pairingRecord.deviceUDID
