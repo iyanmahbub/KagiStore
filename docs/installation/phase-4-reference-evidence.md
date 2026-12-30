@@ -246,3 +246,11 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - The NetworkExtension packet-flow adapter now caps queued input at 64 IPv6 packets and 1 MiB, uses overflow-checked byte accounting, and fails closed instead of allowing an unbounded packet queue.
 
 **Still not a production packet route:** the repository has no Packet Tunnel Provider extension target or confirmed packet-tunnel-provider entitlement, and the injected datagram carrier is not yet a protocol-verified CDTunnel packet carrier. The new activation contract prevents false readiness; it does not manufacture a carrier or bypass Apple's entitlement requirements. A free Apple Developer Program account must not be assumed to support this capability. No device route, RSD reachability, or direct install is claimed.
+
+
+## RSD route authorization hardening
+
+- Added an opaque RemoteServiceDiscoveryRouteAuthorization value whose initializer is module-internal. Only the authenticated CDTunnel lifecycle can mint it after packet-route activation, binding it to the negotiated RSD endpoint and the expected device UDID.
+- The public RSD connect entry point now requires this authorization. Raw endpoint-based connection is module-internal, so an external caller cannot bypass the packet-route activation gate by constructing an endpoint from an address or imported pairing record.
+- The RSD peer_info handshake still validates the catalogue's UniqueDeviceID against the authorization's expected UDID; the token does not replace peer identity verification.
+- Lifecycle tests now verify that authorization cannot be minted before activation or after failure/cancellation, and that the successful token carries the expected UDID and negotiated endpoint.
