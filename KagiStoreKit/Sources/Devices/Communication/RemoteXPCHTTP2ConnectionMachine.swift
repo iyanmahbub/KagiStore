@@ -346,11 +346,11 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         }
         try streams.reset(frame.streamIdentifier)
         try flowControl.closeStream(frame.streamIdentifier)
-        completedDataFrames.removeAll { queued in
-            guard queued.streamIdentifier == frame.streamIdentifier else { return false }
-            queuedDataByteCount -= queued.payload.count
-            return true
-        }
+        let removedBytes = completedDataFrames
+            .filter { $0.streamIdentifier == frame.streamIdentifier }
+            .reduce(0) { $0 + $1.payload.count }
+        completedDataFrames.removeAll { $0.streamIdentifier == frame.streamIdentifier }
+        queuedDataByteCount -= removedBytes
         completedHeaderBlocks.removeAll { $0.streamIdentifier == frame.streamIdentifier }
     }
 
