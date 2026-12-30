@@ -825,7 +825,7 @@ private struct PairingDetailSheet: View {
     @MainActor
     private func applyRecoveryEntry(_ entry: RemotePairingInstallRecoveryJournal.Entry) {
         recoveryEntry = entry
-        recoveryConfirmed = downloadStore.hasCompletedInstallHistory(
+        recoveryConfirmed = downloadStore.hasConfirmedDeviceInstallHistory(
             operationID: entry.operationID)
         recoveryOperationID = entry.operationID
         let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
