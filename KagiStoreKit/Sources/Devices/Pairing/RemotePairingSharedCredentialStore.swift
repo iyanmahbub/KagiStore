@@ -47,19 +47,17 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         let recordData = try encoder.encode(pairingRecord)
-        let pinData = try encoder.encode(trustPin)
         guard recordData.count <= PairingRecord.maximumImportSize + 32_768,
             pinData.count <= 16_384
         else { throw StoreError.credentialTooLarge }
 
         let recordKey = Self.recordKey(for: pairingRecord.deviceUDID)
-        let pinKey = Self.pinKey(for: pairingRecord.deviceUDID)
         do {
             try vault.store(recordData, forKey: recordKey)
-            try vault.store(pinData, forKey: pinKey)
+            try RemotePairingPeerTrustStore(vault: vault).save(trustPin)
         } catch {
             try? vault.delete(forKey: recordKey)
-            try? vault.delete(forKey: pinKey)
+            try? RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: pairingRecord.deviceUDID)
             throw error
         }
     }
@@ -77,19 +75,16 @@ public final class RemotePairingSharedCredentialStore: Sendable {
     }
 
     public func loadTrustPin(deviceUDID: String) throws -> RemotePairingPeerTrustPin {
-        let data = try vault.read(forKey: Self.pinKey(for: deviceUDID))
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .millisecondsSince1970
-        guard let pin = try? decoder.decode(RemotePairingPeerTrustPin.self, from: data),
-            pin.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
-        else { throw StoreError.incompleteCredentialSet }
-        try pin.validate()
-        return pin
+        do {
+            return try RemotePairingPeerTrustStore(vault: vault).load(deviceUDID: deviceUDID)
+        } catch {
+            throw StoreError.incompleteCredentialSet
+        }
     }
 
     public func remove(deviceUDID: String) throws {
         try vault.delete(forKey: Self.recordKey(for: deviceUDID))
-        try vault.delete(forKey: Self.pinKey(for: deviceUDID))
+        try RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: deviceUDID)
     }
 
     public func trustStore() -> RemotePairingPeerTrustStore {
@@ -104,7 +99,4 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         "remote-pairing.record.\(digest(deviceUDID))"
     }
 
-    private static func pinKey(for deviceUDID: String) -> String {
-        "remote-pairing.pin.\(digest(deviceUDID))"
-    }
 }
