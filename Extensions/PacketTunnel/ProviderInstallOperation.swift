@@ -31,10 +31,13 @@ actor ProviderInstallOperation {
     private var remoteStagingPath: String?
     private var task: Task<Void, Never>?
     private let journal: RemotePairingInstallRecoveryJournal?
+    private var journalIsValid = true
 
     init(journal: RemotePairingInstallRecoveryJournal? = RemotePairingInstallRecoveryJournal()) {
         self.journal = journal
-        if let journal, let entry = try? journal.load() {
+        if let journal {
+            do {
+                if let entry = try journal.load() {
             operationID = entry.operationID
             state = ["installing", "cancelling"].contains(entry.state)
                 ? "interrupted" : entry.state
@@ -42,12 +45,16 @@ actor ProviderInstallOperation {
             progressStage = entry.progressStage
             remoteStagingPath = entry.remoteStagingPath
             message = entry.message
-            if state == "interrupted" {
-                var interrupted = entry
-                interrupted.state = "interrupted"
-                interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
-                self.message = interrupted.message
-                try? journal.save(interrupted)
+                    if state == "interrupted" {
+                        var interrupted = entry
+                        interrupted.state = "interrupted"
+                        interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
+                        self.message = interrupted.message
+                        try journal.save(interrupted)
+                    }
+                }
+            } catch {
+                journalIsValid = false
             }
         }
     }
@@ -58,7 +65,9 @@ actor ProviderInstallOperation {
         packageURL: URL
     ) throws -> Bool {
         guard state != "installing", state != "cancelling" else { return false }
-        guard let journal else { throw OperationError.recoveryJournalUnavailable }
+        guard journalIsValid, let journal else {
+            throw OperationError.recoveryJournalUnavailable
+        }
         let entry = RemotePairingInstallRecoveryJournal.Entry(
             operationID: id,
             deviceUDID: session.deviceUDID,
