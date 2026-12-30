@@ -8,7 +8,8 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             fileName: "123E4567-E89B-12D3-A456-426614174000.ipa",
             sha256: String(repeating: "a", count: 64),
             pageOffset: 50,
-            pageLimit: 50
+            pageLimit: 50,
+            operationID: UUID()
         )
         let decoded = try JSONDecoder().decode(
             RemotePairingProviderRequest.self,
@@ -22,6 +23,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.sha256, request.sha256)
         XCTAssertEqual(decoded.pageOffset, 50)
         XCTAssertEqual(decoded.pageLimit, 50)
+        XCTAssertEqual(decoded.operationID, request.operationID)
     }
 
     func testListingResponseRoundTripsAppRecords() throws {
@@ -38,7 +40,8 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             ],
             totalCount: 101,
             nextOffset: 50,
-            isComplete: false
+            isComplete: false,
+            progressFraction: 0.42
         )
         let decoded = try JSONDecoder().decode(
             RemotePairingProviderResponse.self,
@@ -51,6 +54,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.totalCount, 101)
         XCTAssertEqual(decoded.nextOffset, 50)
         XCTAssertEqual(decoded.isComplete, false)
+        XCTAssertEqual(decoded.progressFraction, 0.42)
     }
 
     func testResponseBoundsFailureMessage() {
