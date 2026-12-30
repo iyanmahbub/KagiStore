@@ -28,7 +28,7 @@ actor ProviderInstallOperation {
         session: RemoteServiceDiscoveryDeviceSession,
         packageURL: URL
     ) -> Bool {
-        guard task == nil else { return false }
+        guard state != "installing", state != "cancelling" else { return false }
         operationID = id
         state = "installing"
         progressFraction = 0
