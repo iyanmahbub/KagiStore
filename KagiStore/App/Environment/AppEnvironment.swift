@@ -855,14 +855,13 @@ final class AppEnvironment: ObservableObject {
                     inspector: inspector,
                     server: installServer)
             },
-            preflightDelivery: { request in
+            preflightDelivery: { [weak self] request in
                 guard request.channel == .tunnel else { return }
-                let availability = DeviceRuntimeCapabilities.current
-                    .directDeviceInstallAvailability(
-                        transportConfigured: false)
-                throw InstallFailure.channelUnavailable(
-                    availability.message
-                        + " The package was not signed or sent to the device.")
+                guard let self else {
+                    throw InstallFailure.channelUnavailable(
+                        "The installation environment is no longer available.")
+                }
+                try await self.prepareDirectDeviceInstall(request)
             },
             material: { request in
                 try await signing.signingMaterial(
@@ -871,6 +870,67 @@ final class AppEnvironment: ObservableObject {
             },
             log: StoreLog.shared
         )
+    }
+
+
+    /// Authenticates the selected RemotePairing target before signing begins.
+    /// Discovery metadata is used only as a locator; Pair-Verify remains the
+    /// identity proof performed by the provider.
+    private func prepareDirectDeviceInstall(_ request: InstallRequest) async throws {
+        guard let requestedUDID = request.deviceUDID, !requestedUDID.isEmpty,
+            let record = pairingStore.records.first(where: {
+                $0.deviceUDID.caseInsensitiveCompare(requestedUDID) == .orderedSame
+                    && $0.format == .remotePairing
+                    && $0.identityKind == .deviceIdentifier
+            })
+        else {
+            throw InstallFailure.channelUnavailable(
+                "Choose a saved RemotePairing record with a verified device identifier in Device Center before using direct installation.")
+        }
+
+        let trustStore = RemotePairingPeerTrustStore(vault: credentialVault)
+        let trustPin: RemotePairingPeerTrustPin
+        do {
+            trustPin = try trustStore.load(deviceUDID: record.deviceUDID)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "Confirm and save this device's full Ed25519 peer fingerprint in Device Center before installing.")
+        }
+
+        let controller = RemotePairingPacketTunnelController()
+        if (try? await controller.activeDeviceUDID())?.caseInsensitiveCompare(record.deviceUDID) == .orderedSame,
+            (try? await controller.providerStatus()) == "connected"
+        {
+            return
+        }
+
+        let discovered: [DiscoveredDevice]
+        do {
+            discovered = try await DeviceDiscoveryService().discover(timeout: 8)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "Nearby RemotePairing discovery failed. Keep the device awake on the same local network and allow Local Network access.")
+        }
+        let candidates = discovered.filter {
+            $0.serviceType == DeviceDiscoveryService.remotePairingServiceType
+                && $0.serviceName.caseInsensitiveCompare(record.deviceName) == .orderedSame
+        }
+        guard candidates.count == 1, let device = candidates.first else {
+            throw InstallFailure.channelUnavailable(
+                candidates.isEmpty
+                    ? "The saved device is not advertising RemotePairing nearby. Open its pairing services and retry."
+                    : "More than one nearby device has this saved name. Open Device Center and connect to the intended device explicitly.")
+        }
+        do {
+            try await controller.start(
+                device: device,
+                pairingRecord: record,
+                trustPin: trustPin,
+                vault: credentialVault)
+        } catch {
+            throw InstallFailure.channelUnavailable(
+                "The authenticated device tunnel could not be started: \(error.localizedDescription)")
+        }
     }
 
     /// Where downloads, imports, and signed packages live.
