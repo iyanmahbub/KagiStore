@@ -197,6 +197,10 @@ actor ProviderInstallOperation {
         journal != nil && journalIsValid
     }
 
+    func isBusy() -> Bool {
+        state == "installing" || state == "cancelling"
+    }
+
     func snapshot(for id: UUID) -> Snapshot {
         guard operationID == id else {
             return Snapshot(
