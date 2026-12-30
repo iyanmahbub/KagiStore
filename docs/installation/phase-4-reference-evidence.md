@@ -437,4 +437,7 @@ The newest implementation updates are summarized here; earlier dated follow-up e
 - Remote IPA staging is now retained on task cancellation or CancellationError across AFC upload, service connection, and InstallationProxy response handling. Closing the local control stream is not treated as proof that the device has stopped using the staged package. The exact remote path remains in the durable journal for cleanup on the next authenticated session, before another install can start.
 - Added regression coverage for the cancellation/staging-retention decision. These changes do not claim that the remote device has completed or aborted an InstallationProxy transaction until its terminal state is observed.
 
+
+- Host-side cancellation now returns an explicit cleanup-safety result. The App Group IPA copy is deleted only after the provider reports a terminal operation state or iOS confirms the exact provider has disconnected. If both IPC and shutdown confirmation fail, the staged IPA is retained for bounded stale-file cleanup rather than being removed while InstallationProxy may still be reading it.
+
 **Validation boundary:** source and XCTest changes were committed remotely; XCTest, Xcode build, CI and physical-device validation were not run.
