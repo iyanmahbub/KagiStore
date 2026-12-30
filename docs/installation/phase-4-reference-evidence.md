@@ -405,3 +405,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Bootstrap failure cleanup now covers Pair-Verify failures and QUIC packet-route construction failures as well as later CDTunnel/RSD failures. The provider-owned packet interface is closed on every failed bootstrap path, preventing an unconsumed packet-flow read from surviving a rejected connection attempt.
 
 - Provider status suppresses install/cancel capabilities if the shared recovery journal is unavailable or corrupt. A live RSD service catalogue alone is not enough to advertise installation readiness; the provider must also be able to persist safe recovery state.
+
+- Packet Tunnel route settings now exclude both the negotiated CDTunnel peer address and the resolved outer QUIC carrier IPv6 address. The latter is passed from the authenticated control connection into provider configuration so the default IPv6 tunnel route cannot recursively capture its own carrier. Added tests for both exclusions and invalid outer IPv6 metadata.
