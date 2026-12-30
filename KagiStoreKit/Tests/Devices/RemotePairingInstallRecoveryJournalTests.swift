@@ -21,6 +21,7 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             artifactSHA256: String(repeating: "a", count: 64),
             progressFraction: 0.45,
             progressStage: "Uploading package",
+            bundleIdentifier: "com.example.recoveredapp",
             remoteStagingPath: "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
         )
 
@@ -108,6 +109,15 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             remoteStagingPath: "/PublicStaging/../private.ipa"
         )
         XCTAssertThrowsError(try journal.save(unsafeRemotePath))
+
+        let invalidBundleIdentifier = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: operationID,
+            deviceUDID: "device-123",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "a", count: 64),
+            bundleIdentifier: "not a bundle id"
+        )
+        XCTAssertThrowsError(try journal.save(invalidBundleIdentifier))
 
         let invalidDigest = RemotePairingInstallRecoveryJournal.Entry(
             operationID: operationID,
