@@ -169,6 +169,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         do {
             switch request.operation {
             case .status:
+                try await session.validateRoute()
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
                     succeeded: true,
