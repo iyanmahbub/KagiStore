@@ -122,6 +122,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         storedState = .openingAuthenticatedTunnel
         do {
             let info = try await withTaskCancellationHandler {
+                try Task.checkCancellation()
                 try await withCheckedThrowingContinuation { continuation in
                     tunnelSession.connect(
                         listenerTimeout: listenerTimeout,
