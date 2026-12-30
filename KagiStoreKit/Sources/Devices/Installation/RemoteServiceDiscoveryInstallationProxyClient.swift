@@ -117,6 +117,8 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             installPlan.kind == .lockdownCheckin
         else { throw InstallError.wrongService }
 
+        try await afcPlan.validateRoute()
+        try await installPlan.validateRoute()
         let remotePath = "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
         let uploaded: Int
         do {
@@ -147,11 +149,13 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
 
         let plistService = RemoteServiceDiscoveryPlistService(stream: serviceStream)
         do {
+            try await installPlan.validateRoute()
             try await plistService.send(
                 makeInstallRequest(packagePath: remotePath, clientOptions: clientOptions)
             )
             var completed = false
             for _ in 0..<maximumProgressResponses {
+                try await installPlan.validateRoute()
                 let response = try await plistService.receive()
                 if let error = response["Error"] as? String, !error.isEmpty {
                     throw InstallError.deviceRejected(error)
@@ -215,9 +219,11 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         defer { service.close() }
 
+        try await plan.validateRoute()
         try await service.send(makeBrowseRequest())
         var results: [[String: Any]] = []
         for _ in 0..<maximumProgressResponses {
+            try await plan.validateRoute()
             let response = try await service.receive()
             if let error = response["Error"] as? String, !error.isEmpty {
                 throw InstallError.deviceRejected(error)
@@ -252,10 +258,12 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         defer { service.close() }
 
+        try await plan.validateRoute()
         try await service.send(
             makeUninstallRequest(bundleIdentifier: bundleIdentifier, clientOptions: clientOptions)
         )
         for _ in 0..<maximumProgressResponses {
+            try await plan.validateRoute()
             let response = try await service.receive()
             if let error = response["Error"] as? String, !error.isEmpty {
                 throw InstallError.deviceRejected(error)
