@@ -45,6 +45,10 @@ final class RemotePairingPacketTunnelController {
         // Copy only the selected device credential and its user-confirmed peer
         // pin into the explicit shared Keychain access group. No secret enters
         // NETunnelProviderProtocol.providerConfiguration or App Group files.
+        let localPin = try RemotePairingPeerTrustStore(vault: vault).load(deviceUDID: pairingRecord.deviceUDID)
+        guard localPin == trustPin else {
+            throw RemotePairingSharedCredentialStore.StoreError.invalidPairingRecord
+        }
         let sharedStore = try RemotePairingSharedCredentialStore()
         try sharedStore.stage(pairingRecord: pairingRecord, trustPin: trustPin)
 
