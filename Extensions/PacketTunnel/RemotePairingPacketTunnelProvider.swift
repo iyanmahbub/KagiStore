@@ -386,9 +386,11 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             pairingRecord: pairingRecord,
             trustStore: sharedStore.trustStore(),
             packetInterface: packetInterface,
-            configurePacketTunnel: { [weak self] info in
+            configurePacketTunnel: { [weak self] info, outerCarrierIPv6Address in
                 guard let self else { throw CancellationError() }
-                let settings = try RemotePairingNetworkExtensionSettings.make(from: info)
+                let settings = try RemotePairingNetworkExtensionSettings.make(
+                    from: info,
+                    excludingIPv6Addresses: [outerCarrierIPv6Address].compactMap { $0 })
                 try await withCheckedThrowingContinuation { continuation in
                     self.setTunnelNetworkSettings(settings) { error in
                         if let error {
