@@ -55,7 +55,7 @@ public struct RemoteXPCHTTP2ResponseHeaders: Sendable, Equatable {
             }
             guard !name.isEmpty else { throw HeaderError.emptyName }
             guard name == name.lowercased() else { throw HeaderError.uppercaseName }
-            guard name.first == ":" ? name == ":status" : name.utf8.allSatisfy(Self.isValidNameByte) else {
+            guard (name.first == ":" ? name == ":status" : name.utf8.allSatisfy(Self.isValidNameByte)) else {
                 throw HeaderError.invalidName
             }
             guard !value.unicodeScalars.contains(where: {
