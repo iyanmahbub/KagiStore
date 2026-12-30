@@ -255,6 +255,36 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         XCTAssertTrue(routeClosed)
     }
 
+    func testPacketRouteFailureRevokesPreviouslyIssuedAuthorization() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: try cdtunnelResponse())
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, _ in tunnel }
+        )
+        _ = try await lifecycle.establish()
+        let route = FakePacketRoute()
+        try await lifecycle.activatePacketRoute(using: route)
+        let authorization = try await lifecycle.makeRSDRouteAuthorization(
+            expectedDeviceUDID: "device-udid"
+        )
+        await route.setFailure()
+        do {
+            try await authorization.validate()
+            XCTFail("A stopped packet route must revoke previously issued authority")
+        } catch {}
+        let state = await lifecycle.state
+        if case .failed = state {} else {
+            XCTFail("Route loss must fail the owning lifecycle")
+        }
+        XCTAssertTrue(tunnel.cancelled)
+        let routeClosed = await route.closed
+        XCTAssertTrue(routeClosed)
+    }
+
     func testPacketRouteFailureNeverExposesRSDAndClosesTunnel() async throws {
         let pairVerify = try verifiedPairVerifySession()
         let negotiator = FakeNegotiator()
