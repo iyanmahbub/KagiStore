@@ -52,10 +52,6 @@ public struct RemoteXPCMessageStreamDecoder: Sendable {
             throw DecoderError.invalidMagic
         }
         let length = readUInt64LE(at: 8)
-        guard length > 0 else {
-            poison()
-            throw DecoderError.emptyBody
-        }
         guard length <= UInt64(RemoteXPCMessageCodec.maximumBodyByteCount) else {
             poison()
             throw DecoderError.bodyTooLarge
