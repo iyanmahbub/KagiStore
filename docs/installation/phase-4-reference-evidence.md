@@ -377,3 +377,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 
 - The recovery journal now also records the exact remote AFC staging path, but accepts only `/PublicStaging/KagiStore-<UUID>.ipa`. The path is persisted before AFC upload starts. After a new authenticated session for the same UDID is established, the provider attempts to remove that exact orphaned staging file; cleanup failures retain the path for a later reconnect. No general device filesystem browsing or arbitrary-path deletion was introduced.
 - Host cancellation now waits for provider cancellation/shutdown before deleting the shared IPA copy, avoiding a race where the provider could still be reading the file during AFC transfer.
+
+- Remote staging recovery is now end-to-end: the provider persists the generated `/PublicStaging/KagiStore-<UUID>.ipa` path before upload begins; after an authenticated reconnect to the same UDID, it attempts to remove only that allowlisted UUID path. A failed cleanup remains journaled for another reconnect. The app does not gain general AFC browse/delete access.
