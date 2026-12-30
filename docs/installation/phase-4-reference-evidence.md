@@ -38,7 +38,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 | CDTunnel/QUIC | Authenticated Pair-Verify → TCP/TLS CDTunnel → negotiated packet settings → pinned QUIC DATAGRAM route, retained by the provider. | Integrated at source level; live route/MTU/reconnect behavior still needs physical-device validation. |
 | RSD/RemoteXPC | Socket-backed RSD HTTP/2 control stream, catalogue decoding, expected-UDID validation, route lease checks and authenticated service plans. | Integrated at source level; interoperability and lifecycle remain unverified on real devices. |
 | AFC/InstallationProxy | Parallel AFC package staging, aggregate byte progress, InstallationProxy Browse/Install/Uninstall, provider IPC, operation polling, cancellation and exact-path orphan cleanup. | Implemented at source level; device service behavior and error recovery need hardware validation. |
-| Misagent/profile services | RSD-backed profile copy/install/remove primitives exist. | Not exposed as a complete user-facing renewal workflow; do not advertise profile renewal capability. |
+| Misagent/profile services | RSD-backed profile inventory, signature-verified Apple-issued profile install, and UUID-scoped removal are exposed through provider IPC and Pairing Details. | Implemented at source level. Profile creation/renewal remains an Apple Developer Portal operation and is not claimed by this transport. |
 | Direct/device install | Install Queue preflight, confirmed trust-pin lookup, unique Bonjour match, provider session, signed-artifact digest binding, InstallationProxy receipt, Store/Library entry points and recovery journal. | Integrated at source level; no successful physical-device installation is claimed. |
 | Device listing | Authenticated InstallationProxy Browse with bounded pagination and complete-list consistency checks, connected to DeviceListingService. | Implemented at source level; live app listing remains unverified. |
 | LiveContainer | Variant-aware handoff, exact `livecontainer[2|3]://install?url=...` URL contract, package inspection, 2 GB bound, staged-copy SHA-256 verification and trusted local-HTTPS serving. | Handoff source is integrated; guest installation still needs device verification. |
@@ -79,7 +79,7 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 3. **Automated tests:** execute the KagiStoreKit and app XCTest suites, including the new provider IPC, recovery journal, AFC progress, receipt binding and lifecycle tests. Tests are authored but not run.
 4. **Physical-device transport validation:** verify Pair-Verify, pinned peer identity, CDTunnel, QUIC DATAGRAM packet routing, RSD service catalogue identity, AFC upload, InstallationProxy Browse/Install/Uninstall, progress, cancellation and disconnect/reconnect on supported iOS devices.
 5. **Recovery reconciliation:** after a host crash, Pairing Details requires the provider journal to report InstallationProxy completion, a fresh installed-app listing to contain the exact bundle on the same UDID, and explicit user confirmation. That confirmation transactionally completes the interrupted queue ledger/checkpoint. This workflow is implemented in source but still needs physical-device validation.
-6. **Misagent/profile workflow:** profile copy/install/remove primitives exist, but a complete user-facing provisioning-profile renewal workflow is not implemented or advertised as a negotiated capability.
+6. **Misagent/profile workflow:** device profile inventory, signature-verified install, and UUID-scoped removal are now implemented through authenticated provider IPC and Pairing Details. Profile issuance/renewal remains outside Phase 4 and must use the Apple Developer Portal provisioning workflow.
 7. **LiveContainer verification:** test the v1/v2/v3 handoff contract on supported builds and confirm the guest-app result. The upstream install handler consumes the `url` query; KagiStore does not claim a callback or infer guest installation from opening the URL.
 8. **Release gate:** validate extension lifecycle under app termination, provider termination, network loss, device lock, and insufficient App Group/Network Extension entitlements. Until these checks pass, Phase 4 remains source-implemented but not production-validated.
 
@@ -557,3 +557,17 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added regression coverage for the unknown InstallationProxy outcome classification and fail-closed packet metadata handling.
 
 **Current source-level boundary:** the Phase 4 implementation includes the host/provider bootstrap, authenticated RemotePairing trust, CDTunnel/QUIC packet route, RSD service session, AFC/InstallationProxy operations, LiveContainer and OTA/export handoffs, and interrupted-install recovery. The changes above close two remaining source-level safety gaps found in the final integration audit. Xcode/Swift compilation, XCTest and Python-suite execution, Apple-signed Network Extension entitlement availability, VPN approval, and physical-device end-to-end validation remain unperformed; these are validation gates, not claims of runtime success.
+
+
+## Current authoritative Phase 4 source status (2026-12-31)
+
+This section supersedes earlier historical blocker lists above where later implementation entries close a previously named source gap.
+
+- Added user-facing device provisioning-profile management to Pairing Details: authenticated Misagent CopyAll inventory, bounded metadata response, CMS-signature-verified/current-profile installation, and UUID-validated profile removal.
+- Profile bytes are staged in the protected App Group transfer directory, SHA-256 checked by the provider, and never sent through provider IPC as a large JSON payload. The provider rejects profiles whose CMS signature is not verified or whose validity window has elapsed.
+- The UI explicitly distinguishes device profile management from profile issuance/renewal. KagiStore does not claim to renew profiles through Misagent.
+- Added Swift IPC round-trip tests and Python source-contract assertions for the complete host → provider → RSD/Misagent → UI path.
+
+**Source implementation status:** Phase 4 source work is complete for the currently scoped features: OTA/export handoff, authenticated pairing and peer trust, provider lifecycle, CDTunnel/QUIC routing, RSD/RemoteXPC, AFC, InstallationProxy, Misagent profile management, app listing/install/uninstall, and interrupted-operation recovery. No further source-only feature gap is currently identified in the Phase 4 inventory.
+
+**Excluded validation gates:** Xcode/Swift build, XCTest and Python-suite execution, Apple entitlement/provisioning approval, VPN approval, and physical-device end-to-end validation remain unperformed. These are runtime/platform validation requirements and must not be represented as passed. Phase 4 is source-implemented, not production-validated.
