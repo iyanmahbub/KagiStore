@@ -193,9 +193,25 @@ final class RemotePairingPacketTunnelController {
             throw ControllerError.connectionTimedOut
         } onCancel: {
             Task { @MainActor in
-                try? await RemotePairingPacketTunnelController().stop()
+                await RemotePairingPacketTunnelController()
+                    .cancelInstallation(operationID: operationID)
             }
         }
+    }
+
+    func cancelInstallation(operationID: UUID) async {
+        if let manager = try? await activeManager(),
+            let session = manager.connection as? NETunnelProviderSession
+        {
+            _ = try? await Self.send(
+                RemotePairingProviderRequest(
+                    operation: .cancelInstall,
+                    operationID: operationID
+                ),
+                through: session
+            )
+        }
+        try? await stop()
     }
 
     func uninstallApplication(bundleIdentifier: String) async throws {
