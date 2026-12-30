@@ -301,7 +301,7 @@ final class RemotePairingPacketTunnelController {
                     try? await stop()
                     return
                 }
-                try await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(250))
             }
         } catch {
             // If provider IPC cannot prove the transfer has stopped, disconnect
