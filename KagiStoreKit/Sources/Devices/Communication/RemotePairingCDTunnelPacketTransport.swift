@@ -194,6 +194,7 @@ public actor RemotePairingCDTunnelPacketBridge {
 /// prove that a packet-preserving carrier is ready before returning.
 public protocol RemotePairingCDTunnelPacketRoute: Sendable {
     func activate(using info: RemotePairingCDTunnelInfo) async throws
+    func isActive() async -> Bool
     func close() async
 }
 
@@ -206,6 +207,10 @@ extension RemotePairingCDTunnelPacketBridge: RemotePairingCDTunnelPacketRoute {
             throw BridgeError.invalidMTU
         }
         try start()
+    }
+
+    public func isActive() async -> Bool {
+        storedState == .running
     }
 
     public func close() async {
