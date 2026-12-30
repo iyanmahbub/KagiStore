@@ -187,3 +187,22 @@ Protocol cross-check: the current `pymobiledevice3/remote/remotexpc.py` implemen
 **Scope boundary:** this is the first live RSD TCP/HTTP2/RemoteXPC control-session implementation, but it still requires a pre-existing authenticated, routable tunnel. It does not establish RemotePairing, complete Pair-Verify for the CoreDevice tunnel profile, create the TLS-PSK/CDTunnel packet carrier, or connect this session to `TunnelDeviceLink`. The current parser handles the bounded RSD bootstrap exchange; it is not a general multiplexed RemoteXPC client for arbitrary services. InstallationProxy and Misagent remain unimplemented. Tests are authored but not run, and no live iPhone interoperability is claimed.
 
 Protocol basis: [pymobiledevice3 RemoteXPC connection](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remotexpc.py) and [RSD service discovery](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remote_service_discovery.py). No third-party source code was copied.
+
+
+## RSD AFC staging, InstallationProxy and Misagent operations
+
+- Corrected the RSD AFC service identifier to the device-advertised `com.apple.afc.shim.remote` service (rather than the legacy lockdown name). The same RSD shim name is used by the RSD AFC cleanup operation.
+- Added a reusable bounded binary-plist transport for lockdown-style RSD services. It uses four-byte big-endian lengths, rejects empty/oversized frames and malformed/non-dictionary property lists, and serializes each request/response workflow.
+- Added AFC staged-file removal with packet-number, operation-code, response-size and device-status validation.
+- Added an InstallationProxy client for the RSD shim service:
+  - IPA file staging through the RSD AFC upload client.
+  - `Install` request with the staged `PackagePath` and caller-provided `ClientOptions`.
+  - Bounded progress/status consumption through `Complete`, including device error propagation and progress-value validation.
+  - Best-effort removal of the staged package after success or failure; successful installation reports whether cleanup succeeded.
+  - `Browse` installed-app enumeration with a result cap and `Uninstall` by exact bundle identifier.
+- Added a Misagent client for `Install`, `Remove`, and `CopyAll` provisioning-profile operations. Raw profile bytes are passed unchanged; returned profiles are exposed as raw bytes and are not falsely represented as independently verified.
+- Added tests for plist framing, malformed responses, InstallationProxy request contracts, Misagent request contracts and status handling. Tests are authored but not run.
+
+Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/installation_proxy.py), [Misagent service](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/misagent.py), and [AFC service names and operations](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/afc.py). These were inspected for the wire-level command names and RSD shim identifiers; implementation is independently authored and no source code was copied.
+
+**Remaining Phase 4 blockers:** the RSD client now has a socket-backed control session, but it still depends on an externally established, authenticated, routable tunnel. The existing RemotePairing/TLS-PSK/CDTunnel pieces are not wired into one production tunnel lifecycle; CoreDevice tunnel pairing/identity profile compatibility is not complete. RemoteXPC service connections are not yet generally multiplexed or correlated for arbitrary services. AFC/InstallationProxy/Misagent have code-level clients but no real-device interoperability, end-to-end install, result reconciliation, or cleanup validation. The Packet Tunnel Provider target/entitlement and free-account feasibility remain unverified. LiveContainer handoff remains unverified. Phase 4 is therefore not complete or install-capable until these transport and device-validation gates are closed.
