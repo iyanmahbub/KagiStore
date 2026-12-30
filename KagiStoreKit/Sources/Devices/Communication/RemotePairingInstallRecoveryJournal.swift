@@ -10,7 +10,7 @@ import Foundation
 /// "installing" state is never promoted to success after provider relaunch;
 /// it becomes "interrupted" until the host can reconcile it with the live
 /// provider or the user verifies the device.
-public final class RemotePairingInstallRecoveryJournal: Sendable {
+public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
     public struct Entry: Codable, Sendable, Equatable {
         public let version: Int
         public let operationID: UUID
@@ -71,6 +71,11 @@ public final class RemotePairingInstallRecoveryJournal: Sendable {
         self.fileURL = container
             .appendingPathComponent("RemotePairing", isDirectory: true)
             .appendingPathComponent("install-recovery.json")
+    }
+
+    init(fileURL: URL, fileManager: FileManager = .default) {
+        self.fileURL = fileURL
+        self.fileManager = fileManager
     }
 
     public func load() throws -> Entry? {
