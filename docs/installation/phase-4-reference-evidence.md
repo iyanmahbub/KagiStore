@@ -498,3 +498,12 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 
 - Reusing an already-connected provider session now requires the shared Keychain pairing record and peer trust pin to exactly match the current selected record and user-confirmed pin. If either changed, the old provider is stopped and a fresh Pair-Verify bootstrap is required; the app no longer silently reuses a session authenticated under a superseded trust decision.
 - Added source-contract coverage for the session reuse gate. This complements the device-UDID scoping added to Pairing Details operations.
+
+
+## Phase 4 — DeviceLink adapter identity-gate corrections
+
+- Corrected the Packet Tunnel DeviceLink adapter to pass the active device UDID into the controller's required device-scoped IPA installation API. The generic DeviceLink route can no longer call the controller without the same identity binding used by the explicit Pairing UI.
+- Removed the adapter's same-UDID/connected early return during reconnect. The controller's start method now always gets the opportunity to compare the exact staged pairing record and user-confirmed peer trust pin; if either has changed, it tears down and performs a fresh Pair-Verify bootstrap rather than silently reusing the old live session.
+- Added repository-level regression assertions for the device-scoped install call and trust-rotation reconnect path.
+
+**Validation boundary:** these changes were committed to the Phase 4 branch. Python tests and Swift/Xcode compilation were not run in this remote GitHub editing session. In particular, the new regression assertions are authored but not executed; Packet Tunnel entitlement approval, QUIC/RSD interoperability, and physical-device installation remain unverified.
