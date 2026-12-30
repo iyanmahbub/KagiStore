@@ -15,12 +15,14 @@ actor ProviderInstallOperation {
         let state: String
         let progressFraction: Double?
         let message: String?
+        let progressStage: String?
     }
 
     private var operationID: UUID?
     private var state = "idle"
     private var progressFraction: Double?
     private var message: String?
+    private var progressStage: String?
     private var task: Task<Void, Never>?
 
     func start(
@@ -33,6 +35,7 @@ actor ProviderInstallOperation {
         state = "installing"
         progressFraction = 0
         message = nil
+        progressStage = "Preparing transfer"
         task = Task { [weak self] in
             do {
                 _ = try await session.installPackage(at: packageURL) { update in
@@ -60,11 +63,13 @@ actor ProviderInstallOperation {
         guard operationID == id else {
             return Snapshot(
                 operationID: id, state: "unknown",
-                progressFraction: nil, message: "No matching install operation exists.")
+                progressFraction: nil, message: "No matching install operation exists.",
+                progressStage: nil)
         }
         return Snapshot(
             operationID: id, state: state,
-            progressFraction: progressFraction, message: message)
+            progressFraction: progressFraction, message: message,
+            progressStage: progressStage)
     }
 
     func cancelCurrent() {
@@ -86,8 +91,9 @@ actor ProviderInstallOperation {
         task?.cancel()
     }
 
-    private func update(id: UUID, fraction: Double) {
+    private func update(id: UUID, stage: String, fraction: Double) {
         guard operationID == id, state == "installing" else { return }
+        progressStage = String(stage.prefix(80))
         progressFraction = max(progressFraction ?? 0, min(max(fraction, 0), 1))
     }
 
