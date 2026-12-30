@@ -394,4 +394,6 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 
 - Manual installation from Pairing Details now exposes an explicit Cancel action. It cancels the host task, sends the correlated provider cancellation request, waits for provider shutdown, and only then removes the shared staged IPA.
 
-- If a journaled orphan belongs to a different UDID, the provider refuses to overwrite that single-entry recovery record or install on another target until the original device is reconnected and its staging file can be removed. This is intentionally fail-closed; per-device multi-entry recovery history is not yet implemented.
+- The journal now keeps up to 16 independent device-UDID entries, so a stale package on one device does not overwrite another device's recovery state. Only terminal entries without a remote staging path may be pruned when the bounded journal is full; active or orphaned entries are never discarded.
+
+- The App Group recovery journal now stores up to 16 per-device records, migrates the earlier single-entry format, and loads/restores only the active session's UDID. This prevents switching paired devices from overwriting another device's interrupted-install or remote-staging recovery data.
