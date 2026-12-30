@@ -27,6 +27,45 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
         """.utf8)
     }
 
+    func testDecodesNativeRemoteXPCHandshakeObject() throws {
+        let handshake = RemoteXPCValue.dictionary([
+            "MessageType": .string("Handshake"),
+            "MessagingProtocolVersion": .uint64(3),
+            "UUID": .string("1d701c76-cf8e-45c7-a6c9-d794ee85411c"),
+            "Properties": .dictionary([
+                "ProductType": .string("iPhone15,3"),
+                "OSVersion": .string("17.0")
+            ]),
+            "Services": .dictionary([
+                "com.apple.example.remote": .dictionary([
+                    "Entitlement": .string("com.apple.example"),
+                    "Port": .string("52286"),
+                    "Properties": .dictionary([
+                        "ServiceVersion": .uint64(2),
+                        "UsesRemoteXPC": .bool(true)
+                    ])
+                ])
+            ])
+        ])
+        let bytes = try RemoteXPCObjectCodec.encode(handshake)
+        let catalogue = try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(bytes)
+        XCTAssertEqual(catalogue.messagingProtocolVersion, 3)
+        XCTAssertEqual(catalogue.property(named: "ProductType")?.stringValue, "iPhone15,3")
+        XCTAssertEqual(catalogue.service(named: "com.apple.example.remote")?.port, 52286)
+        XCTAssertEqual(catalogue.service(named: "com.apple.example.remote")?.transport, .remoteXPC)
+    }
+
+    func testRejectsBinaryValuesInJSONShapedRSDProperties() throws {
+        let handshake = RemoteXPCValue.dictionary([
+            "MessageType": .string("Handshake"),
+            "MessagingProtocolVersion": .uint64(3),
+            "Properties": .dictionary(["opaque": .data(Data([1, 2, 3]))]),
+            "Services": .dictionary([:])
+        ])
+        let bytes = try RemoteXPCObjectCodec.encode(handshake)
+        XCTAssertThrowsError(try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(bytes))
+    }
+
     func testDecodesDevicePropertiesAndBothAdvertisedServiceTransports() throws {
         let catalogue = try RemoteServiceDiscoveryCatalogue.decodeHandshakePayload(payload())
         XCTAssertEqual(catalogue.messagingProtocolVersion, 3)
