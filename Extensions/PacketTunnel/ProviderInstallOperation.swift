@@ -111,7 +111,7 @@ actor ProviderInstallOperation {
         return true
     }
 
-    func cleanupInterruptedStaging(using session: RemoteServiceDiscoveryDeviceSession) async {
+    func cleanupInterruptedStaging(using session: RemoteServiceDiscoveryDeviceSession) async -> Bool {
         guard ["interrupted", "failed", "cancelled", "installed"].contains(state),
             let journal, let entry = try? journal.load(),
             entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
