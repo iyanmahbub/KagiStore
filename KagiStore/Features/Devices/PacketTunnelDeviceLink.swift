@@ -28,8 +28,12 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
     var capabilities: DeviceLinkCapabilities {
         get async {
-            guard await state.isReady else { return [] }
-            return [.installPackage, .listInstalledApps, .removeApplication]
+            do {
+                let controller = await makeController()
+                return try await controller.providerCapabilities()
+            } catch {
+                return []
+            }
         }
     }
 
