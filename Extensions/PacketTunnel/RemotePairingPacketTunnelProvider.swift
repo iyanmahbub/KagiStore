@@ -79,7 +79,6 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             }
             do {
                 let session = try await openAuthenticatedSession()
-                _ = await installOperation.cleanupInterruptedStaging(using: session)
                 guard !Task.isCancelled else {
                     await session.close()
                     throw CancellationError()
