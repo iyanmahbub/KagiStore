@@ -243,7 +243,9 @@ final class DownloadStore: ObservableObject {
             switch item.deliveryChannel {
             case .some(.export): return "Signed IPA exported · not installed"
             case .some(.ota): return "OTA handoff accepted · installation unconfirmed"
-            case .some(.tunnel): return "Device installation unconfirmed"
+            case .some(.tunnel):
+                return item.completionNotice?.hasPrefix("InstallationProxy confirmed") == true
+                    ? "Installed on paired device" : "Device installation unconfirmed"
             case .none: return "Delivery stage finished · verify result"
             }
         case .failed:
