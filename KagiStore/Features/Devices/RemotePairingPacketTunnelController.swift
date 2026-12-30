@@ -385,7 +385,7 @@ final class RemotePairingPacketTunnelController {
                 ),
                 through: session)
             guard cancellation.succeeded, cancellation.state != "unknown" else {
-                return await stopAndConfirm()
+                return await stopAndConfirm(deviceUDID: deviceUDID)
             }
 
             let deadline = Date().addingTimeInterval(30)
@@ -398,7 +398,7 @@ final class RemotePairingPacketTunnelController {
                     through: session)
                 if status.installHasReachedTerminalState { return true }
                 guard status.state == "installing" || status.state == "cancelling" else {
-                    return await stopAndConfirm()
+                    return await stopAndConfirm(deviceUDID: deviceUDID)
                 }
                 try? await Task.sleep(for: .milliseconds(250))
             }
@@ -406,7 +406,7 @@ final class RemotePairingPacketTunnelController {
             // Provider IPC cannot prove the operation stopped; only a confirmed
             // iOS disconnect permits the caller to remove the shared IPA.
         }
-        return await stopAndConfirm()
+        return await stopAndConfirm(deviceUDID: deviceUDID)
     }
 
     private func stopAndConfirm(deviceUDID: String) async -> Bool {
