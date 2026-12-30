@@ -256,3 +256,4 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - Lifecycle tests now verify that authorization cannot be minted before activation or after failure/cancellation, and that the successful token carries the expected UDID and negotiated endpoint.
 
 - RSD route authorization is now revocable: each token retains its owning lifecycle, is validated before and after socket establishment, and is rejected after route failure or cancellation. The peer_info UniqueDeviceID check remains mandatory.
+- Route authorization now checks packet-route liveness before minting and both before and after RSD socket establishment. If the bridge stops or fails, the lifecycle revokes its outstanding tokens, closes the tunnel, and refuses RSD access.
