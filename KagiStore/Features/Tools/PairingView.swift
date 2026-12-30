@@ -181,7 +181,7 @@ struct PairingView: View {
             store.importFrom(url)
         }
         .sheet(item: $selectedRecord) { record in
-            PairingDetailSheet(record: record, store: store)
+            PairingDetailSheet(record: record, store: store, vault: environment.credentialVault)
         }
         .sheet(item: $trustCandidate) { device in
             RemotePairingTrustConfirmationSheet(
@@ -481,8 +481,11 @@ private struct PairingRow: View {
 private struct PairingDetailSheet: View {
     let record: PairingRecord
     let store: PairingStore
+    let vault: CredentialVault
 
     @State private var link = TunnelDeviceLink()
+    @State private var trustPin: RemotePairingPeerTrustPin?
+    @State private var trustPinError: String?
 
     var body: some View {
         NavigationStack {
@@ -499,6 +502,34 @@ private struct PairingDetailSheet: View {
                     LabeledContent("Created", value: Theme.shortDate(record.createdAt))
                     if let origin = record.originDescription {
                         LabeledContent("Origin", value: origin)
+                    }
+                }
+                Section("Peer trust") {
+                    if let trustPin {
+                        LabeledContent("Status", value: "User-confirmed peer key")
+                        Text(trustPin.fingerprint)
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
+                        LabeledContent("Confirmed", value: trustPin.confirmedAt.formatted(date: .abbreviated, time: .shortened))
+                        Button("Remove peer trust pin", role: .destructive) {
+                            do {
+                                try RemotePairingPeerTrustStore(vault: vault).remove(
+                                    deviceUDID: record.deviceUDID)
+                                self.trustPin = nil
+                                trustPinError = nil
+                            } catch {
+                                trustPinError = "The trust pin could not be removed."
+                            }
+                        }
+                    } else {
+                        Text("No user-confirmed peer key is stored for this record.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let trustPinError {
+                        Text(trustPinError)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
                     }
                 }
                 Section("Authenticated connection") {
@@ -531,6 +562,15 @@ private struct PairingDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .task { loadTrustPin() }
+    }
+
+    private func loadTrustPin() {
+        guard record.format == .remotePairing,
+            record.identityKind == .deviceIdentifier
+        else { return }
+        trustPin = try? RemotePairingPeerTrustStore(vault: vault).load(
+            deviceUDID: record.deviceUDID)
     }
 
     private var transportAvailability: DirectDeviceInstallAvailability {
