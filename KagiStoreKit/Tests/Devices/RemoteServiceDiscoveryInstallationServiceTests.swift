@@ -10,7 +10,7 @@ import XCTest
 @testable import KagiStoreKit
 
 final class RemoteServiceDiscoveryInstallationServiceTests: XCTestCase {
-    func testPlistServiceWritesFourByteBigEndianBinaryPlistFrame() async throws {
+    func testPlistServiceWritesFourByteBigEndianXMLPlistFrame() async throws {
         let stream = FakePlistServiceStream()
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         try await service.send(["Command": "Install", "PackagePath": "/PublicStaging/app.ipa"])
