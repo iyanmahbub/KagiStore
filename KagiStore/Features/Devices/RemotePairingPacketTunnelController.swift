@@ -327,7 +327,7 @@ final class RemotePairingPacketTunnelController {
             } onCancel: {
                 Task { @MainActor in
                     await RemotePairingPacketTunnelController()
-                        .cancelInstallation(operationID: operationID)
+                        .cancelInstallation(operationID: operationID, deviceUDID: deviceUDID)
                 }
             }
         } catch {
@@ -337,7 +337,8 @@ final class RemotePairingPacketTunnelController {
             // state nor provider shutdown can be confirmed. The bounded stale
             // transfer cleanup can remove it later; deleting it now could race
             // a still-running InstallationProxy reader.
-            mayRemoveStagedFile = await cancelInstallation(operationID: operationID)
+            mayRemoveStagedFile = await cancelInstallation(
+                operationID: operationID, deviceUDID: deviceUDID)
             throw error
         }
     }
@@ -350,12 +351,12 @@ final class RemotePairingPacketTunnelController {
     /// Returns true only when the provider reports a terminal operation state
     /// or iOS confirms that this provider has disconnected. Callers must retain
     /// the shared IPA if the result is false.
-    func cancelInstallation(operationID: UUID) async -> Bool {
+    func cancelInstallation(operationID: UUID, deviceUDID: String) async -> Bool {
         if let existing = Self.cancellationTasks[operationID] {
             return await existing.value
         }
         let task = Task { @MainActor [self] in
-            await performCancellation(operationID: operationID)
+            await performCancellation(operationID: operationID, deviceUDID: deviceUDID)
         }
         Self.cancellationTasks[operationID] = task
         let safeToRemove = await task.value
@@ -363,9 +364,9 @@ final class RemotePairingPacketTunnelController {
         return safeToRemove
     }
 
-    private func performCancellation(operationID: UUID) async -> Bool {
+    private func performCancellation(operationID: UUID, deviceUDID: String) async -> Bool {
         do {
-            let manager = try await activeManager()
+            let manager = try await activeManager(for: deviceUDID)
             guard manager.connection.status == .connected,
                 let session = manager.connection as? NETunnelProviderSession
             else {
@@ -374,7 +375,7 @@ final class RemotePairingPacketTunnelController {
                 {
                     return true
                 }
-                return await stopAndConfirm()
+                return await stopAndConfirm(deviceUDID: deviceUDID)
             }
 
             let cancellation = try await Self.send(
@@ -408,9 +409,9 @@ final class RemotePairingPacketTunnelController {
         return await stopAndConfirm()
     }
 
-    private func stopAndConfirm() async -> Bool {
+    private func stopAndConfirm(deviceUDID: String) async -> Bool {
         do {
-            try await stop()
+            try await stop(deviceUDID: deviceUDID)
             return true
         } catch {
             return false
@@ -429,7 +430,7 @@ final class RemotePairingPacketTunnelController {
         if entry.state == "installing" || entry.state == "cancelling" {
             var providerMayBeRecovering = false
             do {
-                let manager = try await activeManager()
+                let manager = try await activeManager(for: deviceUDID)
                 let connectionStatus = manager.connection.status
                 providerMayBeRecovering = [
                     .connecting, .connected, .reasserting, .disconnecting
