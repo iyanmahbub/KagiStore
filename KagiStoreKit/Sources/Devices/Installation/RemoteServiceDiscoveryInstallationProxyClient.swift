@@ -128,7 +128,12 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
                 using: afcPlan,
                 availableConnections: availableAFCConnections,
                 escrowBag: escrowBag
-            )
+            ) { completed, total in
+                let fraction = total > 0 ? Double(completed) / Double(total) : 0
+                progress?(Progress(
+                    stage: "Uploading package",
+                    percentComplete: min(max(fraction * 100, 0), 100)))
+            }
         } catch {
             try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
                 at: remotePath, using: afcPlan, escrowBag: escrowBag
