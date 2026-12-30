@@ -45,17 +45,21 @@ public struct PackageInjectionReview: Sendable, Equatable {
     public let payloadArchitectures: [String]
     public let blockers: [String]
     public let dependencyWarnings: [String]
+    /// Selected Debian packages in dependency-first order, when known.
+    public let resolvedPackageOrder: [String]
 
     public var canInject: Bool { blockers.isEmpty }
 
     public init(
         targetArchitecture: String, payloadArchitectures: [String],
-        blockers: [String], dependencyWarnings: [String]
+        blockers: [String], dependencyWarnings: [String],
+        resolvedPackageOrder: [String] = []
     ) {
         self.targetArchitecture = targetArchitecture
         self.payloadArchitectures = payloadArchitectures
         self.blockers = blockers
         self.dependencyWarnings = dependencyWarnings
+        self.resolvedPackageOrder = resolvedPackageOrder
     }
 }
 
@@ -186,6 +190,10 @@ public struct PackageInjector: Sendable {
         }
 
         let packageResolution = DebDependencyResolver.resolve(batch.debPackages)
+        if !packageResolution.installationOrder.isEmpty {
+            dependencyWarnings.insert(
+                "Selected .deb dependency order: \(packageResolution.installationOrder.joined(separator: " → ")).")
+        }
         for finding in packageResolution.findings {
             switch finding.kind {
             case .missingDependency:
@@ -199,7 +207,8 @@ public struct PackageInjector: Sendable {
             targetArchitecture: targetArchitecture,
             payloadArchitectures: Self.boundedFindings(payloadArchitectures.sorted()),
             blockers: Self.boundedFindings(Array(Set(blockers)).sorted()),
-            dependencyWarnings: Self.boundedFindings(dependencyWarnings.sorted()))
+            dependencyWarnings: Self.boundedFindings(dependencyWarnings.sorted()),
+            resolvedPackageOrder: packageResolution.installationOrder)
     }
 
     /// Injects reviewed payloads into a staging copy, then swaps the completed
