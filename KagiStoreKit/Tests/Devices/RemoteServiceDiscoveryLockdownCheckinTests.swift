@@ -117,9 +117,7 @@ private final class FakeRSDPlistStream: AFCStreamConnection, @unchecked Sendable
     }
 
     var sentData: [Data] {
-        lock.lock()
-        defer { lock.unlock() }
-        return sent
+        return lock.withLock { sent }
     }
 
     var remainingByteCount: Int {
@@ -129,19 +127,17 @@ private final class FakeRSDPlistStream: AFCStreamConnection, @unchecked Sendable
     }
 
     func send(_ data: Data) async throws {
-        lock.lock()
-        sent.append(data)
-        lock.unlock()
+        lock.withLock { sent.append(data) }
     }
 
     func receive(count: Int) async throws -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        guard count > 0, incoming.count >= count else {
-            throw AFCError.connectionClosed
+        try lock.withLock {
+            guard count > 0, incoming.count >= count else {
+                throw AFCError.connectionClosed
+            }
+            let result = Data(incoming.prefix(count))
+            incoming.removeFirst(count)
+            return result
         }
-        let result = Data(incoming.prefix(count))
-        incoming.removeFirst(count)
-        return result
     }
 }
