@@ -846,9 +846,9 @@ final class AppEnvironment: ObservableObject {
                     Task { await downloads.cancel(id) }
                 }
             },
-            deliver: { url, channel, progress in
+            deliver: { url, request, operationID, progress in
                 try await EnvironmentDelivery.deliver(
-                    url: url, channel: channel,
+                    url: url, request: request, operationID: operationID,
                     workspace: workspace,
                     inspector: inspector,
                     server: installServer,
