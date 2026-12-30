@@ -181,7 +181,10 @@ struct PairingView: View {
             store.importFrom(url)
         }
         .sheet(item: $selectedRecord) { record in
-            PairingDetailSheet(record: record, store: store, vault: environment.credentialVault)
+            PairingDetailSheet(
+                record: record, store: store,
+                vault: environment.credentialVault,
+                downloadStore: environment.downloadStore)
         }
         .sheet(item: $trustCandidate) { device in
             RemotePairingTrustConfirmationSheet(
@@ -548,12 +551,14 @@ private struct PairingDetailSheet: View {
     let record: PairingRecord
     let store: PairingStore
     let vault: CredentialVault
+    let downloadStore: DownloadStore
 
     @State private var trustPin: RemotePairingPeerTrustPin?
     @State private var trustPinError: String?
     @State private var providerStatus = "Checking…"
     @State private var recoveryNotice: String?
     @State private var recoveryOperationID: UUID?
+    @State private var recoveryEntry: RemotePairingInstallRecoveryJournal.Entry?
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
@@ -624,6 +629,29 @@ private struct PairingDetailSheet: View {
                             Text(listingStatus)
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                        }
+                        if let recoveryEntry,
+                            recoveryEntry.state == "installed",
+                            let bundleIdentifier = recoveryEntry.bundleIdentifier,
+                            let installed = installedApps.first(where: {
+                                $0.bundleIdentifier.caseInsensitiveCompare(bundleIdentifier) == .orderedSame
+                                    && !$0.versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            })
+                        {
+                            Button("Confirm recovered installation") {
+                                Task {
+                                    let confirmed = await downloadStore.confirmRecoveredDeviceInstall(
+                                        operationID: recoveryEntry.operationID,
+                                        deviceUDID: recoveryEntry.deviceUDID,
+                                        bundleIdentifier: installed.bundleIdentifier,
+                                        version: installed.versionString)
+                                    if confirmed {
+                                        recoveryNotice = "Recovered install history confirmed by the live device app listing."
+                                    } else {
+                                        recoveryNotice = "The recovered install could not be matched to a retained interrupted queue job."
+                                    }
+                                }
+                            }
                         }
                         ForEach(installedApps, id: \.bundleIdentifier) { app in
                             VStack(alignment: .leading, spacing: 2) {
@@ -764,6 +792,7 @@ private struct PairingDetailSheet: View {
         guard record.identityKind == .deviceIdentifier else { return }
         guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID) else {
             recoveryOperationID = nil
+            recoveryEntry = nil
             recoveryNotice = nil
             return
         }
@@ -789,6 +818,7 @@ private struct PairingDetailSheet: View {
 
     @MainActor
     private func applyRecoveryEntry(_ entry: RemotePairingInstallRecoveryJournal.Entry) {
+        recoveryEntry = entry
         recoveryOperationID = entry.operationID
         let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
         switch entry.state {
