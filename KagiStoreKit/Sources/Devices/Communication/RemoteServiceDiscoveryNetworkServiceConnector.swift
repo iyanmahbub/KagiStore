@@ -21,6 +21,7 @@ public enum RemoteServiceDiscoveryNetworkServiceConnector {
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
     ) async throws -> NetworkAFCStreamConnection {
+        try await session.validateRoute()
         guard plan.kind == .lockdownCheckin else {
             throw ConnectorError.serviceUsesRemoteXPC
         }
@@ -36,6 +37,7 @@ public enum RemoteServiceDiscoveryNetworkServiceConnector {
                 stream: stream
             )
             try await checkin.start(escrowBag: escrowBag)
+            try await session.validateRoute()
             return stream
         } catch {
             stream.close()
