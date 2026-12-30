@@ -79,6 +79,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             }
             do {
                 let session = try await openAuthenticatedSession()
+                await installOperation.cleanupInterruptedStaging(using: session)
                 guard !Task.isCancelled else {
                     await session.close()
                     throw CancellationError()
@@ -218,6 +219,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 else {
                     throw ProviderError.invalidConfiguration
                 }
+                await installOperation.cleanupInterruptedStaging(using: session)
                 guard try await installOperation.start(
                     id: operationID, session: session, packageURL: fileURL)
                 else { throw ProviderError.duplicateStart }
