@@ -57,10 +57,7 @@ final class SourceStore: ObservableObject {
         do {
             let data = try Data(contentsOf: fileURL)
             let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
-            records = decoded.sorted { lhs, rhs in
-                if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
-                return lhs.sortOrder < rhs.sortOrder
-            }
+            records = Self.orderedRecords(decoded)
             persistenceError = nil
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             records = Self.builtinRecords()
@@ -110,10 +107,7 @@ final class SourceStore: ObservableObject {
     /// Replaces the current list with the one from a backup.
     func restoreRecords(from data: Data) throws {
         let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
-        let restored = decoded.sorted { lhs, rhs in
-            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
-            return lhs.sortOrder < rhs.sortOrder
-        }
+        let restored = Self.orderedRecords(decoded)
         var identities = Set<String>()
         for record in restored {
             guard
@@ -167,6 +161,19 @@ final class SourceStore: ObservableObject {
                 sortOrder: index,
                 isFavorite: true,
                 origin: .builtIn)
+        }
+    }
+
+    /// Applies one deterministic order everywhere source records are restored.
+    /// Favorites retain their pinning priority, explicit order remains primary,
+    /// and URL identity breaks legacy/equal-order ties so catalog precedence
+    /// cannot change between launches.
+    private static func orderedRecords(_ records: [SourceRecord]) -> [SourceRecord] {
+        records.sorted { lhs, rhs in
+            if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
+            if lhs.sortOrder != rhs.sortOrder { return lhs.sortOrder < rhs.sortOrder }
+            return lhs.feedURL.absoluteString.localizedStandardCompare(rhs.feedURL.absoluteString)
+                == .orderedAscending
         }
     }
 
