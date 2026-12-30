@@ -195,10 +195,12 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         var installCommandWasSent = false
         do {
             try await installPlan.validateRoute()
+            // Mark the operation uncertain before writing: a send failure
+            // can occur after some or all command bytes reached the device.
+            installCommandWasSent = true
             try await plistService.send(
                 makeInstallRequest(packagePath: remotePath, clientOptions: clientOptions)
             )
-            installCommandWasSent = true
             var completed = false
             for _ in 0..<maximumProgressResponses {
                 try await installPlan.validateRoute()
