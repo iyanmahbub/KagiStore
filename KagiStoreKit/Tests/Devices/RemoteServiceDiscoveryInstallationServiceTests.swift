@@ -156,25 +156,21 @@ private final class FakePlistServiceStream: AFCStreamConnection, @unchecked Send
     }
 
     var sent: [Data] {
-        lock.lock()
-        defer { lock.unlock() }
-        return sentFrames
+        return lock.withLock { sentFrames }
     }
 
     func send(_ data: Data) async throws {
-        lock.lock()
-        sentFrames.append(data)
-        lock.unlock()
+        lock.withLock { sentFrames.append(data) }
     }
 
     func receive(count: Int) async throws -> Data {
-        lock.lock()
-        defer { lock.unlock() }
-        guard count > 0, incoming.count >= count else {
-            throw AFCError.connectionClosed
+        try lock.withLock {
+            guard count > 0, incoming.count >= count else {
+                throw AFCError.connectionClosed
+            }
+            let result = Data(incoming.prefix(count))
+            incoming.removeFirst(count)
+            return result
         }
-        let result = Data(incoming.prefix(count))
-        incoming.removeFirst(count)
-        return result
     }
 }
