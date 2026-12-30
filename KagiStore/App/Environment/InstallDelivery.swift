@@ -107,11 +107,18 @@ enum EnvironmentDelivery {
         case .tunnel:
             let controller = RemotePairingPacketTunnelController()
             let deviceUDID = try await controller.activeDeviceUDID()
-            try await controller.installPackage(at: url) { fraction, _ in
+            let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
+            try await controller.installPackage(
+                at: url, expectedSHA256: expectedDigest
+            ) { fraction, _ in
                 progress(fraction)
             }
-            let digest = try InstallPipeline.artifactSHA256(at: url)
-            return .deviceInstalled(deviceUDID: deviceUDID, sha256: digest)
+            let finalDigest = try InstallPipeline.artifactSHA256(at: url)
+            guard finalDigest == expectedDigest else {
+                throw InstallFailure.deliveryFailed(
+                    "The signed IPA changed while it was being installed on the device.")
+            }
+            return .deviceInstalled(deviceUDID: deviceUDID, sha256: expectedDigest)
         case .ota:
             do {
                 let (link, digest) = try await LocalInstallDelivery.deliver(
