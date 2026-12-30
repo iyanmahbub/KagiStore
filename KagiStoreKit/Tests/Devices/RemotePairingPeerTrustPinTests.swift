@@ -1,0 +1,88 @@
+import CryptoKit
+import Foundation
+import XCTest
+@testable import KagiStoreKit
+
+final class RemotePairingPeerTrustPinTests: XCTestCase {
+    func testPinRequiresExactUserEnteredFingerprintAndRoundTripsInVault() throws {
+        let peer = Curve25519.Signing.PrivateKey()
+        let publicKey = peer.publicKey.rawRepresentation
+        let fingerprint = try RemotePairingPeerTrustPin.fingerprint(for: publicKey)
+        let pin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: publicKey,
+            typedFingerprint: fingerprint.lowercased()
+        )
+        let vault = InMemoryCredentialVault()
+        let store = RemotePairingPeerTrustStore(vault: vault, namespace: "test.peer-trust")
+        try store.save(pin)
+        XCTAssertEqual(try store.load(deviceUDID: "DEVICE-UDID"), pin)
+        try store.remove(deviceUDID: "DEVICE-UDID")
+        XCTAssertThrowsError(try store.load(deviceUDID: "DEVICE-UDID"))
+    }
+
+    func testPinRejectsFingerprintMismatch() throws {
+        let peer = Curve25519.Signing.PrivateKey()
+        XCTAssertThrowsError(try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: String(repeating: "0", count: 64)
+        )) { error in
+            XCTAssertEqual(error as? RemotePairingPeerTrustPin.TrustError, .fingerprintMismatch)
+        }
+    }
+
+    func testPinRejectsInvalidKeyAndIdentity() throws {
+        XCTAssertThrowsError(try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: Data(repeating: 0, count: 31),
+            typedFingerprint: ""
+        ))
+        let peer = Curve25519.Signing.PrivateKey()
+        XCTAssertThrowsError(try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID\0",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: peer.publicKey.rawRepresentation
+            )
+        ))
+    }
+
+    func testPairVerifyCredentialRequiresMatchingDeviceIdentity() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        let peer = Curve25519.Signing.PrivateKey()
+        let payload = try PropertyListSerialization.data(fromPropertyList: [
+            "identifier": "HOST-ID",
+            "public_key": host.publicKey.rawRepresentation,
+            "private_key": host.rawRepresentation,
+            "peer_udid": "DEVICE-UDID"
+        ], format: .xml, options: 0)
+        let record = try PairingRecord.importPlist(payload)
+        let pin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: peer.publicKey.rawRepresentation
+            )
+        )
+        XCTAssertNoThrow(try RemotePairingPairVerifyCredential(
+            record: record, trustedPeer: pin
+        ))
+        let wrongPin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "OTHER-DEVICE",
+            peerIdentifier: "DEVICE-PAIRING-ID",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: peer.publicKey.rawRepresentation
+            )
+        )
+        XCTAssertThrowsError(try RemotePairingPairVerifyCredential(
+            record: record, trustedPeer: wrongPin
+        ))
+    }
+}
