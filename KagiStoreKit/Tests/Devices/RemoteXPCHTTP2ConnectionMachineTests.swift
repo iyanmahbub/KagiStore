@@ -1,0 +1,86 @@
+import Foundation
+import XCTest
+@testable import KagiStoreKit
+
+final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
+    func testInitialSettingsDisablesPushAndBoundsStreams() throws {
+        let frame = try RemoteXPCHTTP2ConnectionMachine.initialSettingsFrame(
+            initialWindowSize: 1_048_576, maximumConcurrentStreams: 12)
+        XCTAssertEqual(frame.type, 0x4)
+        XCTAssertEqual(frame.streamIdentifier, 0)
+        XCTAssertEqual(try RemoteXPCHTTP2Settings.decode(frame)?.enablePush, false)
+        XCTAssertEqual(try RemoteXPCHTTP2Settings.decode(frame)?.maximumConcurrentStreams, 12)
+        XCTAssertEqual(try RemoteXPCHTTP2Settings.decode(frame)?.initialWindowSize, 1_048_576)
+    }
+
+    func testPeerSettingsActivatesConnectionAndAckConsumesOutstandingSettings() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.noteLocalSettingsSent()
+        let settings = RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data())
+        try machine.receive(settings)
+        XCTAssertEqual(machine.state, .active)
+        let ack = RemoteXPCHTTP2Frame(type: 0x4, flags: 1, streamIdentifier: 0, payload: Data())
+        try machine.receive(ack)
+        XCTAssertEqual(machine.pendingSettingsAcknowledgements, 0)
+        XCTAssertThrowsError(try machine.receive(ack))
+    }
+
+    func testPingAcknowledgementMustMatchOutstandingOpaqueData() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        let payload = Data([1, 2, 3, 4, 5, 6, 7, 8])
+        try machine.notePingSent(payload)
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x6, flags: 1, streamIdentifier: 0, payload: payload))
+        XCTAssertTrue(machine.pendingPingAcknowledgements.isEmpty)
+        XCTAssertThrowsError(
+            try machine.receive(RemoteXPCHTTP2Frame(type: 0x6, flags: 1, streamIdentifier: 0, payload: payload)))
+    }
+
+    func testGoAwayMovesConnectionIntoDrainingState() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        let payload = Data([0, 0, 0, 3, 0, 0, 0, 0])
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x7, flags: 0, streamIdentifier: 0, payload: payload))
+        XCTAssertEqual(machine.state, .draining(lastStreamIdentifier: 3, errorCode: 0))
+    }
+
+    func testGoAwayWithErrorIsSurfaced() {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        let payload = Data([0, 0, 0, 1, 0, 0, 0, 2])
+        XCTAssertThrowsError(
+            try machine.receive(RemoteXPCHTTP2Frame(type: 0x7, flags: 0, streamIdentifier: 0, payload: payload)))
+    }
+
+    func testHeaderBlockContinuationMustMatchStreamAndComplete() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(
+            RemoteXPCHTTP2Frame(type: 0x1, flags: 0, streamIdentifier: 1, payload: Data([0x82, 0x86])))
+        XCTAssertEqual(machine.pendingHeaderBlockStreamIdentifier, 1)
+        XCTAssertThrowsError(
+            try machine.receive(RemoteXPCHTTP2Frame(type: 0x9, flags: 0x4, streamIdentifier: 3, payload: Data([0x84]))))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(type: 0x9, flags: 0x4, streamIdentifier: 1, payload: Data([0x84])))
+        let block = try XCTUnwrap(machine.takeCompletedHeaderBlock())
+        XCTAssertEqual(block.streamIdentifier, 1)
+        XCTAssertEqual(block.fragment, Data([0x82, 0x86, 0x84]))
+        XCTAssertNil(machine.pendingHeaderBlockStreamIdentifier)
+    }
+
+    func testDataConsumesConnectionAndStreamFlowControl() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        let payload = Data(repeating: 0x41, count: 10)
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x0, flags: 0, streamIdentifier: 1, payload: payload))
+        XCTAssertEqual(machine.flowControl.connectionReceiveWindow, 65_525)
+        XCTAssertEqual(machine.flowControl.receiveWindow(for: 1), 65_525)
+    }
+
+    func testPushPromiseIsRejectedAndUnknownFramesIgnored() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        XCTAssertThrowsError(
+            try machine.receive(RemoteXPCHTTP2Frame(type: 0x5, flags: 0, streamIdentifier: 1, payload: Data())))
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0xfe, flags: 0xff, streamIdentifier: 0, payload: Data([1])))
+    }
+}
