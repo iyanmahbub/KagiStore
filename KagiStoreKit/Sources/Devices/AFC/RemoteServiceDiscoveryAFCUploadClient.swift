@@ -42,7 +42,7 @@ public enum RemoteServiceDiscoveryAFCUploadClient {
         availableConnections: Int = ParallelAFCUploadPlan.maximumLanes,
         escrowBag: Data? = nil
     ) async throws -> Int {
-        guard servicePlan.serviceName == "com.apple.afc",
+        guard servicePlan.serviceName == "com.apple.afc.shim.remote",
             servicePlan.kind == .lockdownCheckin
         else {
             throw UploadError.wrongService
