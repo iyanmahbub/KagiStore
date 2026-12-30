@@ -365,3 +365,12 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 
 - InstallationProxy progress now flows from the provider's bounded status poll through InstallPipeline into Downloads/Activity queue rows. Cancelling the queue task sends a correlated cancel request and then stops the provider; provider shutdown cancels and awaits the in-flight installation task before closing the route. The next transfer prunes only UUID-named regular IPA staging files older than 24 hours, recovering leftovers from a host crash without touching recent files.
 - Device Center now reads live provider status and RSD-negotiated capabilities rather than displaying a permanently unauthenticated assessment. The installation-ready state is shown only when the session has authenticated the peer and the catalogue exposes both required services.
+
+## Phase 4 follow-up — transfer progress and interrupted-install recovery
+
+- AFC's parallel writer now reports acknowledged bytes across all lanes through a serialized aggregate counter. InstallationProxy progress now includes the AFC staging phase and the device-side install phase; the provider maps both onto one monotonic 0–100% progress scale.
+- The containing app receives the current phase label as well as the fraction, and Pairing details distinguishes package transfer from the InstallationProxy install stage. The existing Install Queue continues to receive normalized progress.
+- A bounded, versioned App Group journal records the operation ID, device UDID, UUID-only staged filename, signed-artifact SHA-256, start time, state, progress and bounded error. It is written atomically before InstallationProxy starts and updated as progress/terminal states change.
+- If the extension process is relaunched while a journal says installing/cancelling, the operation is conservatively converted to interrupted. It is never promoted to installed without a live provider's matching terminal status. Pairing details reconciles a still-running provider operation and otherwise asks the user to verify the app on-device before retrying.
+- AFC and RSD TCP send operations now close their underlying sockets when their Swift tasks are cancelled, complementing cancellation-aware receive paths.
+- Added tests for journal round-trip, matching-operation clearing, unsafe staged filenames, malformed digests, invalid states/progress, and monotonic parallel AFC upload progress. Tests authored only; XCTest not run.
