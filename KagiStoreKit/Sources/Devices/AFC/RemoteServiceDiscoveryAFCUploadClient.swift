@@ -80,7 +80,9 @@ public enum RemoteServiceDiscoveryAFCUploadClient {
                 remotePath: remotePath,
                 connections: streams
             )
+            try await servicePlan.validateRoute()
             let uploaded = try await uploader.upload(localURL: localURL)
+            try await servicePlan.validateRoute()
             streams.forEach { $0.close() }
             return uploaded
         } catch {
