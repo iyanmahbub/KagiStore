@@ -124,6 +124,10 @@ extension RemoteServiceDiscoveryInstallationServiceTests {
 
     func testMisagentRequestShapesAndStatusValidation() throws {
         let profile = Data([0x01, 0x02, 0x03])
+        XCTAssertEqual(RemoteServiceDiscoveryMisagentClient.maximumReturnedProfiles, 128)
+        XCTAssertEqual(
+            RemoteServiceDiscoveryMisagentClient.maximumTotalReturnedProfileByteCount,
+            32 * 1_024 * 1_024)
         let install = RemoteServiceDiscoveryMisagentClient.makeInstallRequest(profileData: profile)
         XCTAssertEqual(install["MessageType"] as? String, "Install")
         XCTAssertEqual(install["Profile"] as? Data, profile)
