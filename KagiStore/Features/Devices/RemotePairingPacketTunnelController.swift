@@ -455,6 +455,10 @@ final class RemotePairingPacketTunnelController {
                 entry.progressFraction = response.progressFraction ?? entry.progressFraction
                 entry.progressStage = response.progressStage ?? entry.progressStage
                 entry.message = response.message
+                // Persist the provider's authoritative status before exposing
+                // it as recovered UI state. Otherwise a later provider relaunch
+                // could reinterpret a confirmed terminal result as interrupted.
+                try journal.save(entry)
             } catch {
                 if providerMayBeRecovering {
                     // A connecting/reasserting/disconnecting provider may still
