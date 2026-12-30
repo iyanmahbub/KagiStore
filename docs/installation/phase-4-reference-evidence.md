@@ -493,3 +493,8 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added source-contract regression coverage for UDID binding across the controller and Pairing UI. This prevents one device's Pairing Details screen from acting on another device merely because the extension has one globally active VPN session.
 
 **Validation boundary:** source-contract checks and XCTest remain unrun; this change has not been compiled or exercised against multiple physical devices.
+
+## Trust-pin rotation and active-session identity binding
+
+- Reusing an already-connected provider session now requires the shared Keychain pairing record and peer trust pin to exactly match the current selected record and user-confirmed pin. If either changed, the old provider is stopped and a fresh Pair-Verify bootstrap is required; the app no longer silently reuses a session authenticated under a superseded trust decision.
+- Added source-contract coverage for the session reuse gate. This complements the device-UDID scoping added to Pairing Details operations.
