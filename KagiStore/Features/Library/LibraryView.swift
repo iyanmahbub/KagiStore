@@ -2497,6 +2497,12 @@ private struct LibraryDetailView: View {
                                 Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
                             }
                             .disabled(!hasSigningInputs)
+                            Button {
+                                startLibraryPackageDelivery(entry, channel: .tunnel)
+                            } label: {
+                                Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
+                            }
+                            .disabled(!hasSigningInputs || InstallTargetResolver.storedDeviceUDID() == nil)
                             Text("Neither export nor OTA handoff confirms device installation.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
@@ -2558,6 +2564,12 @@ private struct LibraryDetailView: View {
                                                 } label: {
                                                     Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
                                                 }
+                                                Button {
+                                                    startUpdateDelivery(candidate, channel: .tunnel)
+                                                } label: {
+                                                    Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
+                                                }
+                                                .disabled(InstallTargetResolver.storedDeviceUDID() == nil)
                                                 Text("Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package.")
                                                     .font(.caption2).foregroundStyle(.secondary)
                                             } else if let signingPrerequisiteText {
