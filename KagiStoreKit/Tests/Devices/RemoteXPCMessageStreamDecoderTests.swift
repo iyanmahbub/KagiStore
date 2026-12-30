@@ -47,7 +47,7 @@ final class RemoteXPCMessageStreamDecoderTests: XCTestCase {
         XCTAssertThrowsError(try decoder.append(Data([1])))
     }
 
-    func testEmptyAndOversizedBodiesAreRejected() throws {
+    func testEmptyControlWrappersAreAcceptedAndOversizedBodiesRejected() throws {
         var empty = RemoteXPCMessageStreamDecoder()
         var emptyBytes = Data()
         appendLE(RemoteXPCMessageCodec.messageMagic, to: &emptyBytes)
@@ -55,7 +55,9 @@ final class RemoteXPCMessageStreamDecoderTests: XCTestCase {
         appendLE(UInt64(0), to: &emptyBytes)
         appendLE(UInt64(1), to: &emptyBytes)
         try empty.append(emptyBytes)
-        XCTAssertThrowsError(try empty.nextMessage())
+        let emptyEnvelope = try XCTUnwrap(empty.nextMessage())
+        XCTAssertTrue(emptyEnvelope.body.isEmpty)
+        XCTAssertNil(try empty.nextMessage())
 
         var oversized = RemoteXPCMessageStreamDecoder()
         var oversizedBytes = Data()
