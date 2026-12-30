@@ -163,12 +163,15 @@ public enum RemotePairingNetworkExtensionSettings {
     }
 
     public static func make(
-        from info: RemotePairingCDTunnelInfo
+        from info: RemotePairingCDTunnelInfo,
+        excludingIPv6Addresses outerCarrierAddresses: [String] = []
     ) throws -> NEPacketTunnelNetworkSettings {
         guard (1_280...65_535).contains(info.clientMTU) else {
             throw SettingsError.invalidMTU
         }
-        for address in [info.clientAddress, info.clientNetmask, info.serverAddress] {
+        for address in [info.clientAddress, info.clientNetmask, info.serverAddress]
+            + outerCarrierAddresses
+        {
             guard isIPv6(address) else { throw SettingsError.invalidIPv6Address }
         }
 
@@ -182,12 +185,13 @@ public enum RemotePairingNetworkExtensionSettings {
         ipv6.includedRoutes = [
             NEIPv6Route(destinationAddress: "::", networkMask: "::")
         ]
-        ipv6.excludedRoutes = [
+        let excludedAddresses = Set([info.serverAddress] + outerCarrierAddresses)
+        ipv6.excludedRoutes = excludedAddresses.sorted().map { address in
             NEIPv6Route(
-                destinationAddress: info.serverAddress,
+                destinationAddress: address,
                 networkMask: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
             )
-        ]
+        }
         settings.ipv6Settings = ipv6
         settings.mtu = NSNumber(value: info.clientMTU)
         return settings
