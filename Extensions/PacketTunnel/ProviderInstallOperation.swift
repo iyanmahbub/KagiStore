@@ -111,18 +111,23 @@ actor ProviderInstallOperation {
         return true
     }
 
-    func cleanupInterruptedStaging(using session: RemoteServiceDiscoveryDeviceSession) async -> Bool {
+    func cleanupInterruptedStaging(
+        using session: RemoteServiceDiscoveryDeviceSession
+    ) async -> Bool {
         guard ["interrupted", "failed", "cancelled", "installed"].contains(state),
             let journal, let entry = try? journal.load(),
             entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
             let remoteStagingPath = entry.remoteStagingPath
-        else { return }
+        else { return true }
+
         do {
             try await session.removeStagedPackage(at: remoteStagingPath)
             self.remoteStagingPath = nil
             persist(state: state, message: message)
+            return true
         } catch {
             // Keep the exact path in the journal for the next authenticated session.
+            return false
         }
     }
 
