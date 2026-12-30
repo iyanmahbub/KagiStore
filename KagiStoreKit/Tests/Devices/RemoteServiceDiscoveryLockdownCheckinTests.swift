@@ -11,7 +11,7 @@ import XCTest
 @testable import KagiStoreKit
 
 final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
-    func testCheckinSendsBinaryPlistAndRequiresBothReplies() async throws {
+    func testCheckinSendsXMLPlistAndRequiresBothReplies() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin"],
             ["Request": "StartService"]
