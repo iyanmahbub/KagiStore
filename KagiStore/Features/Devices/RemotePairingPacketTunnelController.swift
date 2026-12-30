@@ -171,6 +171,16 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    func activeDeviceUDID() async throws -> String {
+        let manager = try await activeManager()
+        guard let configuration = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+            .providerConfiguration,
+            let identifier = configuration["deviceUDID"] as? String,
+            !identifier.isEmpty, identifier.utf8.count <= 160
+        else { throw ControllerError.providerUnavailable }
+        return identifier
+    }
+
     func providerStatus() async throws -> String {
         let manager = try await activeManager()
         guard let session = manager.connection as? NETunnelProviderSession else {
