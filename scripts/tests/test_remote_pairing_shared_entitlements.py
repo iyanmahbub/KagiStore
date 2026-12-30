@@ -146,6 +146,31 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn(")) == trustPin", start)
         self.assertIn("forces re-auth", start)
 
+    
+    def test_device_link_preserves_trust_rotation_and_scopes_install(self):
+        source = (
+            ROOT / "KagiStore/Features/Devices/PacketTunnelDeviceLink.swift"
+        ).read_text(encoding="utf-8")
+        connect = source.split("    func connect(pairing:", 1)[1].split(
+            "    func disconnect()", 1
+        )[0]
+        self.assertIn(
+            "activeUDID.caseInsensitiveCompare(pairing.deviceUDID) != .orderedSame",
+            connect,
+        )
+        self.assertIn("try await controller.start(", connect)
+        self.assertNotIn("activeStatus", connect)
+        self.assertNotIn("activeUDID.caseInsensitiveCompare(pairing.deviceUDID) == .orderedSame", connect)
+
+        install = source.split("    func installPackage(at url:", 1)[1].split(
+            "    func installedApps()", 1
+        )[0]
+        self.assertIn("let deviceUDID = try await controller.activeDeviceUDID()", install)
+        self.assertIn(
+            "controller.installPackage(at: url, deviceUDID: deviceUDID)",
+            install,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
