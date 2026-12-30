@@ -225,3 +225,14 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - Added a test for invalid timeout rejection. XCTest has not been run in this environment.
 
 **Integration boundary:** this closes a lifecycle safety gap in the QUIC adapter; it does not establish that QUIC is connected to the CDTunnel reliable-stream handshake or the RSD route. The current CDTunnel handshake client is defined over the TLS-PSK byte-stream abstraction, while the QUIC adapter exposes datagram semantics. Those transports must not be conflated or silently adapted. A verified QUIC stream implementation and protocol-correct CoreDevice tunnel lifecycle are still required before RSD can be routed through this carrier.
+
+
+## Authenticated TLS-PSK → CDTunnel lifecycle coordinator
+
+- Added `RemotePairingAuthenticatedCDTunnelLifecycle`, which composes the existing verified Pair-Verify listener negotiation, TLS 1.2 PSK connection, and CDTunnel reliable-stream handshake in strict sequence.
+- The coordinator accepts only the existing `RemotePairingPairVerifySession` and listener negotiator; the lower-level tunnel session still refuses an unverified Pair-Verify state or missing 32-byte authenticated shared secret.
+- CDTunnel handshake bytes are sent over the exact TLS-PSK stream established by the listener session. A successful handshake exposes the validated client/server IPv6 parameters and the RSD endpoint derived from the returned server address and RSD port.
+- Invalid deadlines are rejected before opening the listener. Any listener/TLS/CDTunnel failure closes the tunnel. Cancellation closes both lifecycle layers and clears negotiated endpoint state.
+- Added tests for the full fake-transport stage order, negotiated endpoint, invalid timeout rejection, malformed CDTunnel response cleanup, and cancellation.
+
+**Strict boundary:** the lifecycle ends at `readyForPacketRoute`. It does not claim that an IPv6 packet route has been installed, that QUIC DATAGRAM is connected to this TLS stream, or that RSD is reachable. The repository still lacks a verified packet-carrier/Packet Tunnel Provider integration; callers must not open RSD or grant installation capabilities based solely on this state. XCTest has been authored but not run in this environment.
