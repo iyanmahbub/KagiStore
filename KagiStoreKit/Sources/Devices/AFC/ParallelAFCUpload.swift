@@ -93,6 +93,22 @@ public struct ParallelAFCUploadPlan: Equatable, Sendable {
     }
 }
 
+private actor AFCUploadProgressCounter {
+    private let total: Int
+    private let handler: (@Sendable (Int) -> Void)?
+    private var completed = 0
+
+    init(total: Int, handler: (@Sendable (Int) -> Void)?) {
+        self.total = total
+        self.handler = handler
+    }
+
+    func report(_ count: Int) {
+        completed = min(total, completed + max(0, count))
+        handler?(completed)
+    }
+}
+
 /// Writes one package across the plan's lanes, in parallel when the plan says so.
 ///
 /// Every lane speaks its own AFC stream, so a stalled lane cannot hold the others
@@ -127,7 +143,10 @@ public actor ParallelAFCUploader {
 
     /// Runs the upload and returns the number of bytes the device acknowledged.
     @discardableResult
-    public func upload(localURL: URL) async throws -> Int {
+    public func upload(
+        localURL: URL,
+        progress: (@Sendable (Int) -> Void)? = nil
+    ) async throws -> Int {
         guard plan.coversFileExactly else {
             throw AFCError.invalidPlan("The upload plan does not cover the file exactly once.")
         }
@@ -138,9 +157,15 @@ public actor ParallelAFCUploader {
             try await lane.open(truncating: false)
         }
         do {
+            let progressCounter = AFCUploadProgressCounter(
+                total: plan.fileSize, handler: progress)
             try await withThrowingTaskGroup(of: Int.self) { group in
                 for lane in lanes {
-                    group.addTask { try await lane.write(from: localURL) }
+                    group.addTask {
+                        try await lane.write(from: localURL) { count in
+                            await progressCounter.report(count)
+                        }
+                    }
                 }
                 var written = 0
                 for try await bytes in group { written += bytes }
@@ -187,7 +212,10 @@ actor AFCUploadLane {
     }
 
     /// Writes this lane's slice and returns its byte count.
-    func write(from localURL: URL) async throws -> Int {
+    func write(
+        from localURL: URL,
+        progress: @escaping @Sendable (Int) async -> Void
+    ) async throws -> Int {
         guard let fileHandle else {
             throw AFCError.invalidPlan("Lane \(lane.index) was asked to write before it opened.")
         }
@@ -213,6 +241,7 @@ actor AFCUploadLane {
             try validate(try await send(.fileWrite, payload: payload), operation: "FileWrite")
             remaining -= chunk.count
             written += chunk.count
+            await progress(chunk.count)
         }
         return written
     }
