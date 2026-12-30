@@ -135,10 +135,56 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
         let payload = Data(repeating: 0x41, count: 10)
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x0, flags: 0, streamIdentifier: 1, payload: payload))
         XCTAssertEqual(machine.flowControl.connectionReceiveWindow, 65_525)
         XCTAssertEqual(machine.flowControl.receiveWindow(for: 1), 1_048_566)
+    }
+
+
+    func testDataPayloadIsQueuedWithoutPaddingAndDrainedInOrder() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        let bytes = Data([0x41, 0x42, 0x43])
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x0, flags: 0x1, streamIdentifier: 1, payload: bytes))
+        XCTAssertEqual(machine.queuedDataByteCount, 3)
+        let queued = try XCTUnwrap(machine.takeCompletedDataFrame())
+        XCTAssertEqual(queued.streamIdentifier, 1)
+        XCTAssertEqual(queued.payload, bytes)
+        XCTAssertTrue(queued.endsStream)
+        XCTAssertEqual(machine.queuedDataByteCount, 0)
+    }
+
+    func testPaddedDataExposesOnlyApplicationBytes() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x0, flags: 0x8, streamIdentifier: 1, payload: Data([2, 0x41, 0x42, 0, 0])))
+        let queued = try XCTUnwrap(machine.takeCompletedDataFrame())
+        XCTAssertEqual(queued.payload, Data([0x41, 0x42]))
+    }
+
+    func testResetDiscardsQueuedDataAndReleasesQueueBudget() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        try machine.openClientStream(1)
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x0, flags: 0, streamIdentifier: 1, payload: Data([1, 2, 3])))
+        try machine.receive(RemoteXPCHTTP2Frame(
+            type: 0x3, flags: 0, streamIdentifier: 1, payload: Data([0, 0, 0, 8])))
+        XCTAssertTrue(machine.completedDataFrames.isEmpty)
+        XCTAssertEqual(machine.queuedDataByteCount, 0)
     }
 
     func testPushPromiseIsRejectedAndUnknownFramesIgnored() throws {
