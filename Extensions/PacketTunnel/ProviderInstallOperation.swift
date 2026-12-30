@@ -42,7 +42,15 @@ actor ProviderInstallOperation {
                     guard let value = update.percentComplete,
                         value.isFinite, (0...100).contains(value)
                     else { return }
-                    Task { await self?.update(id: id, fraction: value / 100) }
+                    let stage = update.stage ?? "Installing"
+                    let rawFraction = value / 100
+                    let overallFraction = stage == "Uploading package"
+                        ? rawFraction * 0.35
+                        : 0.35 + rawFraction * 0.65
+                    Task {
+                        await self?.update(
+                            id: id, stage: stage, fraction: overallFraction)
+                    }
                 }
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(id: id, state: "installed", message: nil)
