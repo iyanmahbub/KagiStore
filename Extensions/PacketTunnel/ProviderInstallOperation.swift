@@ -28,6 +28,7 @@ actor ProviderInstallOperation {
     private var progressFraction: Double?
     private var message: String?
     private var progressStage: String?
+    private var remoteStagingPath: String?
     private var task: Task<Void, Never>?
     private let journal: RemotePairingInstallRecoveryJournal?
 
@@ -39,6 +40,7 @@ actor ProviderInstallOperation {
                 ? "interrupted" : entry.state
             progressFraction = entry.progressFraction
             progressStage = entry.progressStage
+            remoteStagingPath = entry.remoteStagingPath
             message = entry.message
             if state == "interrupted" {
                 var interrupted = entry
@@ -70,7 +72,9 @@ actor ProviderInstallOperation {
         progressStage = "Preparing transfer"
         task = Task { [weak self] in
             do {
-                _ = try await session.installPackage(at: packageURL) { update in
+                _ = try await session.installPackage(
+                    at: packageURL,
+                    progress: { update in
                     guard let value = update.percentComplete,
                         value.isFinite, (0...100).contains(value)
                     else { return }
@@ -83,7 +87,10 @@ actor ProviderInstallOperation {
                         await self?.update(
                             id: id, stage: stage, fraction: overallFraction)
                     }
-                }
+                },
+                    stagingPath: { path in
+                        await self?.recordStagingPath(id: id, path: path)
+                    })
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(id: id, state: "installed", message: nil)
             } catch is CancellationError {
@@ -97,6 +104,27 @@ actor ProviderInstallOperation {
             }
         }
         return true
+    }
+
+    func cleanupInterruptedStaging(using session: RemoteServiceDiscoveryDeviceSession) async {
+        guard ["interrupted", "failed", "cancelled"].contains(state),
+            let journal, let entry = try? journal.load(),
+            entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
+            let remoteStagingPath = entry.remoteStagingPath
+        else { return }
+        do {
+            try await session.removeStagedPackage(at: remoteStagingPath)
+            self.remoteStagingPath = nil
+            persist(state: state, message: message)
+        } catch {
+            // Keep the exact path in the journal for the next authenticated session.
+        }
+    }
+
+    private func recordStagingPath(id: UUID, path: String) {
+        guard operationID == id, state == "installing" else { return }
+        remoteStagingPath = path
+        persist(state: state, message: message)
     }
 
     func snapshot(for id: UUID) -> Snapshot {
@@ -161,6 +189,7 @@ actor ProviderInstallOperation {
         updated.state = state
         updated.progressFraction = progressFraction ?? updated.progressFraction
         updated.progressStage = progressStage ?? updated.progressStage
+        updated.remoteStagingPath = remoteStagingPath
         updated.message = message
         try? journal.save(updated)
     }
