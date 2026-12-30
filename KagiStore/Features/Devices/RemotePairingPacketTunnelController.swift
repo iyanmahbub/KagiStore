@@ -28,6 +28,14 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    static var providerExtensionIsEmbedded: Bool {
+        guard let plugins = Bundle.main.builtInPlugInsURL else { return false }
+        let providerURL = plugins.appendingPathComponent(
+            "KagiStorePacketTunnel.appex", isDirectory: true
+        )
+        return Bundle(url: providerURL) != nil
+    }
+
     private let providerSuffix = ".packet-tunnel"
 
     func start(
