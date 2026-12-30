@@ -219,7 +219,9 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 else {
                     throw ProviderError.invalidConfiguration
                 }
-                await installOperation.cleanupInterruptedStaging(using: session)
+                guard await installOperation.cleanupInterruptedStaging(using: session) else {
+                    throw ProviderError.staleStagingCleanupFailed
+                }
                 guard try await installOperation.start(
                     id: operationID, session: session, packageURL: fileURL)
                 else { throw ProviderError.duplicateStart }
