@@ -174,7 +174,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             switch request.operation {
             case .status:
                 try await session.validateRoute()
-                let capabilities = await session.negotiatedCapabilities()
+                var capabilities = await session.negotiatedCapabilities()
+                if !(await installOperation.canInstall()) {
+                    capabilities.subtract([.installPackage, .cancelInstall])
+                }
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
                     succeeded: true,
