@@ -280,7 +280,7 @@ extension AFCParallelUploadTests {
 
 #if canImport(Network)
 extension AFCParallelUploadTests {
-    func testCancelledInstallationPreservesRemoteStagingForRecovery() {
+    func testCancelledOrUncertainInstallationPreservesRemoteStagingForRecovery() {
         XCTAssertTrue(
             RemoteServiceDiscoveryInstallationProxyClient
                 .shouldPreserveRemoteStagingAfterFailure(
@@ -293,6 +293,25 @@ extension AFCParallelUploadTests {
             RemoteServiceDiscoveryInstallationProxyClient
                 .shouldPreserveRemoteStagingAfterFailure(
                     NSError(domain: "device", code: 2), taskIsCancelled: false))
+
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    NSError(domain: "transport", code: 3),
+                    taskIsCancelled: false,
+                    installCommandWasSent: true))
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    RemoteServiceDiscoveryInstallationProxyClient.InstallError.completionNotReported,
+                    taskIsCancelled: false,
+                    installCommandWasSent: true))
+        XCTAssertFalse(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    RemoteServiceDiscoveryInstallationProxyClient.InstallError.deviceRejected("Rejected"),
+                    taskIsCancelled: false,
+                    installCommandWasSent: true))
     }
 
     func testAFCUploadRemotePathMustBeAbsoluteAndCannotTraverse() throws {
