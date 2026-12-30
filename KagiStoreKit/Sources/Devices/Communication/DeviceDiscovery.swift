@@ -213,3 +213,18 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
         continuation.resume(with: result)
     }
 }
+
+#if canImport(Network)
+public extension DiscoveredDevice {
+    /// Reconstructs the Bonjour service endpoint for the live control channel.
+    /// This is a locator only; Pair-Verify must still authenticate the peer.
+    var remotePairingEndpoint: NWEndpoint {
+        .service(
+            name: serviceName,
+            type: serviceType,
+            domain: domain,
+            interface: nil
+        )
+    }
+}
+#endif
