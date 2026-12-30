@@ -29,7 +29,7 @@ Added `KagiStoreKit/Sources/Tweaks/Packages/DebPackageMetadata.swift`:
 Integrated the resolver into `PackageInjector.review`:
 
 - Each selected .deb must have readable control metadata before its payload is accepted.
-- The resolver analyzes all selected .deb packages as a set.
+- The resolver analyzes all selected .deb packages as a set and exposes dependency-first order in the injection review.
 - Unresolved external dependencies are surfaced as review warnings; selected-package conflicts, duplicate package identities and cycles block injection.
 - Existing Mach-O, architecture, path, and staged rollback checks remain authoritative.
 
