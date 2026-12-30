@@ -143,7 +143,7 @@ actor ProviderInstallOperation {
         guard let journal else { return true }
         let loaded: RemotePairingInstallRecoveryJournal.Entry?
         do {
-            loaded = try journal.load()
+            loaded = try journal.load(deviceUDID: session.deviceUDID)
         } catch {
             return false
         }
