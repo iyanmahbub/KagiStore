@@ -279,6 +279,10 @@ actor ProviderInstallOperation {
                 journalIsValid = false
                 self.message = self.message
                     ?? "The recovery journal no longer matches this device operation."
+                // If the remote staging path cannot be durably recorded, stop
+                // the active transfer. Continuing could leave an untracked IPA
+                // on the device with no safe recovery/cleanup reference.
+                task?.cancel()
                 return
             }
             updated.state = state
@@ -291,6 +295,9 @@ actor ProviderInstallOperation {
             journalIsValid = false
             self.message = self.message
                 ?? "The recovery journal could not be updated. This operation may require manual device verification."
+            // Fail closed if persistence fails while the install task is
+            // active; its cancellation path preserves remote staging.
+            task?.cancel()
         }
     }
 
