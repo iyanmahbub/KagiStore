@@ -107,7 +107,9 @@ enum EnvironmentDelivery {
         case .tunnel:
             let controller = RemotePairingPacketTunnelController()
             let deviceUDID = try await controller.activeDeviceUDID()
-            try await controller.installPackage(at: url, progress: progress)
+            try await controller.installPackage(at: url) { fraction, _ in
+                progress(fraction)
+            }
             let digest = try InstallPipeline.artifactSHA256(at: url)
             return .deviceInstalled(deviceUDID: deviceUDID, sha256: digest)
         case .ota:
