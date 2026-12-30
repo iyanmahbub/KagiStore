@@ -175,13 +175,26 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     state: "connected"
                 )
             case .listInstalledApps:
+                guard let offset = request.pageOffset,
+                    let limit = request.pageLimit,
+                    offset >= 0, limit > 0, limit <= 50
+                else { throw ProviderError.invalidConfiguration }
                 switch await session.installedApps() {
                 case .listed(let page):
+                    guard offset <= page.apps.count else {
+                        throw ProviderError.invalidConfiguration
+                    }
+                    let end = min(offset + limit, page.apps.count)
+                    let rows = Array(page.apps[offset..<end])
+                    let complete = end == page.apps.count
                     return RemotePairingProviderResponse(
                         requestID: request.requestID,
                         succeeded: true,
                         state: "listed",
-                        apps: page.apps
+                        apps: rows,
+                        totalCount: page.apps.count,
+                        nextOffset: complete ? nil : end,
+                        isComplete: complete
                     )
                 case .unavailable(let reason, _, _):
                     return RemotePairingProviderResponse(
