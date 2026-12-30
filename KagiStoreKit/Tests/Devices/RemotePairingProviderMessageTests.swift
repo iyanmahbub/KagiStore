@@ -87,8 +87,10 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             requestID: UUID(),
             succeeded: false,
             state: "failed",
-            message: String(repeating: "x", count: 1_000)
+            message: String(repeating: "x", count: 1_000),
+            progressStage: String(repeating: "s", count: 200)
         )
         XCTAssertEqual(response.message?.count, 512)
+        XCTAssertEqual(response.progressStage?.count, 80)
     }
 }
