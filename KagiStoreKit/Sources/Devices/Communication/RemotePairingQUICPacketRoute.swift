@@ -63,6 +63,7 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
         )
         do {
             try await withTaskCancellationHandler {
+                try Task.checkCancellation()
                 try await withCheckedThrowingContinuation { continuation in
                     negotiator.start(
                         after: pairVerifySession,
