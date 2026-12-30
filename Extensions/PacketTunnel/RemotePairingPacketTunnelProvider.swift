@@ -276,6 +276,21 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     progressFraction: snapshot.progressFraction,
                     progressStage: snapshot.progressStage
                 )
+            case .resolveInterruptedInstall:
+                guard let operationID = request.operationID else {
+                    throw ProviderError.invalidConfiguration
+                }
+                let snapshot = try await installOperation.resolveInterrupted(
+                    id: operationID,
+                    session: session)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: snapshot.state == "abandoned",
+                    state: snapshot.state,
+                    message: snapshot.message,
+                    progressFraction: snapshot.progressFraction,
+                    progressStage: snapshot.progressStage
+                )
             case .uninstallApplication:
                 guard let identifier = request.bundleIdentifier,
                     Self.isValidBundleIdentifier(identifier)
