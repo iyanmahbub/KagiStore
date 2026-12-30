@@ -559,6 +559,7 @@ private struct PairingDetailSheet: View {
     @State private var recoveryNotice: String?
     @State private var recoveryOperationID: UUID?
     @State private var recoveryEntry: RemotePairingInstallRecoveryJournal.Entry?
+    @State private var recoveryConfirmed = false
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
@@ -614,8 +615,10 @@ private struct PairingDetailSheet: View {
                     if let recoveryNotice {
                         Text(recoveryNotice)
                             .font(.footnote)
-                            .foregroundStyle(recoveryNotice.hasPrefix("Last direct install was confirmed")
-                                ? Theme.success : Theme.warning)
+                            .foregroundStyle(
+                                recoveryNotice.hasPrefix("Last direct install was confirmed")
+                                    || recoveryNotice.hasPrefix("Recovered install history confirmed")
+                                    ? Theme.success : Theme.warning)
                     }
                     if providerStatus == "connected" {
                         Button {
@@ -630,7 +633,8 @@ private struct PairingDetailSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
-                        if let recoveryEntry,
+                        if !recoveryConfirmed,
+                            let recoveryEntry,
                             recoveryEntry.state == "installed",
                             let bundleIdentifier = recoveryEntry.bundleIdentifier,
                             let installed = installedApps.first(where: {
@@ -646,6 +650,7 @@ private struct PairingDetailSheet: View {
                                         bundleIdentifier: installed.bundleIdentifier,
                                         version: installed.versionString)
                                     if confirmed {
+                                        recoveryConfirmed = true
                                         recoveryNotice = "Recovered install history confirmed by the live device app listing."
                                     } else {
                                         recoveryNotice = "The recovered install could not be matched to a retained interrupted queue job."
@@ -819,6 +824,8 @@ private struct PairingDetailSheet: View {
     @MainActor
     private func applyRecoveryEntry(_ entry: RemotePairingInstallRecoveryJournal.Entry) {
         recoveryEntry = entry
+        recoveryConfirmed = downloadStore.hasCompletedInstallHistory(
+            operationID: entry.operationID)
         recoveryOperationID = entry.operationID
         let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
         switch entry.state {
