@@ -340,7 +340,8 @@ public actor InstallPipeline {
         }
         try Task.checkCancellation()
         guard Self.hasValidDeliveryReceipt(
-            deliveryResult, for: request.channel, signedArtifactURL: signedURL)
+            deliveryResult, for: request.channel, signedArtifactURL: signedURL,
+            expectedDeviceUDID: request.deviceUDID)
         else {
             throw InstallFailure.channelUnavailable(
                 "The selected delivery channel did not provide a valid completion receipt. No installation success was recorded.")
@@ -368,7 +369,7 @@ public actor InstallPipeline {
 
     static func hasValidDeliveryReceipt(
         _ receipt: InstallDeliveryResult?, for channel: InstallRequest.Channel,
-        signedArtifactURL: URL
+        signedArtifactURL: URL, expectedDeviceUDID: String? = nil
     ) -> Bool {
         guard let receipt,
             let expectedDigest = try? artifactSHA256(at: signedArtifactURL),
@@ -391,7 +392,8 @@ public actor InstallPipeline {
                 && handoffURL.scheme?.lowercased() == "itms-services"
                 && handoffURL.host == nil
         case (.tunnel, .deviceInstalled(let deviceUDID, let receiptDigest)):
-            return !deviceUDID.isEmpty && deviceUDID.utf8.count <= 160
+            guard let expectedDeviceUDID, !expectedDeviceUDID.isEmpty else { return false }
+            return deviceUDID.caseInsensitiveCompare(expectedDeviceUDID) == .orderedSame
                 && receiptDigest == expectedDigest
         case (.tunnel, _), (.export, _), (.ota, _):
             return false
