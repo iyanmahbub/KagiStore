@@ -84,6 +84,10 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         }
     }
 
+    public func removeTrustPin(deviceUDID: String) throws {
+        try RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: deviceUDID)
+    }
+
     public func remove(deviceUDID: String) throws {
         try vault.delete(forKey: Self.recordKey(for: deviceUDID))
         try RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: deviceUDID)
