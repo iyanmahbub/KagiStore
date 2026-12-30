@@ -135,4 +135,50 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         }
     }
 }
+/// Builds the IPv6 interface settings negotiated by CDTunnel. The provider
+/// excludes the peer endpoint itself from the tunnel route to avoid routing
+/// the outer QUIC carrier back into its own packet flow.
+public enum RemotePairingNetworkExtensionSettings {
+    public enum SettingsError: Error, Equatable, Sendable {
+        case invalidIPv6Address
+        case invalidMTU
+    }
+
+    public static func make(
+        from info: RemotePairingCDTunnelInfo
+    ) throws -> NEPacketTunnelNetworkSettings {
+        guard (1_280...65_535).contains(info.clientMTU) else {
+            throw SettingsError.invalidMTU
+        }
+        for address in [info.clientAddress, info.clientNetmask, info.serverAddress] {
+            guard isIPv6(address) else { throw SettingsError.invalidIPv6Address }
+        }
+
+        let settings = NEPacketTunnelNetworkSettings(
+            tunnelRemoteAddress: info.serverAddress
+        )
+        let ipv6 = NEIPv6Settings(
+            addresses: [info.clientAddress],
+            networkMasks: [info.clientNetmask]
+        )
+        ipv6.includedRoutes = [
+            NEIPv6Route(destinationAddress: "::", networkMask: "::")
+        ]
+        ipv6.excludedRoutes = [
+            NEIPv6Route(
+                destinationAddress: info.serverAddress,
+                networkMask: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+            )
+        ]
+        settings.ipv6Settings = ipv6
+        settings.mtu = NSNumber(value: info.clientMTU)
+        return settings
+    }
+
+    private static func isIPv6(_ value: String) -> Bool {
+        var address = in6_addr()
+        return value.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
+    }
+}
+
 #endif
