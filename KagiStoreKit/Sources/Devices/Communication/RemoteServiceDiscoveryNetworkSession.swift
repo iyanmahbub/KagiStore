@@ -258,17 +258,16 @@ public enum RemoteServiceDiscoveryNetworkClient {
             try await stream.send(
                 RemoteXPCHTTP2BootstrapSequence.makeInitialBytes()
             )
-            try await receivePeerSettingsAndAcknowledge(stream)
-
-            let handshake = try RemoteServiceDiscoveryNetworkClient
-                .makeDataFrame(
+            let catalogue = try await withHandshakeTimeout {
+                try await receivePeerSettingsAndAcknowledge(stream)
+                let handshake = try makeDataFrame(
                     streamIdentifier: RemoteXPCHTTP2BootstrapSequence.rootChannel,
                     payload: RemoteServiceDiscoveryNetworkClientHandshake
                         .makeMessage(peerIdentifier: peerIdentifier)
                 )
-            try await stream.send(handshake)
-
-            let catalogue = try await receiveCatalogue(stream)
+                try await stream.send(handshake)
+                return try await receiveCatalogue(stream)
+            }
             let deviceUDID = try validateDeviceIdentity(
                 catalogue: catalogue, expectedDeviceUDID: expectedDeviceUDID
             )
@@ -302,6 +301,28 @@ public enum RemoteServiceDiscoveryNetworkClient {
             )
         }
         return actual
+    }
+
+    private static func withHandshakeTimeout<T: Sendable>(
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(10))
+                throw ClientError.handshakeTimedOut
+            }
+            do {
+                guard let result = try await group.next() else {
+                    throw ClientError.handshakeTimedOut
+                }
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                throw error
+            }
+        }
     }
 
     private static func receivePeerSettingsAndAcknowledge(
