@@ -12,9 +12,26 @@ import Foundation
 /// pairing record, a separately confirmed peer trust pin, and a packet route
 /// supplied by the platform Packet Tunnel Provider integration.
 public enum RemotePairingDeviceSessionBootstrap {
-    public enum BootstrapError: Error, Equatable, Sendable {
-        case invalidPeerIdentifier
-        case missingPacketRoute
+    /// Convenience entry point from the untrusted Bonjour discovery result.
+    /// The endpoint is only a locator; the full Pair-Verify flow still runs.
+    public static func open(
+        discoveredDevice: DiscoveredDevice,
+        pairingRecord: PairingRecord,
+        trustStore: RemotePairingPeerTrustStore,
+        packetInterface: any RemotePairingCDTunnelPacketInterface,
+        rsdPeerIdentifier: UUID,
+        timeout: TimeInterval = 12,
+        escrowBag: Data? = nil
+    ) async throws -> RemoteServiceDiscoveryDeviceSession {
+        try await open(
+            endpoint: discoveredDevice.remotePairingEndpoint,
+            pairingRecord: pairingRecord,
+            trustStore: trustStore,
+            packetInterface: packetInterface,
+            rsdPeerIdentifier: rsdPeerIdentifier,
+            timeout: timeout,
+            escrowBag: escrowBag
+        )
     }
 
     public static func open(
