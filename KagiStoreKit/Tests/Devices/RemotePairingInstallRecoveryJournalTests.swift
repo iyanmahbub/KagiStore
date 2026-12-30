@@ -130,7 +130,7 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         try Data("{".utf8).write(to: fileURL)
         XCTAssertThrowsError(try journal.load())
 
-        try Data(repeating: 0x41, count: 16_385).write(to: fileURL)
+        try Data(repeating: 0x41, count: 65_537).write(to: fileURL)
         XCTAssertThrowsError(try journal.load())
     }
 
