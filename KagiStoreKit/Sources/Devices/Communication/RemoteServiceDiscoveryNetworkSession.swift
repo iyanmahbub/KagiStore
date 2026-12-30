@@ -1,0 +1,395 @@
+//
+//  RemoteServiceDiscoveryNetworkSession.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+
+import Foundation
+#if canImport(Network)
+@preconcurrency import Network
+
+/// Minimal exact-byte stream used by the RSD HTTP/2 client. It is intentionally
+/// independent of AFC so the RSD control connection cannot be confused with an
+/// AFC service channel.
+public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
+    public enum StreamError: Error, Equatable, Sendable {
+        case invalidEndpoint
+        case invalidTimeout
+        case timedOut
+        case notConnected
+        case closed
+        case invalidReadCount
+        case frameTooLarge
+    }
+
+    public static let maximumReadByteCount = 16_777_215
+
+    private let connection: NWConnection
+    private let queue: DispatchQueue
+    private let lock = NSLock()
+    private var isReady = false
+    private var isStarted = false
+    private var isClosed = false
+
+    public init(host: String, port: UInt16,
+                queue: DispatchQueue = DispatchQueue(label: "app.kagistore.rs d-stream")) throws {
+        guard !host.isEmpty, host.utf8.count <= 255, !host.contains("\0"),
+            let endpointPort = NWEndpoint.Port(rawValue: port), port != 0
+        else { throw StreamError.invalidEndpoint }
+        connection = NWConnection(
+            to: .hostPort(host: NWEndpoint.Host(host), port: endpointPort),
+            using: NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
+        )
+        self.queue = queue
+    }
+
+    public func connect(timeout: TimeInterval = 12) async throws {
+        guard timeout.isFinite, timeout > 0, timeout <= 30 else {
+            throw StreamError.invalidTimeout
+        }
+        let mayStart = lock.withLock { () -> Bool in
+            guard !isClosed, !isStarted else { return false }
+            isStarted = true
+            return true
+        }
+        guard mayStart else { throw StreamError.notConnected }
+        connection.start(queue: queue)
+
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                group.addTask { try await self.waitUntilReady() }
+                group.addTask {
+                    try await Task.sleep(for: .seconds(timeout))
+                    throw StreamError.timedOut
+                }
+                do {
+                    _ = try await group.next()
+                    group.cancelAll()
+                } catch {
+                    group.cancelAll()
+                    throw error
+                }
+            }
+        } catch {
+            close()
+            throw error
+        }
+    }
+
+    public func send(_ bytes: Data) async throws {
+        guard lock.withLock({ isReady && !isClosed }) else {
+            throw StreamError.notConnected
+        }
+        try await withCheckedThrowingContinuation { continuation in
+            connection.send(content: bytes, completion: .contentProcessed { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            })
+        }
+    }
+
+    public func receiveExactly(_ count: Int) async throws -> Data {
+        guard count > 0, count <= Self.maximumReadByteCount else {
+            throw StreamError.invalidReadCount
+        }
+        guard lock.withLock({ isReady && !isClosed }) else {
+            throw StreamError.notConnected
+        }
+        var result = Data()
+        result.reserveCapacity(count)
+        while result.count < count {
+            let remaining = count - result.count
+            let part: Data = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) {
+                        content, _, isComplete, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else if let content, !content.isEmpty {
+                            continuation.resume(returning: content)
+                        } else if isComplete {
+                            continuation.resume(throwing: StreamError.closed)
+                        } else {
+                            continuation.resume(throwing: StreamError.closed)
+                        }
+                    }
+                }
+            } onCancel: {
+                self.close()
+            }
+            guard part.count <= remaining else {
+                close()
+                throw StreamError.frameTooLarge
+            }
+            result.append(part)
+        }
+        return result
+    }
+
+    public func close() {
+        let shouldCancel = lock.withLock { () -> Bool in
+            guard !isClosed else { return false }
+            isClosed = true
+            isReady = false
+            return true
+        }
+        if shouldCancel { connection.cancel() }
+    }
+
+    private func waitUntilReady() async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.stateUpdateHandler = { [weak self] state in
+                    guard let self else {
+                        continuation.resume(throwing: StreamError.closed)
+                        return
+                    }
+                    switch state {
+                    case .ready:
+                        self.connection.stateUpdateHandler = nil
+                        self.lock.withLock { self.isReady = true }
+                        continuation.resume()
+                    case .failed(let error):
+                        self.connection.stateUpdateHandler = nil
+                        continuation.resume(throwing: error)
+                    case .cancelled:
+                        self.connection.stateUpdateHandler = nil
+                        continuation.resume(throwing: StreamError.closed)
+                    default:
+                        break
+                    }
+                }
+            }
+        } onCancel: {
+            self.connection.cancel()
+        }
+    }
+
+    deinit { connection.cancel() }
+}
+
+/// A live RSD session. The control socket is retained for the lifetime of the
+/// session so the caller can bind service operations to the same discovered
+/// device/tunnel generation.
+public final class RemoteServiceDiscoveryNetworkSession: @unchecked Sendable {
+    public let endpoint: RemoteServiceDiscoveryEndpoint
+    public let catalogue: RemoteServiceDiscoveryCatalogue
+    private let stream: NetworkRemoteXPCByteStream
+
+    fileprivate init(endpoint: RemoteServiceDiscoveryEndpoint,
+                     catalogue: RemoteServiceDiscoveryCatalogue,
+                     stream: NetworkRemoteXPCByteStream) {
+        self.endpoint = endpoint
+        self.catalogue = catalogue
+        self.stream = stream
+    }
+
+    public func connectionPlan(for serviceName: String) throws
+        -> RemoteServiceDiscoveryConnectionPlan {
+        try RemoteServiceDiscoveryConnectionPlan.resolve(
+            endpoint: endpoint, catalogue: catalogue, serviceName: serviceName
+        )
+    }
+
+    public func close() { stream.close() }
+    deinit { stream.close() }
+}
+
+/// Socket-backed iOS 17+ RSD discovery over an already authenticated and
+/// routable device tunnel. This opens only the RSD TCP control connection; it
+/// does not create or authenticate the underlying RemotePairing/CDTunnel.
+public enum RemoteServiceDiscoveryNetworkClient {
+    public enum ClientError: Error, Equatable, Sendable {
+        case unexpectedPeerFrame(UInt8)
+        case peerClosed
+        case handshakeTimedOut
+        case invalidHandshakeMessage
+        case invalidDataPadding
+        case unsupportedPeerFrameSize(Int)
+    }
+
+    public static let defaultRSDPort: UInt16 = 58_783
+    public static let handshakeTimeout: Duration = .seconds(10)
+
+    public static func connect(
+        endpoint: RemoteServiceDiscoveryEndpoint,
+        peerIdentifier: UUID,
+        timeout: TimeInterval = 12
+    ) async throws -> RemoteServiceDiscoveryNetworkSession {
+        let stream = try NetworkRemoteXPCByteStream(
+            host: endpoint.host, port: endpoint.port
+        )
+        do {
+            try await stream.connect(timeout: timeout)
+            try await stream.send(
+                RemoteXPCHTTP2BootstrapSequence.makeInitialBytes()
+            )
+            try await receivePeerSettingsAndAcknowledge(stream)
+
+            let handshake = try RemoteServiceDiscoveryNetworkClient
+                .makeDataFrame(
+                    streamIdentifier: RemoteXPCHTTP2BootstrapSequence.rootChannel,
+                    payload: RemoteServiceDiscoveryNetworkClientHandshake
+                        .makeMessage(peerIdentifier: peerIdentifier)
+                )
+            try await stream.send(handshake)
+
+            let catalogue = try await receiveCatalogue(stream)
+            return RemoteServiceDiscoveryNetworkSession(
+                endpoint: endpoint, catalogue: catalogue, stream: stream
+            )
+        } catch {
+            stream.close()
+            throw error
+        }
+    }
+
+    private static func receivePeerSettingsAndAcknowledge(
+        _ stream: NetworkRemoteXPCByteStream
+    ) async throws {
+        for _ in 0..<64 {
+            let frame = try await readFrame(stream)
+            switch frame.type {
+            case 0x4:
+                guard frame.streamIdentifier == 0 else {
+                    throw ClientError.unexpectedPeerFrame(frame.type)
+                }
+                guard let _ = try RemoteXPCHTTP2Settings.decode(frame) else {
+                    // Ignore an early ACK; the peer's non-ACK SETTINGS is still required.
+                    continue
+                }
+                let ack = RemoteXPCHTTP2Frame(
+                    type: 0x4, flags: 0x1, streamIdentifier: 0, payload: Data()
+                )
+                try await stream.send(RemoteXPCHTTP2FrameCodec.encode(ack))
+                return
+            case 0x8:
+                let update = try RemoteXPCHTTP2WindowUpdate.decode(frame)
+                guard update.streamIdentifier == 0 else {
+                    throw ClientError.unexpectedPeerFrame(frame.type)
+                }
+            case 0x6:
+                guard frame.streamIdentifier == 0, frame.payload.count == 8 else {
+                    throw ClientError.unexpectedPeerFrame(frame.type)
+                }
+                if frame.flags & 0x1 == 0 {
+                    try await stream.send(RemoteXPCHTTP2FrameCodec.encode(
+                        RemoteXPCHTTP2Frame(
+                            type: 0x6, flags: 0x1,
+                            streamIdentifier: 0, payload: frame.payload
+                        )
+                    ))
+                }
+            default:
+                throw ClientError.unexpectedPeerFrame(frame.type)
+            }
+        }
+        throw ClientError.handshakeTimedOut
+    }
+
+    private static func receiveCatalogue(
+        _ stream: NetworkRemoteXPCByteStream
+    ) async throws -> RemoteServiceDiscoveryCatalogue {
+        var decoder = RemoteXPCMessageStreamDecoder()
+        for _ in 0..<512 {
+            let frame = try await readFrame(stream)
+            switch frame.type {
+            case 0x0:
+                guard frame.streamIdentifier == RemoteXPCHTTP2BootstrapSequence.rootChannel else {
+                    continue
+                }
+                let payload = try unpaddedDataPayload(frame)
+                try decoder.append(payload)
+                while let message = try decoder.nextObjectMessage() {
+                    guard case .dictionary(let dictionary) = message.object,
+                        dictionary["MessageType"] == .string("Handshake")
+                    else { continue }
+                    let objectBytes = try RemoteXPCObjectCodec.encode(message.object)
+                    return try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(
+                        objectBytes
+                    )
+                }
+            case 0x4:
+                guard frame.streamIdentifier == 0 else {
+                    throw ClientError.unexpectedPeerFrame(frame.type)
+                }
+                if try RemoteXPCHTTP2Settings.decode(frame) != nil {
+                    try await stream.send(RemoteXPCHTTP2FrameCodec.encode(
+                        RemoteXPCHTTP2Frame(
+                            type: 0x4, flags: 0x1,
+                            streamIdentifier: 0, payload: Data()
+                        )
+                    ))
+                }
+            case 0x6:
+                guard frame.streamIdentifier == 0, frame.payload.count == 8 else {
+                    throw ClientError.unexpectedPeerFrame(frame.type)
+                }
+                if frame.flags & 0x1 == 0 {
+                    try await stream.send(RemoteXPCHTTP2FrameCodec.encode(
+                        RemoteXPCHTTP2Frame(
+                            type: 0x6, flags: 0x1,
+                            streamIdentifier: 0, payload: frame.payload
+                        )
+                    ))
+                }
+            case 0x7:
+                throw ClientError.peerClosed
+            case 0x3:
+                throw ClientError.peerClosed
+            default:
+                // SETTINGS/PING are handled above. Other control and extension
+                // frames are not part of the single-message RSD handshake.
+                continue
+            }
+        }
+        throw ClientError.handshakeTimedOut
+    }
+
+    private static func readFrame(
+        _ stream: NetworkRemoteXPCByteStream
+    ) async throws -> RemoteXPCHTTP2Frame {
+        let header = try await stream.receiveExactly(9)
+        let length = (Int(header[0]) << 16)
+            | (Int(header[1]) << 8)
+            | Int(header[2])
+        guard length <= RemoteXPCHTTP2FrameCodec.defaultMaximumFrameSize else {
+            throw ClientError.unsupportedPeerFrameSize(length)
+        }
+        let payload = try await stream.receiveExactly(length)
+        var codec = RemoteXPCHTTP2FrameCodec()
+        try codec.append(header + payload)
+        guard let frame = try codec.nextFrame() else {
+            throw ClientError.peerClosed
+        }
+        return frame
+    }
+
+    private static func makeDataFrame(streamIdentifier: UInt32, payload: Data) throws -> Data {
+        try RemoteXPCHTTP2FrameCodec.encode(
+            RemoteXPCHTTP2Frame(
+                type: 0x0, flags: 0,
+                streamIdentifier: streamIdentifier, payload: payload
+            )
+        )
+    }
+
+    private static func unpaddedDataPayload(_ frame: RemoteXPCHTTP2Frame) throws -> Data {
+        guard frame.flags & 0x8 != 0 else { return frame.payload }
+        guard let padding = frame.payload.first,
+            Int(padding) <= frame.payload.count - 1
+        else { throw ClientError.invalidDataPadding }
+        return Data(frame.payload[1..<(frame.payload.count - Int(padding))])
+    }
+}
+
+/// Small indirection keeps the public client surface focused on the session.
+private enum RemoteServiceDiscoveryNetworkClientHandshake {
+    static func makeMessage(peerIdentifier: UUID) throws -> Data {
+        try RemoteXPCHTTP2BootstrapSequence.makeDeviceHandshakeMessage(
+            peerIdentifier: peerIdentifier
+        )
+    }
+}
+#endif
