@@ -401,12 +401,17 @@ final class DownloadStore: ObservableObject {
                 message = "This install was interrupted by the previous session and was not replayed. Review it and submit again."
                 interruptedHistoryIDs.insert(id)
             }
+            let recoveredOperation = Self.recoveredInstallOperation(
+                record: record, id: id)
             items.append(
                 Item(
                     id: id, title: record.title,
                     state: .failed(message), installProgress: nil,
                     isInstall: true, speed: nil, eta: nil,
-                    canRetry: false))
+                    canRetry: false,
+                    installOperation: recoveredOperation,
+                    completionNotice: recoveredOperation == nil
+                        ? nil : record.operation?.outcome))
             insertedRecoveredRow = true
         }
         if insertedRecoveredRow { persistHistory() }
@@ -435,7 +440,8 @@ final class DownloadStore: ObservableObject {
             let confirmed = try await installQueue.confirmRecoveredDeviceInstall(
                 operationID: operationID,
                 deviceUDID: deviceUDID,
-                bundleIdentifier: bundleIdentifier)
+                bundleIdentifier: bundleIdentifier,
+                version: version)
             guard confirmed else { return false }
 
             var item = items[index]
@@ -460,6 +466,29 @@ final class DownloadStore: ObservableObject {
                 "The recovered installation could not be committed to history: \(error.localizedDescription)"
             return false
         }
+    }
+
+    private static func recoveredInstallOperation(
+        record: JobRecoveryCoordinator.RecoveredJob,
+        id: UUID
+    ) -> InstallOperation? {
+        guard record.state == .completed,
+            let snapshot = record.operation,
+            snapshot.stage == InstallOperationState.deviceReported.rawValue,
+            let bundleIdentifier = snapshot.bundleIdentifier,
+            let version = snapshot.deviceReportedVersion
+        else { return nil }
+        return InstallOperation(
+            id: id,
+            title: record.title,
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: snapshot.deviceUDID,
+            route: snapshot.route,
+            startedAt: snapshot.startedAt,
+            state: .deviceReported,
+            evidence: .deviceReported(
+                bundleIdentifier: bundleIdentifier, version: version),
+            attempts: max(1, snapshot.recoveryAttempts))
     }
 
     /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
