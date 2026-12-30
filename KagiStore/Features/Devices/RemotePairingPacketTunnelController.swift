@@ -361,7 +361,8 @@ final class RemotePairingPacketTunnelController {
         guard response.succeeded, response.state == "connected" else {
             throw ControllerError.providerUnavailable
         }
-        return DeviceLinkCapabilities(rawValue: response.capabilitiesRawValue ?? 0)
+        return DeviceLinkCapabilities(
+            rawValue: (response.capabilitiesRawValue ?? 0) & DeviceLinkCapabilities.allKnown.rawValue)
     }
 
     func installedApps(deviceUDID: String) async -> DeviceAppListing {
