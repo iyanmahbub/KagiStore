@@ -63,14 +63,16 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
     func disconnect() async {
         do {
-            try await (await makeController()).stop()
+            let controller = await makeController()
+            try await controller.stop()
         } catch {
             // The caller can inspect state/diagnostics; disconnect is best effort.
         }
     }
 
     func installPackage(at url: URL) async throws {
-        try await (await makeController()).installPackage(at: url)
+        let controller = await makeController()
+        try await controller.installPackage(at: url)
     }
 
     func installedApps() async -> DeviceAppListing {
