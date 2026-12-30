@@ -147,6 +147,22 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("forces re-auth", start)
 
     
+    def test_provider_blocks_new_install_until_interrupted_outcome_is_resolved(self):
+        source = (
+            ROOT / "Extensions/PacketTunnel/ProviderInstallOperation.swift"
+        ).read_text(encoding="utf-8")
+        start = source.split("    func start(", 1)[1].split(
+            "    func cleanupInterruptedStaging(", 1
+        )[0]
+        can_install = source.split("    func canInstall()", 1)[1].split(
+            "    func isBusy()", 1
+        )[0]
+        allowed_states = '["idle", "installed", "failed", "cancelled", "abandoned"]'
+        self.assertIn(allowed_states, start)
+        self.assertIn(allowed_states, can_install)
+        self.assertNotIn('"interrupted"', start)
+        self.assertNotIn('"interrupted"', can_install)
+
     def test_interrupted_install_requires_explicit_user_resolution(self):
         protocol = (
             ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingProviderMessage.swift"
