@@ -288,7 +288,7 @@ final class AppEnvironment: ObservableObject {
         // No production transport implementation ships, so the link fails closed
         // and the service reports a typed unavailability rather than an empty
         // list of apps.
-        self.deviceListingService = DeviceListingService(link: TunnelDeviceLink())
+        self.deviceListingService = DeviceListingService(link: PacketTunnelDeviceLink())
 
         let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
