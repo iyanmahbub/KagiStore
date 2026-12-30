@@ -67,7 +67,7 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
             throw CheckinError.unexpectedStartServiceResponse
         }
         if let error = serviceReply["Error"] as? String {
-            throw CheckinError.serviceRejected(error)
+            throw CheckinError.serviceRejected("\(serviceName): \(error)")
         }
     }
 
