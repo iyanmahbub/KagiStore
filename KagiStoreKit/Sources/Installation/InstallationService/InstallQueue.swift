@@ -159,7 +159,8 @@ public actor InstallQueue {
     public func confirmRecoveredDeviceInstall(
         operationID: UUID,
         deviceUDID: String,
-        bundleIdentifier: String
+        bundleIdentifier: String,
+        version: String
     ) async throws -> Bool {
         await prepareForStartup()
         let jobID = operationID.uuidString
@@ -170,26 +171,57 @@ public actor InstallQueue {
         guard recovered.state == .interrupted,
             let operation = recovered.operation,
             operation.route == InstallRequest.Channel.tunnel.rawValue,
-            operation.deviceUDID.map {
+            operation.deviceUDID.map({
                 $0.caseInsensitiveCompare(deviceUDID) == .orderedSame
-            } ?? true,
+            }) ?? true,
             operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .some(.orderedSame),
-            let jobStore
+            let jobStore,
+            let checkpointStore,
+            let checkpoint = try await checkpointStore.all().first(where: { $0.jobID == jobID })
         else { return false }
 
-        try await jobStore.confirmInterruptedCompletion(id: jobID)
+        let now = Date()
+        let updatedOperation = JobCheckpointStore.Checkpoint.OperationSnapshot(
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID,
+            route: InstallRequest.Channel.tunnel.rawValue,
+            stage: InstallOperationState.deviceReported.rawValue,
+            startedAt: operation.startedAt,
+            updatedAt: now,
+            obstacle: nil,
+            recoveryAction: nil,
+            recoveryAttempts: operation.recoveryAttempts,
+            deviceReportedVersion: version,
+            outcome: "Confirmed by InstallationProxy and a matching live device app listing.")
+        let updatedCheckpoint = JobCheckpointStore.Checkpoint(
+            jobID: jobID,
+            state: .completed,
+            step: max(checkpoint.step, 5),
+            safeResumeStep: nil,
+            title: checkpoint.title,
+            operation: updatedOperation,
+            updatedAt: now)
+        try await checkpointStore.save(updatedCheckpoint)
+        do {
+            try await jobStore.confirmInterruptedCompletion(id: jobID)
+        } catch {
+            try? await checkpointStore.save(checkpoint)
+            throw error
+        }
+
         recoveredHistory[index] = JobRecoveryCoordinator.RecoveredJob(
             id: recovered.id,
             state: .completed,
             title: recovered.title,
-            step: recovered.step,
-            updatedAt: Date(),
-            operation: recovered.operation)
+            step: max(recovered.step, 5),
+            updatedAt: now,
+            operation: updatedOperation)
         if !recoveredHistory.contains(where: { $0.state == .interrupted }) {
             recoveryNotice = nil
         }
         return true
     }
+
 
     /// Adds a job and starts the queue if it is idle. A supplied
     /// idempotency key deduplicates active submissions from the same flow.
