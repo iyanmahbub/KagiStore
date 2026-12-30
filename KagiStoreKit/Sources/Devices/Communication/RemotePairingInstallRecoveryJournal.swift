@@ -246,7 +246,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             entry.artifactSHA256.allSatisfy({ $0.isHexDigit }),
             entry.progressFraction.isFinite,
             (0...1).contains(entry.progressFraction),
-            ["installing", "cancelling", "installed", "failed", "cancelled", "interrupted"].contains(entry.state),
+            ["installing", "cancelling", "installed", "failed", "cancelled", "interrupted", "abandoned"].contains(entry.state),
             entry.bundleIdentifier.map(Self.isSafeBundleIdentifier) ?? true,
             entry.remoteStagingPath.map(Self.isSafeRemoteStagingPath) ?? true
         else { throw JournalError.invalidEntry }
