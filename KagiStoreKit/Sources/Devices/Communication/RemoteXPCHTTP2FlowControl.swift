@@ -49,7 +49,7 @@ public struct RemoteXPCHTTP2FlowControl: Sendable, Equatable {
 
     /// Registers a new locally initiated odd-numbered client stream.
     public mutating func openClientStream(_ identifier: UInt32) throws {
-        guard identifier > 0, identifier & 1 == 1 else {
+        guard identifier > 0, identifier <= 0x7fff_ffff, identifier & 1 == 1 else {
             throw FlowError.invalidStreamIdentifier
         }
         guard streams[identifier] == nil else { throw FlowError.duplicateStream(identifier) }
