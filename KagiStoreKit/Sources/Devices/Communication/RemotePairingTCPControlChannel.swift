@@ -60,6 +60,15 @@ public final class RemotePairingTCPControlChannel: @unchecked Sendable {
         return storedState
     }
 
+    /// The resolved remote host after the service endpoint has connected.
+    /// Used for the separately negotiated tunnel listener, never as identity proof.
+    public var connectedRemoteHost: NWEndpoint.Host? {
+        guard case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint else {
+            return nil
+        }
+        return host
+    }
+
     /// Opens the TCP stream. This does not authenticate the remote device.
     public func connect(timeout: TimeInterval = 10, completion: @escaping Completion) {
         lock.lock()
