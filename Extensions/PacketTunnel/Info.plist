@@ -27,6 +27,8 @@
         <key>NSExtensionPrincipalClass</key>
         <string>$(PRODUCT_MODULE_NAME).RemotePairingPacketTunnelProvider</string>
     </dict>
+    <key>KagiApplicationGroupIdentifier</key>
+    <string>$(APP_GROUP_ID)</string>
     <key>KagiSharedKeychainAccessGroup</key>
     <string>$(AppIdentifierPrefix)$(APP_BUNDLE_ID).shared</string>
 </dict>
