@@ -305,7 +305,10 @@ final class RemotePairingPacketTunnelController {
                     through: session
                 )
                 guard response.state != "unknown" else {
-                    throw ControllerError.providerUnavailable
+                    entry.state = "interrupted"
+                    entry.message = "The active provider no longer retains this operation. Verify the app on the device before retrying."
+                    try journal.save(entry)
+                    return entry
                 }
                 entry.state = response.state
                 entry.progressFraction = response.progressFraction ?? entry.progressFraction
