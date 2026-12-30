@@ -99,6 +99,16 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         }
     }
 
+    /// Names of shared IPA transfers that must not be removed by age-based
+    /// cleanup. An interrupted operation is intentionally protected because
+    /// the provider may not have proved that device-side consumption stopped.
+    public func protectedStagedFileNames() throws -> Set<String> {
+        Set(try readPayload().entries.compactMap { entry in
+            ["installing", "cancelling", "interrupted"].contains(entry.state)
+                ? entry.stagedFileName : nil
+        })
+    }
+
     public func save(_ entry: Entry) throws {
         try Self.validate(entry)
         var payload = try readPayload()
