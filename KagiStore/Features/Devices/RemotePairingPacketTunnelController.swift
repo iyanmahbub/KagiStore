@@ -55,6 +55,12 @@ final class RemotePairingPacketTunnelController {
 
     private let providerSuffix = ".packet-tunnel"
 
+    /// Cancellation may be requested both by the task cancellation handler and
+    /// by the install task's catch path. All controller instances share this
+    /// main-actor registry so only one provider cancellation/stop sequence can
+    /// own a given operation ID at a time.
+    private static var cancellationTasks: [UUID: Task<Void, Never>] = [:]
+
     func start(
         device: DiscoveredDevice,
         pairingRecord: PairingRecord,
@@ -325,6 +331,19 @@ final class RemotePairingPacketTunnelController {
     /// be observed stopping, because the shared IPA must not be removed while
     /// the extension may still be reading it.
     func cancelInstallation(operationID: UUID) async {
+        if let existing = Self.cancellationTasks[operationID] {
+            await existing.value
+            return
+        }
+        let task = Task { @MainActor [self] in
+            await performCancellation(operationID: operationID)
+        }
+        Self.cancellationTasks[operationID] = task
+        await task.value
+        Self.cancellationTasks[operationID] = nil
+    }
+
+    private func performCancellation(operationID: UUID) async {
         do {
             let manager = try await activeManager()
             guard manager.connection.status == .connected,
