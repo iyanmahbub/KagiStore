@@ -175,7 +175,7 @@ actor ProviderInstallOperation {
             return true
         }
         guard entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
-            ["failed", "cancelled", "installed"].contains(state)
+            ["failed", "cancelled", "installed", "abandoned"].contains(state)
         else {
             // An interrupted operation may still be consuming the remote IPA.
             // Keep its exact path in the journal and block a new install until
@@ -204,6 +204,29 @@ actor ProviderInstallOperation {
         guard operationID == id, state == "installing" else { return }
         remoteStagingPath = path
         persist(state: state, message: message)
+    }
+
+    /// Resolves an interrupted operation only after an explicit user
+    /// confirmation that InstallationProxy is no longer running on-device.
+    /// This never upgrades the unknown install outcome to success.
+    func resolveInterrupted(
+        id: UUID,
+        session: RemoteServiceDiscoveryDeviceSession
+    ) async throws -> Snapshot {
+        guard operationID == id, state == "interrupted", task == nil,
+            deviceUDID?.caseInsensitiveCompare(session.deviceUDID) == .orderedSame
+        else { throw OperationError.recoveryJournalUnavailable }
+
+        state = "abandoned"
+        message = "The user confirmed that no installation is still running. The final install outcome remains unknown; verify the app on the device."
+        persist(state: state, message: message)
+        guard journalIsValid else { throw OperationError.recoveryJournalUnavailable }
+
+        if !(await cleanupInterruptedStaging(using: session)) {
+            message = "The install outcome remains unknown. Remote staging cleanup is pending and will be retried on the next authenticated session."
+            persist(state: state, message: message)
+        }
+        return snapshot(for: id)
     }
 
     func canInstall() -> Bool {
