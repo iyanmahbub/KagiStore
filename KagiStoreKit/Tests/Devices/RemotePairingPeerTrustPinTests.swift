@@ -67,6 +67,14 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
                 for: peer.publicKey.rawRepresentation
             )
         ))
+        XCTAssertThrowsError(try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DEVICE-PAIRING-ID\\0",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: peer.publicKey.rawRepresentation
+            )
+        ))
     }
 
     func testPairVerifyCredentialRequiresMatchingDeviceIdentity() throws {
