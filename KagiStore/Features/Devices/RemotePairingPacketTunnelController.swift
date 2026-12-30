@@ -159,7 +159,8 @@ final class RemotePairingPacketTunnelController {
             )
         }
 
-        try await withTaskCancellationHandler {
+        do {
+            try await withTaskCancellationHandler {
             let deadline = Date().addingTimeInterval(900)
             while Date() < deadline {
                 try Task.checkCancellation()
@@ -192,11 +193,17 @@ final class RemotePairingPacketTunnelController {
                 }
             }
             throw ControllerError.connectionTimedOut
-        } onCancel: {
-            Task { @MainActor in
-                await RemotePairingPacketTunnelController()
-                    .cancelInstallation(operationID: operationID)
+            } onCancel: {
+                Task { @MainActor in
+                    await RemotePairingPacketTunnelController()
+                        .cancelInstallation(operationID: operationID)
+                }
             }
+        } catch {
+            // Wait until the provider has stopped using the shared IPA before
+            // the defer below removes the staged file.
+            await cancelInstallation(operationID: operationID)
+            throw error
         }
     }
 
