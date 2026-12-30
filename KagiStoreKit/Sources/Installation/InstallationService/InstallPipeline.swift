@@ -381,6 +381,9 @@ public actor InstallPipeline {
             return receiptDigest == expectedDigest
                 && handoffURL.scheme?.lowercased() == "itms-services"
                 && handoffURL.host == nil
+        case (.tunnel, .deviceInstalled(let deviceUDID, let receiptDigest)):
+            return !deviceUDID.isEmpty && deviceUDID.utf8.count <= 160
+                && receiptDigest == expectedDigest
         case (.tunnel, _), (.export, _), (.ota, _):
             return false
         }
