@@ -32,7 +32,6 @@ final class RemotePairingPacketTunnelController {
         case missingHostBundleIdentifier
         case providerUnavailable
         case connectionTimedOut
-        case providerMessageTimedOut
 
         var errorDescription: String? {
             switch self {
@@ -42,8 +41,6 @@ final class RemotePairingPacketTunnelController {
                 return "The Packet Tunnel Provider configuration could not be loaded."
             case .connectionTimedOut:
                 return "iOS did not report an authenticated Packet Tunnel connection before the timeout."
-            case .providerMessageTimedOut:
-                return "The Packet Tunnel Provider did not answer the control request before the timeout."
             }
         }
     }
