@@ -121,22 +121,26 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
 
         storedState = .openingAuthenticatedTunnel
         do {
-            try await withCheckedThrowingContinuation { continuation in
-                tunnelSession.connect(
-                    listenerTimeout: listenerTimeout,
-                    tlsTimeout: tlsTimeout
-                ) { result in
-                    continuation.resume(with: result)
+            let info = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    tunnelSession.connect(
+                        listenerTimeout: listenerTimeout,
+                        tlsTimeout: tlsTimeout
+                    ) { result in
+                        continuation.resume(with: result)
+                    }
                 }
+                guard case .ready = tunnelSession.state else {
+                    throw LifecycleError.tunnelDidNotBecomeReady
+                }
+                storedState = .negotiatingCDTunnel
+                return try await cdtunnelSession.establish(
+                    mtu: mtu,
+                    timeout: cdtunnelTimeout
+                )
+            } onCancel: {
+                Task { await self.cancel() }
             }
-            guard case .ready = tunnelSession.state else {
-                throw LifecycleError.tunnelDidNotBecomeReady
-            }
-            storedState = .negotiatingCDTunnel
-            let info = try await cdtunnelSession.establish(
-                mtu: mtu,
-                timeout: cdtunnelTimeout
-            )
             storedInfo = info
             storedState = .readyForPacketRoute
             return info
