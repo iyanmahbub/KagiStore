@@ -40,7 +40,8 @@ public enum RemoteServiceDiscoveryAFCUploadClient {
         remotePath: String,
         using servicePlan: RemoteServiceDiscoveryConnectionPlan,
         availableConnections: Int = ParallelAFCUploadPlan.maximumLanes,
-        escrowBag: Data? = nil
+        escrowBag: Data? = nil,
+        progress: (@Sendable (Int, Int) -> Void)? = nil
     ) async throws -> Int {
         guard servicePlan.serviceName == "com.apple.afc.shim.remote",
             servicePlan.kind == .lockdownCheckin
@@ -81,7 +82,9 @@ public enum RemoteServiceDiscoveryAFCUploadClient {
                 connections: streams
             )
             try await servicePlan.validateRoute()
-            let uploaded = try await uploader.upload(localURL: localURL)
+            let uploaded = try await uploader.upload(localURL: localURL) { completed in
+                progress?(completed, plan.fileSize)
+            }
             try await servicePlan.validateRoute()
             streams.forEach { $0.close() }
             return uploaded
