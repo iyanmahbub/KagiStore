@@ -30,6 +30,13 @@ public struct RemoteServiceDiscoveryRouteAuthorization: Sendable, Equatable {
         try await lifecycle.validateRSDRouteAuthorization()
     }
 
+    /// Explicitly revokes the packet route and closes the authenticated
+    /// CDTunnel/QUIC carrier. Closing only the RSD TCP socket is insufficient:
+    /// the provider owns a second packet transport that must also be stopped.
+    public func close() async {
+        await lifecycle.close()
+    }
+
     public static func == (
         lhs: RemoteServiceDiscoveryRouteAuthorization,
         rhs: RemoteServiceDiscoveryRouteAuthorization
