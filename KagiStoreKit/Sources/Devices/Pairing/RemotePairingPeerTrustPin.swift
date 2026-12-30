@@ -84,7 +84,7 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
     public func validate() throws {
         guard !deviceUDID.isEmpty, deviceUDID.utf8.count <= 160,
             !peerIdentifier.isEmpty, peerIdentifier.utf8.count <= 160,
-            !deviceUDID.contains("\0"), !peerIdentifier.contains("\\0"),
+            !deviceUDID.contains("\0"), !peerIdentifier.contains("\0"),
             fingerprint == (try Self.fingerprint(for: publicKey))
         else { throw TrustError.corruptStoredPin }
     }
