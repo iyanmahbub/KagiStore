@@ -311,7 +311,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
 
     private mutating func receiveContinuation(_ frame: RemoteXPCHTTP2Frame) throws {
         guard frame.streamIdentifier != 0,
-            frame.flags & 0xfe == 0,
+            frame.flags & 0xfb == 0,
             pendingHeaderBlockStreamIdentifier == frame.streamIdentifier
         else {
             throw ConnectionError.malformedHeaders
