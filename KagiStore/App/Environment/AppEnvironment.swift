@@ -331,8 +331,8 @@ final class AppEnvironment: ObservableObject {
     /// the installation queue.
     ///
     /// One fetch, one page, two consumers: neither store queries the device on
-    /// its own, so they cannot reconcile different snapshots. With no supported
-    /// transport the outcome is `.unavailable`, presence stays unknown and no
+    /// its own, so they cannot reconcile different snapshots. Without an active
+    /// authenticated provider session the outcome remains unavailable and no
     /// operation is marked installed.
     @discardableResult
     func refreshDevicePresence(now: Date = Date()) async -> DeviceListingApply {
