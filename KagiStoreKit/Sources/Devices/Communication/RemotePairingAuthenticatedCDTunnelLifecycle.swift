@@ -197,6 +197,14 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         await cancel()
     }
 
+    /// Validates a previously minted route token against the current lifecycle.
+    /// Cancellation or route failure revokes every outstanding token.
+    func validateRSDRouteAuthorization() throws {
+        guard storedState == .ready, activePacketRoute != nil else {
+            throw LifecycleError.packetRouteNotActive
+        }
+    }
+
     /// Mints the only public RSD connection authority after packet-route
     /// activation. The RSD handshake still verifies this UDID against peer_info.
     public func makeRSDRouteAuthorization(
@@ -213,7 +221,8 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         }
         return RemoteServiceDiscoveryRouteAuthorization(
             endpoint: try RemoteServiceDiscoveryEndpoint(cdtunnelInfo: storedInfo),
-            expectedDeviceUDID: identifier
+            expectedDeviceUDID: identifier,
+            lifecycle: self
         )
     }
 
