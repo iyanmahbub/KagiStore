@@ -555,6 +555,9 @@ private struct PairingDetailSheet: View {
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
+    @State private var isRefreshingApps = false
+    @State private var installedApps: [DeviceAppRecord] = []
+    @State private var listingStatus: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -605,6 +608,26 @@ private struct PairingDetailSheet: View {
                 Section("Authenticated connection") {
                     LabeledContent("Provider session", value: providerStatus)
                     if providerStatus == "connected" {
+                        Button {
+                            Task { await refreshInstalledApps() }
+                        } label: {
+                            if isRefreshingApps { Label("Refreshing apps…", systemImage: "arrow.clockwise") }
+                            else { Label("Refresh installed apps", systemImage: "list.bullet") }
+                        }
+                        .disabled(isRefreshingApps)
+                        if let listingStatus {
+                            Text(listingStatus)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(installedApps, id: \.bundleIdentifier) { app in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.name).font(.subheadline.weight(.medium))
+                                Text("\(app.bundleIdentifier) · \(app.versionString)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                         Button {
                             showIPAImporter = true
                         } label: {
@@ -674,6 +697,23 @@ private struct PairingDetailSheet: View {
             providerStatus = try await RemotePairingPacketTunnelController().providerStatus()
         } catch {
             providerStatus = "disconnected"
+        }
+    }
+
+    @MainActor
+    private func refreshInstalledApps() async {
+        isRefreshingApps = true
+        defer { isRefreshingApps = false }
+        let listing = await RemotePairingPacketTunnelController().installedApps(
+            deviceUDID: record.deviceUDID
+        )
+        switch listing {
+        case .listed(let page):
+            installedApps = page.apps
+            listingStatus = "Listed \(page.apps.count) apps from the authenticated device session."
+        case .unavailable(let reason, _, _):
+            installedApps = []
+            listingStatus = reason.explanation
         }
     }
 
