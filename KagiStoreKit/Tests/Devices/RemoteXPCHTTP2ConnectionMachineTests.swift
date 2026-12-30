@@ -22,6 +22,9 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         let ack = RemoteXPCHTTP2Frame(type: 0x4, flags: 1, streamIdentifier: 0, payload: Data())
         try machine.receive(ack)
         XCTAssertEqual(machine.pendingSettingsAcknowledgements, 0)
+        XCTAssertEqual(machine.pendingSettingsReplies, 1)
+        XCTAssertEqual(machine.takeSettingsAcknowledgement()?.flags, 1)
+        XCTAssertEqual(machine.pendingSettingsReplies, 0)
         XCTAssertThrowsError(try machine.receive(ack))
     }
 
@@ -34,6 +37,17 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         XCTAssertTrue(machine.pendingPingAcknowledgements.isEmpty)
         XCTAssertThrowsError(
             try machine.receive(RemoteXPCHTTP2Frame(type: 0x6, flags: 1, streamIdentifier: 0, payload: payload)))
+    }
+
+    func testPeerPingQueuesMatchingAcknowledgementFrame() throws {
+        var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
+        let payload = Data([8, 7, 6, 5, 4, 3, 2, 1])
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x6, flags: 0, streamIdentifier: 0, payload: payload))
+        let acknowledgement = machine.takePingAcknowledgement()
+        XCTAssertEqual(acknowledgement?.type, 0x6)
+        XCTAssertEqual(acknowledgement?.flags, 1)
+        XCTAssertEqual(acknowledgement?.payload, payload)
     }
 
     func testGoAwayMovesConnectionIntoDrainingState() throws {
@@ -74,7 +88,7 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         let payload = Data(repeating: 0x41, count: 10)
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x0, flags: 0, streamIdentifier: 1, payload: payload))
         XCTAssertEqual(machine.flowControl.connectionReceiveWindow, 65_525)
-        XCTAssertEqual(machine.flowControl.receiveWindow(for: 1), 65_525)
+        XCTAssertEqual(machine.flowControl.receiveWindow(for: 1), 1_048_566)
     }
 
     func testPushPromiseIsRejectedAndUnknownFramesIgnored() throws {
