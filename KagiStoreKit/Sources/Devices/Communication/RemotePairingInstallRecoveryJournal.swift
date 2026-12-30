@@ -97,18 +97,36 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         try fileManager.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            attributes: Self.fileProtectionAttributes)
         let data = try JSONEncoder().encode(entry)
         guard data.count <= 16_384 else { throw JournalError.oversized }
-        try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+        try data.write(to: fileURL, options: Self.writeOptions)
+        #if os(iOS) || os(tvOS) || os(watchOS)
         try fileManager.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            Self.fileProtectionAttributes,
             ofItemAtPath: fileURL.path)
+        #endif
     }
 
     public func clear(operationID: UUID) throws {
         guard let entry = try load(), entry.operationID == operationID else { return }
         try fileManager.removeItem(at: fileURL)
+    }
+
+    private static var fileProtectionAttributes: [FileAttributeKey: Any] {
+        #if os(iOS) || os(tvOS) || os(watchOS)
+        return [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        #else
+        return [:]
+        #endif
+    }
+
+    private static var writeOptions: Data.WritingOptions {
+        #if os(iOS) || os(tvOS) || os(watchOS)
+        return [.atomic, .completeFileProtectionUnlessOpen]
+        #else
+        return [.atomic]
+        #endif
     }
 
     private static func validate(_ entry: Entry) throws {
