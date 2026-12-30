@@ -127,9 +127,11 @@ public actor RemoteServiceDiscoveryDeviceSession {
             let rawName = (entry["CFBundleDisplayName"] as? String)
                 ?? (entry["CFBundleName"] as? String)
                 ?? bundleIdentifier
-            let name = String(rawName.unicodeScalars.filter {
-                !CharacterSet.controlCharacters.contains($0)
-            }.prefix(160)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = String(String.UnicodeScalarView(
+                rawName.unicodeScalars.filter {
+                    !CharacterSet.controlCharacters.contains($0)
+                }.prefix(160)
+            )).trimmingCharacters(in: .whitespacesAndNewlines)
             let version = (entry["CFBundleShortVersionString"] as? String)
                 ?? (entry["CFBundleVersion"] as? String)
                 ?? ""
