@@ -84,3 +84,16 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 Added `RemoteXPCHTTP2ControlFrame.swift` with bounded decoding for HTTP/2 SETTINGS and WINDOW_UPDATE frames. It validates stream-zero requirements, ACK payload rules, six-byte SETTINGS tuples, known setting value ranges, 31-bit window increments and rejects zero increments. Unknown setting identifiers are ignored per HTTP/2 behavior. Tests cover valid settings, ACK, malformed values, flow-control increments and invalid flags/lengths.
 
 This is a protocol primitive only. It does **not** implement an HTTP/2 connection state machine, SETTINGS acknowledgement scheduling, HPACK, stream lifecycle, flow-control accounting, RSD handshake over the carrier, or RemoteXPC object serialization. It therefore does not yet enable a working RSD service connection or device installation.
+
+
+## Protocol references used for the RemoteXPC clean-room layer
+
+The following public protocol references were consulted to cross-check the observed wire layout and transport sequence. No implementation source was copied into KagiStore; the Swift implementation is independently authored and bounded to the subset described above.
+
+- Apple XPC Services documentation: https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingXPCServices.html — Apple describes XPC serialization as opaque and not a stable ABI; KagiStore therefore treats the version-5 RemoteXPC wire codec as a compatibility-sensitive protocol implementation, not a public Apple API guarantee.
+- go-ios RemoteXPC encoder/decoder: https://github.com/danielpaulus/go-ios/blob/main/ios/xpc/encoding.go — consulted for observed type IDs, container length/count framing, string/data alignment, and wrapper fields.
+- pymobiledevice3 RemoteXPC implementation: https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/xpc_message.py and https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remotexpc.py — consulted for message flags, version-7 RSD handshake fields, HTTP/2 stream roles and file-transfer descriptor behavior.
+- idevice RSD/RemoteXPC overview: https://deepwiki.com/jkcoxson/idevice/3.2-remote-service-discovery-%28rsd%29-and-xpc-transport — cross-check for RSD handshake/service catalogue and HTTP/2 stream/flow-control layering.
+- RPPairing protocol research: https://jkcoxson.com/blog/rppairing-spec — cross-check for pairing/tunnel-to-RSD sequence and RemoteXPC framing.
+
+These references establish protocol observations, not Apple-supported public API contracts. Compatibility with future iOS releases and live device behavior remains unverified.
