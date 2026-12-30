@@ -634,13 +634,15 @@ private struct PairingDetailSheet: View {
                             else { Label("Install IPA on device…", systemImage: "arrow.down.app") }
                         }
                         .disabled(isInstalling)
-                        Button("Disconnect device tunnel", role: .destructive) {
-                            Task { await disconnectProvider() }
-                        }
                     } else {
                         Text("Open Nearby RemotePairing services, verify the peer fingerprint, and connect. The provider must complete Pair-Verify, CDTunnel, QUIC and RSD before iOS reports a connected session.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+                    if providerStatus != "disconnected" && providerStatus != "Checking…" {
+                        Button("Disconnect device tunnel", role: .destructive) {
+                            Task { await disconnectProvider() }
+                        }
                     }
                     if let installStatus {
                         Text(installStatus)
