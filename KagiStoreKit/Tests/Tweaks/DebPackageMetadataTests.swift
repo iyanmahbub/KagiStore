@@ -45,6 +45,19 @@ final class DebPackageMetadataTests: XCTestCase {
             """))
     }
 
+    func testRejectsUnsupportedArchitectureAndBuildProfileQualifiers() {
+        XCTAssertThrowsError(try DebPackageMetadata.parse(control: """
+            Package: tweak
+            Version: 1
+            Depends: runtime [linux-any]
+            """))
+        XCTAssertThrowsError(try DebPackageMetadata.parse(control: """
+            Package: tweak
+            Version: 1
+            Depends: runtime <stage1>
+            """))
+    }
+
     func testDebianVersionOrderingHandlesEpochRevisionAndTilde() {
         XCTAssertEqual(DebianVersion.compare("2:1.0-1", "1:99.0-9"), 1)
         XCTAssertEqual(DebianVersion.compare("1.0~beta1", "1.0"), -1)
