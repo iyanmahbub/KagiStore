@@ -31,6 +31,7 @@ public struct RemoteXPCFileTransferStreamRegistry: Sendable, Equatable {
     public static let maximumStreamIdentifier: UInt32 = 0x7fff_ffff
 
     private var nextStreamIdentifier = firstClientFileStreamIdentifier
+    private var streamIdentifiersExhausted = false
     private var allocations: [UInt32: Allocation] = [:]
     private var transferToStream: [UInt64: UInt32] = [:]
 
@@ -52,7 +53,8 @@ public struct RemoteXPCFileTransferStreamRegistry: Sendable, Equatable {
         guard allocations.count < Self.maximumConcurrentTransfers else {
             throw RegistryError.maximumConcurrentTransfersReached
         }
-        guard nextStreamIdentifier <= Self.maximumStreamIdentifier else {
+        guard !streamIdentifiersExhausted,
+            nextStreamIdentifier <= Self.maximumStreamIdentifier else {
             throw RegistryError.streamIdentifierExhausted
         }
 
@@ -64,7 +66,7 @@ public struct RemoteXPCFileTransferStreamRegistry: Sendable, Equatable {
         transferToStream[transferIdentifier] = nextStreamIdentifier
 
         if nextStreamIdentifier > Self.maximumStreamIdentifier - 2 {
-            nextStreamIdentifier = Self.maximumStreamIdentifier
+            streamIdentifiersExhausted = true
         } else {
             nextStreamIdentifier += 2
         }
