@@ -144,11 +144,14 @@ public enum InstallDeliveryResult: Sendable, Equatable {
     case otaHandoffOpened(URL, sha256: String)
     /// OTA was unavailable, so the exact signed bytes were verified and exported instead.
     case otaFallbackExported(URL, sha256: String, reason: String)
+    /// InstallationProxy accepted and completed installation on this device.
+    case deviceInstalled(deviceUDID: String, sha256: String)
 
     public var artifactSHA256: String {
         switch self {
         case .exported(_, let sha256), .otaHandoffOpened(_, let sha256),
-            .otaFallbackExported(_, let sha256, _):
+            .otaFallbackExported(_, let sha256, _),
+            .deviceInstalled(_, let sha256):
             sha256
         }
     }
