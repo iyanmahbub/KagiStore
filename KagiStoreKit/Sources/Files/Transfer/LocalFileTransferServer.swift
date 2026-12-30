@@ -205,7 +205,13 @@ public struct LocalFileTransferServer: Sendable, Equatable {
                         candidate == .davOptions || Self.route(for: candidate.verb, path: normalized) != nil
                     }.map(\.verb).sorted()))
         }
-        if route != .dropPage, authorization.requiresCredential {
+        if route != .dropPage {
+            // The policy layer cannot prove that a socket is loopback-only.
+            // Therefore an open policy is read-only: every file operation,
+            // including GET, requires an explicit credential.
+            guard authorization.requiresCredential else {
+                return .refuse(.unauthorized(realm: realm))
+            }
             guard let header = request.authorizationHeader else {
                 return .refuse(.unauthorized(realm: realm))
             }
