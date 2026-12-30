@@ -54,8 +54,13 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         project = (ROOT / "project.yml").read_text(encoding="utf-8")
         self.assertIn("  KagiStorePacketTunnel:", project)
         self.assertIn("      - target: KagiStorePacketTunnel\n        embed: true", project)
-        self.assertIn("com.apple.developer.networking.networkextension", project)
-        self.assertIn("packet-tunnel-provider", project)
+        provider_entitlements = read_plist(
+            "Extensions/PacketTunnel/KagiStorePacketTunnel.entitlements"
+        )
+        self.assertIn(
+            "packet-tunnel-provider",
+            provider_entitlements.get("com.apple.developer.networking.networkextension", []),
+        )
 
 
 if __name__ == "__main__":
