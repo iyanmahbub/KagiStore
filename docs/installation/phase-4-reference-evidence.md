@@ -216,3 +216,12 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - AFC network reads now have a bounded idle timeout and cancel the socket if a peer stalls mid-packet.
 - Parallel AFC lane partitioning now uses quotient/remainder arithmetic to avoid `Int` multiplication overflow for very large packages while preserving balanced, non-overlapping ranges. The expected offsets were corrected to the actual balanced partition and an `Int.max` boundary test was added.
 - RSDCheckin and lockdown service plist framing use XML plist with four-byte big-endian length prefixes, matching the service-connection protocol reference.
+
+
+## QUIC carrier timeout hardening
+
+- Added a bounded connection-establishment deadline to `RemotePairingQUICDatagramTransport.connect(timeout:)`. Invalid, non-finite, zero, negative, or over-60-second deadlines are rejected before starting the connection.
+- A timeout transitions the transport out of `connecting`, cancels the Network.framework connection, and resumes the pending continuation exactly once with a typed timeout error. Ready, failed, cancelled, and explicit-close paths cancel the timeout work item.
+- Added a test for invalid timeout rejection. XCTest has not been run in this environment.
+
+**Integration boundary:** this closes a lifecycle safety gap in the QUIC adapter; it does not establish that QUIC is connected to the CDTunnel reliable-stream handshake or the RSD route. The current CDTunnel handshake client is defined over the TLS-PSK byte-stream abstraction, while the QUIC adapter exposes datagram semantics. Those transports must not be conflated or silently adapted. A verified QUIC stream implementation and protocol-correct CoreDevice tunnel lifecycle are still required before RSD can be routed through this carrier.
