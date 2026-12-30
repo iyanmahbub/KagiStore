@@ -19,7 +19,7 @@ public actor InstallPipeline {
     /// Delivery stage: hands a signed package to the channel and returns a
     /// channel receipt when an externally observable result exists.
     public typealias Deliverer = @Sendable (
-        URL, InstallRequest.Channel, @Sendable (Double) -> Void
+        URL, InstallRequest.Channel, @Sendable (Double, String?) -> Void
     ) async throws -> InstallDeliveryResult?
     /// App-specific admission check run before identity lookup or signing.
     public typealias DeliveryPreflight = @Sendable (InstallRequest) async throws -> Void
@@ -326,12 +326,12 @@ public actor InstallPipeline {
         let deliveryResult: InstallDeliveryResult?
         do {
             let deliveryProgressHandler = progressHandler
-            deliveryResult = try await deliver(signedURL, request.channel) { fraction in
+            deliveryResult = try await deliver(signedURL, request.channel) { fraction, stage in
                 deliveryProgressHandler?(InstallProgress(
                     stage: .delivering,
                     fraction: InstallProgress.fraction(
                         for: .delivering, stageProgress: fraction),
-                    detail: "Installing on device"))
+                    detail: stage ?? "Installing on device"))
             }
         } catch is CancellationError {
             throw InstallFailure.cancelled
