@@ -120,8 +120,7 @@ actor ProviderInstallOperation {
                         await self?.recordStagingPath(id: id, path: path)
                     })
                 if installResult.stagingFileRemoved {
-                    remoteStagingPath = nil
-                    persist(state: state, message: nil)
+                    await self?.clearStagingPath(id: id)
                 }
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(id: id, state: "installed", message: nil)
@@ -164,6 +163,12 @@ actor ProviderInstallOperation {
             // Keep the exact path in the journal for the next authenticated session.
             return false
         }
+    }
+
+    private func clearStagingPath(id: UUID) {
+        guard operationID == id, state == "installing" else { return }
+        remoteStagingPath = nil
+        persist(state: state, message: nil)
     }
 
     private func recordStagingPath(id: UUID, path: String?) {
