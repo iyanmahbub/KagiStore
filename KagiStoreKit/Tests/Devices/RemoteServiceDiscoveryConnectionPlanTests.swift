@@ -18,6 +18,18 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
             "com.apple.lockdown": {
               "Port": "52287",
               "Properties": { "UsesRemoteXPC": false }
+            },
+            "com.apple.afc.shim.remote": {
+              "Port": 52288,
+              "Properties": { "UsesRemoteXPC": false }
+            },
+            "com.apple.mobile.installation_proxy.shim.remote": {
+              "Port": 52289,
+              "Properties": { "UsesRemoteXPC": false }
+            },
+            "com.apple.misagent.shim.remote": {
+              "Port": 52290,
+              "Properties": { "UsesRemoteXPC": false }
             }
           }
         }
@@ -77,6 +89,23 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
                 $0 as? RemoteServiceDiscoveryConnectionPlan.PlanError,
                 .invalidEndpoint
             )
+        }
+    }
+
+
+    func testRSDInstallationServiceNamesResolveAsLockdownCheckinServices() throws {
+        let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58_783)
+        let catalogue = try catalogue()
+        let expected: [(String, UInt16)] = [
+            ("com.apple.afc.shim.remote", 52_288),
+            ("com.apple.mobile.installation_proxy.shim.remote", 52_289),
+            ("com.apple.misagent.shim.remote", 52_290)
+        ]
+        for (name, port) in expected {
+            let plan = try RemoteServiceDiscoveryConnectionPlan.resolve(
+                endpoint: endpoint, catalogue: catalogue, serviceName: name)
+            XCTAssertEqual(plan.servicePort, port)
+            XCTAssertEqual(plan.kind, .lockdownCheckin)
         }
     }
 
