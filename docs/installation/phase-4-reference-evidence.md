@@ -65,3 +65,10 @@ The following 14 repositories were checked for Phase 4 behavior. The listed SHAs
 5. **Device-to-device:** wire discovery → authenticated peer verification → tunnel → RSD → service authorization → install → result verification. No step may infer trust from discovery metadata.
 6. **LiveContainer verification:** run the new handoff on supported LiveContainer v1/v2/v3 builds, confirm the exact install URL contract and guest-app result, and verify callback/recovery behavior. KagiStore currently records only that iOS opened the container URL; it does not claim the guest app was installed.
 7. **Validation:** run Swift/XCTest and an Xcode build on an Apple-platform runner, then test with two physical iOS devices and the required entitlements. No such run is claimed in this pass.
+
+
+## Follow-up implementation — HTTP/2 control-frame validation
+
+Added `RemoteXPCHTTP2ControlFrame.swift` with bounded decoding for HTTP/2 SETTINGS and WINDOW_UPDATE frames. It validates stream-zero requirements, ACK payload rules, six-byte SETTINGS tuples, known setting value ranges, 31-bit window increments and rejects zero increments. Unknown setting identifiers are ignored per HTTP/2 behavior. Tests cover valid settings, ACK, malformed values, flow-control increments and invalid flags/lengths.
+
+This is a protocol primitive only. It does **not** implement an HTTP/2 connection state machine, SETTINGS acknowledgement scheduling, HPACK, stream lifecycle, flow-control accounting, RSD handshake over the carrier, or RemoteXPC object serialization. It therefore does not yet enable a working RSD service connection or device installation.
