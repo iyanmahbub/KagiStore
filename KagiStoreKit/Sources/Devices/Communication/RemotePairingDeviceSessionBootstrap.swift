@@ -12,6 +12,9 @@ import Foundation
 /// pairing record, a separately confirmed peer trust pin, and a packet route
 /// supplied by the platform Packet Tunnel Provider integration.
 public enum RemotePairingDeviceSessionBootstrap {
+    public typealias PacketTunnelConfigurator =
+        @Sendable (RemotePairingCDTunnelInfo) async throws -> Void
+
     /// Convenience entry point from the untrusted Bonjour discovery result.
     /// The endpoint is only a locator; the full Pair-Verify flow still runs.
     public static func open(
@@ -19,6 +22,7 @@ public enum RemotePairingDeviceSessionBootstrap {
         pairingRecord: PairingRecord,
         trustStore: RemotePairingPeerTrustStore,
         packetInterface: any RemotePairingCDTunnelPacketInterface,
+        configurePacketTunnel: @escaping PacketTunnelConfigurator = { _ in },
         rsdPeerIdentifier: UUID,
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
@@ -28,6 +32,7 @@ public enum RemotePairingDeviceSessionBootstrap {
             pairingRecord: pairingRecord,
             trustStore: trustStore,
             packetInterface: packetInterface,
+            configurePacketTunnel: configurePacketTunnel,
             rsdPeerIdentifier: rsdPeerIdentifier,
             timeout: timeout,
             escrowBag: escrowBag
@@ -39,6 +44,7 @@ public enum RemotePairingDeviceSessionBootstrap {
         pairingRecord: PairingRecord,
         trustStore: RemotePairingPeerTrustStore,
         packetInterface: any RemotePairingCDTunnelPacketInterface,
+        configurePacketTunnel: @escaping PacketTunnelConfigurator = { _ in },
         rsdPeerIdentifier: UUID,
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
@@ -66,11 +72,12 @@ public enum RemotePairingDeviceSessionBootstrap {
             listenerTimeout: timeout
         )
         do {
-            _ = try await lifecycle.establish(
+            let info = try await lifecycle.establish(
                 listenerTimeout: timeout,
                 tlsTimeout: timeout,
                 cdtunnelTimeout: timeout
             )
+            try await configurePacketTunnel(info)
             try await lifecycle.activatePacketRoute(using: packetRoute)
             let authorization = try await lifecycle.makeRSDRouteAuthorization(
                 expectedDeviceUDID: pairingRecord.deviceUDID
@@ -98,6 +105,7 @@ public enum RemotePairingDeviceSessionBootstrap {
         pairingRecord: PairingRecord,
         trustStore: RemotePairingPeerTrustStore,
         packetInterface: any RemotePairingCDTunnelPacketInterface,
+        configurePacketTunnel: @escaping PacketTunnelConfigurator = { _ in },
         rsdPeerIdentifier: UUID,
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
@@ -107,6 +115,7 @@ public enum RemotePairingDeviceSessionBootstrap {
             pairingRecord: pairingRecord,
             trustStore: trustStore,
             packetInterface: packetInterface,
+            configurePacketTunnel: configurePacketTunnel,
             rsdPeerIdentifier: rsdPeerIdentifier,
             timeout: timeout,
             escrowBag: escrowBag
