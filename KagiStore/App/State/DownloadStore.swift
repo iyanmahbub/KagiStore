@@ -412,6 +412,52 @@ final class DownloadStore: ObservableObject {
         if insertedRecoveredRow { persistHistory() }
     }
 
+    /// Commits an interrupted install as completed only after the live
+    /// provider journal and a fresh device app listing agree on target + bundle.
+    func confirmRecoveredDeviceInstall(
+        operationID: UUID,
+        deviceUDID: String,
+        bundleIdentifier: String,
+        version: String
+    ) async -> Bool {
+        guard let installQueue,
+            let index = items.firstIndex(where: { $0.id == operationID }),
+            let evidence = Optional(
+                InstallEvidence.deviceReported(
+                    bundleIdentifier: bundleIdentifier, version: version))
+        else { return false }
+
+        do {
+            let confirmed = try await installQueue.confirmRecoveredDeviceInstall(
+                operationID: operationID,
+                deviceUDID: deviceUDID,
+                bundleIdentifier: bundleIdentifier)
+            guard confirmed else { return false }
+
+            var item = items[index]
+            item.installOperation = InstallOperation(
+                id: operationID,
+                title: item.title,
+                bundleIdentifier: bundleIdentifier,
+                deviceUDID: deviceUDID,
+                route: InstallRequest.Channel.tunnel.rawValue,
+                state: .deviceReported,
+                evidence: evidence)
+            item.completionNotice =
+                "InstallationProxy completed and the live device app listing reports \(bundleIdentifier) \(version)."
+            items[index] = item
+            completedHistoryIDs.insert(operationID)
+            interruptedHistoryIDs.remove(operationID)
+            persistHistory()
+            installQueueNotice = await installQueue.statusMessage()
+            return true
+        } catch {
+            installQueueNotice =
+                "The recovered installation could not be committed to history: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
     func restorePersistentDownloads() async {
         for (request, state) in await manager.snapshot() where !items.contains(where: { $0.id == request.id }) {
