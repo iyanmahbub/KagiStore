@@ -279,7 +279,7 @@ final class RemotePairingPacketTunnelController {
     /// promoting an interrupted/unknown state to a successful install.
     func recoverInstallation(deviceUDID: String) async -> RemotePairingInstallRecoveryJournal.Entry? {
         guard let journal = RemotePairingInstallRecoveryJournal(),
-            let loaded = try? journal.load(),
+            let loaded = try? journal.load(deviceUDID: deviceUDID),
             loaded.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
         else { return nil }
         var entry = loaded
