@@ -250,3 +250,19 @@ extension AFCParallelUploadTests {
     }
 }
 #endif
+
+
+#if canImport(Network)
+extension AFCParallelUploadTests {
+    func testAFCUploadRemotePathMustBeAbsoluteAndCannotTraverse() throws {
+        XCTAssertNoThrow(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+            "/PublicStaging/KagiStore.ipa"))
+        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+            "PublicStaging/KagiStore.ipa"))
+        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+            "/PublicStaging/../Library/KagiStore.ipa"))
+        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+            "/PublicStaging/\0KagiStore.ipa"))
+    }
+}
+#endif
