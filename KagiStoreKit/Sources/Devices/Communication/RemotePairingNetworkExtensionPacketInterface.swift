@@ -174,6 +174,9 @@ public enum RemotePairingNetworkExtensionSettings {
         {
             guard isIPv6(address) else { throw SettingsError.invalidIPv6Address }
         }
+        guard isContiguousIPv6Mask(info.clientNetmask) else {
+            throw SettingsError.invalidIPv6Address
+        }
 
         let settings = NEPacketTunnelNetworkSettings(
             tunnelRemoteAddress: info.serverAddress
@@ -195,6 +198,23 @@ public enum RemotePairingNetworkExtensionSettings {
         settings.ipv6Settings = ipv6
         settings.mtu = NSNumber(value: info.clientMTU)
         return settings
+    }
+
+    private static func isContiguousIPv6Mask(_ value: String) -> Bool {
+        var address = in6_addr()
+        guard value.withCString({ inet_pton(AF_INET6, $0, &address) == 1 }) else {
+            return false
+        }
+        let bytes = withUnsafeBytes(of: &address) { Array($0) }
+        var sawZero = false
+        for byte in bytes {
+            for bit in stride(from: 7, through: 0, by: -1) {
+                let isSet = (byte & (1 << bit)) != 0
+                if sawZero && isSet { return false }
+                if !isSet { sawZero = true }
+            }
+        }
+        return true
     }
 
     private static func isIPv6(_ value: String) -> Bool {
