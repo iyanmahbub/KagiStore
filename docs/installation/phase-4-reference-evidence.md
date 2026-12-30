@@ -254,3 +254,5 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - The public RSD connect entry point now requires this authorization. Raw endpoint-based connection is module-internal, so an external caller cannot bypass the packet-route activation gate by constructing an endpoint from an address or imported pairing record.
 - The RSD peer_info handshake still validates the catalogue's UniqueDeviceID against the authorization's expected UDID; the token does not replace peer identity verification.
 - Lifecycle tests now verify that authorization cannot be minted before activation or after failure/cancellation, and that the successful token carries the expected UDID and negotiated endpoint.
+
+- RSD route authorization is now revocable: each token retains its owning lifecycle, is validated before and after socket establishment, and is rejected after route failure or cancellation. The peer_info UniqueDeviceID check remains mandatory.
