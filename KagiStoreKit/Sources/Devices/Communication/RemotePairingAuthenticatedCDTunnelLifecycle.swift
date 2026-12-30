@@ -1,0 +1,171 @@
+//
+//  RemotePairingAuthenticatedCDTunnelLifecycle.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+
+import Foundation
+#if canImport(Network) && canImport(Security)
+import Network
+
+/// Adapts the verified Pair-Verify → createListener → TLS-PSK session to the
+/// byte-stream contract consumed by the CDTunnel handshake client.
+private final class RemotePairingTunnelSessionStreamAdapter: RemotePairingPSKTunnel, @unchecked Sendable {
+    private let session: RemotePairingTunnelSession
+
+    init(session: RemotePairingTunnelSession) {
+        self.session = session
+    }
+
+    func connect(
+        timeout: TimeInterval,
+        completion: @escaping @Sendable (Result<Void, Error>) -> Void
+    ) {
+        session.connect(
+            listenerTimeout: timeout,
+            tlsTimeout: timeout,
+            completion: completion
+        )
+    }
+
+    func send(_ data: Data, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+        session.send(data, completion: completion)
+    }
+
+    func receive(
+        maximumLength: Int,
+        completion: @escaping @Sendable (Result<Data, Error>) -> Void
+    ) {
+        session.receive(maximumLength: maximumLength, completion: completion)
+    }
+
+    func cancel() {
+        session.cancel()
+    }
+}
+
+/// Owns the sequential authenticated RPPairing tunnel and CDTunnel control
+/// handshake. A successful result provides the negotiated RSD endpoint only;
+/// callers must still establish the protocol-required packet route before
+/// opening RSD or advertising any installation capability.
+public actor RemotePairingAuthenticatedCDTunnelLifecycle {
+    public enum State: Equatable, Sendable {
+        case idle
+        case openingAuthenticatedTunnel
+        case negotiatingCDTunnel
+        case readyForPacketRoute
+        case failed(String)
+        case cancelled
+    }
+
+    public enum LifecycleError: Error, Equatable, Sendable {
+        case alreadyStarted
+        case invalidTimeout
+        case cancelled
+        case tunnelDidNotBecomeReady
+        case missingNegotiatedParameters
+    }
+
+    private let tunnelSession: RemotePairingTunnelSession
+    private let streamAdapter: RemotePairingTunnelSessionStreamAdapter
+    private let cdtunnelSession: RemotePairingCDTunnelSession
+    private var storedState: State = .idle
+    private var storedInfo: RemotePairingCDTunnelInfo?
+
+    public init(
+        pairVerifySession: RemotePairingPairVerifySession,
+        controlHost: NWEndpoint.Host,
+        listenerNegotiator: any RemotePairingTunnelListenerNegotiating,
+        tunnelFactory: @escaping RemotePairingTunnelSession.TunnelFactory = { host, port, secret in
+            try RemotePairingTLSPSKTunnel(
+                host: host,
+                port: port,
+                pairVerifySharedSecret: secret
+            )
+        }
+    ) {
+        let tunnel = RemotePairingTunnelSession(
+            pairVerifySession: pairVerifySession,
+            host: controlHost,
+            negotiator: listenerNegotiator,
+            tunnelFactory: tunnelFactory
+        )
+        tunnelSession = tunnel
+        let adapter = RemotePairingTunnelSessionStreamAdapter(session: tunnel)
+        streamAdapter = adapter
+        cdtunnelSession = RemotePairingCDTunnelSession(tunnel: adapter)
+    }
+
+    public var state: State { storedState }
+    public var negotiatedInfo: RemotePairingCDTunnelInfo? { storedInfo }
+
+    /// Completes the authenticated TLS-PSK tunnel first, then performs the
+    /// CDTunnel reliable-stream handshake on that exact TLS connection.
+    public func establish(
+        listenerTimeout: TimeInterval = 12,
+        tlsTimeout: TimeInterval = 12,
+        cdtunnelTimeout: TimeInterval = 10,
+        mtu: Int = RemotePairingCDTunnelCodec.defaultMTU
+    ) async throws -> RemotePairingCDTunnelInfo {
+        guard storedState == .idle else { throw LifecycleError.alreadyStarted }
+        guard listenerTimeout.isFinite, listenerTimeout > 0, listenerTimeout <= 30,
+            tlsTimeout.isFinite, tlsTimeout > 0, tlsTimeout <= 30,
+            cdtunnelTimeout.isFinite, cdtunnelTimeout > 0, cdtunnelTimeout <= 30
+        else { throw LifecycleError.invalidTimeout }
+
+        storedState = .openingAuthenticatedTunnel
+        do {
+            try await withCheckedThrowingContinuation { continuation in
+                tunnelSession.connect(
+                    listenerTimeout: listenerTimeout,
+                    tlsTimeout: tlsTimeout
+                ) { result in
+                    continuation.resume(with: result)
+                }
+            }
+            guard case .ready = tunnelSession.state else {
+                throw LifecycleError.tunnelDidNotBecomeReady
+            }
+            storedState = .negotiatingCDTunnel
+            let info = try await cdtunnelSession.establish(
+                mtu: mtu,
+                timeout: cdtunnelTimeout
+            )
+            storedInfo = info
+            storedState = .readyForPacketRoute
+            return info
+        } catch {
+            if storedState != .cancelled {
+                storedState = .failed(String(describing: error))
+            }
+            tunnelSession.cancel()
+            throw error
+        }
+    }
+
+    /// Cancels both the listener/TLS lifecycle and any pending CDTunnel
+    /// handshake. Cancellation never leaves a partially authenticated stream.
+    public func cancel() async {
+        guard storedState != .cancelled else { return }
+        storedState = .cancelled
+        await cdtunnelSession.cancel()
+        tunnelSession.cancel()
+        storedInfo = nil
+    }
+
+    /// Closes the authenticated control stream after its owner has finished.
+    public func close() async {
+        await cancel()
+    }
+
+    /// The endpoint is safe to construct only after the CDTunnel handshake.
+    /// This does not assert that an IPv6 packet route is installed or active.
+    public func negotiatedRSDEndpoint() throws -> RemoteServiceDiscoveryEndpoint {
+        guard storedState == .readyForPacketRoute, let storedInfo else {
+            throw LifecycleError.missingNegotiatedParameters
+        }
+        return try RemoteServiceDiscoveryEndpoint(cdtunnelInfo: storedInfo)
+    }
+}
+#endif
