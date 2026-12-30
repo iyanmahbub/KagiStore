@@ -441,3 +441,13 @@ The newest implementation updates are summarized here; earlier dated follow-up e
 - Host-side cancellation now returns an explicit cleanup-safety result. The App Group IPA copy is deleted only after the provider reports a terminal operation state or iOS confirms the exact provider has disconnected. If both IPC and shutdown confirmation fail, the staged IPA is retained for bounded stale-file cleanup rather than being removed while InstallationProxy may still be reading it.
 
 **Validation boundary:** source and XCTest changes were committed remotely; XCTest, Xcode build, CI and physical-device validation were not run.
+
+
+## Cancellation outcome reconciliation — source-level hardening
+
+- A cancelled provider-side task is no longer recorded as a confirmed device-side `cancelled` outcome. It is recorded as `interrupted`, because cancelling the local AFC/InstallationProxy stream does not prove that the device stopped consuming or installing the staged IPA.
+- The exact remote staging path remains in the durable per-device recovery journal.
+- Automatic stale-staging cleanup now refuses to remove a path for an `interrupted` operation. This intentionally blocks a subsequent install on that device until a terminal device outcome is established; it is safer than deleting a package that InstallationProxy may still be reading.
+- Added journal regression coverage proving that an interrupted outcome retains its exact remote staging path and operation identity.
+
+**Validation limitation:** source changes and test coverage are committed, but XCTest, Xcode build, CI and physical-device validation were not run. The interrupted-state path requires real-device reconciliation before it can be considered operationally complete.
