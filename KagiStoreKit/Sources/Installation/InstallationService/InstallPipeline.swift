@@ -18,7 +18,9 @@ public actor InstallPipeline {
     public typealias Downloader = @Sendable (InstallRequest, URL) async throws -> Void
     /// Delivery stage: hands a signed package to the channel and returns a
     /// channel receipt when an externally observable result exists.
-    public typealias Deliverer = @Sendable (URL, InstallRequest.Channel) async throws -> InstallDeliveryResult?
+    public typealias Deliverer = @Sendable (
+        URL, InstallRequest.Channel, @Sendable (Double) -> Void
+    ) async throws -> InstallDeliveryResult?
     /// App-specific admission check run before identity lookup or signing.
     public typealias DeliveryPreflight = @Sendable (InstallRequest) async throws -> Void
 
@@ -323,7 +325,14 @@ public actor InstallPipeline {
         report(.delivering, progress: 0, detail: request.channel.rawValue)
         let deliveryResult: InstallDeliveryResult?
         do {
-            deliveryResult = try await deliver(signedURL, request.channel)
+            let deliveryProgressHandler = progressHandler
+            deliveryResult = try await deliver(signedURL, request.channel) { fraction in
+                deliveryProgressHandler?(InstallProgress(
+                    stage: .delivering,
+                    fraction: InstallProgress.fraction(
+                        for: .delivering, stageProgress: fraction),
+                    detail: "Installing on device"))
+            }
         } catch is CancellationError {
             throw InstallFailure.cancelled
         } catch {
@@ -456,7 +465,7 @@ public actor InstallPipeline {
 
     /// Default delivery routes packages to the workspace for the channel's
     /// own handler; the app-level composition supplies real delivery.
-    public static let defaultDeliver: Deliverer = { url, channel in
+    public static let defaultDeliver: Deliverer = { url, channel, _ in
         switch channel {
         case .export:
             // Export is complete once the file exists where the caller can
