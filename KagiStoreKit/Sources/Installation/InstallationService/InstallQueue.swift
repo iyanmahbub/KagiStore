@@ -169,8 +169,8 @@ public actor InstallQueue {
         guard recovered.state == .interrupted,
             let operation = recovered.operation,
             operation.route == InstallRequest.Channel.tunnel.rawValue,
-            operation.deviceUDID?.caseInsensitiveCompare(deviceUDID) == .orderedSame,
-            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .orderedSame,
+            operation.deviceUDID?.caseInsensitiveCompare(deviceUDID) == .some(.orderedSame),
+            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .some(.orderedSame),
             let jobStore
         else { return false }
 
