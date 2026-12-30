@@ -508,8 +508,39 @@ private struct RemotePairingTrustConfirmationSheet: View {
                 errorMessage = "The peer UDID must match the selected pairing record."
                 return
             }
-            try RemotePairingPeerTrustStore(vault: vault).save(pin)
-            try RemotePairingSharedCredentialStore().stage(pairingRecord: record, trustPin: pin)
+            let localTrustStore = RemotePairingPeerTrustStore(vault: vault)
+            let sharedStore = try RemotePairingSharedCredentialStore()
+            let previousLocalPin = try? localTrustStore.load(deviceUDID: record.deviceUDID)
+            let previousSharedRecord = try? sharedStore.loadPairingRecord(
+                deviceUDID: record.deviceUDID)
+            let previousSharedPin = try? sharedStore.loadTrustPin(
+                deviceUDID: record.deviceUDID)
+
+            // Stage the extension-visible pair first. If the app-local trust
+            // write fails, restore the previous shared pair so the UI never
+            // reports a failed save while leaving a new provider credential.
+            try sharedStore.stage(pairingRecord: record, trustPin: pin)
+            do {
+                try localTrustStore.save(pin)
+            } catch {
+                do {
+                    if let previousSharedRecord, let previousSharedPin {
+                        try sharedStore.stage(
+                            pairingRecord: previousSharedRecord,
+                            trustPin: previousSharedPin)
+                    } else {
+                        try sharedStore.remove(deviceUDID: record.deviceUDID)
+                    }
+                } catch {
+                    throw RemotePairingSharedCredentialStore.StoreError.rollbackFailed
+                }
+                if let previousLocalPin {
+                    try localTrustStore.save(previousLocalPin)
+                } else {
+                    try? localTrustStore.remove(deviceUDID: record.deviceUDID)
+                }
+                throw error
+            }
             saved = true
             errorMessage = nil
         } catch {
