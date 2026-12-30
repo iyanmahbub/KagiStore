@@ -1455,7 +1455,7 @@ final class DownloadStore: ObservableObject {
             deliveryStatus = .exported
         case .some(.otaHandoffOpened(_, _)):
             deliveryStatus = .otaHandoffAccepted
-        case .some(.deviceInstalled):
+        case .some(.deviceInstalled(_, _)):
             deliveryStatus = .deviceInstallConfirmed
         case .none where cancelled:
             deliveryStatus = .cancelled
