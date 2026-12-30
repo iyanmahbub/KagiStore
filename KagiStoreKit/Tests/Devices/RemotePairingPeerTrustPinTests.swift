@@ -4,6 +4,19 @@ import XCTest
 @testable import KagiStoreKit
 
 final class RemotePairingPeerTrustPinTests: XCTestCase {
+    private func remotePairingRecord(
+        host: Curve25519.Signing.PrivateKey,
+        peerUDID: String
+    ) throws -> PairingRecord {
+        let payload = try PropertyListSerialization.data(fromPropertyList: [
+            "identifier": "HOST-ID",
+            "public_key": host.publicKey.rawRepresentation,
+            "private_key": host.rawRepresentation,
+            "peer_udid": peerUDID
+        ], format: .xml, options: 0)
+        return try PairingRecord.importPlist(payload)
+    }
+
     func testPinRequiresExactUserEnteredFingerprintAndRoundTripsInVault() throws {
         let peer = Curve25519.Signing.PrivateKey()
         let publicKey = peer.publicKey.rawRepresentation
@@ -18,6 +31,10 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
         let store = RemotePairingPeerTrustStore(vault: vault, namespace: "test.peer-trust")
         try store.save(pin)
         XCTAssertEqual(try store.load(deviceUDID: "DEVICE-UDID"), pin)
+        XCTAssertNoThrow(try store.credential(for: remotePairingRecord(
+            host: Curve25519.Signing.PrivateKey(),
+            peerUDID: "DEVICE-UDID"
+        )))
         try store.remove(deviceUDID: "DEVICE-UDID")
         XCTAssertThrowsError(try store.load(deviceUDID: "DEVICE-UDID"))
     }
