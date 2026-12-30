@@ -207,7 +207,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         }
         let identifier = expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !identifier.isEmpty, identifier.utf8.count <= 256,
-            identifier == expectedDeviceUDID, !identifier.contains("\\0")
+            identifier == expectedDeviceUDID, !identifier.contains("\0")
         else {
             throw RemoteServiceDiscoveryNetworkClient.ClientError.invalidExpectedDeviceIdentifier
         }
