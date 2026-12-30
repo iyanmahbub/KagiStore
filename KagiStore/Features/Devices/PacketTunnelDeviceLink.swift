@@ -100,15 +100,16 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
         do {
             let controller = await makeController()
-            if let activeUDID = try? await controller.activeDeviceUDID() {
-                let activeStatus = try? await controller.providerStatus()
-                if activeUDID.caseInsensitiveCompare(pairing.deviceUDID) == .orderedSame,
-                    activeStatus == "connected"
-                {
-                    return
-                }
+            if let activeUDID = try? await controller.activeDeviceUDID(),
+                activeUDID.caseInsensitiveCompare(pairing.deviceUDID) != .orderedSame
+            {
+                // A different device cannot reuse this single-provider slot.
                 try await controller.stop()
             }
+            // Always enter controller.start, even for the same UDID. It
+            // compares the exact staged pairing record and confirmed peer pin
+            // before reusing a live session; returning early here would skip
+            // re-authentication after trust-pin rotation.
             try await controller.start(
                 device: device,
                 pairingRecord: pairing,
