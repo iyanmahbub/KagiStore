@@ -56,8 +56,43 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     public private(set) var pendingSettingsAcknowledgements = 0
     public private(set) var pendingPingAcknowledgements: [Data] = []
     public private(set) var lastPeerStreamIdentifier: UInt32 = 0
+    public private(set) var pendingHeaderBlockStreamIdentifier: UInt32?
+    public private(set) var completedHeaderBlocks: [RemoteXPCHTTP2HeaderBlock] = []
 
     public init() {}
+
+    /// A completed HPACK fragment block, still encoded and ready for a dedicated
+    /// HPACK decoder. END_STREAM is carried separately from the header bytes.
+    public struct RemoteXPCHTTP2HeaderBlock: Sendable, Equatable {
+        public let streamIdentifier: UInt32
+        public let fragment: Data
+        public let endsStream: Bool
+    }
+
+    /// Opens a client request stream and initializes its flow-control windows.
+    public mutating func openClientStream(_ identifier: UInt32) throws {
+        guard state == .active else { throw ConnectionError.invalidState }
+        try streams.sendInitialHeaders(on: identifier, endStream: false)
+        try flowControl.openClientStream(identifier)
+    }
+
+    /// Sends the request HEADERS state transition after the caller has encoded
+    /// and written the corresponding HEADERS/CONTINUATION frames.
+    public mutating func markRequestHeadersSent(
+        on identifier: UInt32,
+        endStream: Bool
+    ) throws {
+        guard state == .active else { throw ConnectionError.invalidState }
+        if endStream {
+            try streams.sendEndStream(on: identifier)
+        }
+    }
+
+    /// Removes the oldest complete HPACK block for decoding by the caller.
+    public mutating func takeCompletedHeaderBlock() -> RemoteXPCHTTP2HeaderBlock? {
+        guard !completedHeaderBlocks.isEmpty else { return nil }
+        return completedHeaderBlocks.removeFirst()
+    }
 
     /// Bytes to write before the first HTTP/2 frame.
     public static var clientPreface: Data {
@@ -106,6 +141,12 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     public mutating func receive(_ frame: RemoteXPCHTTP2Frame) throws {
         guard state != .closed else { throw ConnectionError.invalidState }
 
+        if pendingHeaderBlockStreamIdentifier != nil,
+            frame.type != Self.continuationFrameType
+        {
+            throw ConnectionError.malformedHeaders
+        }
+
         switch frame.type {
         case Self.settingsFrameType:
             try receiveSettings(frame)
@@ -124,10 +165,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         case Self.dataFrameType:
             try receiveData(frame)
         case Self.continuationFrameType:
-            // CONTINUATION is accepted only by the header-block decoder. Since
-            // this machine does not own HPACK state, accepting it would lose
-            // ordering guarantees.
-            throw ConnectionError.malformedHeaders
+            try receiveContinuation(frame)
         case Self.pushPromiseFrameType:
             throw ConnectionError.peerPushNotSupported
         default:
@@ -225,8 +263,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         guard frame.streamIdentifier != 0 else {
             throw ConnectionError.invalidStreamIdentifier
         }
-        // PADDED and PRIORITY fields are validated before a header decoder
-        // consumes the HPACK fragment.
+        guard frame.flags & 0xc2 == 0 else { throw ConnectionError.invalidFlags }
         var offset = 0
         var padding = 0
         if frame.flags & 0x8 != 0 {
@@ -249,17 +286,48 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         guard offset + padding <= frame.payload.count else {
             throw ConnectionError.malformedHeaders
         }
-        let isNewStream = streams.state(for: frame.streamIdentifier) == nil
-        if isNewStream {
-            guard frame.streamIdentifier > lastPeerStreamIdentifier,
-                frame.streamIdentifier & 1 == 1
-            else { throw ConnectionError.invalidStreamIdentifier }
-            // A server cannot create a client-initiated stream; response
-            // HEADERS must target a stream the client already opened.
+        guard streams.state(for: frame.streamIdentifier) != nil else {
             throw ConnectionError.invalidStreamIdentifier
         }
-        try streams.receiveHeaders(
-            on: frame.streamIdentifier, endStream: frame.flags & 0x1 != 0)
+        let fragment = Data(frame.payload[offset..<(frame.payload.count - padding)])
+        let endsStream = frame.flags & 0x1 != 0
+        if frame.flags & 0x4 != 0 {
+            completedHeaderBlocks.append(
+                RemoteXPCHTTP2HeaderBlock(
+                    streamIdentifier: frame.streamIdentifier,
+                    fragment: fragment,
+                    endsStream: endsStream))
+        } else {
+            pendingHeaderBlockStreamIdentifier = frame.streamIdentifier
+            pendingHeaderBlock = fragment
+            pendingHeaderBlockEndsStream = endsStream
+        }
+    }
+
+    private var pendingHeaderBlock = Data()
+    private var pendingHeaderBlockEndsStream = false
+
+    private mutating func receiveContinuation(_ frame: RemoteXPCHTTP2Frame) throws {
+        guard frame.streamIdentifier != 0,
+            frame.flags & 0xfe == 0,
+            pendingHeaderBlockStreamIdentifier == frame.streamIdentifier
+        else {
+            throw ConnectionError.malformedHeaders
+        }
+        guard frame.payload.count <= 16_777_215 - pendingHeaderBlock.count else {
+            throw ConnectionError.malformedHeaders
+        }
+        pendingHeaderBlock.append(frame.payload)
+        if frame.flags & 0x4 != 0 {
+            completedHeaderBlocks.append(
+                RemoteXPCHTTP2HeaderBlock(
+                    streamIdentifier: frame.streamIdentifier,
+                    fragment: pendingHeaderBlock,
+                    endsStream: pendingHeaderBlockEndsStream))
+            pendingHeaderBlockStreamIdentifier = nil
+            pendingHeaderBlock.removeAll(keepingCapacity: false)
+            pendingHeaderBlockEndsStream = false
+        }
     }
 
     private mutating func receiveData(_ frame: RemoteXPCHTTP2Frame) throws {
