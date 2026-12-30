@@ -247,12 +247,20 @@ public enum RemoteServiceDiscoveryNetworkClient {
         peerIdentifier: UUID,
         timeout: TimeInterval = 12
     ) async throws -> RemoteServiceDiscoveryNetworkSession {
-        try await connect(
+        try await authorization.validate()
+        let session = try await connect(
             endpoint: authorization.endpoint,
             peerIdentifier: peerIdentifier,
             expectedDeviceUDID: authorization.expectedDeviceUDID,
             timeout: timeout
         )
+        do {
+            try await authorization.validate()
+            return session
+        } catch {
+            session.close()
+            throw error
+        }
     }
 
     /// Internal transport entry point. External callers must use the opaque
