@@ -57,6 +57,25 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.progressFraction, 0.42)
     }
 
+    func testInstallStatusAndCancellationCarryTheSameOperationIdentifier() throws {
+        let operationID = UUID()
+        for operation in [
+            RemotePairingProviderRequest.Operation.installStatus,
+            .cancelInstall
+        ] {
+            let request = RemotePairingProviderRequest(
+                operation: operation,
+                operationID: operationID
+            )
+            let decoded = try JSONDecoder().decode(
+                RemotePairingProviderRequest.self,
+                from: JSONEncoder().encode(request)
+            )
+            XCTAssertEqual(decoded.operation, operation)
+            XCTAssertEqual(decoded.operationID, operationID)
+        }
+    }
+
     func testResponseBoundsFailureMessage() {
         let response = RemotePairingProviderResponse(
             requestID: UUID(),
