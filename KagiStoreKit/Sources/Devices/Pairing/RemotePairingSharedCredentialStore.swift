@@ -47,6 +47,7 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .millisecondsSince1970
         let recordData = try encoder.encode(pairingRecord)
+        let pinData = try encoder.encode(trustPin)
         guard recordData.count <= PairingRecord.maximumImportSize + 32_768,
             pinData.count <= 16_384
         else { throw StoreError.credentialTooLarge }
