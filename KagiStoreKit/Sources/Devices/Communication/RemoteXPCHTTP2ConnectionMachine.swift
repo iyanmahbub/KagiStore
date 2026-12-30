@@ -185,6 +185,9 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     /// checked here; HPACK/CONTINUATION must be handled by a higher layer.
     public mutating func receive(_ frame: RemoteXPCHTTP2Frame) throws {
         guard state != .closed else { throw ConnectionError.invalidState }
+        if state == .awaitingPeerSettings, frame.type != Self.settingsFrameType {
+            throw ConnectionError.invalidState
+        }
 
         if pendingHeaderBlockStreamIdentifier != nil,
             frame.type != Self.continuationFrameType
@@ -316,7 +319,6 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         guard frame.streamIdentifier != 0 else {
             throw ConnectionError.invalidStreamIdentifier
         }
-        guard frame.flags & 0xc2 == 0 else { throw ConnectionError.invalidFlags }
         var offset = 0
         var padding = 0
         if frame.flags & 0x8 != 0 {
@@ -395,7 +397,6 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     }
 
     private mutating func receiveData(_ frame: RemoteXPCHTTP2Frame) throws {
-        guard frame.flags & 0xf6 == 0 else { throw ConnectionError.invalidFlags }
         guard frame.streamIdentifier != 0 else {
             throw ConnectionError.invalidStreamIdentifier
         }
