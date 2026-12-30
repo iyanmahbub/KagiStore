@@ -100,6 +100,15 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
         do {
             let controller = await makeController()
+            if let activeUDID = try? await controller.activeDeviceUDID() {
+                let activeStatus = try? await controller.providerStatus()
+                if activeUDID.caseInsensitiveCompare(pairing.deviceUDID) == .orderedSame,
+                    activeStatus == "connected"
+                {
+                    return
+                }
+                try await controller.stop()
+            }
             try await controller.start(
                 device: device,
                 pairingRecord: pairing,
