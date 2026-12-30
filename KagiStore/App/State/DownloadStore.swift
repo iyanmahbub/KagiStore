@@ -391,7 +391,15 @@ final class DownloadStore: ObservableObject {
             let message: String
             switch record.state {
             case .completed:
-                message = "This install completed in a previous session. Verify the package and device state before retrying."
+                if let operation = record.operation,
+                    operation.stage == InstallOperationState.deviceReported.rawValue,
+                    let bundleIdentifier = operation.bundleIdentifier,
+                    let version = operation.deviceReportedVersion
+                {
+                    message = "The paired device app listing confirmed \(bundleIdentifier) \(version)."
+                } else {
+                    message = "This install completed in a previous session. Verify the package and device state before retrying."
+                }
                 completedHistoryIDs.insert(id)
             case .failed:
                 message = "This install failed in a previous session. Review it and submit again if needed."
