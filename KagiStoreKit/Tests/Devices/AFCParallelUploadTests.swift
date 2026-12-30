@@ -81,9 +81,17 @@ final class AFCParallelUploadTests: XCTestCase {
         let plan = try ParallelAFCUploadPlan(fileSize: size, availableConnections: 4)
         let uploader = try ParallelAFCUploader(
             plan: plan, remotePath: "/PublicStaging/app.ipa", connections: connections)
-        let written = try await uploader.upload(localURL: localURL)
+        let progress = AFCUploadProgressRecorder()
+        let written = try await uploader.upload(localURL: localURL) { bytes in
+            await progress.record(bytes)
+        }
 
         XCTAssertEqual(written, size)
+        let progressValues = await progress.values
+        XCTAssertFalse(progressValues.isEmpty)
+        XCTAssertEqual(progressValues.last, size)
+        XCTAssertEqual(progressValues, progressValues.sorted())
+        XCTAssertTrue(progressValues.allSatisfy { (0...size).contains($0) })
         let remote = await device.contents
         XCTAssertEqual(remote.count, size)
         XCTAssertEqual(remote, bytes, "the four lanes must reconstruct the package byte for byte")
@@ -114,6 +122,11 @@ final class AFCParallelUploadTests: XCTestCase {
             XCTAssertTrue(message.contains("FileWrite"))
         }
     }
+}
+
+private actor AFCUploadProgressRecorder {
+    private(set) var values: [Int] = []
+    func record(_ value: Int) { values.append(value) }
 }
 
 /// A device that frames AFC packets and keeps a single remote file.
