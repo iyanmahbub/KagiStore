@@ -114,6 +114,10 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
             activated = true
         }
 
+        func isActive() async -> Bool {
+            activated && !closed && !shouldFail
+        }
+
         func close() async {
             closed = true
         }
