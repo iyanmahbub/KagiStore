@@ -70,9 +70,9 @@ final class RemotePairingPacketTunnelController {
         try manager.connection.startVPNTunnel()
     }
 
-    func stop() throws {
-        let managers = try? awaitManagersSynchronouslyUnavailable()
-        managers?.first {
+    func stop() async throws {
+        let managers = try await Self.loadManagers()
+        managers.first {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerBundleIdentifier.hasSuffix(providerSuffix) == true
         }?.connection.stopVPNTunnel()
@@ -105,7 +105,4 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
-    private func tryAwaitManagersSynchronouslyUnavailable() throws -> [NETunnelProviderManager] {
-        throw ControllerError.providerUnavailable
-    }
 }
