@@ -24,16 +24,31 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             remoteStagingPath: "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
         )
 
+        let otherEntry = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(),
+            deviceUDID: "device-456",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "c", count: 64),
+            startedAt: Date(timeIntervalSince1970: 2),
+            state: "installed"
+        )
+
         try journal.save(entry)
-        XCTAssertEqual(try journal.load(), entry)
+        try journal.save(otherEntry)
+        XCTAssertEqual(try journal.load(deviceUDID: "device-123"), entry)
+        XCTAssertEqual(try journal.load(deviceUDID: "device-456"), otherEntry)
         XCTAssertEqual(
-            try journal.load()?.remoteStagingPath,
+            try journal.load(deviceUDID: "device-123")?.remoteStagingPath,
             entry.remoteStagingPath)
 
         try journal.clear(operationID: UUID())
-        XCTAssertEqual(try journal.load(), entry)
+        XCTAssertEqual(try journal.load(deviceUDID: "device-123"), entry)
 
         try journal.clear(operationID: operationID)
+        XCTAssertNil(try journal.load(deviceUDID: "device-123"))
+        XCTAssertEqual(try journal.load(deviceUDID: "device-456"), otherEntry)
+
+        try journal.clear(operationID: otherEntry.operationID)
         XCTAssertNil(try journal.load())
     }
 
