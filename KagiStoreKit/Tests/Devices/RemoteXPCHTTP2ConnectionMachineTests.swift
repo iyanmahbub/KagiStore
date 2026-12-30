@@ -52,6 +52,7 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
 
     func testGoAwayMovesConnectionIntoDrainingState() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         let payload = Data([0, 0, 0, 3, 0, 0, 0, 0])
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x7, flags: 0, streamIdentifier: 0, payload: payload))
         XCTAssertEqual(machine.state, .draining(lastStreamIdentifier: 3, errorCode: 0))
@@ -59,6 +60,7 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
 
     func testGoAwayWithErrorIsSurfaced() {
         var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         let payload = Data([0, 0, 0, 1, 0, 0, 0, 2])
         XCTAssertThrowsError(
             try machine.receive(RemoteXPCHTTP2Frame(type: 0x7, flags: 0, streamIdentifier: 0, payload: payload)))
@@ -105,6 +107,7 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
 
     func testPushPromiseIsRejectedAndUnknownFramesIgnored() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
+        try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         XCTAssertThrowsError(
             try machine.receive(RemoteXPCHTTP2Frame(type: 0x5, flags: 0, streamIdentifier: 1, payload: Data())))
         try machine.receive(RemoteXPCHTTP2Frame(type: 0xfe, flags: 0xff, streamIdentifier: 0, payload: Data([1])))
