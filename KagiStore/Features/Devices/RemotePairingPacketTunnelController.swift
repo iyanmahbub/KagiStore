@@ -302,10 +302,23 @@ final class RemotePairingPacketTunnelController {
 
     func stop() async throws {
         let managers = try await Self.loadManagers()
-        managers.first {
+        guard let manager = managers.first(where: {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerBundleIdentifier.hasSuffix(providerSuffix) == true
-        }?.connection.stopVPNTunnel()
+        }) else { return }
+        manager.connection.stopVPNTunnel()
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            switch manager.connection.status {
+            case .disconnected, .invalid:
+                return
+            case .connecting, .connected, .reasserting, .disconnecting:
+                try await Task.sleep(for: .milliseconds(250))
+            @unknown default:
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        throw ControllerError.connectionTimedOut
     }
 
     private static func waitUntilConnected(
