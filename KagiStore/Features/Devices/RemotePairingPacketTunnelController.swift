@@ -75,10 +75,42 @@ final class RemotePairingPacketTunnelController {
         guard localPin == trustPin else {
             throw RemotePairingSharedCredentialStore.StoreError.invalidPairingRecord
         }
+        let providerID = hostBundleID + providerSuffix
+        let existingManagers = try await Self.loadManagers()
+        if let existing = existingManagers.first(where: {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                .providerBundleIdentifier == providerID
+        }) {
+            switch existing.connection.status {
+            case .connected:
+                let activeUDID = (existing.protocolConfiguration as? NETunnelProviderProtocol)?
+                    .providerConfiguration?["deviceUDID"] as? String
+                if activeUDID?.caseInsensitiveCompare(pairingRecord.deviceUDID) == .orderedSame,
+                    let activeSession = existing.connection as? NETunnelProviderSession,
+                    let status = try? await Self.send(
+                        RemotePairingProviderRequest(operation: .status),
+                        through: activeSession),
+                    status.succeeded, status.state == "connected"
+                {
+                    // Do not overwrite the shared credential slot while this
+                    // same device already owns a verified provider session.
+                    return
+                }
+                try await stop()
+            case .connecting, .reasserting, .disconnecting:
+                // A previous provider may still be opening or tearing down.
+                // Wait for it to stop before replacing the shared credential.
+                try await stop()
+            case .disconnected, .invalid:
+                break
+            @unknown default:
+                try await stop()
+            }
+        }
+
         let sharedStore = try RemotePairingSharedCredentialStore()
         try sharedStore.stage(pairingRecord: pairingRecord, trustPin: trustPin)
 
-        let providerID = hostBundleID + providerSuffix
         let managers = try await Self.loadManagers()
         let manager = managers.first {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
