@@ -806,7 +806,11 @@ private struct DownloadRow: View {
                 case .some(.export):
                     StatusPill(text: "exported", color: Theme.success)
                 case .some(.tunnel):
-                    StatusPill(text: "verify device", color: Theme.warning)
+                    if item.completionNotice?.hasPrefix("InstallationProxy confirmed") == true {
+                        StatusPill(text: "installed on device", color: Theme.success)
+                    } else {
+                        StatusPill(text: "verify device", color: Theme.warning)
+                    }
                 case .none:
                     StatusPill(text: "verify result", color: Theme.warning)
                 }
