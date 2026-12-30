@@ -91,7 +91,11 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
             }
             active = true
         } catch {
-            await bridge?.stop()
+            if let bridge {
+                await bridge.stop()
+            } else {
+                await packetInterface.close()
+            }
             await transport?.close()
             bridge = nil
             transport = nil
