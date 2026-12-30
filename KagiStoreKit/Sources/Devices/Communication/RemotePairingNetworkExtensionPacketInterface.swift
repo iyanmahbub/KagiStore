@@ -112,9 +112,10 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         guard !isClosed else { return }
 
         guard packets.count == protocols.count else {
-            let continuation = pendingRead
-            pendingRead = nil
-            continuation?.resume(throwing: InterfaceError.mismatchedProtocolMetadata)
+            // Packet/protocol metadata is part of the packet boundary. A
+            // mismatch makes the batch ambiguous, so poison this interface
+            // instead of allowing a later read to continue on uncertain state.
+            failPendingRead(InterfaceError.mismatchedProtocolMetadata)
             return
         }
 
