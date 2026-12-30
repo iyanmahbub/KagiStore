@@ -72,3 +72,29 @@ final class RemoteXPCWireCodecTests: XCTestCase {
         XCTAssertThrowsError(try RemoteXPCMessageCodec.validateObjectHeader(header))
     }
 }
+
+
+    func testRemoteXPCDecoderAcceptsEmptyChannelControlWrapper() throws {
+        var bytes = Data()
+        appendLittleEndian(RemoteXPCMessageCodec.messageMagic, to: &bytes)
+        appendLittleEndian(UInt32(0x1), to: &bytes)
+        appendLittleEndian(UInt64(0), to: &bytes)
+        appendLittleEndian(UInt64(0), to: &bytes)
+
+        let envelope = try RemoteXPCMessageCodec.decode(bytes)
+        XCTAssertEqual(envelope.flags, 1)
+        XCTAssertEqual(envelope.messageIdentifier, 0)
+        XCTAssertTrue(envelope.body.isEmpty)
+
+        var streamDecoder = RemoteXPCMessageStreamDecoder()
+        try streamDecoder.append(bytes)
+        XCTAssertEqual(try streamDecoder.nextMessage(), envelope)
+        XCTAssertNil(try streamDecoder.nextMessage())
+    }
+
+    private func appendLittleEndian<T: FixedWidthInteger>(
+        _ value: T, to data: inout Data
+    ) {
+        var little = value.littleEndian
+        withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
+    }
