@@ -163,7 +163,8 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         activePacketRoute = route
         do {
             try await route.activate(using: storedInfo)
-            guard storedState == .activatingPacketRoute else {
+            let routeIsActive = await route.isActive()
+            guard storedState == .activatingPacketRoute, routeIsActive else {
                 await route.close()
                 throw LifecycleError.cancelled
             }
@@ -199,8 +200,16 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
 
     /// Validates a previously minted route token against the current lifecycle.
     /// Cancellation or route failure revokes every outstanding token.
-    func validateRSDRouteAuthorization() throws {
-        guard storedState == .ready, activePacketRoute != nil else {
+    func validateRSDRouteAuthorization() async throws {
+        guard storedState == .ready, let route = activePacketRoute else {
+            throw LifecycleError.packetRouteNotActive
+        }
+        guard await route.isActive(), storedState == .ready else {
+            storedState = .failed("packet route is no longer active")
+            activePacketRoute = nil
+            storedInfo = nil
+            await route.close()
+            tunnelSession.cancel()
             throw LifecycleError.packetRouteNotActive
         }
     }
@@ -209,10 +218,11 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
     /// activation. The RSD handshake still verifies this UDID against peer_info.
     public func makeRSDRouteAuthorization(
         expectedDeviceUDID: String
-    ) throws -> RemoteServiceDiscoveryRouteAuthorization {
+    ) async throws -> RemoteServiceDiscoveryRouteAuthorization {
         guard storedState == .ready, let storedInfo else {
             throw LifecycleError.missingNegotiatedParameters
         }
+        try await validateRSDRouteAuthorization()
         let identifier = expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !identifier.isEmpty, identifier.utf8.count <= 256,
             identifier == expectedDeviceUDID, !identifier.contains("\0")
