@@ -9,6 +9,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             sha256: String(repeating: "a", count: 64),
             pageOffset: 50,
             pageLimit: 50,
+            bundleIdentifier: "com.example.install",
             operationID: UUID()
         )
         let decoded = try JSONDecoder().decode(
@@ -24,6 +25,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.pageOffset, 50)
         XCTAssertEqual(decoded.pageLimit, 50)
         XCTAssertEqual(decoded.operationID, request.operationID)
+        XCTAssertEqual(decoded.bundleIdentifier, "com.example.install")
     }
 
     func testListingResponseRoundTripsAppRecords() throws {
