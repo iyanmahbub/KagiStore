@@ -70,7 +70,13 @@ public enum RemoteXPCHTTP2BootstrapSequence {
                 streamIdentifier: rootChannel, payload: Data()
             )
         ))
-        bytes.append(emptyRemoteXPCWrapper(flags: 0x0000_0001, messageIdentifier: 0))
+        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
+            RemoteXPCHTTP2Frame(
+                type: 0x0, flags: 0,
+                streamIdentifier: rootChannel,
+                payload: emptyRemoteXPCWrapper(flags: 0x0000_0001, messageIdentifier: 0)
+            )
+        ))
         bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
             RemoteXPCHTTP2Frame(
                 type: 0x1, flags: 0x4,
