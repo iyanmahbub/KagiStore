@@ -74,6 +74,7 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
             } onCancel: {
                 negotiator.cancel()
             }
+            try Task.checkCancellation()
             guard let response = negotiator.listenerResponse else {
                 throw RouteError.missingListenerResponse
             }
@@ -82,6 +83,7 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
                 listenerResponse: response,
                 maximumDatagramSize: mtu
             )
+            try Task.checkCancellation()
             transport = datagramTransport
             let packetBridge = try RemotePairingCDTunnelPacketBridge(
                 transport: datagramTransport,
@@ -90,6 +92,7 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
             )
             bridge = packetBridge
             try await packetBridge.start()
+            try Task.checkCancellation()
             guard await packetBridge.state == .running else {
                 throw RouteError.carrierNotReady
             }
