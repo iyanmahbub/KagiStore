@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 import NetworkExtension
 import KagiStoreKit
@@ -76,6 +77,130 @@ final class RemotePairingPacketTunnelController {
         try await Self.reload(manager)
         try manager.connection.startVPNTunnel()
         try await Self.waitUntilConnected(manager, timeout: 20)
+    }
+
+    func installPackage(at sourceURL: URL) async throws {
+        let manager = try await activeManager()
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+
+        guard let group = Bundle.main.object(
+            forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
+        ) as? String, !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group
+            )
+        else { throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable }
+
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )
+        let fileName = UUID().uuidString + ".ipa"
+        let stagedURL = directory.appendingPathComponent(fileName)
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+            try? FileManager.default.removeItem(at: stagedURL)
+        }
+        try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+        let digest = try Self.sha256(of: stagedURL)
+        let request = RemotePairingProviderRequest(
+            operation: .installPackage,
+            fileName: fileName,
+            sha256: digest
+        )
+        let response = try await Self.send(request, through: session)
+        guard response.succeeded else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: response.message ?? "The device rejected the installation request."]
+            )
+        }
+    }
+
+    func uninstallApplication(bundleIdentifier: String) async throws {
+        let manager = try await activeManager()
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        let request = RemotePairingProviderRequest(
+            operation: .uninstallApplication,
+            bundleIdentifier: bundleIdentifier
+        )
+        let response = try await Self.send(request, through: session)
+        guard response.succeeded else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: response.message ?? "The device rejected the removal request."]
+            )
+        }
+    }
+
+    func providerStatus() async throws -> String {
+        let manager = try await activeManager()
+        guard let session = manager.connection as? NETunnelProviderSession else {
+            throw ControllerError.providerUnavailable
+        }
+        let response = try await Self.send(
+            RemotePairingProviderRequest(operation: .status),
+            through: session
+        )
+        return response.state
+    }
+
+    private func activeManager() async throws -> NETunnelProviderManager {
+        guard let hostBundleID = Bundle.main.bundleIdentifier else {
+            throw ControllerError.missingHostBundleIdentifier
+        }
+        let providerID = hostBundleID + providerSuffix
+        let managers = try await Self.loadManagers()
+        guard let manager = managers.first(where: {
+            ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                .providerBundleIdentifier == providerID
+        }) else { throw ControllerError.providerUnavailable }
+        return manager
+    }
+
+    private static func send(
+        _ request: RemotePairingProviderRequest,
+        through session: NETunnelProviderSession
+    ) async throws -> RemotePairingProviderResponse {
+        let payload = try JSONEncoder().encode(request)
+        return try await withCheckedThrowingContinuation { continuation in
+            do {
+                try session.sendProviderMessage(payload) { data in
+                    guard let data,
+                        let response = try? JSONDecoder().decode(
+                            RemotePairingProviderResponse.self, from: data
+                        ),
+                        response.version == 1,
+                        response.requestID == request.requestID
+                    else {
+                        continuation.resume(throwing: ControllerError.providerUnavailable)
+                        return
+                    }
+                    continuation.resume(returning: response)
+                }
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+
+    private static func sha256(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     func stop() async throws {
