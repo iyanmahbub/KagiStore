@@ -135,13 +135,13 @@ final class RemotePairingPacketTunnelController {
             withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
-        Self.removeExpiredTransferFiles(in: directory)
         let directoryValues = try directory.resourceValues(forKeys: [
             .isDirectoryKey, .isSymbolicLinkKey
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
         }
+        Self.removeExpiredTransferFiles(in: directory)
         let fileName = UUID().uuidString + ".ipa"
         let stagedURL = directory.appendingPathComponent(fileName)
         let scoped = sourceURL.startAccessingSecurityScopedResource()
