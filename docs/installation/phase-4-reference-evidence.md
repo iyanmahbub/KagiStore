@@ -507,3 +507,12 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added repository-level regression assertions for the device-scoped install call and trust-rotation reconnect path.
 
 **Validation boundary:** these changes were committed to the Phase 4 branch. Python tests and Swift/Xcode compilation were not run in this remote GitHub editing session. In particular, the new regression assertions are authored but not executed; Packet Tunnel entitlement approval, QUIC/RSD interoperability, and physical-device installation remain unverified.
+
+
+## Phase 4 — journal-aware shared IPA retention
+
+- Added a recovery-journal query that identifies shared IPA filenames belonging to installing, cancelling, or interrupted device operations.
+- Age-based App Group transfer cleanup now preserves those journaled files. If the recovery journal is unavailable or unreadable, cleanup fails closed and removes nothing; it no longer risks deleting a transfer that an extension may still be consuming after an unconfirmed cancellation or interruption.
+- Added XCTest coverage for retaining active/interrupted entries while excluding terminal installed entries.
+
+**Validation boundary:** source and test changes are committed. XCTest/Python execution, Xcode build, and physical-device verification were not performed in this environment.
