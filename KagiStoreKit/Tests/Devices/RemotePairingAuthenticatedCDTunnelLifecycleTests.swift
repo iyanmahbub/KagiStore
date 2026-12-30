@@ -1,0 +1,204 @@
+import CryptoKit
+import Foundation
+import XCTest
+#if canImport(Network) && canImport(Security)
+import Network
+@testable import KagiStoreKit
+
+final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
+    private final class FakeNegotiator: RemotePairingTunnelListenerNegotiating, @unchecked Sendable {
+        var listenerResponse: RemotePairingTunnelListenerResponse? = RemotePairingTunnelListenerResponse(
+            port: 49152,
+            deviceRawPublicKey: Data(repeating: 0xA5, count: 65),
+            serviceName: "com.apple.coredevice.tunnel"
+        )
+        private(set) var cancelled = false
+
+        func start(
+            after pairVerifySession: RemotePairingPairVerifySession,
+            timeout: TimeInterval,
+            completion: @escaping @Sendable (Result<UInt16, Error>) -> Void
+        ) {
+            completion(.success(49152))
+        }
+
+        func cancel() { cancelled = true }
+    }
+
+    private final class FakeTunnel: RemotePairingPSKTunnel, @unchecked Sendable {
+        private(set) var cancelled = false
+        private(set) var sent: Data?
+        var connectResult: Result<Void, Error> = .success(())
+        var response: Data
+
+        init(response: Data) { self.response = response }
+
+        func connect(
+            timeout: TimeInterval,
+            completion: @escaping @Sendable (Result<Void, Error>) -> Void
+        ) {
+            completion(connectResult)
+        }
+
+        func send(_ data: Data, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+            sent = data
+            completion(.success(()))
+        }
+
+        func receive(
+            maximumLength: Int,
+            completion: @escaping @Sendable (Result<Data, Error>) -> Void
+        ) {
+            completion(.success(response))
+        }
+
+        func cancel() { cancelled = true }
+    }
+
+    private func verifiedPairVerifySession() throws -> RemotePairingPairVerifySession {
+        let hostSigning = Curve25519.Signing.PrivateKey()
+        let peerSigning = Curve25519.Signing.PrivateKey()
+        let peerIdentifier = "paired-device"
+        let credential = try RemotePairingPairVerifyCredential(
+            hostIdentifier: "paired-host",
+            hostPrivateKey: hostSigning.rawRepresentation,
+            peerIdentifier: peerIdentifier,
+            peerPublicKey: peerSigning.publicKey.rawRepresentation
+        )
+        let session = RemotePairingPairVerifySession(credential: credential)
+        let state1 = try session.begin()
+        let state1Items = try TLV8.decode([UInt8](state1))
+        let hostEphemeral = Data(try XCTUnwrap(TLV8.value(of: 0x03, in: state1Items)))
+        let deviceEphemeral = Curve25519.KeyAgreement.PrivateKey()
+        let hostPublic = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: hostEphemeral)
+        let shared = try deviceEphemeral.sharedSecretFromKeyAgreement(with: hostPublic)
+        let key = HKDF<SHA512>.deriveKey(
+            inputKeyMaterial: shared,
+            salt: Data("Pair-Verify-Encrypt-Salt".utf8),
+            info: Data("Pair-Verify-Encrypt-Info".utf8),
+            outputByteCount: 32
+        )
+        let devicePublic = Data(deviceEphemeral.publicKey.rawRepresentation)
+        let transcript = devicePublic + Data(peerIdentifier.utf8) + hostEphemeral
+        let signature = try peerSigning.signature(for: transcript)
+        let proof = Data(TLV8.encode([
+            TLV8.Item(type: 0x01, string: peerIdentifier),
+            TLV8.Item(type: 0x0A, value: Array(signature))
+        ]))
+        let nonce = try ChaChaPoly.Nonce(
+            data: Data([0, 0, 0, 0]) + Data("PV-Msg02".utf8)
+        )
+        let sealed = try ChaChaPoly.seal(proof, using: key, nonce: nonce)
+        let state2 = Data(TLV8.encode([
+            TLV8.Item(type: 0x06, value: [0x02]),
+            TLV8.Item(type: 0x03, value: Array(devicePublic)),
+            TLV8.Item(type: 0x05, value: Array(sealed.ciphertext + sealed.tag))
+        ]))
+        _ = try session.receiveDeviceMessage(state2)
+        _ = try session.receiveDeviceMessage(Data(TLV8.encode([
+            TLV8.Item(type: 0x06, value: [0x04])
+        ])))
+        return session
+    }
+
+    private func cdtunnelResponse() throws -> Data {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "clientParameters": [
+                "address": "fd00::1",
+                "netmask": "ffff:ffff:ffff:ffff::",
+                "mtu": 1500
+            ],
+            "serverAddress": "fd00::2",
+            "serverRSDPort": 58783
+        ])
+        return try RemotePairingCDTunnelCodec.frame(body: body)
+    }
+
+    func testEstablishRunsTLSThenCDTunnelAndExposesOnlyNegotiatedEndpoint() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: try cdtunnelResponse())
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, secret in
+                XCTAssertEqual(secret.count, 32)
+                return tunnel
+            }
+        )
+
+        let info = try await lifecycle.establish()
+        XCTAssertEqual(info.serverAddress, "fd00::2")
+        XCTAssertEqual(info.serverRSDPort, 58783)
+        XCTAssertEqual(await lifecycle.state, .readyForPacketRoute)
+        XCTAssertEqual(try await lifecycle.negotiatedRSDEndpoint().host, "fd00::2")
+        XCTAssertEqual(try await lifecycle.negotiatedRSDEndpoint().port, 58783)
+        XCTAssertEqual(Data(tunnel.sent?.prefix(8) ?? Data()), Data("CDTunnel".utf8))
+        XCTAssertFalse(tunnel.cancelled)
+    }
+
+    func testInvalidTimeoutIsRejectedBeforeOpeningTunnel() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: try cdtunnelResponse())
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, _ in tunnel }
+        )
+
+        do {
+            _ = try await lifecycle.establish(listenerTimeout: .infinity)
+            XCTFail("Invalid timeout must be rejected")
+        } catch {
+            XCTAssertEqual(
+                error as? RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError,
+                .invalidTimeout
+            )
+        }
+        XCTAssertEqual(await lifecycle.state, .idle)
+        XCTAssertNil(tunnel.sent)
+    }
+
+    func testMalformedCDTunnelResponseClosesAuthenticatedStream() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: Data("not-a-CDTunnel-frame".utf8))
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, _ in tunnel }
+        )
+
+        do {
+            _ = try await lifecycle.establish()
+            XCTFail("Malformed CDTunnel response must fail")
+        } catch {
+            XCTAssertTrue(tunnel.cancelled)
+            if case .failed = await lifecycle.state {} else {
+                XCTFail("Lifecycle must enter failed state")
+            }
+        }
+    }
+
+    func testCancellationClearsNegotiatedEndpoint() async throws {
+        let pairVerify = try verifiedPairVerifySession()
+        let negotiator = FakeNegotiator()
+        let tunnel = FakeTunnel(response: try cdtunnelResponse())
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: pairVerify,
+            controlHost: NWEndpoint.Host("127.0.0.1"),
+            listenerNegotiator: negotiator,
+            tunnelFactory: { _, _, _ in tunnel }
+        )
+        _ = try await lifecycle.establish()
+        await lifecycle.cancel()
+        XCTAssertEqual(await lifecycle.state, .cancelled)
+        XCTAssertThrowsError(try await lifecycle.negotiatedRSDEndpoint())
+        XCTAssertTrue(tunnel.cancelled)
+    }
+}
+#endif
