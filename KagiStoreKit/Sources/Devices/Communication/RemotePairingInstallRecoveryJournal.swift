@@ -22,6 +22,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         public var progressFraction: Double
         public var progressStage: String
         public var message: String?
+        public let bundleIdentifier: String?
         public var remoteStagingPath: String?
 
         public init(
@@ -34,6 +35,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             progressFraction: Double = 0,
             progressStage: String = "Preparing transfer",
             message: String? = nil,
+            bundleIdentifier: String? = nil,
             remoteStagingPath: String? = nil
         ) {
             version = 1
@@ -46,6 +48,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             self.progressFraction = min(max(progressFraction, 0), 1)
             self.progressStage = String(progressStage.prefix(80))
             self.message = message.map { String($0.prefix(512)) }
+            self.bundleIdentifier = bundleIdentifier.map { String($0.prefix(255)) }
             self.remoteStagingPath = remoteStagingPath
         }
     }
@@ -191,6 +194,15 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         #endif
     }
 
+    private static func isSafeBundleIdentifier(_ value: String) -> Bool {
+        value.utf8.count >= 3 && value.utf8.count <= 255
+            && value.contains(".")
+            && !value.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+                    || CharacterSet.whitespacesAndNewlines.contains($0)
+            })
+    }
+
     static func isSafeRemoteStagingPath(_ path: String) -> Bool {
         let prefix = "/PublicStaging/KagiStore-"
         guard path.hasPrefix(prefix), path.hasSuffix(".ipa") else { return false }
@@ -225,6 +237,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             entry.progressFraction.isFinite,
             (0...1).contains(entry.progressFraction),
             ["installing", "cancelling", "installed", "failed", "cancelled", "interrupted"].contains(entry.state),
+            entry.bundleIdentifier.map(Self.isSafeBundleIdentifier) ?? true,
             entry.remoteStagingPath.map(Self.isSafeRemoteStagingPath) ?? true
         else { throw JournalError.invalidEntry }
     }
