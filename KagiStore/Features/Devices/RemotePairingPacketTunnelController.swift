@@ -13,6 +13,7 @@ final class RemotePairingPacketTunnelController {
     enum ControllerError: LocalizedError {
         case missingHostBundleIdentifier
         case providerUnavailable
+        case connectionTimedOut
 
         var errorDescription: String? {
             switch self {
@@ -20,6 +21,8 @@ final class RemotePairingPacketTunnelController {
                 return "KagiStore's bundle identifier is unavailable."
             case .providerUnavailable:
                 return "The Packet Tunnel Provider configuration could not be loaded."
+            case .connectionTimedOut:
+                return "iOS did not report an authenticated Packet Tunnel connection before the timeout."
             }
         }
     }
@@ -68,6 +71,7 @@ final class RemotePairingPacketTunnelController {
         try await Self.save(manager)
         try await Self.reload(manager)
         try manager.connection.startVPNTunnel()
+        try await Self.waitUntilConnected(manager, timeout: 20)
     }
 
     func stop() async throws {
@@ -76,6 +80,26 @@ final class RemotePairingPacketTunnelController {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerBundleIdentifier.hasSuffix(providerSuffix) == true
         }?.connection.stopVPNTunnel()
+    }
+
+    private static func waitUntilConnected(
+        _ manager: NETunnelProviderManager,
+        timeout: TimeInterval
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            switch manager.connection.status {
+            case .connected:
+                return
+            case .invalid:
+                throw ControllerError.providerUnavailable
+            case .connecting, .reasserting, .disconnected, .disconnecting:
+                try await Task.sleep(for: .milliseconds(500))
+            @unknown default:
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        throw ControllerError.connectionTimedOut
     }
 
     private static func loadManagers() async throws -> [NETunnelProviderManager] {
