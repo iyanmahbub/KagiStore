@@ -126,6 +126,27 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
             type: settingsFrameType, flags: 0, streamIdentifier: 0, payload: payload)
     }
 
+    /// Replenishes local receive credit and returns the matching WINDOW_UPDATE
+    /// frame. The caller must write the returned frame before accepting more
+    /// bytes against that credit.
+    public mutating func makeWindowUpdateFrame(
+        streamIdentifier: UInt32,
+        byteCount: Int
+    ) throws -> RemoteXPCHTTP2Frame {
+        let increment = try flowControl.replenishReceiveCredit(
+            stream: streamIdentifier, byteCount: byteCount)
+        var payload = Data()
+        payload.append(UInt8((increment >> 24) & 0xff))
+        payload.append(UInt8((increment >> 16) & 0xff))
+        payload.append(UInt8((increment >> 8) & 0xff))
+        payload.append(UInt8(increment & 0xff))
+        return RemoteXPCHTTP2Frame(
+            type: Self.windowUpdateFrameType,
+            flags: 0,
+            streamIdentifier: streamIdentifier,
+            payload: payload)
+    }
+
     /// Records one locally transmitted non-ACK SETTINGS frame.
     public mutating func noteLocalSettingsSent() throws {
         guard state != .closed else { throw ConnectionError.invalidState }
