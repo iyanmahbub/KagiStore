@@ -197,8 +197,28 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         await cancel()
     }
 
-    /// The endpoint is exposed only after the packet route has activated.
-    public func negotiatedRSDEndpoint() throws -> RemoteServiceDiscoveryEndpoint {
+    /// Mints the only public RSD connection authority after packet-route
+    /// activation. The RSD handshake still verifies this UDID against peer_info.
+    public func makeRSDRouteAuthorization(
+        expectedDeviceUDID: String
+    ) throws -> RemoteServiceDiscoveryRouteAuthorization {
+        guard storedState == .ready, let storedInfo else {
+            throw LifecycleError.missingNegotiatedParameters
+        }
+        let identifier = expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identifier.isEmpty, identifier.utf8.count <= 256,
+            identifier == expectedDeviceUDID, !identifier.contains("\\0")
+        else {
+            throw RemoteServiceDiscoveryNetworkClient.ClientError.invalidExpectedDeviceIdentifier
+        }
+        return RemoteServiceDiscoveryRouteAuthorization(
+            endpoint: try RemoteServiceDiscoveryEndpoint(cdtunnelInfo: storedInfo),
+            expectedDeviceUDID: identifier
+        )
+    }
+
+    /// Internal diagnostic accessor retained for module tests.
+    func negotiatedRSDEndpoint() throws -> RemoteServiceDiscoveryEndpoint {
         guard storedState == .ready, let storedInfo else {
             throw LifecycleError.missingNegotiatedParameters
         }
