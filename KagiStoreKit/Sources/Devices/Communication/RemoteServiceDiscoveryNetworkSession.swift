@@ -200,15 +200,27 @@ public final class RemoteServiceDiscoveryNetworkSession: @unchecked Sendable {
     public let catalogue: RemoteServiceDiscoveryCatalogue
     public let deviceUDID: String
     private let stream: NetworkRemoteXPCByteStream
+    private let routeAuthorization: RemoteServiceDiscoveryRouteAuthorization?
 
     fileprivate init(endpoint: RemoteServiceDiscoveryEndpoint,
                      catalogue: RemoteServiceDiscoveryCatalogue,
                      deviceUDID: String,
-                     stream: NetworkRemoteXPCByteStream) {
+                     stream: NetworkRemoteXPCByteStream,
+                     routeAuthorization: RemoteServiceDiscoveryRouteAuthorization? = nil) {
         self.endpoint = endpoint
         self.catalogue = catalogue
         self.deviceUDID = deviceUDID
         self.stream = stream
+        self.routeAuthorization = routeAuthorization
+    }
+
+    /// Revalidates the authenticated packet route before opening any advertised
+    /// device service. Sessions created through the public API always carry a lease.
+    public func validateRoute() async throws {
+        guard let routeAuthorization else {
+            throw RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError.packetRouteNotActive
+        }
+        try await routeAuthorization.validate()
     }
 
     public func connectionPlan(for serviceName: String) throws
@@ -252,7 +264,8 @@ public enum RemoteServiceDiscoveryNetworkClient {
             endpoint: authorization.endpoint,
             peerIdentifier: peerIdentifier,
             expectedDeviceUDID: authorization.expectedDeviceUDID,
-            timeout: timeout
+            timeout: timeout,
+            routeAuthorization: authorization
         )
         do {
             try await authorization.validate()
@@ -269,7 +282,8 @@ public enum RemoteServiceDiscoveryNetworkClient {
         endpoint: RemoteServiceDiscoveryEndpoint,
         peerIdentifier: UUID,
         expectedDeviceUDID: String,
-        timeout: TimeInterval = 12
+        timeout: TimeInterval = 12,
+        routeAuthorization: RemoteServiceDiscoveryRouteAuthorization? = nil
     ) async throws -> RemoteServiceDiscoveryNetworkSession {
         guard !expectedDeviceUDID.isEmpty, expectedDeviceUDID.utf8.count <= 256,
             expectedDeviceUDID == expectedDeviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -297,7 +311,8 @@ public enum RemoteServiceDiscoveryNetworkClient {
             )
             return RemoteServiceDiscoveryNetworkSession(
                 endpoint: endpoint, catalogue: catalogue,
-                deviceUDID: deviceUDID, stream: stream
+                deviceUDID: deviceUDID, stream: stream,
+                routeAuthorization: routeAuthorization
             )
         } catch {
             stream.close()
