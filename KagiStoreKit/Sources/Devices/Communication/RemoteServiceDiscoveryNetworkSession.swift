@@ -418,8 +418,10 @@ public enum RemoteServiceDiscoveryNetworkClient {
             throw ClientError.unsupportedPeerFrameSize(length)
         }
         let payload = length == 0 ? Data() : try await stream.receiveExactly(length)
+        var frameBytes = header
+        frameBytes.append(payload)
         var codec = RemoteXPCHTTP2FrameCodec()
-        try codec.append(header + payload)
+        try codec.append(frameBytes)
         guard let frame = try codec.nextFrame() else {
             throw ClientError.peerClosed
         }
