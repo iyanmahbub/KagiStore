@@ -13,6 +13,13 @@ import Network
 /// This deliberately exposes only the operations required by KagiStore's
 /// install workflow; it is not a general AFC filesystem browser.
 public enum RemoteServiceDiscoveryAFCFileOperations {
+    /// AFC_E_OBJECT_NOT_FOUND: removing an already-absent staging file is idempotent.
+    public static let objectNotFoundStatus: UInt64 = 8
+
+    public static func removalStatusIsComplete(_ status: UInt64) -> Bool {
+        status == 0 || status == objectNotFoundStatus
+    }
+
     public enum OperationError: Error, Equatable, Sendable {
         case wrongService
         case invalidRemotePath
@@ -54,7 +61,9 @@ public enum RemoteServiceDiscoveryAFCFileOperations {
             response.payload.count == MemoryLayout<UInt64>.size,
             let status = AFCPacketCodec.uint64(in: response.payload)
         else { throw OperationError.malformedResponse }
-        guard status == 0 else { throw OperationError.deviceRejected(status) }
+        guard removalStatusIsComplete(status) else {
+            throw OperationError.deviceRejected(status)
+        }
         try await servicePlan.validateRoute()
     }
 }
