@@ -62,6 +62,32 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
             provider_entitlements.get("com.apple.developer.networking.networkextension", []),
         )
 
+    def test_peer_trust_ui_stages_shared_pair_before_local_pin(self):
+        source = (ROOT / "KagiStore/Features/Tools/PairingView.swift").read_text(
+            encoding="utf-8"
+        )
+        save_pin = source.split("    private func savePin()", 1)[1].split(
+            "\n}\n\nprivate struct PairingRemovalCandidate", 1
+        )[0]
+        self.assertLess(
+            save_pin.index("try sharedStore.stage"),
+            save_pin.index("try localTrustStore.save"),
+        )
+        self.assertIn("StoreError.rollbackFailed", save_pin)
+
+    def test_shared_credential_removal_restores_on_partial_failure(self):
+        source = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Pairing/RemotePairingSharedCredentialStore.swift"
+        ).read_text(encoding="utf-8")
+        remove = source.split("    public func remove(deviceUDID:", 1)[1].split(
+            "    public func trustStore()", 1
+        )[0]
+        self.assertIn("try trustStore.remove", remove)
+        self.assertIn("try vault.store(previousRecord", remove)
+        self.assertIn("try trustStore.save(previousPin)", remove)
+        self.assertIn("StoreError.rollbackFailed", remove)
+
 
 if __name__ == "__main__":
     unittest.main()
