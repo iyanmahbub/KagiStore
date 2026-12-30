@@ -596,6 +596,7 @@ private struct PairingDetailSheet: View {
     @State private var recoveryOperationID: UUID?
     @State private var recoveryEntry: RemotePairingInstallRecoveryJournal.Entry?
     @State private var recoveryConfirmed = false
+    @State private var showInterruptedResolutionConfirmation = false
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
@@ -657,6 +658,11 @@ private struct PairingDetailSheet: View {
                                     ? Theme.success : Theme.warning)
                     }
                     if providerStatus == "connected" {
+                        if let recoveryEntry, recoveryEntry.state == "interrupted" {
+                            Button("I verified no installation is still running…", role: .destructive) {
+                                showInterruptedResolutionConfirmation = true
+                            }
+                        }
                         Button {
                             Task { await refreshInstalledApps() }
                         } label: {
@@ -784,6 +790,18 @@ private struct PairingDetailSheet: View {
         } message: {
             Text(pendingUninstallBundleID ?? "The selected application will be removed.")
         }
+        .confirmationDialog(
+            "Resolve interrupted installation?",
+            isPresented: $showInterruptedResolutionConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Confirm no installation is running", role: .destructive) {
+                Task { await resolveInterruptedInstall() }
+            }
+            Button("Keep recovery record", role: .cancel) {}
+        } message: {
+            Text("Only continue after checking the device and confirming that no installation is still running. KagiStore will mark the old operation as abandoned and clean up its staging file. This does not prove whether the app was installed; verify the app before retrying.")
+        }
         .fileImporter(
             isPresented: $showIPAImporter,
             allowedContentTypes: [.data],
@@ -877,8 +895,24 @@ private struct PairingDetailSheet: View {
             recoveryNotice = "A previous installation was interrupted. Verify the app on the device before retrying; KagiStore will not assume it failed or succeeded."
         case "failed", "cancelled":
             recoveryNotice = "Previous installation \(entry.state) on \(date). \(entry.message ?? "")"
+        case "abandoned":
+            recoveryNotice = "The previous install was manually reconciled as no longer running. Its final outcome remains unknown; verify the app on the device before retrying."
         default:
             recoveryNotice = nil
+        }
+    }
+
+    @MainActor
+    private func resolveInterruptedInstall() async {
+        guard let entry = recoveryEntry, entry.state == "interrupted" else { return }
+        do {
+            try await RemotePairingPacketTunnelController().resolveInterruptedInstall(
+                operationID: entry.operationID,
+                deviceUDID: record.deviceUDID)
+            recoveryNotice = "The old operation is no longer marked active. Its final outcome remains unknown; verify the app on the device before retrying."
+            await refreshProviderStatus()
+        } catch {
+            recoveryNotice = "Interrupted install recovery failed: \(error.localizedDescription)"
         }
     }
 
