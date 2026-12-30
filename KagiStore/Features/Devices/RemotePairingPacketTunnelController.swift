@@ -106,6 +106,7 @@ final class RemotePairingPacketTunnelController {
 
     func installPackage(
         at sourceURL: URL,
+        operationID: UUID = UUID(),
         expectedSHA256: String? = nil,
         progress: (@Sendable (Double, String?) -> Void)? = nil
     ) async throws {
@@ -191,7 +192,6 @@ final class RemotePairingPacketTunnelController {
                 userInfo: [NSLocalizedDescriptionKey: "The staged IPA does not match the signed artifact digest."]
             )
         }
-        let operationID = UUID()
         let startResponse = try await Self.send(
             RemotePairingProviderRequest(
                 operation: .installPackage,
