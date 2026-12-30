@@ -10,13 +10,24 @@ import Foundation
 /// Opaque proof that a packet route was activated for one expected device.
 /// Its initializer is module-internal so callers cannot mint route authority
 /// from an address, Bonjour result, or imported pairing file.
-public struct RemoteServiceDiscoveryRouteAuthorization: Sendable, Equatable {
+public struct RemoteServiceDiscoveryRouteAuthorization: Sendable {
     public let endpoint: RemoteServiceDiscoveryEndpoint
     public let expectedDeviceUDID: String
+    private let lifecycle: RemotePairingAuthenticatedCDTunnelLifecycle
 
-    init(endpoint: RemoteServiceDiscoveryEndpoint, expectedDeviceUDID: String) {
+    init(
+        endpoint: RemoteServiceDiscoveryEndpoint,
+        expectedDeviceUDID: String,
+        lifecycle: RemotePairingAuthenticatedCDTunnelLifecycle
+    ) {
         self.endpoint = endpoint
         self.expectedDeviceUDID = expectedDeviceUDID
+        self.lifecycle = lifecycle
+    }
+
+    /// A previously minted token is revoked when its owning route is closed.
+    public func validate() async throws {
+        try await lifecycle.validateRSDRouteAuthorization()
     }
 }
 
