@@ -75,30 +75,24 @@ public struct GitHubRepository: Equatable, Hashable, Sendable {
                 else {
                     throw RepositoryError.invalidRepository
                 }
-                pathParts = parts
+                pathParts = Array(parts.prefix(2))
             }
         } else {
-            // Also accept the unambiguous host-prefixed form copied from a
-            // browser address bar without its scheme.
+            // Also accept host-prefixed links copied without their scheme.
             let parts = text.split(separator: "/").map(String.init)
             if parts.first == "github.com" {
-                pathParts = Array(parts.dropFirst())
-                guard pathParts.count == 2 || (pathParts.count == 3 && pathParts[2] == "releases") else {
+                guard parts.count == 3 || (parts.count == 4 && parts[3] == "releases") else {
                     throw RepositoryError.invalidRepository
                 }
+                pathParts = [parts[1], parts[2]]
             } else if parts.first == "api.github.com" {
-                guard parts.count == 4,
+                guard parts.count == 5,
                     parts[1] == "repos",
-                    parts[3] == "releases"
+                    parts[4] == "releases"
                 else {
                     throw RepositoryError.invalidRepository
                 }
-                pathParts = [parts[2], parts[3 - 0]]
-                // The API shorthand is intentionally handled below using its
-                // explicit owner/repository positions.
-                pathParts.removeAll()
-                pathParts.append(parts[2])
-                pathParts.append(parts[3 - 0])
+                pathParts = [parts[2], parts[3]]
             } else {
                 pathParts = parts
             }
