@@ -41,6 +41,16 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
     public static let maximumBrowseResults = 100_000
 
 
+    /// A cancelled caller cannot prove that the device has stopped using
+    /// an IPA already created in AFC staging. Preserve the path for a later
+    /// authenticated cleanup instead of unlinking it during cancellation.
+    static func shouldPreserveRemoteStagingAfterFailure(
+        _ error: Error,
+        taskIsCancelled: Bool
+    ) -> Bool {
+        taskIsCancelled || error is CancellationError
+    }
+
     static func makeInstallRequest(
         packagePath: String,
         clientOptions: [String: Any]
@@ -140,7 +150,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             // Cancellation may arrive after the device has created the remote
             // staging file. Keep its path in the recovery journal instead of
             // racing an in-flight AFC write with a best-effort delete.
-            if Task.isCancelled || error is CancellationError {
+            if shouldPreserveRemoteStagingAfterFailure(error, taskIsCancelled: Task.isCancelled) {
                 throw error
             }
             do {
@@ -159,7 +169,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             // The upload is complete at this point. If cancellation interrupts
             // service connection, retain the staged path for later authenticated
             // cleanup rather than assuming the device no longer references it.
-            if Task.isCancelled || error is CancellationError {
+            if shouldPreserveRemoteStagingAfterFailure(error, taskIsCancelled: Task.isCancelled) {
                 throw error
             }
             do {
@@ -227,7 +237,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             // stopped reading its package. Cancellation therefore preserves
             // the remote path in the durable journal; the next authenticated
             // session removes it before another install can begin.
-            if Task.isCancelled || error is CancellationError {
+            if shouldPreserveRemoteStagingAfterFailure(error, taskIsCancelled: Task.isCancelled) {
                 throw error
             }
             do {
