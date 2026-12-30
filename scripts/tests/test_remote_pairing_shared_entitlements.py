@@ -110,6 +110,29 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("try trustStore.save(previousPin)", remove)
         self.assertIn("StoreError.rollbackFailed", remove)
 
+    def test_device_operations_are_scoped_to_the_selected_udid(self):
+        controller = (
+            ROOT
+            / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("private func activeManager(for deviceUDID: String)", controller)
+        self.assertIn("configuredUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame", controller)
+        for signature in (
+            "func installPackage(",
+            "func uninstallApplication(",
+            "func installedApps(deviceUDID: String)",
+        ):
+            start = controller.index(signature)
+            block = controller[start : start + 1800]
+            self.assertIn("activeManager(for: deviceUDID)", block)
+        self.assertIn("throw ControllerError.deviceMismatch", controller)
+
+        pairing_ui = (ROOT / "KagiStore/Features/Tools/PairingView.swift").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("providerStatus(\n                deviceUDID: record.deviceUDID)", pairing_ui)
+        self.assertIn("deviceUDID: record.deviceUDID", pairing_ui)
+
 
 if __name__ == "__main__":
     unittest.main()
