@@ -61,8 +61,27 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
 
     public static let maximumHeaderBlockByteCount = 1 * 1_024 * 1_024
     public static let maximumCompletedHeaderBlockCount = 32
+    public static let maximumCompletedDataFrameCount = 256
+    public static let maximumQueuedDataByteCount = 8 * 1_024 * 1_024
     public private(set) var pendingHeaderBlockStreamIdentifier: UInt32?
     public private(set) var completedHeaderBlocks: [RemoteXPCHTTP2HeaderBlock] = []
+    public private(set) var completedDataFrames: [RemoteXPCHTTP2DataFrame] = []
+    public private(set) var queuedDataByteCount = 0
+
+    /// One validated, unpadded DATA payload ready for its stream-level consumer.
+    public struct RemoteXPCHTTP2DataFrame: Sendable, Equatable {
+        public let streamIdentifier: UInt32
+        public let payload: Data
+        public let endsStream: Bool
+    }
+
+    /// Removes the oldest validated DATA payload and releases its queue budget.
+    public mutating func takeCompletedDataFrame() -> RemoteXPCHTTP2DataFrame? {
+        guard !completedDataFrames.isEmpty else { return nil }
+        let frame = completedDataFrames.removeFirst()
+        queuedDataByteCount -= frame.payload.count
+        return frame
+    }
 
     public init(localInitialStreamWindow: UInt32 = 1_048_576) {
         precondition(localInitialStreamWindow <= 0x7fff_ffff)
@@ -327,6 +346,12 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         }
         try streams.reset(frame.streamIdentifier)
         try flowControl.closeStream(frame.streamIdentifier)
+        completedDataFrames.removeAll { queued in
+            guard queued.streamIdentifier == frame.streamIdentifier else { return false }
+            queuedDataByteCount -= queued.payload.count
+            return true
+        }
+        completedHeaderBlocks.removeAll { $0.streamIdentifier == frame.streamIdentifier }
     }
 
     private func receivePriority(_ frame: RemoteXPCHTTP2Frame) throws {
@@ -427,22 +452,38 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         guard frame.streamIdentifier != 0 else {
             throw ConnectionError.invalidStreamIdentifier
         }
-        var payloadLength = frame.payload.count
+        guard frame.flags & 0xf6 == 0 else {
+            throw ConnectionError.invalidFlags
+        }
+        var payloadStart = 0
+        var payloadEnd = frame.payload.count
         if frame.flags & 0x8 != 0 {
             guard let first = frame.payload.first else {
                 throw ConnectionError.malformedData
             }
             let padding = Int(first)
-            guard padding < frame.payload.count else {
+            guard padding <= frame.payload.count - 1 else {
                 throw ConnectionError.malformedData
             }
-            payloadLength -= padding + 1
+            payloadStart = 1
+            payloadEnd -= padding
+        }
+        let payload = Data(frame.payload[payloadStart..<payloadEnd])
+        guard completedDataFrames.count < Self.maximumCompletedDataFrameCount,
+            payload.count <= Self.maximumQueuedDataByteCount - queuedDataByteCount
+        else {
+            throw ConnectionError.malformedData
         }
         try flowControl.consumeReceiveCredit(
             stream: frame.streamIdentifier, byteCount: frame.payload.count)
         try streams.receiveData(
             on: frame.streamIdentifier, endStream: frame.flags & 0x1 != 0)
-        _ = payloadLength // flow-control counts the complete padded DATA payload.
+        completedDataFrames.append(
+            RemoteXPCHTTP2DataFrame(
+                streamIdentifier: frame.streamIdentifier,
+                payload: payload,
+                endsStream: frame.flags & 0x1 != 0))
+        queuedDataByteCount += payload.count
     }
 
     private static func appendSetting(_ identifier: UInt16, value: UInt32, to data: inout Data) {
