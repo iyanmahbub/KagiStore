@@ -15,6 +15,21 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         }
     }
 
+    func testInstallStatusAcknowledgesKnownTerminalOutcomes() {
+        // IPC success means the operation ID was resolved. It is independent
+        // of whether InstallationProxy installed, failed, or was cancelled.
+        for state in ["installed", "failed", "cancelled", "interrupted"] {
+            let response = RemotePairingProviderResponse(
+                requestID: UUID(), succeeded: true, state: state)
+            XCTAssertTrue(response.succeeded, state)
+            XCTAssertEqual(response.state, state)
+        }
+
+        let unknown = RemotePairingProviderResponse(
+            requestID: UUID(), succeeded: false, state: "unknown")
+        XCTAssertFalse(unknown.succeeded)
+    }
+
     func testRequestRoundTripsWithoutSecretFields() throws {
         let request = RemotePairingProviderRequest(
             operation: .installPackage,
