@@ -360,3 +360,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - The provider accepts cancellation for the matching operation ID. Cancelling the host install task stops the Packet Tunnel; provider shutdown cancels the active InstallationProxy task and closes the authenticated RSD/CDTunnel session. Staged IPA cleanup occurs on provider completion/cancellation and on the host transfer scope exit.
 - Only a terminal provider state of installed becomes a deviceInstalled receipt. Failed, cancelled, unknown, or stale operation IDs never become success.
 - Added IPC serialization assertions for operation IDs and progress metadata. No Xcode build, XCTest, CI, or hardware validation was run.
+
+- Provider status now includes capability flags derived from the authenticated RSD catalogue: listing/removal require InstallationProxy; IPA installation and cancellation additionally require the advertised AFC staging service. The host DeviceLink no longer assumes capabilities merely because a VPN profile exists. Generic file-transfer capability and provisioning-profile renewal are not advertised.
