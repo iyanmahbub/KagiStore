@@ -293,8 +293,27 @@ final class PairingStore: ObservableObject {
     /// Deletes a credential and brings the device list in line with what is left.
     func remove(id: String) {
         let previous = records
+        let removed = records.first { $0.id == id }
         records.removeAll { $0.id == id }
-        if persist() { reconcileDevices() } else { records = previous }
+        if persist() {
+            if let removed,
+                removed.format == .remotePairing,
+                removed.identityKind == .deviceIdentifier
+            {
+                // A staged extension copy must not outlive deletion of its
+                // source pairing credential. Keep the separately confirmed
+                // app-side pin; a later connection must explicitly stage again.
+                Task {
+                    try? await RemotePairingPacketTunnelController().stop()
+                    try? RemotePairingSharedCredentialStore().remove(
+                        deviceUDID: removed.deviceUDID
+                    )
+                }
+            }
+            reconcileDevices()
+        } else {
+            records = previous
+        }
     }
 
     func setPreferred(_ record: PairingRecord) {
