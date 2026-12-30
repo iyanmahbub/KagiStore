@@ -42,7 +42,10 @@ public struct RemoteXPCHTTP2FlowControl: Sendable, Equatable {
         var closed = false
     }
 
-    public init() {}
+    public init(localInitialStreamWindow: Int64 = defaultWindowSize) {
+        precondition((0...Self.maximumWindowSize).contains(localInitialStreamWindow))
+        self.localInitialStreamWindow = localInitialStreamWindow
+    }
 
     /// Registers a new locally initiated odd-numbered client stream.
     public mutating func openClientStream(_ identifier: UInt32) throws {
