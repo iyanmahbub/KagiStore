@@ -549,9 +549,12 @@ private struct PairingDetailSheet: View {
     let store: PairingStore
     let vault: CredentialVault
 
-    @State private var link = TunnelDeviceLink()
     @State private var trustPin: RemotePairingPeerTrustPin?
     @State private var trustPinError: String?
+    @State private var providerStatus = "Checking…"
+    @State private var showIPAImporter = false
+    @State private var installStatus: String?
+    @State private var isInstalling = false
 
     var body: some View {
         NavigationStack {
@@ -599,15 +602,29 @@ private struct PairingDetailSheet: View {
                     }
                 }
                 Section("Authenticated connection") {
-                    LabeledContent("Session", value: "Not connected")
-                    LabeledContent("Transport", value: "Provider integration pending")
-                    Text(transportAvailability.message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text(link.diagnostics.recovery)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Text("The saved pairing payload is a credential, not evidence that this record is current or that a session was authenticated. Device installation and app listing stay disabled until a supported adapter verifies the peer and negotiates capabilities.")
+                    LabeledContent("Provider session", value: providerStatus)
+                    if providerStatus == "connected" {
+                        Button {
+                            showIPAImporter = true
+                        } label: {
+                            if isInstalling { Label("Installing…", systemImage: "arrow.down.circle") }
+                            else { Label("Install IPA on device…", systemImage: "arrow.down.app") }
+                        }
+                        .disabled(isInstalling)
+                        Button("Disconnect device tunnel", role: .destructive) {
+                            Task { await disconnectProvider() }
+                        }
+                    } else {
+                        Text("Open Nearby RemotePairing services, verify the peer fingerprint, and connect. The provider must complete Pair-Verify, CDTunnel, QUIC and RSD before iOS reports a connected session.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let installStatus {
+                        Text(installStatus)
+                            .font(.footnote)
+                            .foregroundStyle(installStatus.hasPrefix("Installed") ? Theme.success : Theme.warning)
+                    }
+                    Text("A connected tunnel is not an installation result. Each IPA is copied into the protected App Group transfer directory, SHA-256 verified by the provider, and sent through InstallationProxy.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -628,7 +645,18 @@ private struct PairingDetailSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task { loadTrustPin() }
+        .task {
+            loadTrustPin()
+            await refreshProviderStatus()
+        }
+        .fileImporter(
+            isPresented: $showIPAImporter,
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            Task { await installIPA(at: url) }
+        }
     }
 
     private func loadTrustPin() {
@@ -639,14 +667,44 @@ private struct PairingDetailSheet: View {
             deviceUDID: record.deviceUDID)
     }
 
-    private var transportAvailability: DirectDeviceInstallAvailability {
-        DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
-            transportConfigured: link.hasTransport)
+    @MainActor
+    private func refreshProviderStatus() async {
+        do {
+            providerStatus = try await RemotePairingPacketTunnelController().providerStatus()
+        } catch {
+            providerStatus = "disconnected"
+        }
+    }
+
+    @MainActor
+    private func installIPA(at url: URL) async {
+        isInstalling = true
+        installStatus = nil
+        defer { isInstalling = false }
+        do {
+            try await RemotePairingPacketTunnelController().installPackage(at: url)
+            installStatus = "Installed. InstallationProxy completed the device install request."
+        } catch {
+            installStatus = "Installation failed: \\(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func disconnectProvider() async {
+        do {
+            try await RemotePairingPacketTunnelController().stop()
+            providerStatus = "disconnected"
+        } catch {
+            installStatus = "Disconnect failed: \\(error.localizedDescription)"
+        }
     }
 
     private func selectedDone() {
-        Task { await link.disconnect() }
+        dismissDetail()
     }
+
+    @Environment(\\.dismiss) private var dismiss
+    private func dismissDetail() { dismiss() }
 }
 
 private struct PairingExportSheet: View {
