@@ -123,7 +123,7 @@ private final class FakeRSDPlistStream: AFCStreamConnection, @unchecked Sendable
     init(_ replies: [[String: Any]]) {
         for reply in replies {
             let payload = (try? PropertyListSerialization.data(
-                fromPropertyList: reply, format: .binary, options: 0)) ?? Data()
+                fromPropertyList: reply, format: .xml, options: 0)) ?? Data()
             let length = UInt32(payload.count)
             incoming.append(contentsOf: [
                 UInt8((length >> 24) & 0xff),
