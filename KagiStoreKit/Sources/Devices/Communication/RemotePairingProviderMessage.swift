@@ -62,6 +62,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
     public let nextOffset: Int?
     public let isComplete: Bool?
     public let progressFraction: Double?
+    public let progressStage: String?
     public let capabilitiesRawValue: UInt16?
 
     public init(
@@ -74,6 +75,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         nextOffset: Int? = nil,
         isComplete: Bool? = nil,
         progressFraction: Double? = nil,
+        progressStage: String? = nil,
         capabilitiesRawValue: UInt16? = nil
     ) {
         self.version = 1
@@ -86,6 +88,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
         self.nextOffset = nextOffset
         self.isComplete = isComplete
         self.progressFraction = progressFraction.map { min(max($0, 0), 1) }
+        self.progressStage = progressStage.map { String($0.prefix(80)) }
         self.capabilitiesRawValue = capabilitiesRawValue
     }
 }
