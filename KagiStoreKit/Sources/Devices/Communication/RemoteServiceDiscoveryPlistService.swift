@@ -9,8 +9,8 @@ import Foundation
 
 /// Bounded length-prefixed binary-plist service transport for lockdown-style
 /// services opened through RSDCheckin. Request/response ordering is serialized
-/// by the actor; this is not a multiplexed RemoteXPC channel.
-public actor RemoteServiceDiscoveryPlistService {
+/// by each workflow caller; this is not a multiplexed RemoteXPC channel.
+public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
     public enum ServiceError: Error, Equatable, Sendable {
         case invalidFrameLength
         case frameTooLarge(Int)
