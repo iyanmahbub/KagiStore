@@ -16,6 +16,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         case installPackage
         case installStatus
         case cancelInstall
+        case resolveInterruptedInstall
         case uninstallApplication
     }
 
@@ -68,7 +69,7 @@ public struct RemotePairingProviderResponse: Codable, Sendable {
     /// A terminal provider state means the extension no longer needs the
     /// shared IPA and the host may safely remove its staged transfer copy.
     public var installHasReachedTerminalState: Bool {
-        ["installed", "failed", "cancelled"].contains(state)
+        ["installed", "failed", "cancelled", "abandoned"].contains(state)
     }
 
     public init(
