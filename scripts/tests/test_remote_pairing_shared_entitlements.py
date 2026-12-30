@@ -163,6 +163,41 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertNotIn('"interrupted"', start)
         self.assertNotIn('"interrupted"', can_install)
 
+    def test_provider_shutdown_revokes_the_full_packet_route(self):
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        device_session = (
+            ROOT / "KagiStoreKit/Sources/Devices/Communication/RemoteServiceDiscoveryDeviceSession.swift"
+        ).read_text(encoding="utf-8")
+        network_session = (
+            ROOT / "KagiStoreKit/Sources/Devices/Communication/RemoteServiceDiscoveryNetworkSession.swift"
+        ).read_text(encoding="utf-8")
+        authorization = (
+            ROOT / "KagiStoreKit/Sources/Devices/Communication/RemoteServiceDiscoveryConnectionPlan.swift"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("closeAndRevokeRoute()", provider)
+        self.assertIn("await session.closeAuthenticatedRoute()", device_session)
+        self.assertIn("await routeAuthorization?.close()", network_session)
+        self.assertIn("await lifecycle.close()", authorization)
+
+    def test_install_cancellation_and_recovery_are_device_scoped(self):
+        controller = (
+            ROOT / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        cancellation = controller.split(
+            "private func performCancellation(", 1
+        )[1].split("private func stopAndConfirm(", 1)[0]
+        recovery = controller.split(
+            "func recoverInstallation(", 1
+        )[1].split("func resolveInterruptedInstall(", 1)[0]
+        self.assertIn("activeManager(for: deviceUDID)", cancellation)
+        self.assertIn("stopAndConfirm(deviceUDID: deviceUDID)", cancellation)
+        self.assertIn("stop(deviceUDID: deviceUDID)", controller)
+        self.assertIn("activeManager(for: deviceUDID)", recovery)
+        self.assertNotIn("activeManager()", recovery)
+
     def test_interrupted_install_requires_explicit_user_resolution(self):
         protocol = (
             ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingProviderMessage.swift"
