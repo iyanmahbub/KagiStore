@@ -135,13 +135,9 @@ struct LiveContainerHandoffSection: View {
                     manifestData: Data(),
                     token: token))
 
-            let callbackScheme =
-                Bundle.main.object(forInfoDictionaryKey: "KagiURLScheme") as? String
-                ?? "kagistore"
             let request = try bridge.handoff(
                 archiveURL: packageURL,
-                installedSchemes: installedSchemes,
-                callbackScheme: callbackScheme)
+                installedSchemes: installedSchemes)
             guard let handoffURL = request.url else {
                 throw LiveContainerHandoffFailure.packageURLUnavailable
             }
