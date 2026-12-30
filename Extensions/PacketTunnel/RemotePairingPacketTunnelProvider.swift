@@ -238,7 +238,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                         || snapshot.state == "installed",
                     state: snapshot.state,
                     message: snapshot.message,
-                    progressFraction: snapshot.progressFraction
+                    progressFraction: snapshot.progressFraction,
+                    progressStage: snapshot.progressStage
                 )
             case .cancelInstall:
                 guard let operationID = request.operationID else {
