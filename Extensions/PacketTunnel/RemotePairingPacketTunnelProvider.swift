@@ -159,6 +159,23 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
                     succeeded: true,
                     state: "connected"
                 )
+            case .listInstalledApps:
+                switch await session.installedApps() {
+                case .listed(let page):
+                    return RemotePairingProviderResponse(
+                        requestID: request.requestID,
+                        succeeded: true,
+                        state: "listed",
+                        apps: page.apps
+                    )
+                case .unavailable(let reason, _, _):
+                    return RemotePairingProviderResponse(
+                        requestID: request.requestID,
+                        succeeded: false,
+                        state: "unavailable",
+                        message: reason.explanation
+                    )
+                }
             case .installPackage:
                 guard let fileName = request.fileName,
                     let expectedDigest = request.sha256,
