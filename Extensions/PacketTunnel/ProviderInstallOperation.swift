@@ -141,8 +141,16 @@ actor ProviderInstallOperation {
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(id: id, state: "installed", message: nil)
             } catch is CancellationError {
+                // Cancelling the host-side stream does not prove that the
+                // device stopped InstallationProxy. Keep any remote staging
+                // path and record an interrupted outcome until the device can
+                // be reconciled; never report local task cancellation as a
+                // confirmed device-side terminal state.
                 try? FileManager.default.removeItem(at: packageURL)
-                await self?.finish(id: id, state: "cancelled", message: "The device installation was cancelled.")
+                await self?.finish(
+                    id: id,
+                    state: "interrupted",
+                    message: "Cancellation was requested, but device-side completion was not confirmed. Verify the app on the device before retrying.")
             } catch {
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(
@@ -167,8 +175,13 @@ actor ProviderInstallOperation {
             return true
         }
         guard entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
-            ["interrupted", "failed", "cancelled", "installed"].contains(state)
-        else { return false }
+            ["failed", "cancelled", "installed"].contains(state)
+        else {
+            // An interrupted operation may still be consuming the remote IPA.
+            // Keep its exact path in the journal and block a new install until
+            // a terminal device outcome is established.
+            return false
+        }
 
         do {
             try await session.removeStagedPackage(at: remoteStagingPath)
