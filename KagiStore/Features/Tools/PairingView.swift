@@ -482,8 +482,13 @@ private struct RemotePairingTrustConfirmationSheet: View {
 
     @MainActor
     private func stopDirectConnection() async {
+        guard let record = eligibleRecords.first(where: { $0.id == selectedRecordID }) else {
+            connectionStatus = "Select the saved pairing record for the device to disconnect."
+            return
+        }
         do {
-            try await RemotePairingPacketTunnelController().stop()
+            try await RemotePairingPacketTunnelController().stop(
+                deviceUDID: record.deviceUDID)
             connectionStatus = "Disconnected. The Packet Tunnel has been asked to stop."
         } catch {
             connectionStatus = "Disconnect failed: \(error.localizedDescription)"
@@ -795,7 +800,8 @@ private struct PairingDetailSheet: View {
     @MainActor
     private func revokePeerTrust() async {
         do {
-            try await RemotePairingPacketTunnelController().stop()
+            try await RemotePairingPacketTunnelController().stop(
+                deviceUDID: record.deviceUDID)
             try RemotePairingPeerTrustStore(vault: vault).remove(
                 deviceUDID: record.deviceUDID
             )
@@ -822,7 +828,8 @@ private struct PairingDetailSheet: View {
     private func refreshProviderStatus() async {
         let controller = RemotePairingPacketTunnelController()
         do {
-            providerStatus = try await controller.providerStatus()
+            providerStatus = try await controller.providerStatus(
+                deviceUDID: record.deviceUDID)
         } catch {
             providerStatus = "disconnected"
         }
@@ -896,7 +903,8 @@ private struct PairingDetailSheet: View {
     private func uninstallApp(bundleIdentifier: String) async {
         do {
             try await RemotePairingPacketTunnelController().uninstallApplication(
-                bundleIdentifier: bundleIdentifier
+                bundleIdentifier: bundleIdentifier,
+                deviceUDID: record.deviceUDID
             )
             installedApps.removeAll { $0.bundleIdentifier == bundleIdentifier }
             listingStatus = "Uninstalled \(bundleIdentifier) from the device."
@@ -913,7 +921,10 @@ private struct PairingDetailSheet: View {
         installStatus = nil
         defer { isInstalling = false }
         do {
-            try await RemotePairingPacketTunnelController().installPackage(at: url) { fraction, stage in
+            try await RemotePairingPacketTunnelController().installPackage(
+                at: url,
+                deviceUDID: record.deviceUDID
+            ) { fraction, stage in
                 Task { @MainActor in
                     installProgress = fraction
                     installProgressStage = stage
@@ -931,7 +942,8 @@ private struct PairingDetailSheet: View {
     @MainActor
     private func disconnectProvider() async {
         do {
-            try await RemotePairingPacketTunnelController().stop()
+            try await RemotePairingPacketTunnelController().stop(
+                deviceUDID: record.deviceUDID)
             providerStatus = "disconnected"
         } catch {
             installStatus = "Disconnect failed: \(error.localizedDescription)"
