@@ -147,6 +147,31 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("forces re-auth", start)
 
     
+    def test_interrupted_install_requires_explicit_user_resolution(self):
+        protocol = (
+            ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingProviderMessage.swift"
+        ).read_text(encoding="utf-8")
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        operation = (
+            ROOT / "Extensions/PacketTunnel/ProviderInstallOperation.swift"
+        ).read_text(encoding="utf-8")
+        controller = (
+            ROOT / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        pairing_ui = (
+            ROOT / "KagiStore/Features/Tools/PairingView.swift"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("case resolveInterruptedInstall", protocol)
+        self.assertIn("case .resolveInterruptedInstall:", provider)
+        self.assertIn("func resolveInterrupted(", operation)
+        self.assertIn('state = "abandoned"', operation)
+        self.assertIn("func resolveInterruptedInstall(", controller)
+        self.assertIn("I verified no installation is still running", pairing_ui)
+        self.assertIn("final outcome remains unknown", pairing_ui)
+
     def test_device_link_preserves_trust_rotation_and_scopes_install(self):
         source = (
             ROOT / "KagiStore/Features/Devices/PacketTunnelDeviceLink.swift"
