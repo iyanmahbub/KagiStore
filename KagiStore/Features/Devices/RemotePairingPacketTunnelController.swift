@@ -707,6 +707,9 @@ final class RemotePairingPacketTunnelController {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerBundleIdentifier == providerID
         }) else { return }
+        if manager.connection.status == .disconnected || manager.connection.status == .invalid {
+            return
+        }
         if let deviceUDID {
             let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerConfiguration?["deviceUDID"] as? String
