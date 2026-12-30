@@ -23,7 +23,8 @@ public enum RemoteServiceDiscoveryMisagentClient {
 
     public static let serviceName = "com.apple.misagent.shim.remote"
     public static let maximumProfileByteCount = 8 * 1_024 * 1_024
-    public static let maximumReturnedProfiles = 4_096
+    public static let maximumReturnedProfiles = 128
+    public static let maximumTotalReturnedProfileByteCount = 32 * 1_024 * 1_024
 
     public static func install(
         profileData: Data,
@@ -73,6 +74,14 @@ public enum RemoteServiceDiscoveryMisagentClient {
             payload.count <= maximumReturnedProfiles,
             payload.allSatisfy({ !$0.isEmpty && $0.count <= maximumProfileByteCount })
         else { throw MisagentError.malformedResponse }
+        var totalBytes = 0
+        for profile in payload {
+            let (next, overflow) = totalBytes.addingReportingOverflow(profile.count)
+            guard !overflow, next <= maximumTotalReturnedProfileByteCount else {
+                throw MisagentError.malformedResponse
+            }
+            totalBytes = next
+        }
         return payload
     }
 
