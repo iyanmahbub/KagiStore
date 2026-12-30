@@ -421,11 +421,10 @@ final class DownloadStore: ObservableObject {
         version: String
     ) async -> Bool {
         guard let installQueue,
-            let index = items.firstIndex(where: { $0.id == operationID }),
-            let evidence = Optional(
-                InstallEvidence.deviceReported(
-                    bundleIdentifier: bundleIdentifier, version: version))
+            let index = items.firstIndex(where: { $0.id == operationID })
         else { return false }
+        let evidence = InstallEvidence.deviceReported(
+            bundleIdentifier: bundleIdentifier, version: version)
 
         do {
             let confirmed = try await installQueue.confirmRecoveredDeviceInstall(
