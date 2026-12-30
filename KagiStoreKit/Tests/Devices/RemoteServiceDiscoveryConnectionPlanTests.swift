@@ -123,6 +123,25 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
         XCTAssertEqual(endpoint.port, 58_783)
     }
 
+
+    func testServicePlanWithoutRouteAuthorizationCannotBeUsed() async throws {
+        let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58_783)
+        let plan = try RemoteServiceDiscoveryConnectionPlan.resolve(
+            endpoint: endpoint,
+            catalogue: catalogue(),
+            serviceName: "com.apple.afc.shim.remote"
+        )
+        do {
+            try await plan.validateRoute()
+            XCTFail("A raw service plan must not bypass authenticated route authorization")
+        } catch {
+            XCTAssertEqual(
+                error as? RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError,
+                .packetRouteNotActive
+            )
+        }
+    }
+
     func testRejectsInvalidServiceName() throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58783)
         XCTAssertThrowsError(try RemoteServiceDiscoveryConnectionPlan.resolve(
