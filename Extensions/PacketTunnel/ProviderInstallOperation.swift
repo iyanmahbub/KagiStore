@@ -66,6 +66,7 @@ actor ProviderInstallOperation {
             artifactSHA256: try Self.digest(of: packageURL))
         try journal.save(entry)
         operationID = id
+        remoteStagingPath = nil
         state = "installing"
         progressFraction = 0
         message = nil
