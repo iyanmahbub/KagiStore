@@ -42,6 +42,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
     private let stateLock = NSLock()
     private var activeSession: RemoteServiceDiscoveryDeviceSession?
     private var startInProgress = false
+    private var startTask: Task<Void, Never>?
 
     override func startTunnel(
         options: [String: NSObject]?,
@@ -54,23 +55,41 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         startInProgress = true
-        stateLock.unlock()
-
-        Task {
+        let task = Task { [weak self] in
+            guard let self else {
+                completionHandler(CancellationError())
+                return
+            }
             do {
                 let session = try await openAuthenticatedSession()
+                guard !Task.isCancelled else {
+                    await session.close()
+                    throw CancellationError()
+                }
                 stateLock.lock()
-                activeSession = session
-                startInProgress = false
+                let stillStarting = startInProgress
+                if stillStarting {
+                    activeSession = session
+                    startInProgress = false
+                    startTask = nil
+                }
                 stateLock.unlock()
+                guard stillStarting else {
+                    await session.close()
+                    completionHandler(CancellationError())
+                    return
+                }
                 completionHandler(nil)
             } catch {
                 stateLock.lock()
                 startInProgress = false
+                startTask = nil
                 stateLock.unlock()
                 completionHandler(error)
             }
         }
+        startTask = task
+        stateLock.unlock()
     }
 
     override func stopTunnel(
@@ -79,8 +98,12 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
     ) {
         stateLock.lock()
         let session = activeSession
+        let pendingStart = startTask
         activeSession = nil
+        startTask = nil
+        startInProgress = false
         stateLock.unlock()
+        pendingStart?.cancel()
         Task {
             await session?.close()
             completionHandler()
