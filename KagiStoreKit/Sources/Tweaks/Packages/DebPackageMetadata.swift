@@ -150,11 +150,6 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
         return try splitTopLevel(raw, separator: ",").map { clauseText in
             let alternatives = try splitTopLevel(clauseText, separator: "|").map { rawAlternative -> Alternative in
                 var text = rawAlternative.trimmingCharacters(in: .whitespaces)
-                // Architecture restrictions and build profiles are retained as
-                // unsupported qualifiers rather than silently misinterpreted.
-                }
-                    text.removeSubrange(range)
-                }
                 text = text.trimmingCharacters(in: .whitespaces)
                 var constraint: Constraint?
                 if let open = text.firstIndex(of: "(") {
