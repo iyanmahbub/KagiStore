@@ -174,7 +174,7 @@ struct DevicesView: View {
             runtime: .current,
             evidence: DeviceCapabilityEvidence(
                 pairingRecordAvailable: !pairingStore.records.isEmpty,
-                transportConfigured: false))
+                transportConfigured: RemotePairingPacketTunnelController.providerExtensionIsEmbedded))
     }
 
     /// One device, as the store knows it.
