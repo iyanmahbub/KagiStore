@@ -10,6 +10,7 @@ import KagiStoreKit
 /// Pairing records: list, import, export, and connection status.
 struct PairingView: View {
     @EnvironmentObject private var store: PairingStore
+    @EnvironmentObject private var environment: AppEnvironment
 
     @State private var showImporter = false
     @State private var selectedRecord: PairingRecord?
@@ -21,6 +22,7 @@ struct PairingView: View {
     @State private var nearbyDevices: [DiscoveredDevice] = []
     @State private var isDiscovering = false
     @State private var discoveryError: String?
+    @State private var trustCandidate: DiscoveredDevice?
 
     private var pairingGuideSection: some View {
                 Section("Pairing guide") {
@@ -31,7 +33,7 @@ struct PairingView: View {
                     Label("1. Pair with a supported host", systemImage: "1.circle")
                     Label("2. Import the resulting pairing file", systemImage: "2.circle")
                     Label("3. Authenticate a session before device operations", systemImage: "3.circle")
-                    Text("This build can manage pairing records and inspect local RemotePairing advertisements, but has no authenticated device-session transport. Discovery results are untrusted and cannot authorize installation. Use OTA handoff or IPA export for delivery.")
+                    Text("The authenticated RemotePairing protocol and QUIC packet-route components are implemented in KagiStoreKit. A signed Packet Tunnel Provider target and app-managed live connection flow are still required before this app can expose direct installation. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export for delivery.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     // The guide is where the four connection routes are written
@@ -66,24 +68,37 @@ struct PairingView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(nearbyDevices) { device in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(device.serviceName)
-                                .font(.subheadline.weight(.medium))
-                            Text("\(device.serviceType) · \(device.domain) · unverified advertisement")
-                                .font(.caption)
+                        Button {
+                            trustCandidate = device
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(device.serviceName)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                Text("\(device.serviceType) · \(device.domain) · unverified advertisement")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Label(
+                                    device.authTag == nil
+                                        ? "No authentication tag advertised"
+                                        : "Authentication tag advertised",
+                                    systemImage: device.authTag == nil ? "questionmark.circle" : "checkmark.seal"
+                                )
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            // The tag is evidence the address is the device this
-                            // phone paired with; its absence is shown too, because
-                            // a bare name is not an identity.
-                            Label(
-                                device.authTag == nil
-                                    ? "No authentication tag advertised"
-                                    : "Authentication tag advertised",
-                                systemImage: device.authTag == nil ? "questionmark.circle" : "checkmark.seal"
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                                Text("Review peer identity and add a manually verified trust pin")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tint)
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                     Text("Bonjour discovery only observes a network advertisement. Verify the device through Apple pairing before trusting its identity.")
                         .font(.caption)
@@ -167,6 +182,13 @@ struct PairingView: View {
         }
         .sheet(item: $selectedRecord) { record in
             PairingDetailSheet(record: record, store: store)
+        }
+        .sheet(item: $trustCandidate) { device in
+            RemotePairingTrustConfirmationSheet(
+                device: device,
+                records: store.records,
+                vault: environment.credentialVault
+            )
         }
         .sheet(
             isPresented: Binding(
@@ -268,6 +290,162 @@ struct PairingView: View {
         guard let record, let data = store.exportData(record) else { return }
         exportName = record.exportFileName
         exportPayload = data.base64EncodedString()
+    }
+}
+
+
+/// Collects a peer key through an independent trusted channel and requires
+/// the complete SHA-256 fingerprint before storing it. Bonjour metadata is
+/// never used as the source of the key or identity.
+private struct RemotePairingTrustConfirmationSheet: View {
+    let device: DiscoveredDevice
+    let records: [PairingRecord]
+    let vault: CredentialVault
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedRecordID = ""
+    @State private var peerIdentifier = ""
+    @State private var deviceUDID = ""
+    @State private var publicKeyBase64 = ""
+    @State private var typedFingerprint = ""
+    @State private var displayedFingerprint: String?
+    @State private var errorMessage: String?
+    @State private var saved = false
+
+    private var eligibleRecords: [PairingRecord] {
+        records.filter {
+            $0.format == .remotePairing && $0.identityKind == .deviceIdentifier
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Discovered service") {
+                    LabeledContent("Name", value: device.serviceName)
+                    LabeledContent("Service", value: device.serviceType)
+                    Text("This Bonjour result is only a network locator. It does not authenticate the peer.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Host pairing record") {
+                    if eligibleRecords.isEmpty {
+                        ContentUnavailableView(
+                            "No compatible RemotePairing record",
+                            systemImage: "lock.slash",
+                            description: Text("Import a RemotePairing record that includes a paired device identifier before creating a trust pin.")
+                        )
+                    } else {
+                        Picker("Pairing record", selection: $selectedRecordID) {
+                            ForEach(eligibleRecords) { record in
+                                Text("\(record.deviceName) · \(record.deviceUDID)")
+                                    .tag(record.id)
+                            }
+                        }
+                    }
+                }
+                Section("Peer identity from an independent trusted channel") {
+                    TextField("Device UDID", text: $deviceUDID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Peer identifier", text: $peerIdentifier)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("32-byte Ed25519 public key (Base64)", text: $publicKeyBase64, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .lineLimit(2...4)
+                    Button("Calculate fingerprint") {
+                        calculateFingerprint()
+                    }
+                    .disabled(publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if let displayedFingerprint {
+                        Text(displayedFingerprint)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                        TextField("Type the complete fingerprint to confirm", text: $typedFingerprint)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                    }
+                    Text("Obtain the public key and expected fingerprint independently from the device owner or another trusted channel. Never copy them from this Bonjour advertisement.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
+                    }
+                }
+            }
+            .navigationTitle("Verify peer identity")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(saved ? "Saved" : "Save trust pin") {
+                        savePin()
+                    }
+                    .disabled(saved || eligibleRecords.isEmpty || displayedFingerprint == nil)
+                }
+            }
+            .onAppear {
+                if selectedRecordID.isEmpty, let first = eligibleRecords.first {
+                    selectedRecordID = first.id
+                    deviceUDID = first.deviceUDID
+                }
+            }
+            .onChange(of: selectedRecordID) { _, newValue in
+                if let record = eligibleRecords.first(where: { $0.id == newValue }) {
+                    deviceUDID = record.deviceUDID
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func calculateFingerprint() {
+        guard let key = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            errorMessage = "The public key is not valid Base64."
+            displayedFingerprint = nil
+            return
+        }
+        do {
+            displayedFingerprint = try RemotePairingPeerTrustPin.fingerprint(for: key)
+            errorMessage = nil
+        } catch {
+            displayedFingerprint = nil
+            errorMessage = "The public key must be exactly 32 bytes of valid Ed25519 key material."
+        }
+    }
+
+    private func savePin() {
+        guard let record = eligibleRecords.first(where: { $0.id == selectedRecordID }),
+            let key = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines))
+        else {
+            errorMessage = "Select a compatible pairing record and enter a valid public key."
+            return
+        }
+        do {
+            let pin = try RemotePairingPeerTrustPin.confirm(
+                deviceUDID: deviceUDID,
+                peerIdentifier: peerIdentifier,
+                publicKey: key,
+                typedFingerprint: typedFingerprint
+            )
+            guard pin.deviceUDID.caseInsensitiveCompare(record.deviceUDID) == .orderedSame else {
+                errorMessage = "The peer UDID must match the selected pairing record."
+                return
+            }
+            try RemotePairingPeerTrustStore(vault: vault).save(pin)
+            saved = true
+            errorMessage = nil
+        } catch {
+            errorMessage = "Trust pin was not saved: \(error.localizedDescription)"
+        }
     }
 }
 
