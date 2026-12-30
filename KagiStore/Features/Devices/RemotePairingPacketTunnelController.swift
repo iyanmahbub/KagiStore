@@ -114,7 +114,21 @@ final class RemotePairingPacketTunnelController {
             if scoped { sourceURL.stopAccessingSecurityScopedResource() }
             try? FileManager.default.removeItem(at: stagedURL)
         }
+        let sourceAttributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        guard let sourceSize = sourceAttributes[.size] as? NSNumber,
+            sourceSize.uint64Value > 0, sourceSize.uint64Value <= 2_000_000_000
+        else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "The IPA is empty or exceeds the 2 GB transfer limit."]
+            )
+        }
         try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: stagedURL.path
+        )
         let digest = try Self.sha256(of: stagedURL)
         let request = RemotePairingProviderRequest(
             operation: .installPackage,
