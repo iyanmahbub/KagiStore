@@ -108,7 +108,7 @@ public struct RemoteServiceDiscoveryCatalogue: Sendable, Equatable {
         decoded.reserveCapacity(rawServices.count)
         for (name, value) in rawServices {
             guard !name.isEmpty, name.utf8.count <= 512,
-                !name.contains("\\0")
+                !name.contains("\0")
             else {
                 throw CatalogueError.invalidServiceName
             }
