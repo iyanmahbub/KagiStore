@@ -1,0 +1,243 @@
+//
+//  RemoteServiceDiscoveryInstallationProxyClient.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+
+import Foundation
+#if canImport(Network)
+import Network
+
+/// Clean-room client for the RSD lockdown-style InstallationProxy shim.
+/// Package bytes are staged with AFC, then InstallationProxy owns the actual
+/// install transaction and reports progress/status until Complete.
+public enum RemoteServiceDiscoveryInstallationProxyClient {
+    public struct Progress: Sendable, Equatable {
+        public let stage: String?
+        public let percentComplete: Double?
+    }
+
+    public struct InstallResult: Sendable, Equatable {
+        public let remotePackagePath: String
+        public let bytesUploaded: Int
+        public let completedAt: Date
+        /// False means the install completed but AFC staging-file cleanup failed.
+        public let stagingFileRemoved: Bool
+    }
+
+    public enum InstallError: Error, Equatable, Sendable {
+        case wrongService
+        case invalidPackage
+        case invalidBundleIdentifier
+        case deviceRejected(String)
+        case malformedProgress
+        case completionNotReported
+        case tooManyProgressResponses
+    }
+
+    public static let serviceName = "com.apple.mobile.installation_proxy.shim.remote"
+    public static let maximumProgressResponses = 10_000
+    public static let maximumBrowseResults = 100_000
+
+    /// Uploads and installs a local IPA. The supplied RSD session must already
+    /// be bound to the UDID in the trusted pairing record. InstallationProxy
+    /// is the component that commits the install; AFC upload alone never does.
+    public static func install(
+        packageURL: URL,
+        using session: RemoteServiceDiscoveryNetworkSession,
+        clientOptions: [String: Any] = [:],
+        availableAFCConnections: Int = ParallelAFCUploadPlan.maximumLanes,
+        escrowBag: Data? = nil,
+        progress: (@Sendable (Progress) -> Void)? = nil
+    ) async throws -> InstallResult {
+        guard packageURL.isFileURL,
+            packageURL.pathExtension.lowercased() == "ipa"
+        else { throw InstallError.invalidPackage }
+
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: packageURL.path)
+        } catch {
+            throw InstallError.invalidPackage
+        }
+        guard let size = attributes[.size] as? NSNumber,
+            size.int64Value > 0, size.int64Value <= Int64(Int.max),
+            (attributes[.type] as? FileAttributeType) != .typeDirectory
+        else { throw InstallError.invalidPackage }
+
+        let afcPlan: RemoteServiceDiscoveryConnectionPlan
+        let installPlan: RemoteServiceDiscoveryConnectionPlan
+        do {
+            afcPlan = try session.connectionPlan(
+                for: "com.apple.afc.shim.remote"
+            )
+            installPlan = try session.connectionPlan(for: serviceName)
+        } catch {
+            throw InstallError.wrongService
+        }
+        guard afcPlan.kind == .lockdownCheckin,
+            installPlan.kind == .lockdownCheckin
+        else { throw InstallError.wrongService }
+
+        let remotePath = "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
+        let uploaded: Int
+        do {
+            uploaded = try await RemoteServiceDiscoveryAFCUploadClient.upload(
+                localURL: packageURL,
+                remotePath: remotePath,
+                using: afcPlan,
+                availableConnections: availableAFCConnections,
+                escrowBag: escrowBag
+            )
+        } catch {
+            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                at: remotePath, using: afcPlan, escrowBag: escrowBag
+            )
+            throw error
+        }
+
+        let serviceStream: NetworkAFCStreamConnection
+        do {
+            serviceStream = try await RemoteServiceDiscoveryNetworkServiceConnector
+                .connectLockdownService(using: installPlan, escrowBag: escrowBag)
+        } catch {
+            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                at: remotePath, using: afcPlan, escrowBag: escrowBag
+            )
+            throw error
+        }
+
+        let plistService = RemoteServiceDiscoveryPlistService(stream: serviceStream)
+        do {
+            try await plistService.send([
+                "Command": "Install",
+                "PackagePath": remotePath,
+                "ClientOptions": clientOptions
+            ])
+            var completed = false
+            for _ in 0..<maximumProgressResponses {
+                let response = try await plistService.receive()
+                if let error = response["Error"] as? String, !error.isEmpty {
+                    throw InstallError.deviceRejected(error)
+                }
+                let stage = response["Status"] as? String
+                let percent: Double?
+                if let rawPercent = response["PercentComplete"] as? NSNumber {
+                    let value = rawPercent.doubleValue
+                    guard value.isFinite, (0...100).contains(value) else {
+                        throw InstallError.malformedProgress
+                    }
+                    percent = value
+                } else if response["PercentComplete"] == nil {
+                    percent = nil
+                } else {
+                    throw InstallError.malformedProgress
+                }
+                progress?(Progress(stage: stage, percentComplete: percent))
+                if stage == "Complete" {
+                    completed = true
+                    break
+                }
+            }
+            plistService.close()
+            guard completed else { throw InstallError.completionNotReported }
+
+            let removed: Bool
+            do {
+                try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                    at: remotePath, using: afcPlan, escrowBag: escrowBag
+                )
+                removed = true
+            } catch {
+                removed = false
+            }
+            return InstallResult(
+                remotePackagePath: remotePath,
+                bytesUploaded: uploaded,
+                completedAt: Date(),
+                stagingFileRemoved: removed
+            )
+        } catch {
+            plistService.close()
+            try? await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+                at: remotePath, using: afcPlan, escrowBag: escrowBag
+            )
+            throw error
+        }
+    }
+
+    /// Enumerates installed applications using InstallationProxy Browse.
+    /// The result is never interpreted as empty after a transport/protocol error.
+    public static func browseInstalledApps(
+        using session: RemoteServiceDiscoveryNetworkSession,
+        escrowBag: Data? = nil
+    ) async throws -> [[String: Any]] {
+        let plan = try session.connectionPlan(for: serviceName)
+        guard plan.kind == .lockdownCheckin else { throw InstallError.wrongService }
+        let stream = try await RemoteServiceDiscoveryNetworkServiceConnector
+            .connectLockdownService(using: plan, escrowBag: escrowBag)
+        let service = RemoteServiceDiscoveryPlistService(stream: stream)
+        defer { service.close() }
+
+        try await service.send([
+            "Command": "Browse",
+            "ClientOptions": [
+                "ReturnAttributes": [
+                    "CFBundleIdentifier", "CFBundleDisplayName",
+                    "ApplicationType", "Path", "Version"
+                ]
+            ]
+        ])
+        var results: [[String: Any]] = []
+        for _ in 0..<maximumProgressResponses {
+            let response = try await service.receive()
+            if let error = response["Error"] as? String, !error.isEmpty {
+                throw InstallError.deviceRejected(error)
+            }
+            if let current = response["CurrentList"] {
+                guard let entries = current as? [[String: Any]],
+                    entries.count <= maximumBrowseResults - results.count
+                else { throw InstallError.malformedProgress }
+                results.append(contentsOf: entries)
+            }
+            if response["Status"] as? String == "Complete" {
+                return results
+            }
+        }
+        throw InstallError.tooManyProgressResponses
+    }
+
+    /// Removes an installed app by its exact bundle identifier.
+    public static func uninstall(
+        bundleIdentifier: String,
+        using session: RemoteServiceDiscoveryNetworkSession,
+        clientOptions: [String: Any] = [:],
+        escrowBag: Data? = nil
+    ) async throws {
+        guard !bundleIdentifier.isEmpty, bundleIdentifier.utf8.count <= 512,
+            !bundleIdentifier.contains("\0")
+        else { throw InstallError.invalidBundleIdentifier }
+        let plan = try session.connectionPlan(for: serviceName)
+        guard plan.kind == .lockdownCheckin else { throw InstallError.wrongService }
+        let stream = try await RemoteServiceDiscoveryNetworkServiceConnector
+            .connectLockdownService(using: plan, escrowBag: escrowBag)
+        let service = RemoteServiceDiscoveryPlistService(stream: stream)
+        defer { service.close() }
+
+        try await service.send([
+            "Command": "Uninstall",
+            "ApplicationIdentifier": bundleIdentifier,
+            "ClientOptions": clientOptions
+        ])
+        for _ in 0..<maximumProgressResponses {
+            let response = try await service.receive()
+            if let error = response["Error"] as? String, !error.isEmpty {
+                throw InstallError.deviceRejected(error)
+            }
+            if response["Status"] as? String == "Complete" { return }
+        }
+        throw InstallError.completionNotReported
+    }
+}
+#endif
