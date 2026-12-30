@@ -125,7 +125,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         Task { [completion, installOperation, pendingStart] in
             await installOperation.cancelCurrentAndWait()
             await pendingStart?.value
-            await session?.close()
+            await session?.closeAndRevokeRoute()
             completion.handler()
         }
     }
