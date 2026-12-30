@@ -163,6 +163,16 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertNotIn('"interrupted"', start)
         self.assertNotIn('"interrupted"', can_install)
 
+    def test_packet_interface_poisoned_on_protocol_metadata_mismatch(self):
+        source = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Communication/RemotePairingNetworkExtensionPacketInterface.swift"
+        ).read_text(encoding="utf-8")
+        consume = source.split("    private func consume(", 1)[1].split(
+            "    }\n}\n/// Builds the IPv6 interface settings", 1
+        )[0]
+        self.assertIn("failPendingRead(InterfaceError.mismatchedProtocolMetadata)", consume)
+
     def test_uncertain_installproxy_outcome_stays_interrupted(self):
         client = (
             ROOT
