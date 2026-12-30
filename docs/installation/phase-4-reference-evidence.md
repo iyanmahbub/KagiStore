@@ -276,3 +276,12 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - Added `RemotePairingPairVerifyCoordinator`: it opens the raw RPPairing control channel, validates the peer handshake, performs the state-1/state-2/state-3/state-4 `verifyManualPairing` exchange with the saved host identity and Keychain-backed peer trust pin, and returns only after mutual Pair-Verify verification. Each callback stage has a bounded timeout and cancels the channel on failure.
 - Added `RemotePairingDeviceSessionBootstrap.open`: composes the verified control channel, TCP listener negotiation, TLS-PSK tunnel, CDTunnel handshake, injected packet-route activation, route-authorized RSD handshake and `RemoteServiceDiscoveryDeviceSession` construction. The expected RSD UniqueDeviceID is bound to the imported pairing record.
 - This removes the previous missing live Pair-Verify coordinator and session-bootstrap seam. The bootstrap still requires a real `RemotePairingCDTunnelPacketRoute` implementation supplied by a Packet Tunnel Provider integration; no placeholder transport is substituted.
+
+
+## QUIC packet carrier and network-settings integration
+
+- Added `RemotePairingQUICPacketRoute`. After the reliable TCP/TLS CDTunnel control handshake, it performs a second encrypted `createListener` request for QUIC, creates a QUIC DATAGRAM connection pinned to the device raw public key returned inside that authenticated control response, and connects it to the IPv6 packet bridge. It does not reinterpret QUIC datagrams as a reliable byte stream.
+- Made the encrypted RPPairing control codec safely reusable for sequential authenticated listener negotiations on the same verified control session; it rejects attempts to reuse the codec with a different Pair-Verify session.
+- Updated `RemotePairingDeviceSessionBootstrap` to build the QUIC route itself from the verified control session and an injected packet interface, removing the earlier dependency cycle.
+- Added `RemotePairingNetworkExtensionSettings.make(from:)` to build the negotiated IPv6 tunnel address, full IPv6 route, excluded remote peer host route (to prevent carrier recursion), and MTU. The existing NetworkExtension packet-flow adapter remains bounded and fail-closed.
+- The remaining platform boundary is now specifically the Packet Tunnel Provider extension target, its signed entitlement, and a live `NEPacketTunnelFlow`; the QUIC packet carrier itself is no longer a missing implementation.
