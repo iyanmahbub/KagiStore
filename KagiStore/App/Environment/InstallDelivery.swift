@@ -88,7 +88,8 @@ enum EnvironmentDelivery {
     static func deliver(
         url: URL, channel: InstallRequest.Channel,
         workspace: URL, inspector: IPAInspector,
-        server: InstallServer? = nil
+        server: InstallServer? = nil,
+        progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> InstallDeliveryResult? {
         switch channel {
         case .export:
@@ -106,7 +107,7 @@ enum EnvironmentDelivery {
         case .tunnel:
             let controller = RemotePairingPacketTunnelController()
             let deviceUDID = try await controller.activeDeviceUDID()
-            try await controller.installPackage(at: url)
+            try await controller.installPackage(at: url, progress: progress)
             let digest = try InstallPipeline.artifactSHA256(at: url)
             return .deviceInstalled(deviceUDID: deviceUDID, sha256: digest)
         case .ota:
