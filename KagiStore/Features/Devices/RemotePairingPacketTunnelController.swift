@@ -469,6 +469,55 @@ final class RemotePairingPacketTunnelController {
         return entry
     }
 
+    /// Resolves an interrupted operation only after the user has
+    /// independently verified that no installation is still running.
+    /// The result remains unknown; this is not an install-success assertion.
+    func resolveInterruptedInstall(
+        operationID: UUID,
+        deviceUDID: String
+    ) async throws {
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+
+        let response = try await Self.send(
+            RemotePairingProviderRequest(
+                operation: .resolveInterruptedInstall,
+                operationID: operationID
+            ),
+            through: session)
+        guard response.succeeded, response.state == "abandoned" else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 22,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The interrupted operation could not be reconciled."
+                ])
+        }
+
+        // The user has confirmed that the provider is no longer consuming
+        // this transfer. Remove only the UUID-named IPA recorded for this
+        // exact device operation; never sweep the transfer directory here.
+        if let journal = RemotePairingInstallRecoveryJournal(),
+            let entry = try journal.load(deviceUDID: deviceUDID),
+            entry.operationID == operationID,
+            UUID(uuidString: String(entry.stagedFileName.dropLast(4))) != nil,
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        {
+            let transferURL = container
+                .appendingPathComponent("Transfers", isDirectory: true)
+                .appendingPathComponent(entry.stagedFileName)
+            if FileManager.default.fileExists(atPath: transferURL.path) {
+                try FileManager.default.removeItem(at: transferURL)
+            }
+        }
+    }
+
     func uninstallApplication(
         bundleIdentifier: String,
         deviceUDID: String
