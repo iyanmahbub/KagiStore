@@ -289,6 +289,8 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         guard streams.state(for: frame.streamIdentifier) != nil else {
             throw ConnectionError.invalidStreamIdentifier
         }
+        try streams.receiveHeaders(
+            on: frame.streamIdentifier, endStream: frame.flags & 0x1 != 0)
         let fragment = Data(frame.payload[offset..<(frame.payload.count - padding)])
         let endsStream = frame.flags & 0x1 != 0
         if frame.flags & 0x4 != 0 {
@@ -331,6 +333,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     }
 
     private mutating func receiveData(_ frame: RemoteXPCHTTP2Frame) throws {
+        guard frame.flags & 0xf6 == 0 else { throw ConnectionError.invalidFlags }
         guard frame.streamIdentifier != 0 else {
             throw ConnectionError.invalidStreamIdentifier
         }
