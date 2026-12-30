@@ -72,6 +72,15 @@ final class RemoteServiceDiscoveryInstallationServiceTests: XCTestCase {
 
 #if canImport(Network)
 extension RemoteServiceDiscoveryInstallationServiceTests {
+    func testAFCStagingRemovalIsIdempotentForMissingFiles() {
+        XCTAssertTrue(
+            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(0))
+        XCTAssertTrue(
+            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(8))
+        XCTAssertFalse(
+            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(10))
+    }
+
     func testInstallationProxyRequestShapes() throws {
         let install = RemoteServiceDiscoveryInstallationProxyClient.makeInstallRequest(
             packagePath: "/PublicStaging/KagiStore.ipa",
