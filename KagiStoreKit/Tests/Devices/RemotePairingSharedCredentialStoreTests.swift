@@ -88,9 +88,22 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         XCTAssertEqual(try store.loadTrustPin(deviceUDID: record.deviceUDID), oldPin)
     }
 
+
+    func testFailedTrustPinRemovalRestoresPreviousCredentialPair() throws {
+        let vault = FailOnceTrustWriteVault()
+        let store = try RemotePairingSharedCredentialStore(vault: vault)
+        let (record, pin) = try fixture()
+        try store.stage(pairingRecord: record, trustPin: pin)
+
+        vault.failNextTrustDelete = true
+        XCTAssertThrowsError(try store.remove(deviceUDID: record.deviceUDID))
+        XCTAssertEqual(try store.loadPairingRecord(deviceUDID: record.deviceUDID), record)
+        XCTAssertEqual(try store.loadTrustPin(deviceUDID: record.deviceUDID), pin)
+    }
     private final class FailOnceTrustWriteVault: CredentialVault, @unchecked Sendable {
         private let backing = InMemoryCredentialVault()
         var failNextTrustWrite = false
+        var failNextTrustDelete = false
 
         func store(_ secret: Data, forKey key: String) throws {
             if failNextTrustWrite && key.hasPrefix("app.kagistore.remote-pairing.peer-trust.") {
@@ -105,6 +118,10 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         }
 
         func delete(forKey key: String) throws {
+            if failNextTrustDelete && key.hasPrefix("app.kagistore.remote-pairing.peer-trust.") {
+                failNextTrustDelete = false
+                throw VaultError.accessDenied
+            }
             try backing.delete(forKey: key)
         }
 
