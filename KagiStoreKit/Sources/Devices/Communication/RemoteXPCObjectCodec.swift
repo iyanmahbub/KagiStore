@@ -22,6 +22,7 @@ public indirect enum RemoteXPCValue: Sendable, Equatable {
     case uuid(UUID)
     case array([RemoteXPCValue])
     case dictionary([String: RemoteXPCValue])
+    case fileTransfer(identifier: UInt64, byteCount: UInt64)
 }
 
 /// Clean-room codec for the observed RemoteXPC object version 5 primitive,
@@ -64,6 +65,7 @@ public enum RemoteXPCObjectCodec {
         case uuid = 0x0000_a000
         case array = 0x0000_e000
         case dictionary = 0x0000_f000
+        case fileTransfer = 0x0001_a000
     }
 
     public static func encode(_ value: RemoteXPCValue) throws -> Data {
@@ -204,6 +206,14 @@ public enum RemoteXPCObjectCodec {
                     item, into: &payload, depth: depth + 1, objectCount: &objectCount)
             }
             appendContainer(Type.dictionary, payload: payload, to: &output)
+        case .fileTransfer(let identifier, let byteCount):
+            appendLE(Type.fileTransfer.rawValue, to: &output)
+            appendLE(identifier, to: &output)
+            try encodeValue(
+                .dictionary(["s": .uint64(byteCount)]),
+                into: &output,
+                depth: depth + 1,
+                objectCount: &objectCount)
         }
 
         guard output.count <= maximumPayloadByteCount else {
@@ -303,6 +313,15 @@ public enum RemoteXPCObjectCodec {
             }
             guard payload.isAtEnd else { throw CodecError.containerLengthMismatch }
             return .dictionary(values)
+        case .fileTransfer:
+            let identifier = try reader.readUInt64()
+            guard case .dictionary(let metadata) = try decodeValue(
+                from: &reader, depth: depth + 1, objectCount: &objectCount),
+                case .uint64(let byteCount)? = metadata["s"]
+            else {
+                throw CodecError.invalidLength
+            }
+            return .fileTransfer(identifier: identifier, byteCount: byteCount)
         }
     }
 
