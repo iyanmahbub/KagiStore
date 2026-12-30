@@ -104,7 +104,8 @@ private actor AFCUploadProgressCounter {
     }
 
     func report(_ count: Int) {
-        completed = min(total, completed + max(0, count))
+        let increment = max(0, count)
+        completed = increment > total - completed ? total : completed + increment
         handler?(completed)
     }
 }
