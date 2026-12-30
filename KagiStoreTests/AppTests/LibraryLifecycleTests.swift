@@ -118,6 +118,62 @@ final class LibraryLifecycleTests: XCTestCase {
 
 @MainActor
 extension LibraryLifecycleTests {
+    func testLibraryIndexRejectsDuplicateBundleIdentifiersWithoutReplacingCurrentState() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-duplicate-index-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        let existing = LibraryEntry(
+            bundleIdentifier: "org.example.existing", name: "Existing",
+            versionString: "1.0", origin: .file)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode([existing]).write(to: indexURL)
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        store.load()
+        XCTAssertEqual(store.entries, [existing])
+
+        let ambiguous = [
+            LibraryEntry(bundleIdentifier: "org.example.duplicate", name: "First",
+                versionString: "1.0", origin: .file),
+            LibraryEntry(bundleIdentifier: "org.example.duplicate", name: "Second",
+                versionString: "2.0", origin: .file),
+        ]
+        try encoder.encode(ambiguous).write(to: indexURL)
+        store.load()
+
+        XCTAssertEqual(store.entries, [existing], "A rejected index must not partially replace the active Library.")
+        XCTAssertNotNil(store.persistenceError)
+        XCTAssertEqual(try Data(contentsOf: indexURL), encoder.encode(ambiguous),
+            "The ambiguous original index must remain untouched.")
+    }
+
+    func testLibraryIndexRejectsOversizedAndSymbolicLinkFiles() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-bounded-index-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let indexURL = root.appendingPathComponent("library.json")
+        try Data(repeating: 0x20, count: 16 * 1_024 * 1_024 + 1).write(to: indexURL)
+        let store = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        store.load()
+        XCTAssertNotNil(store.persistenceError)
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertEqual(
+            try FileManager.default.attributesOfItem(atPath: indexURL.path)[.size] as? Int,
+            16 * 1_024 * 1_024 + 1)
+
+        let target = root.appendingPathComponent("target.json")
+        try Data("[]".utf8).write(to: target)
+        try FileManager.default.removeItem(at: indexURL)
+        try FileManager.default.createSymbolicLink(at: indexURL, withDestinationURL: target)
+        let linked = LibraryStore(inspector: IPAInspector(), fileURL: indexURL)
+        linked.load()
+        XCTAssertNotNil(linked.persistenceError)
+        XCTAssertEqual(try Data(contentsOf: target), Data("[]".utf8))
+    }
+
     func testLibraryStoreCanSetAndClearPreferredUpdateSource() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("library-update-source-pin-\(UUID().uuidString)", isDirectory: true)
