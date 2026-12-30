@@ -153,6 +153,41 @@ public actor InstallQueue {
         recoveredHistory
     }
 
+    /// Reconciles a provider-confirmed installation after the app itself
+    /// crashed before it could commit the queue result. The caller must have
+    /// independently verified the bundle in the live device app listing.
+    public func confirmRecoveredDeviceInstall(
+        operationID: UUID,
+        deviceUDID: String,
+        bundleIdentifier: String
+    ) async throws -> Bool {
+        let jobID = operationID.uuidString
+        guard let index = recoveredHistory.firstIndex(where: { $0.id == jobID }) else {
+            return false
+        }
+        let recovered = recoveredHistory[index]
+        guard recovered.state == .interrupted,
+            let operation = recovered.operation,
+            operation.route == InstallRequest.Channel.tunnel.rawValue,
+            operation.deviceUDID?.caseInsensitiveCompare(deviceUDID) == .orderedSame,
+            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .orderedSame,
+            let jobStore
+        else { return false }
+
+        try await jobStore.confirmInterruptedCompletion(id: jobID)
+        recoveredHistory[index] = JobRecoveryCoordinator.RecoveredJob(
+            id: recovered.id,
+            state: .completed,
+            title: recovered.title,
+            step: recovered.step,
+            updatedAt: Date(),
+            operation: recovered.operation)
+        if !recoveredHistory.contains(where: { $0.state == .interrupted }) {
+            recoveryNotice = nil
+        }
+        return true
+    }
+
     /// Adds a job and starts the queue if it is idle. A supplied
     /// idempotency key deduplicates active submissions from the same flow.
     @discardableResult
