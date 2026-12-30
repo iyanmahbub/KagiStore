@@ -215,6 +215,45 @@ final class RemotePairingPacketTunnelController {
         try? await stop()
     }
 
+    /// Reconciles the last durable provider operation without ever
+    /// promoting an interrupted/unknown state to a successful install.
+    func recoverInstallation(deviceUDID: String) async -> RemotePairingInstallRecoveryJournal.Entry? {
+        guard let journal = RemotePairingInstallRecoveryJournal(),
+            let loaded = try? journal.load(),
+            var entry = loaded,
+            entry.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+        else { return nil }
+
+        if entry.state == "installing" || entry.state == "cancelling" {
+            do {
+                let manager = try await activeManager()
+                guard manager.connection.status == .connected,
+                    let session = manager.connection as? NETunnelProviderSession
+                else { throw ControllerError.providerUnavailable }
+                let response = try await Self.send(
+                    RemotePairingProviderRequest(
+                        operation: .installStatus,
+                        operationID: entry.operationID
+                    ),
+                    through: session
+                )
+                guard response.state != "unknown" else {
+                    throw ControllerError.providerUnavailable
+                }
+                entry.state = response.state
+                entry.progressFraction = response.progressFraction ?? entry.progressFraction
+                entry.progressStage = response.progressStage ?? entry.progressStage
+                entry.message = response.message
+                try journal.save(entry)
+            } catch {
+                entry.state = "interrupted"
+                entry.message = "The provider operation could not be recovered. Verify the app on the device before retrying."
+                try? journal.save(entry)
+            }
+        }
+        return entry
+    }
+
     func uninstallApplication(bundleIdentifier: String) async throws {
         let manager = try await activeManager()
         guard manager.connection.status == .connected,
