@@ -493,9 +493,12 @@ final class RemotePairingPacketTunnelController {
     }
 
     func providerStatus(deviceUDID: String? = nil) async throws -> String {
-        let manager = try await deviceUDID.map { _ in () } == nil
-            ? activeManager()
-            : activeManager(for: deviceUDID!)
+        let manager: NETunnelProviderManager
+        if let deviceUDID {
+            manager = try await activeManager(for: deviceUDID)
+        } else {
+            manager = try await activeManager()
+        }
         guard let session = manager.connection as? NETunnelProviderSession else {
             throw ControllerError.providerUnavailable
         }
