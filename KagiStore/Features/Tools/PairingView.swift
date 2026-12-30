@@ -555,6 +555,7 @@ private struct PairingDetailSheet: View {
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -685,7 +686,7 @@ private struct PairingDetailSheet: View {
             try await RemotePairingPacketTunnelController().installPackage(at: url)
             installStatus = "Installed. InstallationProxy completed the device install request."
         } catch {
-            installStatus = "Installation failed: \\(error.localizedDescription)"
+            installStatus = "Installation failed: \(error.localizedDescription)"
         }
     }
 
@@ -695,7 +696,7 @@ private struct PairingDetailSheet: View {
             try await RemotePairingPacketTunnelController().stop()
             providerStatus = "disconnected"
         } catch {
-            installStatus = "Disconnect failed: \\(error.localizedDescription)"
+            installStatus = "Disconnect failed: \(error.localizedDescription)"
         }
     }
 
@@ -703,7 +704,6 @@ private struct PairingDetailSheet: View {
         dismissDetail()
     }
 
-    @Environment(\\.dismiss) private var dismiss
     private func dismissDetail() { dismiss() }
 }
 
