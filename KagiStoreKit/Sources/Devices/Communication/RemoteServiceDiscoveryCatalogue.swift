@@ -169,6 +169,70 @@ public struct RemoteServiceDiscoveryCatalogue: Sendable, Equatable {
         )
     }
 
+    /// Decodes the RSD handshake from its native RemoteXPC object graph.
+    /// Binary values in the RSD properties tree are rejected rather than coerced
+    /// into strings, because doing so would lose their wire type.
+    public static func decodeHandshakeObject(_ data: Data) throws -> Self {
+        let value = try RemoteXPCObjectCodec.decode(data)
+        guard case .dictionary(let root) = value,
+            let jsonObject = jsonCompatibleObject(root)
+        else {
+            throw CatalogueError.malformedPayload
+        }
+        let payload: Data
+        do {
+            payload = try JSONSerialization.data(withJSONObject: jsonObject, options: [.sortedKeys])
+        } catch {
+            throw CatalogueError.malformedPayload
+        }
+        return try decodeHandshakePayload(payload)
+    }
+
+    private static func jsonCompatibleObject(
+        _ values: [String: RemoteXPCValue]
+    ) -> [String: Any]? {
+        var result: [String: Any] = [:]
+        result.reserveCapacity(values.count)
+        for (key, value) in values {
+            guard let converted = jsonCompatibleValue(value) else { return nil }
+            result[key] = converted
+        }
+        return result
+    }
+
+    private static func jsonCompatibleValue(_ value: RemoteXPCValue) -> Any? {
+        switch value {
+        case .null:
+            return NSNull()
+        case .bool(let value):
+            return value
+        case .int64(let value):
+            return NSNumber(value: value)
+        case .uint64(let value):
+            return NSNumber(value: value)
+        case .double(let value):
+            return value.isFinite ? NSNumber(value: value) : nil
+        case .dateNanoseconds(let value):
+            return NSNumber(value: value)
+        case .string(let value):
+            return value
+        case .uuid(let value):
+            return value.uuidString
+        case .array(let values):
+            var result: [Any] = []
+            result.reserveCapacity(values.count)
+            for item in values {
+                guard let converted = jsonCompatibleValue(item) else { return nil }
+                result.append(converted)
+            }
+            return result
+        case .dictionary(let values):
+            return jsonCompatibleObject(values)
+        case .data:
+            return nil
+        }
+    }
+
     /// Exact, case-sensitive lookup. Unknown service names remain unavailable.
     public func service(named name: String) -> RemoteServiceDiscoveryService? {
         services[name]
