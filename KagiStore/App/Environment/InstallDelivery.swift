@@ -86,12 +86,12 @@ enum EnvironmentDelivery {
     }
 
     static func deliver(
-        url: URL, channel: InstallRequest.Channel,
+        url: URL, request: InstallRequest, operationID: UUID,
         workspace: URL, inspector: IPAInspector,
         server: InstallServer? = nil,
         progress: @escaping @Sendable (Double, String?) -> Void = { _, _ in }
     ) async throws -> InstallDeliveryResult? {
-        switch channel {
+        switch request.channel {
         case .export:
             let documents = FileManager.default.urls(
                 for: .documentDirectory, in: .userDomainMask).first ?? workspace
@@ -107,9 +107,16 @@ enum EnvironmentDelivery {
         case .tunnel:
             let controller = RemotePairingPacketTunnelController()
             let deviceUDID = try await controller.activeDeviceUDID()
+            if let requestedUDID = request.deviceUDID,
+                deviceUDID.caseInsensitiveCompare(requestedUDID) != .orderedSame
+            {
+                throw InstallFailure.channelUnavailable(
+                    "The authenticated provider session is connected to a different device than this install request.")
+            }
             let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
             try await controller.installPackage(
-                at: url, expectedSHA256: expectedDigest
+                at: url, operationID: operationID,
+                expectedSHA256: expectedDigest
             ) { fraction, stage in
                 progress(fraction, stage)
             }
