@@ -206,3 +206,13 @@ Protocol basis: [pymobiledevice3 RemoteXPC connection](https://github.com/doronz
 Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/installation_proxy.py), [Misagent service](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/misagent.py), and [AFC service names and operations](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/services/afc.py). These were inspected for the wire-level command names and RSD shim identifiers; implementation is independently authored and no source code was copied.
 
 **Remaining Phase 4 blockers:** the RSD client now has a socket-backed control session, but it still depends on an externally established, authenticated, routable tunnel. The existing RemotePairing/TLS-PSK/CDTunnel pieces are not wired into one production tunnel lifecycle; CoreDevice tunnel pairing/identity profile compatibility is not complete. RemoteXPC service connections are not yet generally multiplexed or correlated for arbitrary services. AFC/InstallationProxy/Misagent have code-level clients but no real-device interoperability, end-to-end install, result reconciliation, or cleanup validation. The Packet Tunnel Provider target/entitlement and free-account feasibility remain unverified. LiveContainer handoff remains unverified. Phase 4 is therefore not complete or install-capable until these transport and device-validation gates are closed.
+
+
+## Phase 4 transport hardening follow-ups
+
+- RemoteXPC message decoding now accepts valid zero-body channel-control wrappers while continuing to reject oversized/truncated frames. The RSD handshake reader can therefore skip protocol control markers without misclassifying them as peer_info.
+- The full RSD HTTP/2 peer-settings + device-handshake + peer-info exchange now has one bounded overall handshake deadline, in addition to bounded TCP connect and per-read deadlines. Cancellation tears down the pending socket.
+- Added a typed endpoint initializer from the authenticated CDTunnel handshake result (`serverAddress` + `serverRSDPort`), preventing callers from reconstructing those fields ad hoc.
+- AFC network reads now have a bounded idle timeout and cancel the socket if a peer stalls mid-packet.
+- Parallel AFC lane partitioning now uses quotient/remainder arithmetic to avoid `Int` multiplication overflow for very large packages while preserving balanced, non-overlapping ranges. The expected offsets were corrected to the actual balanced partition and an `Int.max` boundary test was added.
+- RSDCheckin and lockdown service plist framing use XML plist with four-byte big-endian length prefixes, matching the service-connection protocol reference.
