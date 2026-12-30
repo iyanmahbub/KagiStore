@@ -799,6 +799,7 @@ private struct PairingDetailSheet: View {
         guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID) else {
             recoveryOperationID = nil
             recoveryEntry = nil
+            recoveryConfirmed = false
             recoveryNotice = nil
             return
         }
