@@ -468,3 +468,12 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - If the provider cannot persist the operation identity or remote staging path, it now cancels the active install task immediately and marks journal capability invalid.
 - The install client's cancellation path preserves the remote staging path rather than attempting an unsafe delete. Subsequent installs remain disabled while journal integrity is invalid.
 - This avoids continuing an installation after losing the only durable reference needed to reconcile or clean up its device-side staged package.
+
+## Shared Keychain bootstrap and staging rollback hardening
+
+- Corrected the containing app's Info.plist to publish KagiSharedKeychainAccessGroup, matching the extension's existing value and the access group declared by both signed entitlement files. The shared credential-store initializer reads this key from Bundle.main; without it, app-side credential staging failed before the provider could load the pairing record and peer trust pin.
+- Added a source-contract regression test covering matching host/provider Keychain access groups, App Group identifiers, the embedded Packet Tunnel target, and the provider entitlement declaration.
+- RemotePairingSharedCredentialStore.stage now snapshots the previous pairing record and confirmed peer pin before replacing either Keychain item. If the second write fails, it restores the previous pair (or removes newly created entries when no prior pair existed); rollback failure is surfaced distinctly instead of silently deleting a previously usable credential.
+- Added a fault-injection regression test proving that a failed trust-pin write restores the previous record and pin.
+
+**Validation boundary:** changes are committed to the PR branch. Python and XCTest suites, XcodeGen, host/extension signing, Apple entitlement provisioning, VPN approval, and physical-device connection/install validation have not been run in this remote-only session. The provider target and source workflow exist, but direct installation remains contingent on Apple-signed entitlements and real-device interoperability.
