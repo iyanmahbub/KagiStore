@@ -156,6 +156,22 @@ actor ProviderInstallOperation {
                     id: id,
                     state: "interrupted",
                     message: "Cancellation was requested, but device-side completion was not confirmed. Verify the app on the device before retrying.")
+            } catch let error as RemoteServiceDiscoveryInstallationProxyClient.InstallError {
+                try? FileManager.default.removeItem(at: packageURL)
+                if case .outcomeUnknown(let detail) = error {
+                    // InstallationProxy may still be consuming the remote IPA.
+                    // Do not classify a lost post-Install response as terminal
+                    // failure: recovery must retain the staging path and block
+                    // another install until the user/device resolves the state.
+                    await self?.finish(
+                        id: id,
+                        state: "interrupted",
+                        message: "The device install outcome is unknown: \(detail). Verify the app on the device before retrying.")
+                } else {
+                    await self?.finish(
+                        id: id, state: "failed",
+                        message: String(describing: error).prefix(512).description)
+                }
             } catch {
                 try? FileManager.default.removeItem(at: packageURL)
                 await self?.finish(
