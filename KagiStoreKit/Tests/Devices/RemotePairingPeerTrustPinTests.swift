@@ -69,7 +69,7 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
         ))
         XCTAssertThrowsError(try RemotePairingPeerTrustPin.confirm(
             deviceUDID: "DEVICE-UDID",
-            peerIdentifier: "DEVICE-PAIRING-ID\\0",
+            peerIdentifier: "DEVICE-PAIRING-ID\0",
             publicKey: peer.publicKey.rawRepresentation,
             typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
                 for: peer.publicKey.rawRepresentation
