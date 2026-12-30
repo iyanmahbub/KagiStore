@@ -123,7 +123,9 @@ public enum RemoteServiceDiscoveryMisagentClient {
             .connectLockdownService(using: plan, escrowBag: escrowBag)
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
         do {
+            try await plan.validateRoute()
             let response = try await service.sendReceive(request)
+            try await plan.validateRoute()
             service.close()
             return response
         } catch {
