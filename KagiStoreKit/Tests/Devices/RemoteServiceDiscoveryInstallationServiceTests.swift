@@ -32,7 +32,7 @@ final class RemoteServiceDiscoveryInstallationServiceTests: XCTestCase {
         XCTAssertEqual(request["PackagePath"] as? String, "/PublicStaging/app.ipa")
     }
 
-    func testPlistServiceReadsBinaryPlistResponse() async throws {
+    func testPlistServiceReadsLengthPrefixedPlistResponse() async throws {
         let response: [String: Any] = ["Status": "Complete", "PercentComplete": 100]
         let stream = FakePlistServiceStream(response: response)
         let service = RemoteServiceDiscoveryPlistService(stream: stream)
@@ -138,7 +138,7 @@ private final class FakePlistServiceStream: AFCStreamConnection, @unchecked Send
 
     init(response: [String: Any]) {
         let payload = (try? PropertyListSerialization.data(
-            fromPropertyList: response, format: .binary, options: 0
+            fromPropertyList: response, format: .xml, options: 0
         )) ?? Data()
         let length = UInt32(payload.count)
         var framed = Data([
