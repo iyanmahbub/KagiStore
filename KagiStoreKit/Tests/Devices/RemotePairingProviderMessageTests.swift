@@ -2,6 +2,19 @@ import XCTest
 @testable import KagiStoreKit
 
 final class RemotePairingProviderMessageTests: XCTestCase {
+    func testInstallTerminalStateAllowsSafeTransferCleanup() {
+        for state in ["installed", "failed", "cancelled"] {
+            let response = RemotePairingProviderResponse(
+                requestID: UUID(), succeeded: true, state: state)
+            XCTAssertTrue(response.installHasReachedTerminalState, state)
+        }
+        for state in ["idle", "installing", "cancelling", "interrupted", "unknown"] {
+            let response = RemotePairingProviderResponse(
+                requestID: UUID(), succeeded: false, state: state)
+            XCTAssertFalse(response.installHasReachedTerminalState, state)
+        }
+    }
+
     func testRequestRoundTripsWithoutSecretFields() throws {
         let request = RemotePairingProviderRequest(
             operation: .installPackage,
