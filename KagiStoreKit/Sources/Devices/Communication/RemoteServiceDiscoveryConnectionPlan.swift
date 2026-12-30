@@ -7,6 +7,19 @@
 
 import Foundation
 
+/// Opaque proof that a packet route was activated for one expected device.
+/// Its initializer is module-internal so callers cannot mint route authority
+/// from an address, Bonjour result, or imported pairing file.
+public struct RemoteServiceDiscoveryRouteAuthorization: Sendable, Equatable {
+    public let endpoint: RemoteServiceDiscoveryEndpoint
+    public let expectedDeviceUDID: String
+
+    init(endpoint: RemoteServiceDiscoveryEndpoint, expectedDeviceUDID: String) {
+        self.endpoint = endpoint
+        self.expectedDeviceUDID = expectedDeviceUDID
+    }
+}
+
 /// A validated endpoint for the RSD socket. The address must already be
 /// reachable through an authenticated device tunnel; this value does not
 /// create or imply that tunnel.
@@ -25,9 +38,9 @@ public struct RemoteServiceDiscoveryEndpoint: Sendable, Equatable {
         self.port = port
     }
 
-    /// Builds the RSD endpoint from the parameters returned by an authenticated
-    /// CDTunnel handshake; the caller still must ensure the negotiated route is active.
-    public init(cdtunnelInfo: RemotePairingCDTunnelInfo) throws {
+    /// Internal: only the authenticated lifecycle may convert negotiated
+    /// CDTunnel parameters into an endpoint for route-authorized RSD access.
+    init(cdtunnelInfo: RemotePairingCDTunnelInfo) throws {
         try self.init(
             host: cdtunnelInfo.serverAddress,
             port: cdtunnelInfo.serverRSDPort
