@@ -380,7 +380,7 @@ public actor InstallQueue {
         }
 
         do {
-            let outcome = try await pipeline.run(job.request)
+            let outcome = try await pipeline.run(job.request, operationID: job.id)
             // Retain the complete, receipt-bearing result for terminal history,
             // including if the journal write below fails ambiguously.
             captureSigningResult(outcome, jobID: id)
