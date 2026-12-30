@@ -58,4 +58,59 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         XCTAssertThrowsError(try store.loadPairingRecord(deviceUDID: record.deviceUDID))
         XCTAssertThrowsError(try store.loadTrustPin(deviceUDID: record.deviceUDID))
     }
+    func testFailedTrustPinWriteRestoresPreviousCredentialPair() throws {
+        let vault = FailOnceTrustWriteVault()
+        let store = try RemotePairingSharedCredentialStore(vault: vault)
+        let (record, oldPin) = try fixture()
+        try store.stage(pairingRecord: record, trustPin: oldPin)
+
+        let replacementKey = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
+        let replacementFingerprint = try RemotePairingPeerTrustPin.fingerprint(for: replacementKey)
+        let replacementPin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: record.deviceUDID,
+            peerIdentifier: "peer.replacement",
+            publicKey: replacementKey,
+            typedFingerprint: replacementFingerprint
+        )
+        let replacementRecord = PairingRecord(
+            deviceUDID: record.deviceUDID,
+            deviceName: record.deviceName,
+            identityKind: .deviceIdentifier,
+            format: .remotePairing,
+            payload: Data([9, 8, 7])
+        )
+
+        vault.failNextTrustWrite = true
+        XCTAssertThrowsError(
+            try store.stage(pairingRecord: replacementRecord, trustPin: replacementPin)
+        )
+        XCTAssertEqual(try store.loadPairingRecord(deviceUDID: record.deviceUDID), record)
+        XCTAssertEqual(try store.loadTrustPin(deviceUDID: record.deviceUDID), oldPin)
+    }
+
+    private final class FailOnceTrustWriteVault: CredentialVault, @unchecked Sendable {
+        private let backing = InMemoryCredentialVault()
+        var failNextTrustWrite = false
+
+        func store(_ secret: Data, forKey key: String) throws {
+            if failNextTrustWrite && key.hasPrefix("app.kagistore.remote-pairing.peer-trust.") {
+                failNextTrustWrite = false
+                throw VaultError.accessDenied
+            }
+            try backing.store(secret, forKey: key)
+        }
+
+        func read(forKey key: String) throws -> Data {
+            try backing.read(forKey: key)
+        }
+
+        func delete(forKey key: String) throws {
+            try backing.delete(forKey: key)
+        }
+
+        func contains(_ key: String) -> Bool {
+            backing.contains(key)
+        }
+    }
+
 }
