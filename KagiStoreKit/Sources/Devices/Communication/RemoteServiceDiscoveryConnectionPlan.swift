@@ -10,7 +10,7 @@ import Foundation
 /// Opaque proof that a packet route was activated for one expected device.
 /// Its initializer is module-internal so callers cannot mint route authority
 /// from an address, Bonjour result, or imported pairing file.
-public struct RemoteServiceDiscoveryRouteAuthorization: Sendable {
+public struct RemoteServiceDiscoveryRouteAuthorization: Sendable, Equatable {
     public let endpoint: RemoteServiceDiscoveryEndpoint
     public let expectedDeviceUDID: String
     private let lifecycle: RemotePairingAuthenticatedCDTunnelLifecycle
@@ -28,6 +28,15 @@ public struct RemoteServiceDiscoveryRouteAuthorization: Sendable {
     /// A previously minted token is revoked when its owning route is closed.
     public func validate() async throws {
         try await lifecycle.validateRSDRouteAuthorization()
+    }
+
+    public static func == (
+        lhs: RemoteServiceDiscoveryRouteAuthorization,
+        rhs: RemoteServiceDiscoveryRouteAuthorization
+    ) -> Bool {
+        lhs.endpoint == rhs.endpoint
+            && lhs.expectedDeviceUDID == rhs.expectedDeviceUDID
+            && lhs.lifecycle === rhs.lifecycle
     }
 }
 
@@ -81,13 +90,41 @@ public struct RemoteServiceDiscoveryConnectionPlan: Sendable, Equatable {
     public let kind: ConnectionKind
     public let entitlement: String?
     public let serviceVersion: Int?
+    private let routeAuthorization: RemoteServiceDiscoveryRouteAuthorization?
+
+    init(
+        endpoint: RemoteServiceDiscoveryEndpoint,
+        serviceName: String,
+        servicePort: UInt16,
+        kind: ConnectionKind,
+        entitlement: String?,
+        serviceVersion: Int?,
+        routeAuthorization: RemoteServiceDiscoveryRouteAuthorization?
+    ) {
+        self.endpoint = endpoint
+        self.serviceName = serviceName
+        self.servicePort = servicePort
+        self.kind = kind
+        self.entitlement = entitlement
+        self.serviceVersion = serviceVersion
+        self.routeAuthorization = routeAuthorization
+    }
+
+    /// Validates that this service plan belongs to a live authenticated route.
+    public func validateRoute() async throws {
+        guard let routeAuthorization else {
+            throw RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError.packetRouteNotActive
+        }
+        try await routeAuthorization.validate()
+    }
 
     /// Resolves only services explicitly advertised by the authenticated RSD
     /// catalogue. No conventional/default port fallback is permitted.
     public static func resolve(
         endpoint: RemoteServiceDiscoveryEndpoint,
         catalogue: RemoteServiceDiscoveryCatalogue,
-        serviceName: String
+        serviceName: String,
+        routeAuthorization: RemoteServiceDiscoveryRouteAuthorization? = nil
     ) throws -> Self {
         guard !serviceName.isEmpty, serviceName.utf8.count <= 512,
             !serviceName.contains("\0")
@@ -103,7 +140,8 @@ public struct RemoteServiceDiscoveryConnectionPlan: Sendable, Equatable {
             servicePort: service.port,
             kind: service.transport == .remoteXPC ? .remoteXPC : .lockdownCheckin,
             entitlement: service.entitlement,
-            serviceVersion: service.serviceVersion
+            serviceVersion: service.serviceVersion,
+            routeAuthorization: routeAuthorization
         )
     }
 }
