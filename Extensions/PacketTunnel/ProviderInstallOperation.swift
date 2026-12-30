@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 import KagiStoreKit
 
@@ -24,13 +25,40 @@ actor ProviderInstallOperation {
     private var message: String?
     private var progressStage: String?
     private var task: Task<Void, Never>?
+    private let journal: RemotePairingInstallRecoveryJournal?
+
+    init(journal: RemotePairingInstallRecoveryJournal? = RemotePairingInstallRecoveryJournal()) {
+        self.journal = journal
+        if let journal, let entry = try? journal.load() {
+            operationID = entry.operationID
+            state = ["installing", "cancelling"].contains(entry.state)
+                ? "interrupted" : entry.state
+            progressFraction = entry.progressFraction
+            progressStage = entry.progressStage
+            message = entry.message
+            if state == "interrupted" {
+                var interrupted = entry
+                interrupted.state = "interrupted"
+                interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
+                self.message = interrupted.message
+                try? journal.save(interrupted)
+            }
+        }
+    }
 
     func start(
         id: UUID,
         session: RemoteServiceDiscoveryDeviceSession,
         packageURL: URL
-    ) -> Bool {
+    ) throws -> Bool {
         guard state != "installing", state != "cancelling" else { return false }
+        guard let journal else { throw ProviderError.recoveryJournalUnavailable }
+        var entry = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: id,
+            deviceUDID: session.deviceUDID,
+            stagedFileName: packageURL.lastPathComponent,
+            artifactSHA256: try Self.digest(of: packageURL))
+        try journal.save(entry)
         operationID = id
         state = "installing"
         progressFraction = 0
@@ -103,6 +131,7 @@ actor ProviderInstallOperation {
         guard operationID == id, state == "installing" else { return }
         progressStage = String(stage.prefix(80))
         progressFraction = max(progressFraction ?? 0, min(max(fraction, 0), 1))
+        persist(state: state, message: message)
     }
 
     private func finish(id: UUID, state: String, message: String?) {
@@ -111,5 +140,28 @@ actor ProviderInstallOperation {
         self.message = message
         if state == "installed" { progressFraction = 1 }
         task = nil
+        persist(state: state, message: message)
+    }
+
+    private func persist(state: String, message: String?) {
+        guard let journal, let currentID = operationID,
+            let existing = try? journal.load(), var entry = existing,
+            entry.operationID == currentID
+        else { return }
+        entry.state = state
+        entry.progressFraction = progressFraction ?? entry.progressFraction
+        entry.progressStage = progressStage ?? entry.progressStage
+        entry.message = message
+        try? journal.save(entry)
+    }
+
+    private static func digest(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
+            hasher.update(data: data)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
