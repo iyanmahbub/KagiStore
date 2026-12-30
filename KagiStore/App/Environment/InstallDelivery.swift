@@ -116,6 +116,7 @@ enum EnvironmentDelivery {
             let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
             try await controller.installPackage(
                 at: url, operationID: operationID,
+                bundleIdentifier: request.expectedBundleIdentifier,
                 expectedSHA256: expectedDigest
             ) { fraction, stage in
                 progress(fraction, stage)
