@@ -420,3 +420,12 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 ## Latest source-level hardening
 
 The newest implementation updates are summarized here; earlier dated follow-up entries below preserve the historical progression and should not be read as the current blocker list. Cancellation now leaves the Packet Tunnel connected when the provider confirms a terminal operation state, and falls back to provider shutdown only when safe cancellation cannot be verified. Provider recovery-journal write/identity failures disable further installs instead of being silently ignored. Provider shutdown is scoped to the exact KagiStore extension bundle identifier. These changes are source-authored and still require the build, XCTest and device release gates above.
+
+## Provider IPC and device-switch lifecycle hardening
+
+- Provider install-status and cancellation responses now distinguish a successful IPC lookup from the outcome of InstallationProxy. A known operation in an installed, failed, cancelled, or interrupted state is a valid status response; only an unknown operation ID is a lookup failure.
+- Cancellation responses include the bounded provider message and progress metadata. Unknown operation IDs are no longer acknowledged as accepted cancellation requests.
+- Before replacing the extension-shared pairing credential, the host now checks the exact embedded provider configuration. A live session for the same UDID is reused only after authenticated provider status confirms it; a different or transitional session is stopped before the shared credential slot is restaged.
+- These changes reduce the risk of overwriting credentials while a previous device session is still active and make provider IPC status semantics unambiguous.
+
+**Validation boundary:** regression tests were added for known terminal status outcomes. XCTest, Xcode build, CI, and physical-device validation were not run.
