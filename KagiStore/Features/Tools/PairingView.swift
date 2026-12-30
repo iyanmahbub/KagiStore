@@ -558,6 +558,7 @@ private struct PairingDetailSheet: View {
     @State private var isRefreshingApps = false
     @State private var installedApps: [DeviceAppRecord] = []
     @State private var listingStatus: String?
+    @State private var pendingUninstallBundleID: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -627,6 +628,11 @@ private struct PairingDetailSheet: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .contextMenu {
+                                Button("Uninstall", role: .destructive) {
+                                    pendingUninstallBundleID = app.bundleIdentifier
+                                }
+                            }
                         }
                         Button {
                             showIPAImporter = true
@@ -673,6 +679,23 @@ private struct PairingDetailSheet: View {
             loadTrustPin()
             await refreshProviderStatus()
         }
+        .confirmationDialog(
+            "Uninstall this app from the device?",
+            isPresented: Binding(
+                get: { pendingUninstallBundleID != nil },
+                set: { if !$0 { pendingUninstallBundleID = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Uninstall", role: .destructive) {
+                guard let identifier = pendingUninstallBundleID else { return }
+                pendingUninstallBundleID = nil
+                Task { await uninstallApp(bundleIdentifier: identifier) }
+            }
+            Button("Cancel", role: .cancel) { pendingUninstallBundleID = nil }
+        } message: {
+            Text(pendingUninstallBundleID ?? "The selected application will be removed.")
+        }
         .fileImporter(
             isPresented: $showIPAImporter,
             allowedContentTypes: [.data],
@@ -714,6 +737,19 @@ private struct PairingDetailSheet: View {
         case .unavailable(let reason, _, _):
             installedApps = []
             listingStatus = reason.explanation
+        }
+    }
+
+    @MainActor
+    private func uninstallApp(bundleIdentifier: String) async {
+        do {
+            try await RemotePairingPacketTunnelController().uninstallApplication(
+                bundleIdentifier: bundleIdentifier
+            )
+            installedApps.removeAll { $0.bundleIdentifier == bundleIdentifier }
+            listingStatus = "Uninstalled \(bundleIdentifier) from the device."
+        } catch {
+            listingStatus = "Uninstall failed: \(error.localizedDescription)"
         }
     }
 
