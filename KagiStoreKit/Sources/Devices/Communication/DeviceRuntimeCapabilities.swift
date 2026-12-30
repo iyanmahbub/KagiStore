@@ -37,7 +37,7 @@ public enum DirectDeviceInstallAvailability: Sendable, Equatable {
         case .requiresIOSPlatform:
             return "Direct device delivery is available only on iOS."
         case .transportNotConfigured:
-            return "This build has no authenticated device-session transport. Importing a pairing record or finding a Bonjour service does not connect or authorize the device. Use OTA handoff or IPA export instead."
+            return "This build has no embedded Packet Tunnel Provider extension. Importing a pairing record or finding a Bonjour service does not connect or authorize the device. Use OTA handoff or IPA export instead."
         case .sessionNotAuthenticated:
             return "The device identity and session have not been authenticated. No direct device operation can start."
         case .installCapabilityNotNegotiated:
@@ -202,7 +202,7 @@ public struct DeviceCapabilityAssessment: Sendable, Equatable {
         } else if !runtime.supportsCoreDeviceFallbacks {
             installation = .unsupported("Direct device operations require a supported iOS runtime.")
         } else if !evidence.transportConfigured {
-            installation = .unavailable("No authenticated Apple-device installation transport is configured. Use OTA handoff or signed export.")
+            installation = .unavailable("No Packet Tunnel Provider extension is embedded. Use OTA handoff or signed export.")
         } else if !evidence.endpointDiscovered {
             installation = .unavailable("Select a device endpoint before attempting a connection.")
         } else if !evidence.pairingRecordAvailable {
