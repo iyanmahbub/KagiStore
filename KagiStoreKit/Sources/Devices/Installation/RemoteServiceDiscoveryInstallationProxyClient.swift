@@ -58,7 +58,8 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             "ClientOptions": [
                 "ReturnAttributes": [
                     "CFBundleIdentifier", "CFBundleDisplayName",
-                    "ApplicationType", "Path", "Version"
+                    "ApplicationType", "Path", "CFBundleVersion",
+                    "CFBundleShortVersionString", "StaticDiskUsage", "DynamicDiskUsage"
                 ]
             ]
         ]
