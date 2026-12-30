@@ -188,6 +188,33 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("The device install outcome is unknown", provider)
         self.assertIn("case .outcomeUnknown = installError", client)
 
+    def test_misagent_profile_management_is_wired_through_provider_and_ui(self):
+        message = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Communication/RemotePairingProviderMessage.swift"
+        ).read_text(encoding="utf-8")
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        controller = (
+            ROOT / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        ui = (ROOT / "KagiStore/Features/Tools/PairingView.swift").read_text(encoding="utf-8")
+        self.assertIn("case listProvisioningProfiles", message)
+        self.assertIn("case installProvisioningProfile", message)
+        self.assertIn("case removeProvisioningProfile", message)
+        self.assertIn("RemotePairingProvisioningProfileSummary.maximumIPCCount", provider)
+        self.assertIn("profile.signatureVerified, profile.isValid()", provider)
+        self.assertIn("session.provisioningProfiles()", provider)
+        self.assertIn("session.installProvisioningProfile(profile.rawData)", provider)
+        self.assertIn("session.removeProvisioningProfile(identifier: identifier)", provider)
+        self.assertIn("func provisioningProfiles(", controller)
+        self.assertIn("func installProvisioningProfile(", controller)
+        self.assertIn("func removeProvisioningProfile(", controller)
+        self.assertIn("Install Apple-issued profile…", ui)
+        self.assertIn("Remove this provisioning profile?", ui)
+        self.assertIn("This manages profiles already issued by Apple", ui)
+
     def test_provider_reconnect_attempts_terminal_remote_staging_cleanup(self):
         provider = (
             ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
