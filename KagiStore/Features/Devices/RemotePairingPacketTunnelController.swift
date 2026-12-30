@@ -11,10 +11,27 @@ import KagiStoreKit
 
 @MainActor
 final class RemotePairingPacketTunnelController {
+    private final class MessageContinuation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<RemotePairingProviderResponse, Error>?
+
+        init(_ continuation: CheckedContinuation<RemotePairingProviderResponse, Error>) {
+            self.continuation = continuation
+        }
+
+        func finish(_ result: Result<RemotePairingProviderResponse, Error>) {
+            let pending = lock.withLock { () -> CheckedContinuation<RemotePairingProviderResponse, Error>? in
+                defer { continuation = nil }
+                return continuation
+            }
+            pending?.resume(with: result)
+        }
+    }
     enum ControllerError: LocalizedError {
         case missingHostBundleIdentifier
         case providerUnavailable
         case connectionTimedOut
+        case providerMessageTimedOut
 
         var errorDescription: String? {
             switch self {
@@ -24,6 +41,8 @@ final class RemotePairingPacketTunnelController {
                 return "The Packet Tunnel Provider configuration could not be loaded."
             case .connectionTimedOut:
                 return "iOS did not report an authenticated Packet Tunnel connection before the timeout."
+            case .providerMessageTimedOut:
+                return "The Packet Tunnel Provider did not answer the control request before the timeout."
             }
         }
     }
@@ -404,6 +423,12 @@ final class RemotePairingPacketTunnelController {
     ) async throws -> RemotePairingProviderResponse {
         let payload = try JSONEncoder().encode(request)
         return try await withCheckedThrowingContinuation { continuation in
+            let gate = MessageContinuation(continuation)
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(
+                deadline: .now() + 20
+            ) {
+                gate.finish(.failure(ControllerError.providerMessageTimedOut))
+            }
             do {
                 try session.sendProviderMessage(payload) { data in
                     guard let data,
@@ -413,13 +438,13 @@ final class RemotePairingPacketTunnelController {
                         response.version == 1,
                         response.requestID == request.requestID
                     else {
-                        continuation.resume(throwing: ControllerError.providerUnavailable)
+                        gate.finish(.failure(ControllerError.providerUnavailable))
                         return
                     }
-                    continuation.resume(returning: response)
+                    gate.finish(.success(response))
                 }
             } catch {
-                continuation.resume(throwing: error)
+                gate.finish(.failure(error))
             }
         }
     }
