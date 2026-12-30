@@ -68,6 +68,12 @@ final class InstallQueueRecoveryConfirmationTests: XCTestCase {
         XCTAssertTrue(confirmed)
         let completedState = await jobStore.state(of: jobID.uuidString)
         XCTAssertEqual(completedState, .completed)
+        let repeatedConfirmation = try await queue.confirmRecoveredDeviceInstall(
+            operationID: jobID,
+            deviceUDID: deviceUDID,
+            bundleIdentifier: bundleIdentifier,
+            version: "1.2")
+        XCTAssertTrue(repeatedConfirmation)
 
         let checkpoints = try await checkpointStore.all()
         let checkpoint = try XCTUnwrap(
