@@ -123,11 +123,19 @@ actor ProviderInstallOperation {
     func cleanupInterruptedStaging(
         using session: RemoteServiceDiscoveryDeviceSession
     ) async -> Bool {
-        guard ["interrupted", "failed", "cancelled", "installed"].contains(state),
-            let journal, let entry = try? journal.load(),
-            entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
-            let remoteStagingPath = entry.remoteStagingPath
-        else { return true }
+        guard let journal else { return true }
+        let loaded: RemotePairingInstallRecoveryJournal.Entry?
+        do {
+            loaded = try journal.load()
+        } catch {
+            return false
+        }
+        guard let entry = loaded, let remoteStagingPath = entry.remoteStagingPath else {
+            return true
+        }
+        guard entry.deviceUDID.caseInsensitiveCompare(session.deviceUDID) == .orderedSame,
+            ["interrupted", "failed", "cancelled", "installed"].contains(state)
+        else { return false }
 
         do {
             try await session.removeStagedPackage(at: remoteStagingPath)
