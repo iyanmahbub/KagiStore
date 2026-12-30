@@ -227,7 +227,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     throw ProviderError.staleStagingCleanupFailed
                 }
                 guard try await installOperation.start(
-                    id: operationID, session: session, packageURL: fileURL)
+                    id: operationID, session: session, packageURL: fileURL,
+                    bundleIdentifier: request.bundleIdentifier)
                 else { throw ProviderError.duplicateStart }
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
