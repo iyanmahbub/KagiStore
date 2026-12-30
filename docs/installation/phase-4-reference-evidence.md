@@ -129,3 +129,14 @@ These references establish protocol observations, not Apple-supported public API
 - Added regression tests for HPACK encode/decode round-trip, large header-block continuation splitting, invalid stream identifiers, pseudo-header ordering, and forbidden headers.
 
 This is request framing only. It does not select or invent an RSD service path, open a socket-backed HTTP/2 session, implement a device service request, or prove AFC/InstallationProxy/Misagent interoperability. The implementation has not been run through XCTest or a device.
+
+
+## HTTP/2 DATA delivery into stream consumers
+
+- The connection machine now retains validated DATA payloads instead of discarding them after flow-control accounting.
+- DATA padding is stripped before payload delivery, while the complete padded frame payload is still charged against HTTP/2 receive windows.
+- Queue limits cap both pending frame count and aggregate retained bytes. Callers drain frames through a typed accessor and feed the payload into the per-stream RemoteXPC message decoder or bounded response-body collector.
+- RST_STREAM now discards queued DATA and header blocks for the reset stream, releases queue accounting, and clears an unfinished CONTINUATION block for that stream.
+- Updated regression coverage verifies response-HEADERS-before-DATA ordering, payload delivery, padding removal, and reset cleanup.
+
+This completes the in-memory HTTP/2 DATA handoff layer only. It is not a socket-backed HTTP/2 client, does not open RSD services, and does not implement AFC/InstallationProxy/Misagent wire operations.
