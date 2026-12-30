@@ -208,6 +208,12 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("session.provisioningProfiles()", provider)
         self.assertIn("session.installProvisioningProfile(profile.rawData)", provider)
         self.assertIn("session.removeProvisioningProfile(identifier: identifier)", provider)
+        misagent = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Installation/RemoteServiceDiscoveryMisagentClient.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("maximumTotalReturnedProfileByteCount", misagent)
+        self.assertIn("addingReportingOverflow(profile.count)", misagent)
         self.assertIn("func provisioningProfiles(", controller)
         self.assertIn("func installProvisioningProfile(", controller)
         self.assertIn("func removeProvisioningProfile(", controller)
