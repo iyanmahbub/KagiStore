@@ -393,3 +393,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - AFC removal now treats the protocol's `AFC_E_OBJECT_NOT_FOUND` status (8) as an idempotent cleanup success. This prevents a failed transfer that never created the remote file from leaving a stale journal path that would block every future install. Unexpected AFC statuses remain hard failures.
 
 - Manual installation from Pairing Details now exposes an explicit Cancel action. It cancels the host task, sends the correlated provider cancellation request, waits for provider shutdown, and only then removes the shared staged IPA.
+
+- If a journaled orphan belongs to a different UDID, the provider refuses to overwrite that single-entry recovery record or install on another target until the original device is reconnected and its staging file can be removed. This is intentionally fail-closed; per-device multi-entry recovery history is not yet implemented.
