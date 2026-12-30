@@ -439,7 +439,10 @@ final class RemotePairingPacketTunnelController {
                         response.version == 1,
                         response.requestID == request.requestID
                     else {
-                        gate.finish(.failure(ControllerError.providerUnavailable))
+                        gate.finish(.failure(NSError(
+                            domain: "KagiStore.RemotePairingProvider",
+                            code: 21,
+                            userInfo: [NSLocalizedDescriptionKey: "The provider returned an invalid or mismatched control response."])))
                         return
                     }
                     gate.finish(.success(response))
