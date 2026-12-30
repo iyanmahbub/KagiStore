@@ -12,8 +12,8 @@ import Foundation
 /// Every consumer receives the same `DeviceListingApply` and the same snapshot,
 /// so the Library and the installation queue can never reconcile two different
 /// pages. The service performs no protocol work of its own: it asks the
-/// `DeviceLink` it was given, which fails closed until a real authenticated
-/// transport exists.
+/// `DeviceLink` it was given and accepts only a page tied to the authenticated
+/// session's device identity.
 /// One refresh: the listing that was retrieved, what applying it did, and the
 /// snapshot every consumer now shares.
 public struct DeviceListingRefresh: Sendable, Equatable {
