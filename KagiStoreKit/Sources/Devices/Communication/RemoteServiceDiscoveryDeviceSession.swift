@@ -40,6 +40,24 @@ public actor RemoteServiceDiscoveryDeviceSession {
     }
 
 
+    /// Reports only services actually advertised by this authenticated RSD
+    /// catalogue. Installation requires both InstallationProxy and AFC staging.
+    public func negotiatedCapabilities() async -> DeviceLinkCapabilities {
+        guard (try? await session.validateRoute()) != nil else { return [] }
+        let hasInstallationProxy = (try? session.connectionPlan(
+            for: RemoteServiceDiscoveryInstallationProxyClient.serviceName)) != nil
+        let hasAFC = (try? session.connectionPlan(
+            for: "com.apple.afc.shim.remote")) != nil
+        var result: DeviceLinkCapabilities = []
+        if hasInstallationProxy {
+            result.formUnion([.listInstalledApps, .removeApplication])
+        }
+        if hasInstallationProxy && hasAFC {
+            result.formUnion([.installPackage, .cancelInstall, .fileTransfer])
+        }
+        return result
+    }
+
     /// Lists apps only after a complete InstallationProxy Browse response.
     /// A transport error is thrown; it is never converted into an empty list.
     public func installedApps() async throws -> DeviceAppListing {
