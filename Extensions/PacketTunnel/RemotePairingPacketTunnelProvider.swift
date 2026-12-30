@@ -298,6 +298,9 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 )
             case .listProvisioningProfiles:
                 let payloads = try await session.provisioningProfiles()
+                guard payloads.count <= RemotePairingProvisioningProfileSummary.maximumIPCCount else {
+                    throw ProviderError.invalidConfiguration
+                }
                 let profiles = try payloads.map { payload -> RemotePairingProvisioningProfileSummary in
                     let profile = try ProvisioningProfile.parse(payload)
                     return RemotePairingProvisioningProfileSummary(
