@@ -62,13 +62,17 @@ public actor RemotePairingQUICPacketRoute: RemotePairingCDTunnelPacketRoute {
             transportProtocolType: .quic
         )
         do {
-            try await withCheckedThrowingContinuation { continuation in
-                negotiator.start(
-                    after: pairVerifySession,
-                    timeout: listenerTimeout
-                ) { result in
-                    continuation.resume(with: result)
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    negotiator.start(
+                        after: pairVerifySession,
+                        timeout: listenerTimeout
+                    ) { result in
+                        continuation.resume(with: result)
+                    }
                 }
+            } onCancel: {
+                negotiator.cancel()
             }
             guard let response = negotiator.listenerResponse else {
                 throw RouteError.missingListenerResponse
