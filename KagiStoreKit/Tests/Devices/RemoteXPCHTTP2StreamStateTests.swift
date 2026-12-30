@@ -22,6 +22,12 @@ final class RemoteXPCHTTP2StreamStateTests: XCTestCase {
         XCTAssertEqual(state.state(for: 1), .closed)
     }
 
+    func testResponseDataBeforeHeadersIsRejected() throws {
+        var state = RemoteXPCHTTP2StreamState()
+        try state.sendInitialHeaders(on: 1, endStream: false)
+        XCTAssertThrowsError(try state.receiveData(on: 1, endStream: false))
+    }
+
     func testRequestHalfCloseCanReceiveResponseData() throws {
         var state = RemoteXPCHTTP2StreamState()
         try state.sendInitialHeaders(on: 1, endStream: true)
