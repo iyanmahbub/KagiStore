@@ -83,17 +83,33 @@ public actor RemoteServiceDiscoveryDeviceSession {
     @discardableResult
     public func installPackage(
         at url: URL,
-        progress: (@Sendable (RemoteServiceDiscoveryInstallationProxyClient.Progress) -> Void)? = nil
+        progress: (@Sendable (RemoteServiceDiscoveryInstallationProxyClient.Progress) -> Void)? = nil,
+        stagingPath: (@Sendable (String) async -> Void)? = nil
     ) async throws -> RemoteServiceDiscoveryInstallationProxyClient.InstallResult {
         try await session.validateRoute()
         let result = try await RemoteServiceDiscoveryInstallationProxyClient.install(
             packageURL: url,
             using: session,
             escrowBag: escrowBag,
-            progress: progress
+            progress: progress,
+            stagingPath: stagingPath
         )
         try await session.validateRoute()
         return result
+    }
+
+    /// Removes only KagiStore-generated UUID staging files recorded by
+    /// the durable interrupted-install journal.
+    public func removeStagedPackage(at remotePath: String) async throws {
+        let prefix = "/PublicStaging/KagiStore-"
+        guard remotePath.hasPrefix(prefix), remotePath.hasSuffix(".ipa"),
+            UUID(uuidString: String(remotePath.dropFirst(prefix.count).dropLast(4))) != nil
+        else { throw RemoteServiceDiscoveryAFCUploadClient.UploadError.invalidRemotePath }
+        try await session.validateRoute()
+        let plan = try session.connectionPlan(for: "com.apple.afc.shim.remote")
+        try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
+            at: remotePath, using: plan, escrowBag: escrowBag)
+        try await session.validateRoute()
     }
 
     public func uninstall(bundleIdentifier: String) async throws {
