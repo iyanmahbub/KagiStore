@@ -101,10 +101,9 @@ public actor RemoteServiceDiscoveryDeviceSession {
     /// Removes only KagiStore-generated UUID staging files recorded by
     /// the durable interrupted-install journal.
     public func removeStagedPackage(at remotePath: String) async throws {
-        let prefix = "/PublicStaging/KagiStore-"
-        guard remotePath.hasPrefix(prefix), remotePath.hasSuffix(".ipa"),
-            UUID(uuidString: String(remotePath.dropFirst(prefix.count).dropLast(4))) != nil
-        else { throw RemoteServiceDiscoveryAFCUploadClient.UploadError.invalidRemotePath }
+        guard RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(remotePath) else {
+            throw RemoteServiceDiscoveryAFCUploadClient.UploadError.invalidRemotePath
+        }
         try await session.validateRoute()
         let plan = try session.connectionPlan(for: "com.apple.afc.shim.remote")
         try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
