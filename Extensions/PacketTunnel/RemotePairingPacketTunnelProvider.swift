@@ -12,7 +12,16 @@ import KagiStoreKit
 
 /// Owns NEPacketTunnelFlow and performs the authenticated RemotePairing →
 /// CDTunnel → QUIC → RSD bootstrap inside the extension process.
-final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
+final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecked Sendable {
+    private final class StartCompletionBox: @unchecked Sendable {
+        let handler: (Error?) -> Void
+        init(_ handler: @escaping (Error?) -> Void) { self.handler = handler }
+    }
+
+    private final class MessageCompletionBox: @unchecked Sendable {
+        let handler: (Data?) -> Void
+        init(_ handler: @escaping (Data?) -> Void) { self.handler = handler }
+    }
     private enum ConfigurationKey {
         static let deviceUDID = "deviceUDID"
         static let serviceName = "serviceName"
@@ -56,9 +65,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         startInProgress = true
-        let task = Task { [weak self] in
+        let completion = StartCompletionBox(completionHandler)
+        let task = Task { [weak self, completion] in
             guard let self else {
-                completionHandler(CancellationError())
+                completion.handler(CancellationError())
                 return
             }
             do {
@@ -67,26 +77,25 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
                     await session.close()
                     throw CancellationError()
                 }
-                stateLock.lock()
-                let stillStarting = startInProgress
-                if stillStarting {
+                let stillStarting = stateLock.withLock { () -> Bool in
+                    guard startInProgress else { return false }
                     activeSession = session
                     startInProgress = false
                     startTask = nil
+                    return true
                 }
-                stateLock.unlock()
                 guard stillStarting else {
                     await session.close()
-                    completionHandler(CancellationError())
+                    completion.handler(CancellationError())
                     return
                 }
-                completionHandler(nil)
+                completion.handler(nil)
             } catch {
-                stateLock.lock()
-                startInProgress = false
-                startTask = nil
-                stateLock.unlock()
-                completionHandler(error)
+                stateLock.withLock {
+                    startInProgress = false
+                    startTask = nil
+                }
+                completion.handler(error)
             }
         }
         startTask = task
@@ -124,23 +133,23 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
             completionHandler?(nil)
             return
         }
-        Task { [weak self] in
+        let completion = MessageCompletionBox(completionHandler ?? { _ in })
+        Task { [weak self, completion] in
             guard let self else {
-                completionHandler?(nil)
+                completion.handler(nil)
                 return
             }
             let response = await process(request)
-            completionHandler?(try? JSONEncoder().encode(response))
+            completion.handler(try? JSONEncoder().encode(response))
         }
     }
 
     private func process(
         _ request: RemotePairingProviderRequest
     ) async -> RemotePairingProviderResponse {
-        stateLock.lock()
-        let session = activeSession
-        let starting = startInProgress
-        stateLock.unlock()
+        let (session, starting) = stateLock.withLock {
+            (activeSession, startInProgress)
+        }
 
         guard let session else {
             return RemotePairingProviderResponse(
