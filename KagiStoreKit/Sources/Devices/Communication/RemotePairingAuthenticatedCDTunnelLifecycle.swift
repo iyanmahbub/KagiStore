@@ -134,10 +134,12 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
                     throw LifecycleError.tunnelDidNotBecomeReady
                 }
                 storedState = .negotiatingCDTunnel
-                return try await cdtunnelSession.establish(
+                let negotiated = try await cdtunnelSession.establish(
                     mtu: mtu,
                     timeout: cdtunnelTimeout
                 )
+                try Task.checkCancellation()
+                return negotiated
             } onCancel: {
                 Task { await self.cancel() }
             }
