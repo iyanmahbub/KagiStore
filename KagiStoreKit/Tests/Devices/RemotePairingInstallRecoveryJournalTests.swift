@@ -20,11 +20,15 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             stagedFileName: fileName,
             artifactSHA256: String(repeating: "a", count: 64),
             progressFraction: 0.45,
-            progressStage: "Uploading package"
+            progressStage: "Uploading package",
+            remoteStagingPath: "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
         )
 
         try journal.save(entry)
         XCTAssertEqual(try journal.load(), entry)
+        XCTAssertEqual(
+            try journal.load()?.remoteStagingPath,
+            entry.remoteStagingPath)
 
         try journal.clear(operationID: UUID())
         XCTAssertEqual(try journal.load(), entry)
@@ -51,6 +55,15 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
             artifactSHA256: String(repeating: "a", count: 64)
         )
         XCTAssertThrowsError(try journal.save(unsafeName))
+
+        let unsafeRemotePath = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: operationID,
+            deviceUDID: "device-123",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "a", count: 64),
+            remoteStagingPath: "/PublicStaging/../private.ipa"
+        )
+        XCTAssertThrowsError(try journal.save(unsafeRemotePath))
 
         let invalidDigest = RemotePairingInstallRecoveryJournal.Entry(
             operationID: operationID,
