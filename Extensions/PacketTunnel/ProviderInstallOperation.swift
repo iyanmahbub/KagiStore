@@ -11,6 +11,10 @@ import KagiStoreKit
 /// Serializes one provider-side InstallationProxy operation and exposes only
 /// bounded progress/status metadata to the containing app.
 actor ProviderInstallOperation {
+    private enum OperationError: Error {
+        case recoveryJournalUnavailable
+    }
+
     struct Snapshot: Sendable {
         let operationID: UUID?
         let state: String
@@ -52,7 +56,7 @@ actor ProviderInstallOperation {
         packageURL: URL
     ) throws -> Bool {
         guard state != "installing", state != "cancelling" else { return false }
-        guard let journal else { throw ProviderError.recoveryJournalUnavailable }
+        guard let journal else { throw OperationError.recoveryJournalUnavailable }
         let entry = RemotePairingInstallRecoveryJournal.Entry(
             operationID: id,
             deviceUDID: session.deviceUDID,
