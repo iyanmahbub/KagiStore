@@ -150,6 +150,13 @@ public actor RemoteServiceDiscoveryDeviceSession {
         session.close()
     }
 
+    /// Performs complete provider teardown: close the RSD control stream,
+    /// then revoke the authenticated CDTunnel/QUIC route and packet interface.
+    public func closeAndRevokeRoute() async {
+        session.close()
+        await session.closeAuthenticatedRoute()
+    }
+
     /// Pure browse-result normalization. Unknown fields are ignored; malformed
     /// identity rows are rejected rather than displayed as anonymous apps.
     static func mapBrowseResults(_ entries: [[String: Any]]) throws -> [DeviceAppRecord] {
