@@ -55,11 +55,17 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     public private(set) var streams = RemoteXPCHTTP2StreamState()
     public private(set) var pendingSettingsAcknowledgements = 0
     public private(set) var pendingPingAcknowledgements: [Data] = []
+    public private(set) var pendingPingReplies: [Data] = []
+    public private(set) var pendingSettingsReplies = 0
     public private(set) var lastPeerStreamIdentifier: UInt32 = 0
     public private(set) var pendingHeaderBlockStreamIdentifier: UInt32?
     public private(set) var completedHeaderBlocks: [RemoteXPCHTTP2HeaderBlock] = []
 
-    public init() {}
+    public init(localInitialStreamWindow: UInt32 = 1_048_576) {
+        precondition(localInitialStreamWindow <= 0x7fff_ffff)
+        self.flowControl = RemoteXPCHTTP2FlowControl(
+            localInitialStreamWindow: Int64(localInitialStreamWindow))
+    }
 
     /// A completed HPACK fragment block, still encoded and ready for a dedicated
     /// HPACK decoder. END_STREAM is carried separately from the header bytes.
@@ -126,6 +132,20 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
     }
 
     /// Records an outstanding PING opaque payload before sending the PING.
+    public mutating func takeSettingsAcknowledgement() -> RemoteXPCHTTP2Frame? {
+        guard pendingSettingsReplies > 0 else { return nil }
+        pendingSettingsReplies -= 1
+        return RemoteXPCHTTP2Frame(
+            type: Self.settingsFrameType, flags: 0x1, streamIdentifier: 0, payload: Data())
+    }
+
+    public mutating func takePingAcknowledgement() -> RemoteXPCHTTP2Frame? {
+        guard !pendingPingReplies.isEmpty else { return nil }
+        let payload = pendingPingReplies.removeFirst()
+        return RemoteXPCHTTP2Frame(
+            type: Self.pingFrameType, flags: 0x1, streamIdentifier: 0, payload: payload)
+    }
+
     public mutating func notePingSent(_ opaqueData: Data) throws {
         guard state == .active, opaqueData.count == 8 else {
             throw ConnectionError.malformedPing
@@ -189,6 +209,8 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
             return
         }
         try flowControl.applyPeerSettings(decoded)
+        guard pendingSettingsReplies < 16 else { throw ConnectionError.invalidState }
+        pendingSettingsReplies += 1
         if let maximum = decoded.maximumConcurrentStreams {
             streams.applyPeerMaximumConcurrentStreams(maximum)
         }
@@ -209,6 +231,11 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
                 throw ConnectionError.malformedPing
             }
             pendingPingAcknowledgements.remove(at: index)
+        } else {
+            guard pendingPingReplies.count < 16 else {
+                throw ConnectionError.invalidState
+            }
+            pendingPingReplies.append(frame.payload)
         }
     }
 
@@ -244,6 +271,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
             throw ConnectionError.malformedReset
         }
         try streams.reset(frame.streamIdentifier)
+        try flowControl.closeStream(frame.streamIdentifier)
     }
 
     private func receivePriority(_ frame: RemoteXPCHTTP2Frame) throws {
