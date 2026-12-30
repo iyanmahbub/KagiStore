@@ -164,9 +164,12 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         do {
             try await route.activate(using: storedInfo)
             let routeIsActive = await route.isActive()
-            guard storedState == .activatingPacketRoute, routeIsActive else {
+            guard storedState == .activatingPacketRoute else {
                 await route.close()
                 throw LifecycleError.cancelled
+            }
+            guard routeIsActive else {
+                throw LifecycleError.packetRouteNotActive
             }
             storedState = .ready
         } catch {
