@@ -236,3 +236,13 @@ Protocol evidence: [pymobiledevice3 InstallationProxy service](https://github.co
 - Added tests for the full fake-transport stage order, negotiated endpoint, invalid timeout rejection, malformed CDTunnel response cleanup, and cancellation.
 
 **Strict boundary:** the lifecycle ends at `readyForPacketRoute`. It does not claim that an IPv6 packet route has been installed, that QUIC DATAGRAM is connected to this TLS stream, or that RSD is reachable. The repository still lacks a verified packet-carrier/Packet Tunnel Provider integration; callers must not open RSD or grant installation capabilities based solely on this state. XCTest has been authored but not run in this environment.
+
+
+## Packet-route activation gate and NetworkExtension buffer hardening
+
+- Added a RemotePairingCDTunnelPacketRoute activation contract. The packet bridge conforms only when its configured MTU fits inside the authenticated CDTunnel-negotiated MTU; its injected carrier must preserve complete packet boundaries.
+- The authenticated lifecycle now distinguishes readyForPacketRoute, activatingPacketRoute, and ready. It will not expose an RSD endpoint until the route's activation callback succeeds. Activation failure closes the route and authenticated tunnel, clears negotiated state, and leaves the session failed.
+- Cancellation closes an active packet route as well as the CDTunnel/TLS control lifecycle. Added regression cases for pre-activation RSD refusal, successful route promotion, route failure, and cancellation cleanup.
+- The NetworkExtension packet-flow adapter now caps queued input at 64 IPv6 packets and 1 MiB, uses overflow-checked byte accounting, and fails closed instead of allowing an unbounded packet queue.
+
+**Still not a production packet route:** the repository has no Packet Tunnel Provider extension target or confirmed packet-tunnel-provider entitlement, and the injected datagram carrier is not yet a protocol-verified CDTunnel packet carrier. The new activation contract prevents false readiness; it does not manufacture a carrier or bypass Apple's entitlement requirements. A free Apple Developer Program account must not be assumed to support this capability. No device route, RSD reachability, or direct install is claimed.
