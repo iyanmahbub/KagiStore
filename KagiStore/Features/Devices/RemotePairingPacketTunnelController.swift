@@ -32,6 +32,7 @@ final class RemotePairingPacketTunnelController {
         case missingHostBundleIdentifier
         case providerUnavailable
         case connectionTimedOut
+        case deviceMismatch
 
         var errorDescription: String? {
             switch self {
@@ -41,6 +42,8 @@ final class RemotePairingPacketTunnelController {
                 return "The Packet Tunnel Provider configuration could not be loaded."
             case .connectionTimedOut:
                 return "iOS did not report an authenticated Packet Tunnel connection before the timeout."
+            case .deviceMismatch:
+                return "The active Packet Tunnel belongs to a different device; the requested operation was not sent."
             }
         }
     }
@@ -598,7 +601,7 @@ final class RemotePairingPacketTunnelController {
         guard let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
             .providerConfiguration?["deviceUDID"] as? String,
             configuredUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
-        else { throw ControllerError.providerUnavailable }
+        else { throw ControllerError.deviceMismatch }
         return manager
     }
 
@@ -702,7 +705,7 @@ final class RemotePairingPacketTunnelController {
             let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerConfiguration?["deviceUDID"] as? String
             guard configuredUDID?.caseInsensitiveCompare(deviceUDID) == .orderedSame else {
-                return
+                throw ControllerError.deviceMismatch
             }
         }
         manager.connection.stopVPNTunnel()
