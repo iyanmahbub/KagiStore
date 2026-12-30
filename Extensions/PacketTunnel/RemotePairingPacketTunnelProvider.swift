@@ -122,7 +122,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         pendingStart?.cancel()
         let completion = StopCompletionBox(completionHandler)
         Task { [completion, installOperation] in
-            await installOperation.cancelCurrent()
+            await installOperation.cancelCurrentAndWait()
             await session?.close()
             completion.handler()
         }
