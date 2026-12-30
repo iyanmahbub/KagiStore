@@ -118,4 +118,16 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
             XCTAssertEqual($0 as? RemoteServiceDiscoveryCatalogue.CatalogueError, .unsupportedMessagingProtocolVersion)
         }
     }
+    func testRejectsServiceNamesContainingNullBytes() {
+        let invalidServices = #"{ "bad\\u0000name": { "Port": 1234 } }"#
+        XCTAssertThrowsError(
+            try RemoteServiceDiscoveryCatalogue.decodeHandshakePayload(payload(invalidServices))
+        ) {
+            XCTAssertEqual(
+                $0 as? RemoteServiceDiscoveryCatalogue.CatalogueError,
+                .invalidServiceName
+            )
+        }
+    }
+
 }
