@@ -33,7 +33,7 @@ final class DebPackageMetadataTests: XCTestCase {
     }
 
     func testRejectsMalformedControlAndDependencyExpressions() {
-        XCTAssertThrowsError(try DebPackageMetadata.parse("Package: no-version"))
+        XCTAssertThrowsError(try DebPackageMetadata.parse(control: "Package: no-version"))
         XCTAssertThrowsError(try DebPackageMetadata.parse(control: """
             Package: tweak
             Version: 1
