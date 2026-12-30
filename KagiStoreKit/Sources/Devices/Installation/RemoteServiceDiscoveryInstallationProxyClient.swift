@@ -31,6 +31,9 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         case invalidPackage
         case invalidBundleIdentifier
         case deviceRejected(String)
+        /// InstallationProxy may still be running after its command was sent,
+        /// but the control channel ended before a terminal response arrived.
+        case outcomeUnknown(String)
         case malformedProgress
         case completionNotReported
         case tooManyProgressResponses
@@ -59,6 +62,13 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         {
             return false
         }
+        return true
+    }
+
+    static func outcomeIsUnknown(_ error: Error) -> Bool {
+        guard let installError = error as? InstallError,
+            case .outcomeUnknown = installError
+        else { return false }
         return true
     }
 
@@ -257,6 +267,14 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
                 taskIsCancelled: Task.isCancelled,
                 installCommandWasSent: installCommandWasSent)
             {
+                // Once Install may have reached the device, a lost response is
+                // not a normal failure: InstallationProxy may still be using
+                // the staged IPA. Preserve that uncertainty across the provider
+                // boundary so recovery cannot delete the file or permit retry.
+                if installCommandWasSent && !(error is CancellationError) {
+                    throw InstallError.outcomeUnknown(
+                        String(error.localizedDescription.prefix(512)))
+                }
                 throw error
             }
             do {
