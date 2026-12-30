@@ -385,3 +385,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - The concrete `PacketTunnelDeviceLink.connect(pairing:)` now consumes only a saved RemotePairing device-identifier record, loads its user-confirmed Ed25519 trust pin, performs fresh Bonjour locator discovery, rejects zero/multiple same-name candidates, reuses a matching authenticated session, and stops a different active target before reconnecting. `AppEnvironment` injects its existing Keychain credential vault; the link no longer exposes a permanently unsupported connect method.
 
 - Direct Install Queue delivery now computes the signed IPA digest before staging, requires the App Group copy to match that digest, and re-hashes the source after InstallationProxy completion. A changed source file cannot produce a device-installed receipt.
+
+- A missing App Group journal can be created for a first install; an unreadable, malformed or oversized existing journal now blocks new provider installs instead of being overwritten. This preserves unknown recovery state and prevents losing the only record of an orphaned device staging file.
