@@ -286,7 +286,7 @@ final class AppEnvironment: ObservableObject {
         // The provider-backed link reads only authenticated session state. It
         // remains disconnected until Device Center completes peer verification
         // and the Packet Tunnel Provider reports a live RSD session.
-        self.deviceListingService = DeviceListingService(link: PacketTunnelDeviceLink())
+        self.deviceListingService = DeviceListingService(link: PacketTunnelDeviceLink(vault: credentialVault))
 
         let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
