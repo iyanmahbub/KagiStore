@@ -84,6 +84,12 @@ final class RemotePairingPacketTunnelController {
         guard localPin == trustPin else {
             throw RemotePairingSharedCredentialStore.StoreError.invalidPairingRecord
         }
+        let sharedStore = try RemotePairingSharedCredentialStore()
+        let previousRecord = try? sharedStore.loadPairingRecord(
+            deviceUDID: pairingRecord.deviceUDID)
+        let previousPin = try? sharedStore.loadTrustPin(
+            deviceUDID: pairingRecord.deviceUDID)
+
         let providerID = hostBundleID + providerSuffix
         let existingManagers = try await Self.loadManagers()
         if let existing = existingManagers.first(where: {
@@ -99,10 +105,15 @@ final class RemotePairingPacketTunnelController {
                     let status = try? await Self.send(
                         RemotePairingProviderRequest(operation: .status),
                         through: activeSession),
-                    status.succeeded, status.state == "connected"
+                    status.succeeded, status.state == "connected",
+                    (try? sharedStore.loadPairingRecord(
+                        deviceUDID: pairingRecord.deviceUDID)) == pairingRecord,
+                    (try? sharedStore.loadTrustPin(
+                        deviceUDID: pairingRecord.deviceUDID)) == trustPin
                 {
-                    // Do not overwrite the shared credential slot while this
-                    // same device already owns a verified provider session.
+                    // Reuse only when the live provider and the exact staged
+                    // host record + peer pin still match the user's current
+                    // trust decision. A rotated/replaced pin forces re-auth.
                     return
                 }
                 try await stop()
@@ -117,11 +128,6 @@ final class RemotePairingPacketTunnelController {
             }
         }
 
-        let sharedStore = try RemotePairingSharedCredentialStore()
-        let previousRecord = try? sharedStore.loadPairingRecord(
-            deviceUDID: pairingRecord.deviceUDID)
-        let previousPin = try? sharedStore.loadTrustPin(
-            deviceUDID: pairingRecord.deviceUDID)
         try sharedStore.stage(pairingRecord: pairingRecord, trustPin: trustPin)
 
         do {
