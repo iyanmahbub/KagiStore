@@ -106,6 +106,7 @@ public struct PackageInjector: Sendable {
     private struct PayloadBatch {
         let payloads: [PreparedPayload]
         let scratchDirectory: URL?
+        let debPackages: [DebPackageMetadata]
     }
 
     public var options: InjectionOptions
@@ -181,6 +182,16 @@ public struct PackageInjector: Sendable {
                         blockers.append("\(payload.url.lastPathComponent) cannot be linked into extension \(extensionExecutable.lastPathComponent).")
                     }
                 }
+            }
+        }
+
+        let packageResolution = DebDependencyResolver.resolve(batch.debPackages)
+        for finding in packageResolution.findings {
+            switch finding.kind {
+            case .missingDependency:
+                dependencyWarnings.insert(finding.message)
+            case .conflict, .dependencyCycle, .duplicatePackage:
+                blockers.append(finding.message)
             }
         }
 
@@ -338,6 +349,7 @@ public struct PackageInjector: Sendable {
     private func preparePayloads(_ urls: [URL]) throws -> PayloadBatch {
         guard !urls.isEmpty else { throw InjectionError.noDylibPayload }
         var prepared: [PreparedPayload] = []
+        var debPackages: [DebPackageMetadata] = []
         var scratch: URL?
         do {
             for url in urls {
@@ -358,8 +370,10 @@ public struct PackageInjector: Sendable {
                         scratch = root
                     }
                     guard let root = scratch else { throw InjectionError.noDylibPayload }
-                    let entries = try DebArchive.entries(from: url)
-                    for entry in entries where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
+                    let archiveData = try Data(contentsOf: url, options: [.mappedIfSafe])
+                    debPackages.append(try DebPackageMetadata.read(from: archiveData))
+                    let entries = try DebArchive.entries(from: archiveData)
+                    for entry where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
                         guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
                             throw InjectionError.unsafeSymlinkTarget(entry.path)
                         }
@@ -376,7 +390,7 @@ public struct PackageInjector: Sendable {
                 }
             }
             guard !prepared.isEmpty else { throw InjectionError.noDylibPayload }
-            return PayloadBatch(payloads: prepared, scratchDirectory: scratch)
+            return PayloadBatch(payloads: prepared, scratchDirectory: scratch, debPackages: debPackages)
         } catch {
             if let scratch { try? FileManager.default.removeItem(at: scratch) }
             throw error
