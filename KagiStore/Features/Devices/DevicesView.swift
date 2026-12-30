@@ -20,6 +20,8 @@ struct DevicesView: View {
     @State private var isRegisteringDevice = false
     @State private var showingRegistrationConfirmation = false
     @State private var registrationStatus: String?
+    @State private var authenticatedDeviceUDID: String?
+    @State private var negotiatedDeviceCapabilities: DeviceLinkCapabilities = []
 
     var body: some View {
         List {
@@ -140,6 +142,7 @@ struct DevicesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             hasAppStoreConnectKey = (try? AppStoreConnectAPIKeyVault(vault: environment.credentialVault).load()) != nil
+            Task { await refreshProviderEvidence() }
         }
         .confirmationDialog(
             "Register this development device with Apple?",
@@ -169,12 +172,41 @@ struct DevicesView: View {
         }
     }
 
+    @MainActor
+    private func refreshProviderEvidence() async {
+        do {
+            let controller = RemotePairingPacketTunnelController()
+            guard try await controller.providerStatus() == "connected" else {
+                authenticatedDeviceUDID = nil
+                negotiatedDeviceCapabilities = []
+                return
+            }
+            authenticatedDeviceUDID = try await controller.activeDeviceUDID()
+            negotiatedDeviceCapabilities = try await controller.providerCapabilities()
+        } catch {
+            authenticatedDeviceUDID = nil
+            negotiatedDeviceCapabilities = []
+        }
+    }
+
     private var capabilityAssessment: DeviceCapabilityAssessment {
-        DeviceCapabilityAssessment(
+        let authenticated = authenticatedDeviceUDID != nil
+        let installAvailable = negotiatedDeviceCapabilities.contains(.installPackage)
+        let matchingCredential = authenticatedDeviceUDID.map { identifier in
+            pairingStore.records.contains {
+                $0.deviceUDID.caseInsensitiveCompare(identifier) == .orderedSame
+            }
+        } ?? !pairingStore.records.isEmpty
+        return DeviceCapabilityAssessment(
             runtime: .current,
             evidence: DeviceCapabilityEvidence(
-                pairingRecordAvailable: !pairingStore.records.isEmpty,
-                transportConfigured: RemotePairingPacketTunnelController.providerExtensionIsEmbedded))
+                endpointDiscovered: authenticated,
+                pairingRecordAvailable: matchingCredential,
+                transportConfigured: RemotePairingPacketTunnelController.providerExtensionIsEmbedded,
+                peerIdentityVerified: authenticated,
+                sessionAuthenticated: authenticated,
+                deviceAuthorized: installAvailable,
+                installCapabilityNegotiated: authenticated ? installAvailable : nil))
     }
 
     /// One device, as the store knows it.
