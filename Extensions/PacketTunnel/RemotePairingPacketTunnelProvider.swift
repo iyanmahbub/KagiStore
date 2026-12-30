@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 import Network
 import NetworkExtension
@@ -114,19 +115,138 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider {
         _ messageData: Data,
         completionHandler: ((Data?) -> Void)? = nil
     ) {
-        // The host app can request status, but it cannot inject credentials,
-        // peer keys, packets, or an unauthenticated "connected" assertion.
-        let command = String(data: messageData, encoding: .utf8)
-        guard command == "status.v1" else {
-            completionHandler?(Data("unsupported-command".utf8))
+        guard messageData.count <= 16_384,
+            let request = try? JSONDecoder().decode(
+                RemotePairingProviderRequest.self, from: messageData
+            ),
+            request.version == 1
+        else {
+            completionHandler?(nil)
             return
         }
+        Task { [weak self] in
+            guard let self else {
+                completionHandler?(nil)
+                return
+            }
+            let response = await process(request)
+            completionHandler?(try? JSONEncoder().encode(response))
+        }
+    }
+
+    private func process(
+        _ request: RemotePairingProviderRequest
+    ) async -> RemotePairingProviderResponse {
         stateLock.lock()
-        let active = activeSession != nil
+        let session = activeSession
         let starting = startInProgress
         stateLock.unlock()
-        let status = active ? "connected" : (starting ? "connecting" : "disconnected")
-        completionHandler?(Data("status.v1:\(status)".utf8))
+
+        guard let session else {
+            return RemotePairingProviderResponse(
+                requestID: request.requestID,
+                succeeded: false,
+                state: starting ? "connecting" : "disconnected",
+                message: "No authenticated device session is active."
+            )
+        }
+
+        do {
+            switch request.operation {
+            case .status:
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "connected"
+                )
+            case .installPackage:
+                guard let fileName = request.fileName,
+                    let expectedDigest = request.sha256,
+                    let fileURL = try transferFileURL(named: fileName),
+                    try Self.matchesSHA256(fileURL, expected: expectedDigest)
+                else {
+                    throw ProviderError.invalidConfiguration
+                }
+                _ = try await session.installPackage(at: fileURL)
+                try? FileManager.default.removeItem(at: fileURL)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "installed"
+                )
+            case .uninstallApplication:
+                guard let identifier = request.bundleIdentifier,
+                    Self.isValidBundleIdentifier(identifier)
+                else { throw ProviderError.invalidConfiguration }
+                try await session.uninstall(bundleIdentifier: identifier)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "uninstalled"
+                )
+            }
+        } catch {
+            return RemotePairingProviderResponse(
+                requestID: request.requestID,
+                succeeded: false,
+                state: "failed",
+                message: error.localizedDescription
+            )
+        }
+    }
+
+    private func transferFileURL(named fileName: String) throws -> URL? {
+        guard fileName.hasSuffix(".ipa"),
+            let identifier = UUID(uuidString: String(fileName.dropLast(4))),
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
+            ) as? String, !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group
+            )
+        else { return nil }
+
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        let fileURL = directory.appendingPathComponent(identifier.uuidString + ".ipa")
+        guard fileURL.standardizedFileURL.deletingLastPathComponent()
+            == directory.standardizedFileURL
+        else { return nil }
+        let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
+        return fileURL
+    }
+
+    private static func matchesSHA256(_ url: URL, expected: String) throws -> Bool {
+        let normalized = expected.lowercased()
+        guard normalized.utf8.count == 64,
+            normalized.allSatisfy({ $0.isHexDigit })
+        else { return false }
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let size = attributes[.size] as? NSNumber,
+            size.uint64Value > 0, size.uint64Value <= 2_000_000_000
+        else { return false }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return actual == normalized
+    }
+
+    private static func isValidBundleIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 255,
+            value == value.trimmingCharacters(in: .whitespacesAndNewlines),
+            !value.contains("\\")
+        else { return false }
+        let components = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count >= 2 else { return false }
+        return components.allSatisfy { component in
+            guard let first = component.first, first.isLetter || first == "_" else { return false }
+            return component.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+        }
     }
 
     private func openAuthenticatedSession() async throws -> RemoteServiceDiscoveryDeviceSession {
