@@ -155,7 +155,13 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 return
             }
             let response = await process(request)
-            completion.handler(try? JSONEncoder().encode(response))
+            guard let encoded = try? JSONEncoder().encode(response),
+                encoded.count <= 1_048_576
+            else {
+                completion.handler(nil)
+                return
+            }
+            completion.handler(encoded)
         }
     }
 
