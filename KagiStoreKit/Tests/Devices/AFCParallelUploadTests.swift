@@ -280,6 +280,21 @@ extension AFCParallelUploadTests {
 
 #if canImport(Network)
 extension AFCParallelUploadTests {
+    func testCancelledInstallationPreservesRemoteStagingForRecovery() {
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    CancellationError(), taskIsCancelled: false))
+        XCTAssertTrue(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    NSError(domain: "transport", code: 1), taskIsCancelled: true))
+        XCTAssertFalse(
+            RemoteServiceDiscoveryInstallationProxyClient
+                .shouldPreserveRemoteStagingAfterFailure(
+                    NSError(domain: "device", code: 2), taskIsCancelled: false))
+    }
+
     func testAFCUploadRemotePathMustBeAbsoluteAndCannotTraverse() throws {
         XCTAssertNoThrow(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
             "/PublicStaging/KagiStore.ipa"))
