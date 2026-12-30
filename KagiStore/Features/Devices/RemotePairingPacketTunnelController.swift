@@ -154,6 +154,36 @@ final class RemotePairingPacketTunnelController {
         return response.state
     }
 
+    func installedApps(deviceUDID: String) async -> DeviceAppListing {
+        do {
+            let manager = try await activeManager()
+            guard manager.connection.status == .connected,
+                let session = manager.connection as? NETunnelProviderSession
+            else {
+                return .unavailable(.unauthenticated, deviceUDID: deviceUDID, at: Date())
+            }
+            let response = try await Self.send(
+                RemotePairingProviderRequest(operation: .listInstalledApps),
+                through: session
+            )
+            guard response.succeeded, response.state == "listed",
+                let apps = response.apps
+            else {
+                return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+            }
+            let page = DeviceListingPage(
+                provenance: DeviceListingProvenance(
+                    deviceUDID: deviceUDID,
+                    completeness: .complete
+                ),
+                apps: apps
+            )
+            return .listed(page)
+        } catch {
+            return .unavailable(.deviceRejected, deviceUDID: deviceUDID, at: Date())
+        }
+    }
+
     private func activeManager() async throws -> NETunnelProviderManager {
         guard let hostBundleID = Bundle.main.bundleIdentifier else {
             throw ControllerError.missingHostBundleIdentifier
