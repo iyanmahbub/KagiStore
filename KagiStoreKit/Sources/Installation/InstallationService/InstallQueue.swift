@@ -161,6 +161,7 @@ public actor InstallQueue {
         deviceUDID: String,
         bundleIdentifier: String
     ) async throws -> Bool {
+        await prepareForStartup()
         let jobID = operationID.uuidString
         guard let index = recoveredHistory.firstIndex(where: { $0.id == jobID }) else {
             return false
