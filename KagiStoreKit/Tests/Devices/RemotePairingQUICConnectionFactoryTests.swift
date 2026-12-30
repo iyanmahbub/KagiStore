@@ -33,6 +33,28 @@ final class RemotePairingQUICConnectionFactoryTests: XCTestCase {
         ))
     }
 
+    func testDatagramTransportRejectsInvalidConnectTimeout() async throws {
+        let connection = NWConnection(
+            host: NWEndpoint.Host("127.0.0.1"),
+            port: NWEndpoint.Port(rawValue: 49152)!,
+            using: .quic(alpn: ["com.apple.coredevice.tunnel"])
+        )
+        let transport = try RemotePairingQUICDatagramTransport(
+            connection: connection,
+            maximumDatagramSize: 1_500
+        )
+        do {
+            try await transport.connect(timeout: 0)
+            XCTFail("An invalid timeout must be rejected.")
+        } catch {
+            XCTAssertEqual(
+                error as? RemotePairingQUICDatagramTransport.TransportError,
+                .invalidTimeout
+            )
+        }
+        await transport.close()
+    }
+
     func testFactoryRejectsMalformedListenerIdentity() {
         let response = RemotePairingTunnelListenerResponse(
             port: 49152,
