@@ -846,12 +846,13 @@ final class AppEnvironment: ObservableObject {
                     Task { await downloads.cancel(id) }
                 }
             },
-            deliver: { url, channel in
+            deliver: { url, channel, progress in
                 try await EnvironmentDelivery.deliver(
                     url: url, channel: channel,
                     workspace: workspace,
                     inspector: inspector,
-                    server: installServer)
+                    server: installServer,
+                    progress: progress)
             },
             preflightDelivery: { [weak self] request in
                 guard request.channel == .tunnel else { return }
