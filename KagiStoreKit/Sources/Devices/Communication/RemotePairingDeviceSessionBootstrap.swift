@@ -85,7 +85,8 @@ public enum RemotePairingDeviceSessionBootstrap {
             )
             let outerCarrierIPv6Address: String?
             if case .ipv6(let address) = verified.controlHost {
-                outerCarrierIPv6Address = String(describing: address)
+                outerCarrierIPv6Address = String(
+                    address.debugDescription.split(separator: "%", maxSplits: 1).first ?? "")
             } else {
                 outerCarrierIPv6Address = nil
             }
