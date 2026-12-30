@@ -55,6 +55,8 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         case openingAuthenticatedTunnel
         case negotiatingCDTunnel
         case readyForPacketRoute
+        case activatingPacketRoute
+        case ready
         case failed(String)
         case cancelled
     }
@@ -65,6 +67,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         case cancelled
         case tunnelDidNotBecomeReady
         case missingNegotiatedParameters
+        case packetRouteAlreadyActivated
     }
 
     private let tunnelSession: RemotePairingTunnelSession
@@ -72,6 +75,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
     private let cdtunnelSession: RemotePairingCDTunnelSession
     private var storedState: State = .idle
     private var storedInfo: RemotePairingCDTunnelInfo?
+    private var activePacketRoute: (any RemotePairingCDTunnelPacketRoute)?
 
     public init(
         pairVerifySession: RemotePairingPairVerifySession,
@@ -144,12 +148,46 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         }
     }
 
+    /// Activates the host packet interface and packet-preserving carrier.
+    /// RSD endpoints remain inaccessible until this operation succeeds.
+    public func activatePacketRoute(
+        using route: any RemotePairingCDTunnelPacketRoute
+    ) async throws {
+        guard storedState == .ready, let storedInfo else {
+            if storedState == .ready || storedState == .activatingPacketRoute {
+                throw LifecycleError.packetRouteAlreadyActivated
+            }
+            throw LifecycleError.missingNegotiatedParameters
+        }
+        storedState = .activatingPacketRoute
+        activePacketRoute = route
+        do {
+            try await route.activate(using: storedInfo)
+            guard storedState == .activatingPacketRoute else {
+                await route.close()
+                throw LifecycleError.cancelled
+            }
+            storedState = .ready
+        } catch {
+            if storedState != .cancelled {
+                storedState = .failed(String(describing: error))
+            }
+            activePacketRoute = nil
+            await route.close()
+            tunnelSession.cancel()
+            storedInfo = nil
+            throw error
+        }
+    }
+
     /// Cancels both the listener/TLS lifecycle and any pending CDTunnel
     /// handshake. Cancellation never leaves a partially authenticated stream.
     public func cancel() async {
         guard storedState != .cancelled else { return }
         storedState = .cancelled
         await cdtunnelSession.cancel()
+        await activePacketRoute?.close()
+        activePacketRoute = nil
         tunnelSession.cancel()
         storedInfo = nil
     }
@@ -159,8 +197,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         await cancel()
     }
 
-    /// The endpoint is safe to construct only after the CDTunnel handshake.
-    /// This does not assert that an IPv6 packet route is installed or active.
+    /// The endpoint is exposed only after the packet route has activated.
     public func negotiatedRSDEndpoint() throws -> RemoteServiceDiscoveryEndpoint {
         guard storedState == .readyForPacketRoute, let storedInfo else {
             throw LifecycleError.missingNegotiatedParameters
