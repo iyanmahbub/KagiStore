@@ -145,6 +145,23 @@ final class InstallTests: XCTestCase {
                 .otaFallbackExported(
                     fallback, sha256: String(repeating: "0", count: 64), reason: "untrusted CA"),
                 for: .ota, signedArtifactURL: signed))
+
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: String(repeating: "0", count: 64)),
+                for: .tunnel, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .export, signedArtifactURL: signed))
     }
 
     func testFailureDiagnosticsCarryStageAndManualRecoveryPolicy() {
