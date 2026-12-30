@@ -727,6 +727,7 @@ private struct PairingDetailSheet: View {
         .presentationDetents([.medium, .large])
         .task {
             loadTrustPin()
+            await downloadStore.prepareInstallQueue()
             await refreshProviderStatus()
             await monitorRecoveredInstallation()
         }
