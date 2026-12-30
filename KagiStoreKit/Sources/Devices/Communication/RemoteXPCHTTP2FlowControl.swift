@@ -65,7 +65,7 @@ public struct RemoteXPCHTTP2FlowControl: Sendable, Equatable {
                 throw FlowError.invalidInitialWindowSize
             }
             let delta = next - peerInitialStreamWindow
-            for identifier in streams.keys {
+            for identifier in Array(streams.keys) {
                 guard var stream = streams[identifier] else { continue }
                 let adjusted = stream.send + delta
                 guard adjusted <= Self.maximumWindowSize else { throw FlowError.windowOverflow }
