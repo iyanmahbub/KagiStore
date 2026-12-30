@@ -556,6 +556,7 @@ private struct PairingDetailSheet: View {
     @State private var installStatus: String?
     @State private var isInstalling = false
     @State private var installProgress: Double?
+    @State private var installProgressStage: String?
     @State private var isRefreshingApps = false
     @State private var installedApps: [DeviceAppRecord] = []
     @State private var listingStatus: String?
@@ -647,7 +648,7 @@ private struct PairingDetailSheet: View {
                     }
                     if isInstalling, let installProgress {
                         ProgressView(value: installProgress)
-                        Text("InstallationProxy · \(Int(installProgress * 100))%")
+                        Text("\(installProgressStage ?? "Preparing") · \(Int(installProgress * 100))%")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -777,11 +778,15 @@ private struct PairingDetailSheet: View {
     private func installIPA(at url: URL) async {
         isInstalling = true
         installProgress = 0
+        installProgressStage = "Preparing transfer"
         installStatus = nil
         defer { isInstalling = false }
         do {
-            try await RemotePairingPacketTunnelController().installPackage(at: url) { fraction in
-                Task { @MainActor in installProgress = fraction }
+            try await RemotePairingPacketTunnelController().installPackage(at: url) { fraction, stage in
+                Task { @MainActor in
+                    installProgress = fraction
+                    installProgressStage = stage
+                }
             }
             installProgress = 1
             installStatus = "Installed. InstallationProxy completed the device install request."
