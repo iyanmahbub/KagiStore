@@ -32,6 +32,14 @@ public actor RemoteServiceDiscoveryDeviceSession {
         self.escrowBag = escrowBag
     }
 
+
+    /// Checks the revocable CDTunnel route lease before the host reports the
+    /// provider session as healthy. A retained object is not proof of a live route.
+    public func validateRoute() async throws {
+        try await session.validateRoute()
+    }
+
+
     /// Lists apps only after a complete InstallationProxy Browse response.
     /// A transport error is thrown; it is never converted into an empty list.
     public func installedApps() async throws -> DeviceAppListing {
