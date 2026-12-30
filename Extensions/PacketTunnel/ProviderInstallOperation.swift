@@ -140,7 +140,7 @@ actor ProviderInstallOperation {
         }
     }
 
-    private func recordStagingPath(id: UUID, path: String) {
+    private func recordStagingPath(id: UUID, path: String?) {
         guard operationID == id, state == "installing" else { return }
         remoteStagingPath = path
         persist(state: state, message: message)
