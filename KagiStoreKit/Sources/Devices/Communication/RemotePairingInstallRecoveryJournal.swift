@@ -120,7 +120,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             if payload.entries.count >= 16 {
                 guard let removableIndex = payload.entries.indices.first(where: {
                     let candidate = payload.entries[$0]
-                    return ["installed", "failed", "cancelled"].contains(candidate.state)
+                    return ["installed", "failed", "cancelled", "abandoned"].contains(candidate.state)
                         && candidate.remoteStagingPath == nil
                 }) else { throw JournalError.oversized }
                 payload.entries.remove(at: removableIndex)
