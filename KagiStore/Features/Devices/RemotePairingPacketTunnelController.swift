@@ -106,6 +106,7 @@ final class RemotePairingPacketTunnelController {
 
     func installPackage(
         at sourceURL: URL,
+        expectedSHA256: String? = nil,
         progress: (@Sendable (Double, String?) -> Void)? = nil
     ) async throws {
         guard sourceURL.pathExtension.lowercased() == "ipa" else {
@@ -172,6 +173,15 @@ final class RemotePairingPacketTunnelController {
             ofItemAtPath: stagedURL.path
         )
         let digest = try Self.sha256(of: stagedURL)
+        if let expectedSHA256,
+            digest.caseInsensitiveCompare(expectedSHA256) != .orderedSame
+        {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider",
+                code: 7,
+                userInfo: [NSLocalizedDescriptionKey: "The staged IPA does not match the signed artifact digest."]
+            )
+        }
         let operationID = UUID()
         let startResponse = try await Self.send(
             RemotePairingProviderRequest(
