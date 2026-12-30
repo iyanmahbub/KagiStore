@@ -11,6 +11,12 @@ import KagiStoreKit
 /// It never treats a stored pairing record or a saved VPN profile as a live
 /// session: readiness is read from the provider's authenticated status IPC.
 actor PacketTunnelDeviceLink: DeviceLink {
+    private let vault: CredentialVault
+
+    init(vault: CredentialVault) {
+        self.vault = vault
+    }
+
     var state: DeviceLinkState {
         get async {
             do {
@@ -60,10 +66,50 @@ actor PacketTunnelDeviceLink: DeviceLink {
     }
 
     func connect(pairing: PairingRecord?) async throws {
-        // Pairing needs the explicit user-confirmed peer pin and a fresh
-        // Bonjour locator. That action is owned by Device Center, not inferred
-        // from the DeviceLink protocol's pairing-record parameter.
-        throw DeviceLinkError.transportUnavailable
+        guard let pairing else { throw DeviceLinkError.pairingRequired }
+        guard pairing.format == .remotePairing,
+            pairing.identityKind == .deviceIdentifier
+        else { throw DeviceLinkError.stalePairing }
+
+        let trustPin: RemotePairingPeerTrustPin
+        do {
+            trustPin = try RemotePairingPeerTrustStore(vault: vault)
+                .load(deviceUDID: pairing.deviceUDID)
+        } catch {
+            throw DeviceLinkError.unauthenticated
+        }
+
+        let discovered: [DiscoveredDevice]
+        do {
+            discovered = try await DeviceDiscoveryService().discover(timeout: 8)
+        } catch is CancellationError {
+            throw DeviceLinkError.cancelled
+        } catch {
+            throw DeviceLinkError.timedOut
+        }
+        let candidates = discovered.filter {
+            $0.serviceType == DeviceDiscoveryService.remotePairingServiceType
+                && $0.serviceName.caseInsensitiveCompare(pairing.deviceName) == .orderedSame
+        }
+        guard candidates.count == 1, let device = candidates.first else {
+            throw DeviceLinkError.deviceRejected(
+                candidates.isEmpty
+                    ? "The saved device is not advertising RemotePairing nearby."
+                    : "Multiple devices match this saved name; select the intended device in Device Center.")
+        }
+
+        do {
+            let controller = await makeController()
+            try await controller.start(
+                device: device,
+                pairingRecord: pairing,
+                trustPin: trustPin,
+                vault: vault)
+        } catch is CancellationError {
+            throw DeviceLinkError.cancelled
+        } catch {
+            throw DeviceLinkError.deviceRejected(error.localizedDescription)
+        }
     }
 
     func disconnect() async {
