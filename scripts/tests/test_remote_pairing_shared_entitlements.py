@@ -133,6 +133,19 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("providerStatus(\n                deviceUDID: record.deviceUDID)", pairing_ui)
         self.assertIn("deviceUDID: record.deviceUDID", pairing_ui)
 
+    def test_reuses_live_session_only_when_staged_trust_material_matches(self):
+        controller = (
+            ROOT
+            / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        start = controller.split("    func start(", 1)[1].split(
+            "    func installPackage(", 1
+        )[0]
+        self.assertIn("loadPairingRecord(", start)
+        self.assertIn(")) == pairingRecord", start)
+        self.assertIn(")) == trustPin", start)
+        self.assertIn("forces re-auth", start)
+
 
 if __name__ == "__main__":
     unittest.main()
