@@ -118,3 +118,14 @@ These references establish protocol observations, not Apple-supported public API
 - Added focused XCTest coverage for header semantics, malformed pseudo-headers, content-length conflicts, body fragmentation, size limits and premature reads.
 
 **Still not an end-to-end transport:** these are reusable protocol components. The DATA collector is not connected to a socket-backed session or the RemoteXPC file-transfer registry, and it is not an AFC file-transfer implementation. No concrete AFC, InstallationProxy or Misagent service channel has been connected.
+
+
+## Additional HTTP/2 request-side work
+
+- HPACK response-string decoding now routes Huffman-coded strings through the bounded RFC 7541 Huffman decoder instead of rejecting them. Decoded output remains size-limited and malformed EOS/padding paths fail closed.
+- Added a stateless HPACK request encoder. It uses indexed static-table entries where exact matches exist and literal-without-indexing representations otherwise; it does not mutate a dynamic table.
+- Added request-header validation for pseudo-header ordering/uniqueness, required method/path and scheme-or-authority, lowercase names, bounded header count/size, control bytes, and forbidden connection-specific headers.
+- Added HTTP/2 HEADERS/CONTINUATION frame splitting with bounded frame sizes and correct END_HEADERS / END_STREAM placement.
+- Added regression tests for HPACK encode/decode round-trip, large header-block continuation splitting, invalid stream identifiers, pseudo-header ordering, and forbidden headers.
+
+This is request framing only. It does not select or invent an RSD service path, open a socket-backed HTTP/2 session, implement a device service request, or prove AFC/InstallationProxy/Misagent interoperability. The implementation has not been run through XCTest or a device.
