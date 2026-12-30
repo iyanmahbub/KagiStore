@@ -163,6 +163,21 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertNotIn('"interrupted"', start)
         self.assertNotIn('"interrupted"', can_install)
 
+    def test_uncertain_installproxy_outcome_stays_interrupted(self):
+        client = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Installation/RemoteServiceDiscoveryInstallationProxyClient.swift"
+        ).read_text(encoding="utf-8")
+        provider = (
+            ROOT / "Extensions/PacketTunnel/ProviderInstallOperation.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("case outcomeUnknown(String)", client)
+        self.assertIn("installCommandWasSent && !(error is CancellationError)", client)
+        self.assertIn("case .outcomeUnknown(let detail) = error", provider)
+        self.assertIn('state: "interrupted"', provider)
+        self.assertIn("The device install outcome is unknown", provider)
+        self.assertIn("case .outcomeUnknown = installError", client)
+
     def test_provider_reconnect_attempts_terminal_remote_staging_cleanup(self):
         provider = (
             ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
