@@ -177,12 +177,14 @@ public enum RemoteXPCObjectCodec {
                 throw CodecError.objectCountLimitExceeded
             }
             var payload = Data()
-            appendLE(UInt32(values.count), to: &payload)
             for item in values {
                 try encodeValue(
                     item, into: &payload, depth: depth + 1, objectCount: &objectCount)
             }
-            appendContainer(Type.array, payload: payload, to: &output)
+            appendLE(Type.array.rawValue, to: &output)
+            appendLE(UInt32(payload.count), to: &output)
+            appendLE(UInt32(values.count), to: &output)
+            output.append(payload)
         case .dictionary(let values):
             guard values.count <= maximumObjectCount else {
                 throw CodecError.objectCountLimitExceeded
@@ -262,12 +264,15 @@ public enum RemoteXPCObjectCodec {
             ))
             return .uuid(value)
         case .array:
-            var payload = try reader.readLengthPrefixedReader(
-                maximumLength: maximumPayloadByteCount)
-            let count = try payload.readUInt32()
+            let encodedObjectsLength = Int(try reader.readUInt32())
+            guard encodedObjectsLength <= maximumPayloadByteCount else {
+                throw CodecError.payloadTooLarge
+            }
+            let count = try reader.readUInt32()
             guard count <= maximumObjectCount else {
                 throw CodecError.objectCountLimitExceeded
             }
+            var payload = Reader(data: try reader.readBytes(count: encodedObjectsLength))
             var values: [RemoteXPCValue] = []
             values.reserveCapacity(Int(count))
             for _ in 0..<count {
