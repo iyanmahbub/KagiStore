@@ -86,7 +86,8 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         clientOptions: [String: Any] = [:],
         availableAFCConnections: Int = ParallelAFCUploadPlan.maximumLanes,
         escrowBag: Data? = nil,
-        progress: (@Sendable (Progress) -> Void)? = nil
+        progress: (@Sendable (Progress) -> Void)? = nil,
+        stagingPath: (@Sendable (String) async -> Void)? = nil
     ) async throws -> InstallResult {
         guard packageURL.isFileURL,
             packageURL.pathExtension.lowercased() == "ipa"
@@ -120,6 +121,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         try await afcPlan.validateRoute()
         try await installPlan.validateRoute()
         let remotePath = "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"
+        await stagingPath?(remotePath)
         let uploaded: Int
         do {
             uploaded = try await RemoteServiceDiscoveryAFCUploadClient.upload(
