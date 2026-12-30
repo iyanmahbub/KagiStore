@@ -67,7 +67,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func store(_ secret: Data, forKey key: String) throws {
         try queue.sync {
             #if canImport(Security)
-                let query: [String: Any] = [
+                var query: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: service,
                     kSecAttrAccount as String: key,
@@ -98,7 +98,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func read(forKey key: String) throws -> Data {
         try queue.sync {
             #if canImport(Security)
-                let query: [String: Any] = [
+                var query: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: service,
                     kSecAttrAccount as String: key,
@@ -124,7 +124,7 @@ public final class KeychainVault: CredentialVault, @unchecked Sendable {
     public func delete(forKey key: String) throws {
         try queue.sync {
             #if canImport(Security)
-                let query: [String: Any] = [
+                var query: [String: Any] = [
                     kSecClass as String: kSecClassGenericPassword,
                     kSecAttrService as String: service,
                     kSecAttrAccount as String: key,
