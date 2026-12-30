@@ -46,9 +46,20 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
     /// authenticated cleanup instead of unlinking it during cancellation.
     static func shouldPreserveRemoteStagingAfterFailure(
         _ error: Error,
-        taskIsCancelled: Bool
+        taskIsCancelled: Bool,
+        installCommandWasSent: Bool = false
     ) -> Bool {
-        taskIsCancelled || error is CancellationError
+        if taskIsCancelled || error is CancellationError { return true }
+        guard installCommandWasSent else { return false }
+        // A device-reported rejection is a terminal install outcome. Any
+        // transport, route, decoding, progress-limit or timeout failure after
+        // sending Install leaves the device-side operation uncertain.
+        if let installError = error as? InstallError,
+            case .deviceRejected = installError
+        {
+            return false
+        }
+        return true
     }
 
     static func makeInstallRequest(
@@ -181,11 +192,13 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         }
 
         let plistService = RemoteServiceDiscoveryPlistService(stream: serviceStream)
+        var installCommandWasSent = false
         do {
             try await installPlan.validateRoute()
             try await plistService.send(
                 makeInstallRequest(packagePath: remotePath, clientOptions: clientOptions)
             )
+            installCommandWasSent = true
             var completed = false
             for _ in 0..<maximumProgressResponses {
                 try await installPlan.validateRoute()
@@ -237,7 +250,11 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             // stopped reading its package. Cancellation therefore preserves
             // the remote path in the durable journal; the next authenticated
             // session removes it before another install can begin.
-            if shouldPreserveRemoteStagingAfterFailure(error, taskIsCancelled: Task.isCancelled) {
+            if shouldPreserveRemoteStagingAfterFailure(
+                error,
+                taskIsCancelled: Task.isCancelled,
+                installCommandWasSent: installCommandWasSent)
+            {
                 throw error
             }
             do {
