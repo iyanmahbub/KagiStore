@@ -501,7 +501,7 @@ final class RemotePairingPacketTunnelController {
         // this transfer. Remove only the UUID-named IPA recorded for this
         // exact device operation; never sweep the transfer directory here.
         if let journal = RemotePairingInstallRecoveryJournal(),
-            let entry = try journal.load(deviceUDID: deviceUDID),
+            let entry = try? journal.load(deviceUDID: deviceUDID),
             entry.operationID == operationID,
             UUID(uuidString: String(entry.stagedFileName.dropLast(4))) != nil,
             let group = Bundle.main.object(
