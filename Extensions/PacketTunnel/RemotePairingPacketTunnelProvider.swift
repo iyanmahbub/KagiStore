@@ -81,7 +81,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 let session = try await openAuthenticatedSession()
                 await installOperation.restore(for: session)
                 guard !Task.isCancelled else {
-                    await session.close()
+                    await session.closeAndRevokeRoute()
                     throw CancellationError()
                 }
                 let stillStarting = stateLock.withLock { () -> Bool in
