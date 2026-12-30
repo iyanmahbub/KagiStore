@@ -477,3 +477,11 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Added a fault-injection regression test proving that a failed trust-pin write restores the previous record and pin.
 
 **Validation boundary:** changes are committed to the PR branch. Python and XCTest suites, XcodeGen, host/extension signing, Apple entitlement provisioning, VPN approval, and physical-device connection/install validation have not been run in this remote-only session. The provider target and source workflow exist, but direct installation remains contingent on Apple-signed entitlements and real-device interoperability.
+
+## Peer-trust save/revoke consistency hardening
+
+- The trust-confirmation UI now stages the provider-visible pairing record and peer pin before saving the app-local pin. If the local write fails, it restores the previous shared credential pair (or removes the newly staged pair); a rollback failure is surfaced explicitly. This prevents the UI from reporting a failed save while silently leaving a new provider credential behind.
+- Shared credential removal now snapshots the prior record and pin and restores them if the second Keychain deletion fails. This avoids leaving a half-removed provider credential pair.
+- Added XCTest fault-injection coverage for a failed trust-pin deletion and restoration of the previous record/pin, plus source-contract checks for trust-save ordering and removal rollback.
+
+**Validation boundary:** these tests are authored but not run. The changes do not remove the external Apple entitlement/signing, Xcode build, XCTest, or physical-device validation gates.
