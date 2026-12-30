@@ -83,11 +83,11 @@ final class AFCParallelUploadTests: XCTestCase {
             plan: plan, remotePath: "/PublicStaging/app.ipa", connections: connections)
         let progress = AFCUploadProgressRecorder()
         let written = try await uploader.upload(localURL: localURL) { bytes in
-            await progress.record(bytes)
+            progress.record(bytes)
         }
 
         XCTAssertEqual(written, size)
-        let progressValues = await progress.values
+        let progressValues = progress.values
         XCTAssertFalse(progressValues.isEmpty)
         XCTAssertEqual(progressValues.last, size)
         XCTAssertEqual(progressValues, progressValues.sorted())
@@ -124,9 +124,11 @@ final class AFCParallelUploadTests: XCTestCase {
     }
 }
 
-private actor AFCUploadProgressRecorder {
-    private(set) var values: [Int] = []
-    func record(_ value: Int) { values.append(value) }
+private final class AFCUploadProgressRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Int] = []
+    var values: [Int] { lock.withLock { storage } }
+    func record(_ value: Int) { lock.withLock { storage.append(value) } }
 }
 
 /// A device that frames AFC packets and keeps a single remote file.
