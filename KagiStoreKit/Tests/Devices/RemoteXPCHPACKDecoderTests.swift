@@ -49,15 +49,14 @@ final class RemoteXPCHPACKDecoderTests: XCTestCase {
         }
     }
 
-    func testDecodesRFC7541HuffmanEncodedRequestHeader() throws {
+    func testDecodesRFC7541HuffmanEncodedAuthority() throws {
         var decoder = RemoteXPCHPACKDecoder()
         let block = Data([
-            0x40, 0x8c,
-            0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff,
-            0x84, 0x9c, 0xb4, 0x50, 0x75, 0x2a, 0x4f
+            0x41, 0x8c,
+            0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff
         ])
         XCTAssertEqual(try decoder.decode(block), [
-            .init(name: "www.example.com", value: "no-cache")
+            .init(name: ":authority", value: "www.example.com")
         ])
     }
 
