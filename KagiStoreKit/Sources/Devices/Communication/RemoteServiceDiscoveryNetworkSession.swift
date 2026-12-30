@@ -309,7 +309,7 @@ public enum RemoteServiceDiscoveryNetworkClient {
         try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await operation() }
             group.addTask {
-                try await Task.sleep(for: .seconds(10))
+                try await Task.sleep(for: handshakeTimeout)
                 throw ClientError.handshakeTimedOut
             }
             do {
