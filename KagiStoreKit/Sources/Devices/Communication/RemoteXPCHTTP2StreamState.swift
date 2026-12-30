@@ -33,6 +33,7 @@ public struct RemoteXPCHTTP2StreamState: Sendable, Equatable {
     )
 
     private var streams: [UInt32: State] = [:]
+    private var receivedResponseHeaders: Set<UInt32> = []
     private var highestClientStreamIdentifier: UInt32 = 0
     public private(set) var maximumConcurrentStreams: UInt32 = UInt32.max
 
@@ -87,6 +88,7 @@ public struct RemoteXPCHTTP2StreamState: Sendable, Equatable {
         case .halfClosedRemote, .closed:
             throw StreamError.invalidTransition(identifier)
         }
+        receivedResponseHeaders.insert(identifier)
     }
 
     /// Applies a DATA frame received from the peer. The caller separately
@@ -97,6 +99,9 @@ public struct RemoteXPCHTTP2StreamState: Sendable, Equatable {
     ) throws {
         guard let current = streams[identifier] else {
             throw StreamError.unknownStream(identifier)
+        }
+        guard receivedResponseHeaders.contains(identifier) else {
+            throw StreamError.invalidTransition(identifier)
         }
         switch current {
         case .open:
