@@ -19,6 +19,8 @@ public final class RemotePairingQUICDatagramTransport:
         case alreadyStarted
         case notReady
         case connectionClosed
+        case timedOut
+        case invalidTimeout
         case emptyDatagram
         case datagramTooLarge
     }
@@ -37,6 +39,7 @@ public final class RemotePairingQUICDatagramTransport:
     private let lock = NSLock()
     private var state: State = .idle
     private var readyContinuation: CheckedContinuation<Void, Error>?
+    private var connectTimeoutWorkItem: DispatchWorkItem?
 
     /// Inject a connection configured by the caller for QUIC DATAGRAM semantics.
     /// Authentication, ALPN and endpoint selection remain the caller's
@@ -57,7 +60,10 @@ public final class RemotePairingQUICDatagramTransport:
         self.queue = queue
     }
 
-    public func connect() async throws {
+    public func connect(timeout: TimeInterval = 12) async throws {
+        guard timeout.isFinite, timeout > 0, timeout <= 60 else {
+            throw TransportError.invalidTimeout
+        }
         try await withCheckedThrowingContinuation { continuation in
             lock.lock()
             guard state == .idle else {
@@ -67,7 +73,24 @@ public final class RemotePairingQUICDatagramTransport:
             }
             state = .connecting
             readyContinuation = continuation
+            let timeoutWork = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.lock.lock()
+                guard self.state == .connecting else {
+                    self.lock.unlock()
+                    return
+                }
+                self.state = .failed
+                let pending = self.readyContinuation
+                self.readyContinuation = nil
+                self.connectTimeoutWorkItem = nil
+                self.lock.unlock()
+                self.connection.cancel()
+                pending?.resume(throwing: TransportError.timedOut)
+            }
+            connectTimeoutWorkItem = timeoutWork
             lock.unlock()
+            queue.asyncAfter(deadline: .now() + timeout, execute: timeoutWork)
 
             connection.stateUpdateHandler = { [weak self] newState in
                 self?.handle(newState)
@@ -134,6 +157,8 @@ public final class RemotePairingQUICDatagramTransport:
             return
         }
         state = .closed
+        connectTimeoutWorkItem?.cancel()
+        connectTimeoutWorkItem = nil
         let continuation = readyContinuation
         readyContinuation = nil
         lock.unlock()
@@ -150,18 +175,24 @@ public final class RemotePairingQUICDatagramTransport:
         switch newState {
         case .ready:
             state = .ready
+            connectTimeoutWorkItem?.cancel()
+            connectTimeoutWorkItem = nil
             let continuation = readyContinuation
             readyContinuation = nil
             lock.unlock()
             continuation?.resume()
         case .failed:
             state = .failed
+            connectTimeoutWorkItem?.cancel()
+            connectTimeoutWorkItem = nil
             let continuation = readyContinuation
             readyContinuation = nil
             lock.unlock()
             continuation?.resume(throwing: TransportError.connectionClosed)
         case .cancelled:
             state = .closed
+            connectTimeoutWorkItem?.cancel()
+            connectTimeoutWorkItem = nil
             let continuation = readyContinuation
             readyContinuation = nil
             lock.unlock()
