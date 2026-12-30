@@ -177,7 +177,7 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
             ROOT / "KagiStoreKit/Sources/Devices/Communication/RemoteServiceDiscoveryConnectionPlan.swift"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("closeAndRevokeRoute()", provider)
+        self.assertGreaterEqual(provider.count("closeAndRevokeRoute()"), 2)
         self.assertIn("await session.closeAuthenticatedRoute()", device_session)
         self.assertIn("await routeAuthorization?.close()", network_session)
         self.assertIn("await lifecycle.close()", authorization)
