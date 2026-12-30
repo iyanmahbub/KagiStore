@@ -92,7 +92,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     return true
                 }
                 guard stillStarting else {
-                    await session.close()
+                    await session.closeAndRevokeRoute()
                     completion.handler(CancellationError())
                     return
                 }
