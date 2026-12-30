@@ -67,6 +67,12 @@ actor ProviderInstallOperation {
             progressFraction: progressFraction, message: message)
     }
 
+    func cancelCurrent() {
+        guard state == "installing" else { return }
+        state = "cancelling"
+        task?.cancel()
+    }
+
     func cancel(id: UUID) {
         guard operationID == id, state == "installing" else { return }
         state = "cancelling"
