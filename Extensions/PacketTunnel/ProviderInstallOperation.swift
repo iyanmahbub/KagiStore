@@ -115,12 +115,16 @@ actor ProviderInstallOperation {
     func cancelCurrent() {
         guard state == "installing" else { return }
         state = "cancelling"
+        persist(state: state, message: "Cancellation requested.")
         task?.cancel()
     }
 
     func cancelCurrentAndWait() async {
         guard let activeTask = task else { return }
-        if state == "installing" { state = "cancelling" }
+        if state == "installing" {
+            state = "cancelling"
+            persist(state: state, message: "Provider shutdown requested cancellation.")
+        }
         activeTask.cancel()
         await activeTask.value
     }
@@ -128,6 +132,7 @@ actor ProviderInstallOperation {
     func cancel(id: UUID) {
         guard operationID == id, state == "installing" else { return }
         state = "cancelling"
+        persist(state: state, message: "Cancellation requested.")
         task?.cancel()
     }
 
