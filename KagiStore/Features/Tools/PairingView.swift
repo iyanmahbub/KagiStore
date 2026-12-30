@@ -553,6 +553,7 @@ private struct PairingDetailSheet: View {
     @State private var trustPinError: String?
     @State private var providerStatus = "Checking…"
     @State private var recoveryNotice: String?
+    @State private var recoveryOperationID: UUID?
     @State private var showIPAImporter = false
     @State private var installStatus: String?
     @State private var isInstalling = false
@@ -688,6 +689,7 @@ private struct PairingDetailSheet: View {
         .task {
             loadTrustPin()
             await refreshProviderStatus()
+            await monitorRecoveredInstallation()
         }
         .confirmationDialog(
             "Uninstall this app from the device?",
@@ -752,15 +754,39 @@ private struct PairingDetailSheet: View {
         }
         guard record.identityKind == .deviceIdentifier else { return }
         guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID) else {
+            recoveryOperationID = nil
             recoveryNotice = nil
             return
         }
+        applyRecoveryEntry(entry)
+    }
+
+    @MainActor
+    private func monitorRecoveredInstallation() async {
+        guard record.identityKind == .deviceIdentifier,
+            let operationID = recoveryOperationID
+        else { return }
+        let controller = RemotePairingPacketTunnelController()
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(1)) }
+            catch { return }
+            guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID),
+                entry.operationID == operationID
+            else { return }
+            applyRecoveryEntry(entry)
+            if entry.state != "installing" && entry.state != "cancelling" { return }
+        }
+    }
+
+    @MainActor
+    private func applyRecoveryEntry(_ entry: RemotePairingInstallRecoveryJournal.Entry) {
+        recoveryOperationID = entry.operationID
         let date = entry.startedAt.formatted(date: .abbreviated, time: .shortened)
         switch entry.state {
         case "installed":
             recoveryNotice = "Last direct install was confirmed by InstallationProxy on \(date)."
         case "installing":
-            recoveryNotice = "A direct installation is still running (\(Int(entry.progressFraction * 100))%). Keep this device connected."
+            recoveryNotice = "\(entry.progressStage) · \(Int(entry.progressFraction * 100))%. Keep this device connected."
         case "interrupted":
             recoveryNotice = "A previous installation was interrupted. Verify the app on the device before retrying; KagiStore will not assume it failed or succeeded."
         case "failed", "cancelled":
