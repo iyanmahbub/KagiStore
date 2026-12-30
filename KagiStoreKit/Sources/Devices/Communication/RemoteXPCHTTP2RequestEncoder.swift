@@ -81,8 +81,10 @@ public enum RemoteXPCHTTP2RequestEncoder {
             guard aggregate <= maximumHeaderBlockSize else {
                 throw EncoderError.headerBlockTooLarge
             }
-            guard !name.isEmpty, name == name.lowercased(),
-                name.utf8.allSatisfy(isValidNameByte) else {
+            let validName = name.first == ":"
+                ? [":method", ":scheme", ":authority", ":path", ":protocol"].contains(name)
+                : name.utf8.allSatisfy(isValidNameByte)
+            guard !name.isEmpty, name == name.lowercased(), validName else {
                 throw EncoderError.invalidHeaderName
             }
             guard !value.unicodeScalars.contains(where: {
