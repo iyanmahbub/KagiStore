@@ -429,3 +429,12 @@ The newest implementation updates are summarized here; earlier dated follow-up e
 - These changes reduce the risk of overwriting credentials while a previous device session is still active and make provider IPC status semantics unambiguous.
 
 **Validation boundary:** regression tests were added for known terminal status outcomes. XCTest, Xcode build, CI, and physical-device validation were not run.
+
+## Phase 4 — cancellation-safe remote IPA staging and host rollback
+
+- The host now deduplicates cancellation requests by operation UUID across controller instances. The task cancellation handler and the install task's catch path therefore share one provider cancellation/poll/shutdown sequence instead of racing duplicate stop requests.
+- If a Packet Tunnel start fails after extension-shared credentials are staged, the host first waits for provider shutdown, then restores the prior shared pairing record and peer pin when both existed; otherwise it removes the newly staged credential set. If shutdown cannot be confirmed, credentials are preserved rather than deleted under a potentially live extension.
+- Remote IPA staging is now retained on task cancellation or CancellationError across AFC upload, service connection, and InstallationProxy response handling. Closing the local control stream is not treated as proof that the device has stopped using the staged package. The exact remote path remains in the durable journal for cleanup on the next authenticated session, before another install can start.
+- Added regression coverage for the cancellation/staging-retention decision. These changes do not claim that the remote device has completed or aborted an InstallationProxy transaction until its terminal state is observed.
+
+**Validation boundary:** source and XCTest changes were committed remotely; XCTest, Xcode build, CI and physical-device validation were not run.
