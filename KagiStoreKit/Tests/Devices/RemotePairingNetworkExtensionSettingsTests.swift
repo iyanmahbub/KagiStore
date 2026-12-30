@@ -40,6 +40,21 @@ final class RemotePairingNetworkExtensionSettingsTests: XCTestCase {
             Set(["fd00::1", "2001:db8::10"]))
     }
 
+    func testRejectsNonContiguousNegotiatedIPv6SubnetMask() throws {
+        let info = RemotePairingCDTunnelInfo(
+            clientAddress: "fd00::2",
+            clientNetmask: "ffff:ffff:0:ffff::",
+            clientMTU: 1_500,
+            serverAddress: "fd00::1",
+            serverRSDPort: 58_783
+        )
+        XCTAssertThrowsError(try RemotePairingNetworkExtensionSettings.make(from: info)) {
+            XCTAssertEqual(
+                $0 as? RemotePairingNetworkExtensionSettings.SettingsError,
+                .invalidIPv6Address)
+        }
+    }
+
     func testRejectsInvalidOuterCarrierIPv6Address() throws {
         let info = RemotePairingCDTunnelInfo(
             clientAddress: "fd00::2",
