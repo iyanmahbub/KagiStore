@@ -255,18 +255,30 @@ actor ProviderInstallOperation {
     }
 
     private func persist(state: String, message: String?) {
-        guard let journal, let currentID = operationID,
-            let deviceUDID,
-            let existing = try? journal.load(deviceUDID: deviceUDID),
-            existing.operationID == currentID
-        else { return }
-        var updated = existing
-        updated.state = state
-        updated.progressFraction = progressFraction ?? updated.progressFraction
-        updated.progressStage = progressStage ?? updated.progressStage
-        updated.remoteStagingPath = remoteStagingPath
-        updated.message = message
-        try? journal.save(updated)
+        guard let journal, let currentID = operationID, let deviceUDID else {
+            journalIsValid = false
+            return
+        }
+        do {
+            guard var updated = try journal.load(deviceUDID: deviceUDID),
+                updated.operationID == currentID
+            else {
+                journalIsValid = false
+                self.message = self.message
+                    ?? "The recovery journal no longer matches this device operation."
+                return
+            }
+            updated.state = state
+            updated.progressFraction = progressFraction ?? updated.progressFraction
+            updated.progressStage = progressStage ?? updated.progressStage
+            updated.remoteStagingPath = remoteStagingPath
+            updated.message = message
+            try journal.save(updated)
+        } catch {
+            journalIsValid = false
+            self.message = self.message
+                ?? "The recovery journal could not be updated. This operation may require manual device verification."
+        }
     }
 
     private static func digest(of url: URL) throws -> String {
