@@ -132,7 +132,12 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
     func installPackage(at url: URL) async throws {
         let controller = await makeController()
-        try await controller.installPackage(at: url)
+        // Resolve the currently authenticated provider identity and pass it
+        // through the controller's device-scoped operation gate. A generic
+        // DeviceLink install must never bypass the same UDID binding used by
+        // the explicit Pairing UI actions.
+        let deviceUDID = try await controller.activeDeviceUDID()
+        try await controller.installPackage(at: url, deviceUDID: deviceUDID)
     }
 
     func installedApps() async -> DeviceAppListing {
