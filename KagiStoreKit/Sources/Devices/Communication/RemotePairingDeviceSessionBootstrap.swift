@@ -49,12 +49,18 @@ public enum RemotePairingDeviceSessionBootstrap {
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
     ) async throws -> RemoteServiceDiscoveryDeviceSession {
-        let verified = try await RemotePairingPairVerifyCoordinator.verify(
-            endpoint: endpoint,
-            pairingRecord: pairingRecord,
-            trustStore: trustStore,
-            timeout: timeout
-        )
+        let verified: RemotePairingVerifiedControlSession
+        do {
+            verified = try await RemotePairingPairVerifyCoordinator.verify(
+                endpoint: endpoint,
+                pairingRecord: pairingRecord,
+                trustStore: trustStore,
+                timeout: timeout
+            )
+        } catch {
+            await packetInterface.close()
+            throw error
+        }
         let negotiator = RemotePairingTunnelListenerNegotiator(
             channel: verified.channel,
             transportProtocolType: .tcp
@@ -64,14 +70,14 @@ public enum RemotePairingDeviceSessionBootstrap {
             controlHost: verified.controlHost,
             listenerNegotiator: negotiator
         )
-        let packetRoute = try RemotePairingQUICPacketRoute(
-            host: verified.controlHost,
-            channel: verified.channel,
-            pairVerifySession: verified.pairVerifySession,
-            packetInterface: packetInterface,
-            listenerTimeout: timeout
-        )
         do {
+            let packetRoute = try RemotePairingQUICPacketRoute(
+                host: verified.controlHost,
+                channel: verified.channel,
+                pairVerifySession: verified.pairVerifySession,
+                packetInterface: packetInterface,
+                listenerTimeout: timeout
+            )
             let info = try await lifecycle.establish(
                 listenerTimeout: timeout,
                 tlsTimeout: timeout,
