@@ -81,29 +81,95 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         self.fileManager = fileManager
     }
 
+    private struct Payload: Codable {
+        let version: Int
+        var entries: [Entry]
+    }
+
     public func load() throws -> Entry? {
+        try readPayload().entries.max { $0.startedAt < $1.startedAt }
+    }
+
+    public func load(deviceUDID: String) throws -> Entry? {
+        try readPayload().entries.first {
+            $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+        }
+    }
+
+    public func save(_ entry: Entry) throws {
+        try Self.validate(entry)
+        var payload = try readPayload()
+        if let index = payload.entries.firstIndex(where: {
+            $0.deviceUDID.caseInsensitiveCompare(entry.deviceUDID) == .orderedSame
+        }) {
+            payload.entries[index] = entry
+        } else {
+            if payload.entries.count >= 16 {
+                guard let removableIndex = payload.entries.indices.first(where: {
+                    let candidate = payload.entries[$0]
+                    return !["installing", "cancelling"].contains(candidate.state)
+                        && candidate.remoteStagingPath == nil
+                }) else { throw JournalError.oversized }
+                payload.entries.remove(at: removableIndex)
+            }
+            payload.entries.append(entry)
+        }
+        try writePayload(payload)
+    }
+
+    public func clear(operationID: UUID) throws {
+        var payload = try readPayload()
+        payload.entries.removeAll { $0.operationID == operationID }
+        if payload.entries.isEmpty {
+            if fileManager.fileExists(atPath: fileURL.path) {
+                try fileManager.removeItem(at: fileURL)
+            }
+        } else {
+            try writePayload(payload)
+        }
+    }
+
+    private func readPayload() throws -> Payload {
         let directory = fileURL.deletingLastPathComponent()
-        guard fileManager.fileExists(atPath: directory.path) else { return nil }
+        guard fileManager.fileExists(atPath: directory.path) else {
+            return Payload(version: 1, entries: [])
+        }
         let directoryValues = try directory.resourceValues(forKeys: [
             .isDirectoryKey, .isSymbolicLinkKey
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw JournalError.invalidEntry
         }
-        guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
+        guard fileManager.fileExists(atPath: fileURL.path) else {
+            return Payload(version: 1, entries: [])
+        }
         let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else {
             throw JournalError.invalidEntry
         }
         let data = try Data(contentsOf: fileURL)
-        guard !data.isEmpty, data.count <= 16_384 else { throw JournalError.oversized }
-        let entry = try JSONDecoder().decode(Entry.self, from: data)
-        try Self.validate(entry)
-        return entry
+        guard !data.isEmpty, data.count <= 65_536 else { throw JournalError.oversized }
+        let decoder = JSONDecoder()
+        let payload: Payload
+        if let decoded = try? decoder.decode(Payload.self, from: data) {
+            payload = decoded
+        } else {
+            // Version-1 single-entry journal migration.
+            let legacy = try decoder.decode(Entry.self, from: data)
+            payload = Payload(version: 1, entries: [legacy])
+        }
+        guard payload.version == 1, payload.entries.count <= 16 else {
+            throw JournalError.invalidEntry
+        }
+        for entry in payload.entries { try Self.validate(entry) }
+        guard Set(payload.entries.map { $0.deviceUDID.lowercased() }).count
+            == payload.entries.count,
+            Set(payload.entries.map(\.operationID)).count == payload.entries.count
+        else { throw JournalError.invalidEntry }
+        return payload
     }
 
-    public func save(_ entry: Entry) throws {
-        try Self.validate(entry)
+    private func writePayload(_ payload: Payload) throws {
         let directory = fileURL.deletingLastPathComponent()
         try fileManager.createDirectory(
             at: directory,
@@ -115,19 +181,14 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw JournalError.invalidEntry
         }
-        let data = try JSONEncoder().encode(entry)
-        guard data.count <= 16_384 else { throw JournalError.oversized }
+        let data = try JSONEncoder().encode(payload)
+        guard data.count <= 65_536 else { throw JournalError.oversized }
         try data.write(to: fileURL, options: Self.writeOptions)
         #if os(iOS) || os(tvOS) || os(watchOS)
         try fileManager.setAttributes(
             Self.fileProtectionAttributes,
             ofItemAtPath: fileURL.path)
         #endif
-    }
-
-    public func clear(operationID: UUID) throws {
-        guard let entry = try load(), entry.operationID == operationID else { return }
-        try fileManager.removeItem(at: fileURL)
     }
 
     static func isSafeRemoteStagingPath(_ path: String) -> Bool {
