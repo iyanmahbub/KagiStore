@@ -56,6 +56,7 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
         [
             "Command": "Browse",
             "ClientOptions": [
+                "ApplicationType": "Any",
                 "ReturnAttributes": [
                     "CFBundleIdentifier", "CFBundleDisplayName",
                     "ApplicationType", "Path", "CFBundleVersion",
