@@ -149,19 +149,31 @@ final class InstallTests: XCTestCase {
         XCTAssertTrue(
             InstallPipeline.hasValidDeliveryReceipt(
                 .deviceInstalled(deviceUDID: "device-123", sha256: digest),
-                for: .tunnel, signedArtifactURL: signed))
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
         XCTAssertFalse(
             InstallPipeline.hasValidDeliveryReceipt(
                 .deviceInstalled(deviceUDID: "", sha256: digest),
-                for: .tunnel, signedArtifactURL: signed))
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
         XCTAssertFalse(
             InstallPipeline.hasValidDeliveryReceipt(
                 .deviceInstalled(deviceUDID: "device-123", sha256: String(repeating: "0", count: 64)),
-                for: .tunnel, signedArtifactURL: signed))
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
         XCTAssertFalse(
             InstallPipeline.hasValidDeliveryReceipt(
                 .deviceInstalled(deviceUDID: "device-123", sha256: digest),
                 for: .export, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "other-device", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed))
     }
 
     func testFailureDiagnosticsCarryStageAndManualRecoveryPolicy() {
