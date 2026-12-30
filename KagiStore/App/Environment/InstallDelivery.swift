@@ -89,7 +89,7 @@ enum EnvironmentDelivery {
         url: URL, channel: InstallRequest.Channel,
         workspace: URL, inspector: IPAInspector,
         server: InstallServer? = nil,
-        progress: @escaping @Sendable (Double) -> Void = { _ in }
+        progress: @escaping @Sendable (Double, String?) -> Void = { _, _ in }
     ) async throws -> InstallDeliveryResult? {
         switch channel {
         case .export:
@@ -110,8 +110,8 @@ enum EnvironmentDelivery {
             let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
             try await controller.installPackage(
                 at: url, expectedSHA256: expectedDigest
-            ) { fraction, _ in
-                progress(fraction)
+            ) { fraction, stage in
+                progress(fraction, stage)
             }
             let finalDigest = try InstallPipeline.artifactSHA256(at: url)
             guard finalDigest == expectedDigest else {
