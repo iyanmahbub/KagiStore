@@ -441,6 +441,18 @@ final class DownloadStore: ObservableObject {
         guard let installQueue,
             let index = items.firstIndex(where: { $0.id == operationID })
         else { return false }
+
+        var recoveredOperation = InstallOperation(
+            id: operationID,
+            title: items[index].title,
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID,
+            route: InstallRequest.Channel.tunnel.rawValue,
+            state: .awaitingDeviceEvidence)
+        guard recoveredOperation.recordDeviceReport(
+            bundleIdentifier: bundleIdentifier, version: version)
+        else { return false }
+
         do {
             let confirmed = try await installQueue.confirmRecoveredDeviceInstall(
                 operationID: operationID,
@@ -450,16 +462,6 @@ final class DownloadStore: ObservableObject {
             guard confirmed else { return false }
 
             var item = items[index]
-            var recoveredOperation = InstallOperation(
-                id: operationID,
-                title: item.title,
-                bundleIdentifier: bundleIdentifier,
-                deviceUDID: deviceUDID,
-                route: InstallRequest.Channel.tunnel.rawValue,
-                state: .awaitingDeviceEvidence)
-            guard recoveredOperation.recordDeviceReport(
-                bundleIdentifier: bundleIdentifier, version: version)
-            else { return false }
             item.installOperation = recoveredOperation
             item.completionNotice =
                 "InstallationProxy completed and the live device app listing reports \(bundleIdentifier) \(version)."
@@ -476,30 +478,6 @@ final class DownloadStore: ObservableObject {
         }
     }
 
-    private static func recoveredInstallOperation(
-        record: JobRecoveryCoordinator.RecoveredJob,
-        id: UUID
-    ) -> InstallOperation? {
-        guard record.state == .completed,
-            let snapshot = record.operation,
-            snapshot.stage == InstallOperationState.deviceReported.rawValue,
-            let bundleIdentifier = snapshot.bundleIdentifier,
-            let version = snapshot.deviceReportedVersion
-        else { return nil }
-        var operation = InstallOperation(
-            id: id,
-            title: record.title,
-            bundleIdentifier: bundleIdentifier,
-            deviceUDID: snapshot.deviceUDID,
-            route: snapshot.route,
-            startedAt: snapshot.startedAt,
-            state: .awaitingDeviceEvidence,
-            attempts: max(1, snapshot.recoveryAttempts))
-        guard operation.recordDeviceReport(
-            bundleIdentifier: bundleIdentifier, version: version)
-        else { return nil }
-        return operation
-    }
 
     /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
     func restorePersistentDownloads() async {
