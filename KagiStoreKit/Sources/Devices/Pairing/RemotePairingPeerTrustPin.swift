@@ -82,9 +82,11 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
 
     /// Rechecks serialized key material before it is used for Pair-Verify.
     public func validate() throws {
-        guard fingerprint == (try Self.fingerprint(for: publicKey)) else {
-            throw TrustError.corruptStoredPin
-        }
+        guard !deviceUDID.isEmpty, deviceUDID.utf8.count <= 160,
+            !peerIdentifier.isEmpty, peerIdentifier.utf8.count <= 160,
+            !deviceUDID.contains("\\0"), !peerIdentifier.contains("\\0"),
+            fingerprint == (try Self.fingerprint(for: publicKey))
+        else { throw TrustError.corruptStoredPin }
     }
 }
 
@@ -122,6 +124,18 @@ public final class RemotePairingPeerTrustStore: Sendable {
 
     public func remove(deviceUDID: String) throws {
         try vault.delete(forKey: storageKey(for: deviceUDID))
+    }
+
+    /// Loads the approved peer key and builds the exact Pair-Verify credential
+    /// for this host pairing record. No key is inferred from discovery metadata.
+    public func credential(
+        for record: PairingRecord
+    ) throws -> RemotePairingPairVerifyCredential {
+        guard record.identityKind == .deviceIdentifier else {
+            throw RemotePairingPeerTrustPin.TrustError.recordIdentityMismatch
+        }
+        let pin = try load(deviceUDID: record.deviceUDID)
+        return try RemotePairingPairVerifyCredential(record: record, trustedPeer: pin)
     }
 
     private func storageKey(for deviceUDID: String) -> String {
