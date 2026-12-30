@@ -175,13 +175,20 @@ public actor InstallQueue {
             return false
         }
         let recovered = recoveredHistory[index]
-        guard recovered.state == .interrupted,
-            let operation = recovered.operation,
+        guard let operation = recovered.operation,
             operation.route == InstallRequest.Channel.tunnel.rawValue,
             operation.deviceUDID.map({
                 $0.caseInsensitiveCompare(deviceUDID) == .orderedSame
             }) ?? true,
-            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .some(.orderedSame),
+            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .some(.orderedSame)
+        else { return false }
+        if recovered.state == .completed,
+            operation.stage == InstallOperationState.deviceReported.rawValue,
+            operation.deviceReportedVersion == version
+        {
+            return true
+        }
+        guard recovered.state == .interrupted,
             let jobStore,
             let checkpointStore,
             let checkpoint = try await checkpointStore.all().first(where: { $0.jobID == jobID })
