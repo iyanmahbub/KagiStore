@@ -20,10 +20,15 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         case closed
         case writeRejected
         case mismatchedProtocolMetadata
+        case packetBufferLimitExceeded
     }
+
+    public static let maximumPendingPacketCount = 64
+    public static let maximumPendingByteCount = 1_048_576
 
     private let flow: NEPacketTunnelFlow
     private var pendingPackets: [Data] = []
+    private var pendingPacketByteCount = 0
     private var pendingRead: CheckedContinuation<Data?, Error>?
     private var isClosed = false
     private var readInFlight = false
@@ -34,7 +39,9 @@ public actor RemotePairingNetworkExtensionPacketInterface:
 
     public func readPacket() async throws -> Data? {
         if !pendingPackets.isEmpty {
-            return pendingPackets.removeFirst()
+            let packet = pendingPackets.removeFirst()
+            pendingPacketByteCount -= packet.count
+            return packet
         }
         guard !isClosed else { return nil }
         guard pendingRead == nil else { throw InterfaceError.mismatchedProtocolMetadata }
@@ -59,6 +66,7 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         guard !isClosed else { return }
         isClosed = true
         pendingPackets.removeAll(keepingCapacity: false)
+        pendingPacketByteCount = 0
         let continuation = pendingRead
         pendingRead = nil
         continuation?.resume(returning: nil)
@@ -83,15 +91,33 @@ public actor RemotePairingNetworkExtensionPacketInterface:
             return
         }
 
-        for (packet, number) in zip(packets, protocols)
-        where number.intValue == AF_INET6 {
-            pendingPackets.append(packet)
+        let ipv6Packets = zip(packets, protocols).compactMap { packet, number in
+            number.intValue == AF_INET6 ? packet : nil
         }
+        var incomingByteCount = 0
+        for packet in ipv6Packets {
+            let (next, overflow) = incomingByteCount.addingReportingOverflow(packet.count)
+            guard !overflow else {
+                failPendingRead(InterfaceError.packetBufferLimitExceeded)
+                return
+            }
+            incomingByteCount = next
+        }
+        guard ipv6Packets.count <= Self.maximumPendingPacketCount - pendingPackets.count,
+            incomingByteCount <= Self.maximumPendingByteCount - pendingPacketByteCount
+        else {
+            failPendingRead(InterfaceError.packetBufferLimitExceeded)
+            return
+        }
+        pendingPackets.append(contentsOf: ipv6Packets)
+        pendingPacketByteCount += incomingByteCount
 
         if let continuation = pendingRead {
             if !pendingPackets.isEmpty {
                 pendingRead = nil
-                continuation.resume(returning: pendingPackets.removeFirst())
+                let packet = pendingPackets.removeFirst()
+                pendingPacketByteCount -= packet.count
+                continuation.resume(returning: packet)
             } else {
                 // Non-IPv6 packets are intentionally discarded; keep waiting
                 // for the next IPv6 packet rather than leaking another family.
