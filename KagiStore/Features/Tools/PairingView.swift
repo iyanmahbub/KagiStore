@@ -311,6 +311,8 @@ private struct RemotePairingTrustConfirmationSheet: View {
     @State private var displayedFingerprint: String?
     @State private var errorMessage: String?
     @State private var saved = false
+    @State private var isConnecting = false
+    @State private var connectionStatus: String?
 
     private var eligibleRecords: [PairingRecord] {
         records.filter {
@@ -371,6 +373,25 @@ private struct RemotePairingTrustConfirmationSheet: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if saved {
+                    Section("Direct device connection") {
+                        Button {
+                            Task { await startDirectConnection() }
+                        } label: {
+                            if isConnecting { Label("Connecting…", systemImage: "arrow.triangle.2.circlepath") }
+                            else { Label("Connect to this device", systemImage: "network") }
+                        }
+                        .disabled(isConnecting)
+                        if let connectionStatus {
+                            Text(connectionStatus)
+                                .font(.footnote)
+                                .foregroundStyle(connectionStatus.hasPrefix("Connected") ? Theme.success : Theme.warning)
+                        }
+                        Text("KagiStore transfers the selected pairing record and confirmed peer pin to its Packet Tunnel extension through a device-only shared Keychain group. iOS may ask you to approve the VPN configuration. Connection succeeds only after Pair-Verify, CDTunnel, QUIC and RSD checks complete.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if let errorMessage {
                     Section {
                         Text(errorMessage)
@@ -422,6 +443,36 @@ private struct RemotePairingTrustConfirmationSheet: View {
         }
     }
 
+    @MainActor
+    private func startDirectConnection() async {
+        guard let record = eligibleRecords.first(where: { $0.id == selectedRecordID }),
+            let key = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines))
+        else {
+            connectionStatus = "Select a compatible pairing record and valid peer public key."
+            return
+        }
+        isConnecting = true
+        connectionStatus = nil
+        defer { isConnecting = false }
+        do {
+            let pin = try RemotePairingPeerTrustPin.confirm(
+                deviceUDID: deviceUDID,
+                peerIdentifier: peerIdentifier,
+                publicKey: key,
+                typedFingerprint: typedFingerprint
+            )
+            try await RemotePairingPacketTunnelController().start(
+                device: device,
+                pairingRecord: record,
+                trustPin: pin,
+                vault: vault
+            )
+            connectionStatus = "Connecting. iOS is starting the authenticated device tunnel."
+        } catch {
+            connectionStatus = "Connection failed: \(error.localizedDescription)"
+        }
+    }
+
     private func savePin() {
         guard let record = eligibleRecords.first(where: { $0.id == selectedRecordID }),
             let key = Data(base64Encoded: publicKeyBase64.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -441,6 +492,7 @@ private struct RemotePairingTrustConfirmationSheet: View {
                 return
             }
             try RemotePairingPeerTrustStore(vault: vault).save(pin)
+            try RemotePairingSharedCredentialStore().stage(pairingRecord: record, trustPin: pin)
             saved = true
             errorMessage = nil
         } catch {
