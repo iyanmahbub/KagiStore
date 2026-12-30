@@ -56,6 +56,25 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
         XCTAssertEqual(stream.remainingByteCount, 0)
     }
 
+
+    func testRSDCheckinDeviceErrorStopsBeforeSecondReply() async throws {
+        let stream = FakeRSDPlistStream([
+            ["Request": "RSDCheckin", "Error": "PairingDialogResponsePending"]
+        ])
+        let client = try RemoteServiceDiscoveryLockdownCheckinClient(
+            serviceName: "com.apple.afc.shim.remote", stream: stream)
+        do {
+            try await client.start()
+            XCTFail("RSDCheckin error must stop service startup")
+        } catch {
+            XCTAssertEqual(
+                error as? RemoteServiceDiscoveryLockdownCheckinClient.CheckinError,
+                .serviceRejected("com.apple.afc.shim.remote: PairingDialogResponsePending")
+            )
+        }
+        XCTAssertEqual(stream.remainingByteCount, 0)
+    }
+
     func testDeviceStartServiceErrorIsPreserved() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin"],
