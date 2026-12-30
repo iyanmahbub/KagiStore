@@ -87,14 +87,18 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         let ready = lock.withLock { isReady && !isClosed }
         guard ready else { throw ConnectionError.notConnected }
 
-        try await withCheckedThrowingContinuation { continuation in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            })
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.send(content: data, completion: .contentProcessed { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                })
+            }
+        } onCancel: {
+            self.close()
         }
     }
 
