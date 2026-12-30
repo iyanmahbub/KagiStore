@@ -23,6 +23,39 @@ final class RemotePairingNetworkExtensionSettingsTests: XCTestCase {
         XCTAssertEqual(ipv6.excludedRoutes?.first?.destinationAddress, "fd00::1")
     }
 
+    func testExcludesBothTunnelPeerAndResolvedOuterCarrierAddresses() throws {
+        let info = RemotePairingCDTunnelInfo(
+            clientAddress: "fd00::2",
+            clientNetmask: "ffff:ffff:ffff:ffff::",
+            clientMTU: 1_500,
+            serverAddress: "fd00::1",
+            serverRSDPort: 58_783
+        )
+        let settings = try RemotePairingNetworkExtensionSettings.make(
+            from: info,
+            excludingIPv6Addresses: ["2001:db8::10", "fd00::1"])
+        let routes = try XCTUnwrap(settings.ipv6Settings?.excludedRoutes)
+        XCTAssertEqual(
+            Set(routes.map(\.destinationAddress)),
+            Set(["fd00::1", "2001:db8::10"]))
+    }
+
+    func testRejectsInvalidOuterCarrierIPv6Address() throws {
+        let info = RemotePairingCDTunnelInfo(
+            clientAddress: "fd00::2",
+            clientNetmask: "ffff:ffff:ffff:ffff::",
+            clientMTU: 1_500,
+            serverAddress: "fd00::1",
+            serverRSDPort: 58_783
+        )
+        XCTAssertThrowsError(try RemotePairingNetworkExtensionSettings.make(
+            from: info, excludingIPv6Addresses: ["not-ipv6"])) {
+            XCTAssertEqual(
+                $0 as? RemotePairingNetworkExtensionSettings.SettingsError,
+                .invalidIPv6Address)
+        }
+    }
+
     func testRejectsInvalidIPv6NegotiatedAddress() throws {
         let info = RemotePairingCDTunnelInfo(
             clientAddress: "not-ipv6",
