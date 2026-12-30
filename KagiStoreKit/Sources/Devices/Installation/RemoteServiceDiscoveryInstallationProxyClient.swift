@@ -137,6 +137,12 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
                     percentComplete: min(max(fraction * 100, 0), 100)))
             }
         } catch {
+            // Cancellation may arrive after the device has created the remote
+            // staging file. Keep its path in the recovery journal instead of
+            // racing an in-flight AFC write with a best-effort delete.
+            if Task.isCancelled || error is CancellationError {
+                throw error
+            }
             do {
                 try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
                     at: remotePath, using: afcPlan, escrowBag: escrowBag)
@@ -150,6 +156,12 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             serviceStream = try await RemoteServiceDiscoveryNetworkServiceConnector
                 .connectLockdownService(using: installPlan, escrowBag: escrowBag)
         } catch {
+            // The upload is complete at this point. If cancellation interrupts
+            // service connection, retain the staged path for later authenticated
+            // cleanup rather than assuming the device no longer references it.
+            if Task.isCancelled || error is CancellationError {
+                throw error
+            }
             do {
                 try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
                     at: remotePath, using: afcPlan, escrowBag: escrowBag)
@@ -211,6 +223,13 @@ public enum RemoteServiceDiscoveryInstallationProxyClient {
             )
         } catch {
             plistService.close()
+            // Closing the control stream does not prove InstallationProxy has
+            // stopped reading its package. Cancellation therefore preserves
+            // the remote path in the durable journal; the next authenticated
+            // session removes it before another install can begin.
+            if Task.isCancelled || error is CancellationError {
+                throw error
+            }
             do {
                 try await RemoteServiceDiscoveryAFCFileOperations.removeFile(
                     at: remotePath, using: afcPlan, escrowBag: escrowBag)
