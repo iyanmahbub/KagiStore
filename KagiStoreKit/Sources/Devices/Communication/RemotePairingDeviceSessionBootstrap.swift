@@ -22,7 +22,7 @@ public enum RemotePairingDeviceSessionBootstrap {
         pairingRecord: PairingRecord,
         trustStore: RemotePairingPeerTrustStore,
         packetInterface: any RemotePairingCDTunnelPacketInterface,
-        configurePacketTunnel: @escaping PacketTunnelConfigurator = { _ in },
+        configurePacketTunnel: @escaping PacketTunnelConfigurator,
         rsdPeerIdentifier: UUID,
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
