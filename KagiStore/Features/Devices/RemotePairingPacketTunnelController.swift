@@ -109,31 +109,56 @@ final class RemotePairingPacketTunnelController {
         }
 
         let sharedStore = try RemotePairingSharedCredentialStore()
+        let previousRecord = try? sharedStore.loadPairingRecord(
+            deviceUDID: pairingRecord.deviceUDID)
+        let previousPin = try? sharedStore.loadTrustPin(
+            deviceUDID: pairingRecord.deviceUDID)
         try sharedStore.stage(pairingRecord: pairingRecord, trustPin: trustPin)
 
-        let managers = try await Self.loadManagers()
-        let manager = managers.first {
-            ($0.protocolConfiguration as? NETunnelProviderProtocol)?
-                .providerBundleIdentifier == providerID
-        } ?? NETunnelProviderManager()
+        do {
+            let managers = try await Self.loadManagers()
+            let manager = managers.first {
+                ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                    .providerBundleIdentifier == providerID
+            } ?? NETunnelProviderManager()
 
-        let tunnelProtocol = NETunnelProviderProtocol()
-        tunnelProtocol.providerBundleIdentifier = providerID
-        tunnelProtocol.serverAddress = device.serviceName
-        tunnelProtocol.providerConfiguration = [
-            "deviceUDID": pairingRecord.deviceUDID,
-            "serviceName": device.serviceName,
-            "serviceType": device.serviceType,
-            "serviceDomain": device.domain
-        ]
-        manager.protocolConfiguration = tunnelProtocol
-        manager.localizedDescription = "KagiStore RemotePairing"
-        manager.isEnabled = true
+            let tunnelProtocol = NETunnelProviderProtocol()
+            tunnelProtocol.providerBundleIdentifier = providerID
+            tunnelProtocol.serverAddress = device.serviceName
+            tunnelProtocol.providerConfiguration = [
+                "deviceUDID": pairingRecord.deviceUDID,
+                "serviceName": device.serviceName,
+                "serviceType": device.serviceType,
+                "serviceDomain": device.domain
+            ]
+            manager.protocolConfiguration = tunnelProtocol
+            manager.localizedDescription = "KagiStore RemotePairing"
+            manager.isEnabled = true
 
-        try await Self.save(manager)
-        try await Self.reload(manager)
-        try manager.connection.startVPNTunnel()
-        try await Self.waitUntilConnected(manager, timeout: 20)
+            try await Self.save(manager)
+            try await Self.reload(manager)
+            try manager.connection.startVPNTunnel()
+            try await Self.waitUntilConnected(manager, timeout: 20)
+        } catch {
+            // A failed start must not leave the newly staged secret active for
+            // a provider that may be retried later with stale configuration.
+            // Stop first; only restore/remove credentials after teardown is
+            // confirmed so a live extension never loses the identity it uses.
+            do {
+                try await stop()
+                if let previousRecord, let previousPin {
+                    try sharedStore.stage(
+                        pairingRecord: previousRecord,
+                        trustPin: previousPin)
+                } else {
+                    try sharedStore.remove(deviceUDID: pairingRecord.deviceUDID)
+                }
+            } catch {
+                // Preserve credentials if provider shutdown cannot be proven.
+                // The next explicit start will reconcile the provider first.
+            }
+            throw error
+        }
     }
 
     func installPackage(
