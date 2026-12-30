@@ -68,6 +68,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
         case tunnelDidNotBecomeReady
         case missingNegotiatedParameters
         case packetRouteAlreadyActivated
+        case packetRouteNotActive
     }
 
     private let tunnelSession: RemotePairingTunnelSession
