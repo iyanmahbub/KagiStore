@@ -140,3 +140,25 @@ This is request framing only. It does not select or invent an RSD service path, 
 - Updated regression coverage verifies response-HEADERS-before-DATA ordering, payload delivery, padding removal, and reset cleanup.
 
 This completes the in-memory HTTP/2 DATA handoff layer only. It is not a socket-backed HTTP/2 client, does not open RSD services, and does not implement AFC/InstallationProxy/Misagent wire operations.
+
+
+## RSD lockdown service and AFC socket follow-up
+
+- Added `NetworkAFCStreamConnection`, a Network.framework TCP byte-stream adapter implementing the existing exact-read AFC stream contract. It has a bounded connection timeout, cancellation/close handling, exact-length incremental reads, and refuses I/O before the socket is ready.
+- Added `RemoteServiceDiscoveryLockdownCheckinClient`. It serializes a binary plist with a four-byte big-endian length prefix, sends the documented `RSDCheckin` request (ProtocolVersion 2), validates the `RSDCheckin` acknowledgement, then validates the subsequent `StartService` reply and preserves a device-reported service error. An escrow bag is accepted only as an explicit caller-supplied byte value; it is never inferred or fabricated.
+- Added `RemoteServiceDiscoveryNetworkServiceConnector`, which uses the exact service port from a validated RSD connection plan, opens the TCP stream, and completes RSDCheckin before returning it. It refuses RemoteXPC services rather than accidentally treating them as plist/lockdown services.
+- Added tests for plist framing/request fields, both check-in responses, service rejection, empty escrow-bag rejection, and AFC stream safety gates. Tests are authored but not run.
+
+Protocol cross-checks: [pymobiledevice3 RSD service implementation](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/remote/remote_service_discovery.py) documents advertised service ports, `UsesRemoteXPC` routing and the two-response RSDCheckin sequence; [pymobiledevice3 service-connection reference](https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/service_connection.py) documents four-byte length-prefixed plist framing. These references were used to independently implement the protocol boundary; no source code was copied.
+
+**Remaining Phase 4 blockers — Phase 4 is still not complete:**
+
+1. No socket-backed RSD RemoteXPC/HTTP2 client yet; the current RemoteXPC codecs and HTTP/2 state machine are still not integrated into an operational request/response session.
+2. No RemoteXPC service request/response correlation, service entitlement negotiation, or verified service identity binding.
+3. No AFC file-transfer session factory wired through authenticated RSD and RSDCheckin into `ParallelAFCUploader`; the new stream is a transport adapter, not a complete installation path.
+4. No InstallationProxy install/browse/cancel state machine or Misagent provisioning-profile operations.
+5. No end-to-end install orchestration, device-side result reconciliation, or real-device verification.
+6. The QUIC datagram and CDTunnel packet bridge remain separate adapters without a proven live carrier integration. The app has no confirmed Packet Tunnel Provider target/entitlement; free Developer Program access must not be assumed to grant it.
+7. LiveContainer handoff and all physical-device/Xcode/XCTest checks remain unverified.
+
+Accordingly, this work advances the RSD lockdown/AFC transport layer but does not enable direct device installation or justify marking Phase 4 complete.
