@@ -82,6 +82,14 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
     }
 
     public func load() throws -> Entry? {
+        let directory = fileURL.deletingLastPathComponent()
+        guard fileManager.fileExists(atPath: directory.path) else { return nil }
+        let directoryValues = try directory.resourceValues(forKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey
+        ])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            throw JournalError.invalidEntry
+        }
         guard fileManager.fileExists(atPath: fileURL.path) else { return nil }
         let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else {
@@ -101,6 +109,12 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             at: directory,
             withIntermediateDirectories: true,
             attributes: Self.fileProtectionAttributes)
+        let directoryValues = try directory.resourceValues(forKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey
+        ])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            throw JournalError.invalidEntry
+        }
         let data = try JSONEncoder().encode(entry)
         guard data.count <= 16_384 else { throw JournalError.oversized }
         try data.write(to: fileURL, options: Self.writeOptions)
