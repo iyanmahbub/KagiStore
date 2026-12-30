@@ -88,7 +88,7 @@ final class LibraryStore: ObservableObject {
             decoder.dateDecodingStrategy = .iso8601
             let restored = try decoder.decode([LibraryEntry].self, from: data)
             guard restored.count <= Self.maximumPersistedEntries,
-                Set(restored.map(\\.bundleIdentifier)).count == restored.count
+                Set(restored.map(\.bundleIdentifier)).count == restored.count
             else {
                 throw CocoaError(.fileReadCorruptFile)
             }
