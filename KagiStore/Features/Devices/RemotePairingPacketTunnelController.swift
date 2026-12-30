@@ -285,11 +285,14 @@ final class RemotePairingPacketTunnelController {
         var entry = loaded
 
         if entry.state == "installing" || entry.state == "cancelling" {
-            var providerWasConnected = false
+            var providerMayBeRecovering = false
             do {
                 let manager = try await activeManager()
-                providerWasConnected = manager.connection.status == .connected
-                guard providerWasConnected,
+                let connectionStatus = manager.connection.status
+                providerMayBeRecovering = [
+                    .connecting, .connected, .reasserting, .disconnecting
+                ].contains(connectionStatus)
+                guard connectionStatus == .connected,
                     let session = manager.connection as? NETunnelProviderSession
                 else { throw ControllerError.providerUnavailable }
                 let response = try await Self.send(
@@ -307,10 +310,10 @@ final class RemotePairingPacketTunnelController {
                 entry.progressStage = response.progressStage ?? entry.progressStage
                 entry.message = response.message
             } catch {
-                if providerWasConnected {
-                    // Keep the active state so the UI can retry status polling;
-                    // a transient IPC timeout is not proof the install stopped.
-                    entry.message = "The provider is connected but has not answered the recovery status request yet."
+                if providerMayBeRecovering {
+                    // A connecting/reasserting/disconnecting provider may still
+                    // own the operation. Do not convert it to interrupted yet.
+                    entry.message = "The provider is reconnecting or has not answered the recovery status request yet."
                 } else {
                     entry.state = "interrupted"
                     entry.message = "The provider operation could not be recovered. Verify the app on the device before retrying."
