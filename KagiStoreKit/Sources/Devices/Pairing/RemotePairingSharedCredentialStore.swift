@@ -9,7 +9,8 @@ import Foundation
 
 /// Explicitly stages one selected RemotePairing identity and its independently
 /// confirmed peer pin for the Packet Tunnel extension. Secrets remain in the
-/// device-only Keychain; only opaque identifiers cross the provider message.
+/// device-only shared Keychain group; provider preferences carry only bounded,
+/// non-secret device identity and Bonjour locator metadata.
 public final class RemotePairingSharedCredentialStore: Sendable {
     public enum StoreError: Error, Equatable, Sendable {
         case sharedAccessGroupUnavailable
