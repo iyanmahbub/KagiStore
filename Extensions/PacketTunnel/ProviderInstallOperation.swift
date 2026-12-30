@@ -73,6 +73,13 @@ actor ProviderInstallOperation {
         task?.cancel()
     }
 
+    func cancelCurrentAndWait() async {
+        guard let activeTask = task else { return }
+        if state == "installing" { state = "cancelling" }
+        activeTask.cancel()
+        await activeTask.value
+    }
+
     func cancel(id: UUID) {
         guard operationID == id, state == "installing" else { return }
         state = "cancelling"
