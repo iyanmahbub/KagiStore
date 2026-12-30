@@ -197,6 +197,7 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("stop(deviceUDID: deviceUDID)", controller)
         self.assertIn("activeManager(for: deviceUDID)", recovery)
         self.assertNotIn("activeManager()", recovery)
+        self.assertIn("try journal.save(entry)", recovery)
 
     def test_interrupted_install_requires_explicit_user_resolution(self):
         protocol = (
