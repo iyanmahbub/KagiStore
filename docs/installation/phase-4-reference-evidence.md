@@ -547,3 +547,13 @@ This is a fail-closed source-level safeguard. It does not provide a device-side 
 - Regression checks cover the durable status write, UI retry gate, startup cleanup, and both provider teardown paths.
 
 **Validation boundary:** these changes are committed as source-level implementation. Automated tests have been authored but not run; Xcode compilation, XCTest execution, Apple entitlement approval, and physical-device interoperability remain outstanding.
+
+
+## Latest Phase 4 recovery and packet-boundary hardening
+
+- Corrected a critical install-recovery classification gap: when InstallationProxy's Install command may have reached the device but the response stream fails before a terminal status, the service client now emits a typed `outcomeUnknown` error. The Packet Tunnel Provider records that operation as `interrupted`, retains its exact remote AFC staging path, blocks a new install, and requires the existing explicit user-resolution flow. It no longer incorrectly records a transport-uncertain install as a terminal `failed` operation eligible for automatic staging cleanup.
+- Explicit device-reported InstallationProxy rejection remains a terminal failure and can be cleaned up. A confirmed `Complete` response remains the only path to the `installed` state.
+- Hardened the NetworkExtension packet interface: a mismatch between packet count and protocol-metadata count now poisons/closes the packet interface instead of allowing a later read to continue after an ambiguous packet batch.
+- Added regression coverage for the unknown InstallationProxy outcome classification and fail-closed packet metadata handling.
+
+**Current source-level boundary:** the Phase 4 implementation includes the host/provider bootstrap, authenticated RemotePairing trust, CDTunnel/QUIC packet route, RSD service session, AFC/InstallationProxy operations, LiveContainer and OTA/export handoffs, and interrupted-install recovery. The changes above close two remaining source-level safety gaps found in the final integration audit. Xcode/Swift compilation, XCTest and Python-suite execution, Apple-signed Network Extension entitlement availability, VPN approval, and physical-device end-to-end validation remain unperformed; these are validation gates, not claims of runtime success.
