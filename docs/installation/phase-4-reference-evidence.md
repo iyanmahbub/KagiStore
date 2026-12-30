@@ -145,7 +145,7 @@ This completes the in-memory HTTP/2 DATA handoff layer only. It is not a socket-
 ## RSD lockdown service and AFC socket follow-up
 
 - Added `NetworkAFCStreamConnection`, a Network.framework TCP byte-stream adapter implementing the existing exact-read AFC stream contract. It has a bounded connection timeout, cancellation/close handling, exact-length incremental reads, and refuses I/O before the socket is ready.
-- Added `RemoteServiceDiscoveryLockdownCheckinClient`. It serializes a binary plist with a four-byte big-endian length prefix, sends the documented `RSDCheckin` request (ProtocolVersion 2), validates the `RSDCheckin` acknowledgement, then validates the subsequent `StartService` reply and preserves a device-reported service error. An escrow bag is accepted only as an explicit caller-supplied byte value; it is never inferred or fabricated.
+- Added `RemoteServiceDiscoveryLockdownCheckinClient`. It serializes an XML plist with a four-byte big-endian length prefix, sends the documented `RSDCheckin` request (ProtocolVersion 2), validates the `RSDCheckin` acknowledgement, then validates the subsequent `StartService` reply and preserves a device-reported service error. An escrow bag is accepted only as an explicit caller-supplied byte value; it is never inferred or fabricated.
 - Added `RemoteServiceDiscoveryNetworkServiceConnector`, which uses the exact service port from a validated RSD connection plan, opens the TCP stream, and completes RSDCheckin before returning it. It refuses RemoteXPC services rather than accidentally treating them as plist/lockdown services.
 - Added tests for plist framing/request fields, both check-in responses, service rejection, empty escrow-bag rejection, and AFC stream safety gates. Tests are authored but not run.
 
@@ -192,7 +192,7 @@ Protocol basis: [pymobiledevice3 RemoteXPC connection](https://github.com/doronz
 ## RSD AFC staging, InstallationProxy and Misagent operations
 
 - Corrected the RSD AFC service identifier to the device-advertised `com.apple.afc.shim.remote` service (rather than the legacy lockdown name). The same RSD shim name is used by the RSD AFC cleanup operation.
-- Added a reusable bounded binary-plist transport for lockdown-style RSD services. It uses four-byte big-endian lengths, rejects empty/oversized frames and malformed/non-dictionary property lists, and serializes each request/response workflow.
+- Added a reusable bounded XML-plist transport for lockdown-style RSD services. It uses four-byte big-endian lengths, rejects empty/oversized frames and malformed/non-dictionary property lists, and serializes each request/response workflow.
 - Added AFC staged-file removal with packet-number, operation-code, response-size and device-status validation.
 - Added an InstallationProxy client for the RSD shim service:
   - IPA file staging through the RSD AFC upload client.
