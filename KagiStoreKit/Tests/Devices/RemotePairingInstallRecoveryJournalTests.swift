@@ -128,6 +128,33 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         XCTAssertThrowsError(try journal.save(invalidDigest))
     }
 
+    func testInterruptedInstallRetainsRemoteStagingPathForManualReconciliation() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let journal = RemotePairingInstallRecoveryJournal(
+            fileURL: directory.appendingPathComponent("install-recovery.json"))
+        let remotePath = "/PublicStaging/KagiStore-\\(UUID().uuidString).ipa"
+        let entry = RemotePairingInstallRecoveryJournal.Entry(
+            operationID: UUID(),
+            deviceUDID: "device-interrupted",
+            stagedFileName: UUID().uuidString + ".ipa",
+            artifactSHA256: String(repeating: "f", count: 64),
+            state: "interrupted",
+            message: "Device-side completion was not confirmed.",
+            remoteStagingPath: remotePath
+        )
+
+        try journal.save(entry)
+        let recovered = try XCTUnwrap(journal.load(deviceUDID: "device-interrupted"))
+        XCTAssertEqual(recovered.state, "interrupted")
+        XCTAssertEqual(recovered.remoteStagingPath, remotePath)
+        XCTAssertEqual(recovered.operationID, entry.operationID)
+    }
+
     func testJournalRejectsMalformedAndOversizedPayloads() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
