@@ -424,6 +424,7 @@ final class DownloadStore: ObservableObject {
         bundleIdentifier: String,
         version: String
     ) async -> Bool {
+        await prepareInstallQueue()
         guard let installQueue,
             let index = items.firstIndex(where: { $0.id == operationID })
         else { return false }
