@@ -45,26 +45,19 @@ public struct LiveContainerBridge: Sendable, Equatable {
         public let variant: Variant
         /// The package the container should install, as a file URL or an https URL.
         public let archiveURL: URL
-        /// The scheme this app answers on, so the container can come back.
-        public let callbackScheme: String
-
-        public init(variant: Variant, archiveURL: URL, callbackScheme: String = "kagistore") {
+        public init(variant: Variant, archiveURL: URL) {
             self.variant = variant
             self.archiveURL = archiveURL
-            self.callbackScheme = callbackScheme
         }
 
         /// The URL the container app is opened with.
         public var url: URL? {
-            guard Self.isSupportedArchiveURL(archiveURL),
-                Self.isValidScheme(callbackScheme)
-            else { return nil }
+            guard Self.isSupportedArchiveURL(archiveURL) else { return nil }
             var components = URLComponents()
             components.scheme = variant.scheme
             components.host = "install"
             components.queryItems = [
                 URLQueryItem(name: "url", value: archiveURL.absoluteString),
-                URLQueryItem(name: "callback", value: callbackScheme),
             ]
             return components.url
         }
@@ -78,11 +71,6 @@ public struct LiveContainerBridge: Sendable, Equatable {
                 && components.user == nil && components.password == nil
         }
 
-        private static func isValidScheme(_ value: String) -> Bool {
-            let allowed = CharacterSet(charactersIn:
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
-            return !value.isEmpty && value.unicodeScalars.allSatisfy(allowed.contains)
-        }
     }
 
     public enum Failure: Error, LocalizedError, Equatable {
@@ -115,7 +103,7 @@ public struct LiveContainerBridge: Sendable, Equatable {
 
     /// Builds the handoff for an archive.
     public func handoff(
-        archiveURL: URL, installedSchemes: [String], callbackScheme: String = "kagistore"
+        archiveURL: URL, installedSchemes: [String]
     ) throws -> Handoff {
         guard archiveURL.pathExtension.lowercased() == "ipa" else {
             throw Failure.notAnIPA(archiveURL.lastPathComponent)
@@ -123,8 +111,7 @@ public struct LiveContainerBridge: Sendable, Equatable {
         guard let variant = Self.preferredVariant(installedSchemes: installedSchemes) else {
             throw Failure.noContainerInstalled
         }
-        let handoff = Handoff(
-            variant: variant, archiveURL: archiveURL, callbackScheme: callbackScheme)
+        let handoff = Handoff(variant: variant, archiveURL: archiveURL)
         guard handoff.url != nil else { throw Failure.handoffURLUnavailable }
         return handoff
     }
