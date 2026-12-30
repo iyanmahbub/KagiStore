@@ -9,24 +9,25 @@ import Foundation
 import NetworkExtension
 import KagiStoreKit
 
+private final class ProviderMessageContinuation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<RemotePairingProviderResponse, Error>?
+
+    init(_ continuation: CheckedContinuation<RemotePairingProviderResponse, Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(_ result: Result<RemotePairingProviderResponse, Error>) {
+        let pending = lock.withLock { () -> CheckedContinuation<RemotePairingProviderResponse, Error>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        pending?.resume(with: result)
+    }
+}
+
 @MainActor
 final class RemotePairingPacketTunnelController {
-    private final class MessageContinuation: @unchecked Sendable {
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<RemotePairingProviderResponse, Error>?
-
-        init(_ continuation: CheckedContinuation<RemotePairingProviderResponse, Error>) {
-            self.continuation = continuation
-        }
-
-        func finish(_ result: Result<RemotePairingProviderResponse, Error>) {
-            let pending = lock.withLock { () -> CheckedContinuation<RemotePairingProviderResponse, Error>? in
-                defer { continuation = nil }
-                return continuation
-            }
-            pending?.resume(with: result)
-        }
-    }
     enum ControllerError: LocalizedError {
         case missingHostBundleIdentifier
         case providerUnavailable
@@ -423,11 +424,14 @@ final class RemotePairingPacketTunnelController {
     ) async throws -> RemotePairingProviderResponse {
         let payload = try JSONEncoder().encode(request)
         return try await withCheckedThrowingContinuation { continuation in
-            let gate = MessageContinuation(continuation)
+            let gate = ProviderMessageContinuation(continuation)
             DispatchQueue.global(qos: .userInitiated).asyncAfter(
                 deadline: .now() + 20
             ) {
-                gate.finish(.failure(ControllerError.providerMessageTimedOut))
+                gate.finish(.failure(NSError(
+                    domain: "KagiStore.RemotePairingProvider",
+                    code: 20,
+                    userInfo: [NSLocalizedDescriptionKey: "The Packet Tunnel Provider did not answer the control request before the timeout."])))
             }
             do {
                 try session.sendProviderMessage(payload) { data in
