@@ -897,10 +897,20 @@ final class AppEnvironment: ObservableObject {
         }
 
         let controller = RemotePairingPacketTunnelController()
-        if (try? await controller.activeDeviceUDID())?.caseInsensitiveCompare(record.deviceUDID) == .orderedSame,
-            (try? await controller.providerStatus()) == "connected"
+        let activeUDID = try? await controller.activeDeviceUDID()
+        let activeStatus = try? await controller.providerStatus()
+        if activeUDID?.caseInsensitiveCompare(record.deviceUDID) == .some(.orderedSame),
+            activeStatus == "connected"
         {
             return
+        }
+        if activeUDID != nil {
+            do {
+                try await controller.stop()
+            } catch {
+                throw InstallFailure.channelUnavailable(
+                    "The previous device tunnel could not be safely stopped: \(error.localizedDescription)")
+            }
         }
 
         let discovered: [DiscoveredDevice]
