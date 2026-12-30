@@ -58,6 +58,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
     private var activeSession: RemoteServiceDiscoveryDeviceSession?
     private var startInProgress = false
     private var startTask: Task<Void, Never>?
+    private let installOperation = ProviderInstallOperation()
 
     override func startTunnel(
         options: [String: NSObject]?,
@@ -120,7 +121,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         stateLock.unlock()
         pendingStart?.cancel()
         let completion = StopCompletionBox(completionHandler)
-        Task { [completion] in
+        Task { [completion, installOperation] in
+            await installOperation.cancelCurrent()
             await session?.close()
             completion.handler()
         }
@@ -206,19 +208,47 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     )
                 }
             case .installPackage:
-                guard let fileName = request.fileName,
+                guard let operationID = request.operationID,
+                    let fileName = request.fileName,
                     let expectedDigest = request.sha256,
                     let fileURL = try transferFileURL(named: fileName),
                     try Self.matchesSHA256(fileURL, expected: expectedDigest)
                 else {
                     throw ProviderError.invalidConfiguration
                 }
-                _ = try await session.installPackage(at: fileURL)
-                try? FileManager.default.removeItem(at: fileURL)
+                guard await installOperation.start(
+                    id: operationID, session: session, packageURL: fileURL)
+                else { throw ProviderError.duplicateStart }
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
                     succeeded: true,
-                    state: "installed"
+                    state: "installing",
+                    progressFraction: 0
+                )
+            case .installStatus:
+                guard let operationID = request.operationID else {
+                    throw ProviderError.invalidConfiguration
+                }
+                let snapshot = await installOperation.snapshot(for: operationID)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: snapshot.state == "installing"
+                        || snapshot.state == "installed",
+                    state: snapshot.state,
+                    message: snapshot.message,
+                    progressFraction: snapshot.progressFraction
+                )
+            case .cancelInstall:
+                guard let operationID = request.operationID else {
+                    throw ProviderError.invalidConfiguration
+                }
+                await installOperation.cancel(id: operationID)
+                let snapshot = await installOperation.snapshot(for: operationID)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: snapshot.state,
+                    progressFraction: snapshot.progressFraction
                 )
             case .uninstallApplication:
                 guard let identifier = request.bundleIdentifier,
