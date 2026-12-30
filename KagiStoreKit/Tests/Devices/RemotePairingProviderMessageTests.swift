@@ -41,7 +41,8 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             totalCount: 101,
             nextOffset: 50,
             isComplete: false,
-            progressFraction: 0.42
+            progressFraction: 0.42,
+            capabilitiesRawValue: DeviceLinkCapabilities.installPackage.rawValue
         )
         let decoded = try JSONDecoder().decode(
             RemotePairingProviderResponse.self,
@@ -55,6 +56,9 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         XCTAssertEqual(decoded.nextOffset, 50)
         XCTAssertEqual(decoded.isComplete, false)
         XCTAssertEqual(decoded.progressFraction, 0.42)
+        XCTAssertEqual(
+            decoded.capabilitiesRawValue,
+            DeviceLinkCapabilities.installPackage.rawValue)
     }
 
     func testInstallStatusAndCancellationCarryTheSameOperationIdentifier() throws {
