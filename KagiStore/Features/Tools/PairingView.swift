@@ -719,7 +719,14 @@ private struct PairingDetailSheet: View {
                             if isInstalling { Label("Installing…", systemImage: "arrow.down.circle") }
                             else { Label("Install IPA on device…", systemImage: "arrow.down.app") }
                         }
-                        .disabled(isInstalling)
+                        .disabled(
+                            isInstalling || recoveryEntry?.state == "interrupted"
+                        )
+                        if recoveryEntry?.state == "interrupted" {
+                            Text("Resolve the interrupted operation and verify the device before starting another installation.")
+                                .font(.caption)
+                                .foregroundStyle(Theme.warning)
+                        }
                         if isInstalling {
                             Button("Cancel installation", role: .cancel) {
                                 installTask?.cancel()
