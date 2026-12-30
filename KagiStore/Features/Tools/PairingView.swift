@@ -851,6 +851,8 @@ private struct PairingDetailSheet: View {
             }
             installProgress = 1
             installStatus = "Installed. InstallationProxy completed the device install request."
+        } catch is CancellationError {
+            installStatus = "Installation cancelled. The provider stopped the active operation."
         } catch {
             installStatus = "Installation failed: \(error.localizedDescription)"
         }
