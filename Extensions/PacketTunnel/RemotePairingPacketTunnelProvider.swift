@@ -218,7 +218,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 else {
                     throw ProviderError.invalidConfiguration
                 }
-                guard await installOperation.start(
+                guard try await installOperation.start(
                     id: operationID, session: session, packageURL: fileURL)
                 else { throw ProviderError.duplicateStart }
                 return RemotePairingProviderResponse(
