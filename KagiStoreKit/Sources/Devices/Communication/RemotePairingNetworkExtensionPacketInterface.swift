@@ -206,6 +206,7 @@ public enum RemotePairingNetworkExtensionSettings {
             return false
         }
         let bytes = withUnsafeBytes(of: &address) { Array($0) }
+        guard bytes.contains(where: { $0 != 0 }) else { return false }
         var sawZero = false
         for byte in bytes {
             for bit in stride(from: 7, through: 0, by: -1) {
