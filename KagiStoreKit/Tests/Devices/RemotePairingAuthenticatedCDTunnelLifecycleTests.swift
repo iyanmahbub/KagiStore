@@ -152,18 +152,21 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         let handshakeState = await lifecycle.state
         XCTAssertEqual(handshakeState, .readyForPacketRoute)
         do {
-            _ = try await lifecycle.negotiatedRSDEndpoint()
-            XCTFail("RSD must remain unavailable before packet-route activation")
+            _ = try await lifecycle.makeRSDRouteAuthorization(expectedDeviceUDID: "device-udid")
+            XCTFail("RSD authority must remain unavailable before packet-route activation")
         } catch {}
         let route = FakePacketRoute()
         try await lifecycle.activatePacketRoute(using: route)
         let readyState = await lifecycle.state
-        let endpoint = try await lifecycle.negotiatedRSDEndpoint()
+        let authorization = try await lifecycle.makeRSDRouteAuthorization(
+            expectedDeviceUDID: "device-udid"
+        )
         XCTAssertEqual(readyState, .ready)
+        XCTAssertEqual(authorization.expectedDeviceUDID, "device-udid")
+        XCTAssertEqual(authorization.endpoint.host, "fd00::2")
+        XCTAssertEqual(authorization.endpoint.port, 58783)
         let routeActivated = await route.activated
         XCTAssertTrue(routeActivated)
-        XCTAssertEqual(endpoint.host, "fd00::2")
-        XCTAssertEqual(endpoint.port, 58783)
         XCTAssertEqual(Data(tunnel.sent?.prefix(8) ?? Data()), Data("CDTunnel".utf8))
         XCTAssertFalse(tunnel.cancelled)
     }
@@ -233,8 +236,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         let state = await lifecycle.state
         XCTAssertEqual(state, .cancelled)
         do {
-            _ = try await lifecycle.negotiatedRSDEndpoint()
-            XCTFail("Cancelled lifecycle must not expose an RSD endpoint")
+            _ = try await lifecycle.makeRSDRouteAuthorization(expectedDeviceUDID: "device-udid")
+            XCTFail("Cancelled lifecycle must not expose RSD authority")
         } catch {}
         XCTAssertTrue(tunnel.cancelled)
         let routeClosed = await route.closed
@@ -266,8 +269,8 @@ final class RemotePairingAuthenticatedCDTunnelLifecycleTests: XCTestCase {
         XCTAssertTrue(routeClosed)
         XCTAssertTrue(tunnel.cancelled)
         do {
-            _ = try await lifecycle.negotiatedRSDEndpoint()
-            XCTFail("Failed packet route must not expose RSD")
+            _ = try await lifecycle.makeRSDRouteAuthorization(expectedDeviceUDID: "device-udid")
+            XCTFail("Failed packet route must not expose RSD authority")
         } catch {}
     }
 }
