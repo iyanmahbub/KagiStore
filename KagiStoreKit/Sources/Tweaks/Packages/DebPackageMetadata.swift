@@ -273,7 +273,7 @@ public enum DebDependencyResolver {
             for clause in package.preDepends + package.depends {
                 let candidates = clause.alternatives.compactMap { alternative -> DebPackageMetadata? in
                     if let direct = byName[alternative.package] {
-                        return alternative.constraint.map { $0.accepts(direct.version) } ?? true ? direct : nil
+                        return (alternative.constraint.map { $0.accepts(direct.version) } ?? true) ? direct : nil
                     }
                     return providedBy[alternative.package]?.first(where: {
                         alternative.constraint == nil
