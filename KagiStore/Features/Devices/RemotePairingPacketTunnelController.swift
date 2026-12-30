@@ -656,6 +656,120 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    func provisioningProfiles(
+        deviceUDID: String
+    ) async throws -> [RemotePairingProvisioningProfileSummary] {
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        let response = try await Self.send(
+            RemotePairingProviderRequest(operation: .listProvisioningProfiles),
+            through: session)
+        guard response.succeeded, response.state == "profiles-listed",
+            let profiles = response.provisioningProfiles,
+            profiles.count <= RemoteServiceDiscoveryMisagentClient.maximumReturnedProfiles
+        else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 31,
+                userInfo: [NSLocalizedDescriptionKey:
+                    response.message ?? "The device did not return a valid provisioning-profile list."])
+        }
+        return profiles
+    }
+
+    func installProvisioningProfile(
+        at sourceURL: URL,
+        deviceUDID: String
+    ) async throws {
+        let profile = try ProvisioningProfile.parse(contentsOf: sourceURL)
+        guard profile.signatureVerified, profile.isValid() else {
+            throw ProvisioningProfile.ProfileError.invalidSignature
+        }
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        guard let group = Bundle.main.object(
+            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+            !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        let directoryValues = try directory.resourceValues(forKeys: [
+            .isDirectoryKey, .isSymbolicLinkKey
+        ])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let stagedURL = directory.appendingPathComponent(UUID().uuidString + ".mobileprovision")
+        let scoped = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { sourceURL.stopAccessingSecurityScopedResource() }
+            try? FileManager.default.removeItem(at: stagedURL)
+        }
+        try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+             .posixPermissions: NSNumber(value: 0o400)],
+            ofItemAtPath: stagedURL.path)
+        let digest = try Self.sha256(of: stagedURL)
+        guard digest == Self.sha256Hex(profile.rawData) else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 32,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "The staged provisioning profile changed before transfer."])
+        }
+        let response = try await Self.send(
+            RemotePairingProviderRequest(
+                operation: .installProvisioningProfile,
+                fileName: stagedURL.lastPathComponent,
+                sha256: digest),
+            through: session)
+        guard response.succeeded, response.state == "profile-installed",
+            response.message?.caseInsensitiveCompare(profile.uuid) == .orderedSame
+        else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 33,
+                userInfo: [NSLocalizedDescriptionKey:
+                    response.message ?? "The device rejected the provisioning profile."])
+        }
+    }
+
+    func removeProvisioningProfile(
+        identifier: String,
+        deviceUDID: String
+    ) async throws {
+        guard UUID(uuidString: identifier) != nil else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 34,
+                userInfo: [NSLocalizedDescriptionKey: "The provisioning profile identifier is invalid."])
+        }
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        let response = try await Self.send(
+            RemotePairingProviderRequest(
+                operation: .removeProvisioningProfile,
+                profileIdentifier: identifier),
+            through: session)
+        guard response.succeeded, response.state == "profile-removed",
+            response.message?.caseInsensitiveCompare(identifier) == .orderedSame
+        else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 35,
+                userInfo: [NSLocalizedDescriptionKey:
+                    response.message ?? "The device rejected provisioning-profile removal."])
+        }
+    }
+
     private func activeManager(for deviceUDID: String) async throws -> NETunnelProviderManager {
         let manager = try await activeManager()
         guard let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
@@ -747,6 +861,10 @@ final class RemotePairingPacketTunnelController {
             else { continue }
             try? FileManager.default.removeItem(at: file)
         }
+    }
+
+    private static func sha256Hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func sha256(of url: URL) throws -> String {
