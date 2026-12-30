@@ -172,8 +172,8 @@ public enum RemoteXPCObjectCodec {
             appendLengthAndPaddedBytes(terminated, to: &output)
         case .uuid(let value):
             appendLE(Type.uuid.rawValue, to: &output)
-            let tuple = value.uuid
-            withUnsafeBytes(of: tuple) { output.append(contentsOf: $0) }
+            var tuple = value.uuid
+            withUnsafeBytes(of: &tuple) { output.append(contentsOf: $0) }
         case .array(let values):
             guard values.count <= maximumObjectCount else {
                 throw CodecError.objectCountLimitExceeded
