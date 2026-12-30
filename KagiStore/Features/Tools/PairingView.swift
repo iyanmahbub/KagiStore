@@ -382,6 +382,10 @@ private struct RemotePairingTrustConfirmationSheet: View {
                             else { Label("Connect to this device", systemImage: "network") }
                         }
                         .disabled(isConnecting)
+                        Button("Disconnect", role: .destructive) {
+                            Task { await stopDirectConnection() }
+                        }
+                        .disabled(isConnecting)
                         if let connectionStatus {
                             Text(connectionStatus)
                                 .font(.footnote)
@@ -467,9 +471,19 @@ private struct RemotePairingTrustConfirmationSheet: View {
                 trustPin: pin,
                 vault: vault
             )
-            connectionStatus = "Connecting. iOS is starting the authenticated device tunnel."
+            connectionStatus = "Connected. iOS reports the authenticated Packet Tunnel as active."
         } catch {
             connectionStatus = "Connection failed: \(error.localizedDescription)"
+        }
+    }
+
+    @MainActor
+    private func stopDirectConnection() async {
+        do {
+            try await RemotePairingPacketTunnelController().stop()
+            connectionStatus = "Disconnected. The Packet Tunnel has been asked to stop."
+        } catch {
+            connectionStatus = "Disconnect failed: \(error.localizedDescription)"
         }
     }
 
