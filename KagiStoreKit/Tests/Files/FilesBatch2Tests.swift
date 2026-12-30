@@ -56,13 +56,30 @@ final class LocalFileTransferServerTests: XCTestCase {
 
     func testAnOversizedUploadIsRefused() {
         let small = LocalFileTransferServer(
-            authorization: .open, maximumUploadBytes: 1_024)
+            authorization: .bearer(token: "local-test-token")!, maximumUploadBytes: 1_024)
         XCTAssertEqual(
             small.route(.init(method: "PUT", path: "/big.ipa", contentLength: 4_096)),
             .refuse(.tooLarge(limit: 1_024)))
         XCTAssertEqual(
             small.route(.init(method: "PUT", path: "/ok.ipa", contentLength: 1_024)),
             .serve(.davPut, path: "ok.ipa"))
+    }
+
+
+    func testOpenPolicyIsReadOnlyForEveryFileOperation() {
+        let readOnly = LocalFileTransferServer(authorization: .open)
+        XCTAssertEqual(
+            readOnly.route(.init(method: "GET", path: "/")),
+            .serve(.dropPage, path: ""))
+        XCTAssertEqual(
+            readOnly.route(.init(method: "GET", path: "/private.ipa")),
+            .refuse(.unauthorized(realm: "KagiStore")))
+        XCTAssertEqual(
+            readOnly.route(.init(method: "PUT", path: "/upload.ipa")),
+            .refuse(.unauthorized(realm: "KagiStore")))
+        XCTAssertEqual(
+            readOnly.route(.init(method: "DELETE", path: "/old.ipa")),
+            .refuse(.unauthorized(realm: "KagiStore")))
     }
 
     func testTheDigestComparisonIsConstantTime() {
