@@ -65,7 +65,7 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         XCTAssertEqual(machine.state, .draining(lastStreamIdentifier: 3, errorCode: 0))
     }
 
-    func testGoAwayWithErrorIsSurfaced() {
+    func testGoAwayWithErrorIsSurfaced() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         let payload = Data([0, 0, 0, 1, 0, 0, 0, 2])
