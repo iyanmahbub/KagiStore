@@ -262,17 +262,53 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    /// Cancels only the requested InstallationProxy operation. The authenticated
+    /// device tunnel remains available when cancellation reaches a terminal
+    /// state; provider shutdown is the bounded fallback if the operation cannot
+    /// be observed stopping, because the shared IPA must not be removed while
+    /// the extension may still be reading it.
     func cancelInstallation(operationID: UUID) async {
-        if let manager = try? await activeManager(),
-            let session = manager.connection as? NETunnelProviderSession
-        {
-            _ = try? await Self.send(
+        do {
+            let manager = try await activeManager()
+            guard manager.connection.status == .connected,
+                let session = manager.connection as? NETunnelProviderSession
+            else {
+                try? await stop()
+                return
+            }
+
+            let cancellation = try await Self.send(
                 RemotePairingProviderRequest(
                     operation: .cancelInstall,
                     operationID: operationID
                 ),
-                through: session
-            )
+                through: session)
+            guard cancellation.succeeded, cancellation.state != "unknown" else {
+                try? await stop()
+                return
+            }
+
+            let deadline = Date().addingTimeInterval(30)
+            while Date() < deadline {
+                let status = try await Self.send(
+                    RemotePairingProviderRequest(
+                        operation: .installStatus,
+                        operationID: operationID
+                    ),
+                    through: session)
+                switch status.state {
+                case "cancelled", "failed", "installed":
+                    return
+                case "installing", "cancelling":
+                    try await Task.sleep(for: .milliseconds(250))
+                default:
+                    try? await stop()
+                    return
+                }
+            }
+        } catch {
+            // If provider IPC cannot prove the transfer has stopped, disconnect
+            // the provider. stopTunnel awaits its install task before teardown.
         }
         try? await stop()
     }
