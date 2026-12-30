@@ -109,6 +109,20 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
         }
     }
 
+
+    func testBuildsRSDEndpointFromAuthenticatedCDTunnelNegotiation() throws {
+        let info = RemotePairingCDTunnelInfo(
+            clientAddress: "fd00::2",
+            clientNetmask: "ffff:ffff:ffff:ffff::",
+            clientMTU: 1_500,
+            serverAddress: "fd00::1",
+            serverRSDPort: 58_783
+        )
+        let endpoint = try RemoteServiceDiscoveryEndpoint(cdtunnelInfo: info)
+        XCTAssertEqual(endpoint.host, "fd00::1")
+        XCTAssertEqual(endpoint.port, 58_783)
+    }
+
     func testRejectsInvalidServiceName() throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58783)
         XCTAssertThrowsError(try RemoteServiceDiscoveryConnectionPlan.resolve(
