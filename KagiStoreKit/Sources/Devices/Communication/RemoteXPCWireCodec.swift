@@ -174,7 +174,6 @@ public enum RemoteXPCMessageCodec {
         let magic = readLE32(bytes, offset: 0)
         guard magic == messageMagic else { throw CodecError.invalidMagic }
         let bodyLength64 = readLE64(bytes, offset: 8)
-        guard bodyLength64 > 0 else { throw CodecError.emptyBody }
         guard bodyLength64 <= UInt64(maximumBodyByteCount) else {
             throw CodecError.bodyTooLarge
         }
