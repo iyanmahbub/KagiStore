@@ -6,11 +6,10 @@
 //
 import Foundation
 
-/// Reserved adapter seam for the RemotePairing → authenticated tunnel → RSD
-/// transport. KagiStore currently has no compatible wire implementation, so
-/// this type performs no probes and sends no placeholder commands. In
-/// particular, an injected byte-exchange closure is not treated as proof of
-/// pairing or as authorization to install.
+/// DeviceLink adapter for an already authenticated, route-authorized RSD
+/// session. It intentionally does not manufacture a session from an imported
+/// pairing file: callers must complete peer trust, Pair-Verify, CDTunnel,
+/// packet-route activation and RSD identity validation before injecting one.
 public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     private let lock = NSLock()
     private var storedState: DeviceLinkState = .disconnected
@@ -117,13 +116,6 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         return storedState
     }
 
-    private func setDisconnected() {
-        lock.lock()
-        storedState = .disconnected
-        storedDiagnostics = .unavailable
-        lock.unlock()
-    }
-
     public func installPackage(at url: URL) async throws {
         guard let session = currentSession() else {
             try requireAuthenticated(.installPackage, name: "app installation")
@@ -132,7 +124,16 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         do {
             _ = try await session.installPackage(at: url)
         } catch {
-            throw Self.mapOperationError(error)
+            let mapped = Self.mapOperationError(error)
+            if mapped == .stalePairing {
+                setFailure("authenticated route lost", diagnostic: DeviceLinkDiagnostics(
+                    stage: .recovery,
+                    summary: "The authenticated packet route is no longer active.",
+                    recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
+                    occurredAt: Date()
+                ))
+            }
+            throw mapped
         }
     }
 
@@ -141,11 +142,16 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             do {
                 return try await session.installedApps()
             } catch {
-                return .unavailable(
-                    Self.mapListingError(error),
-                    deviceUDID: session.deviceUDID,
-                    at: Date()
-                )
+                let reason = Self.mapListingError(error)
+                if reason == .staleSession {
+                    setFailure("authenticated route lost", diagnostic: DeviceLinkDiagnostics(
+                        stage: .recovery,
+                        summary: "The authenticated packet route is no longer active.",
+                        recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
+                        occurredAt: Date()
+                    ))
+                }
+                return .unavailable(reason, deviceUDID: session.deviceUDID, at: Date())
             }
         }
         let state = currentState()
@@ -238,8 +244,12 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
 
     private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) throws {
         lock.lock()
-        let authenticated = storedState.isReady
-        let supported = capabilities.contains(capability)
+        let authenticated = storedState.isReady && activeSession != nil
+        let supported = activeSession != nil && (
+            capability == .installPackage
+                || capability == .listInstalledApps
+                || capability == .removeApplication
+        )
         lock.unlock()
         guard authenticated else { throw DeviceLinkError.unauthenticated }
         guard supported else { throw DeviceLinkError.unsupportedCapability(name) }
