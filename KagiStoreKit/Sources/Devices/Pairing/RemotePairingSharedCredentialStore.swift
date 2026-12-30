@@ -17,6 +17,7 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         case invalidPairingRecord
         case credentialTooLarge
         case incompleteCredentialSet
+        case rollbackFailed
     }
 
     public static let service = "app.kagistore.remote-pairing.shared"
@@ -54,13 +55,37 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         else { throw StoreError.credentialTooLarge }
 
         let recordKey = Self.recordKey(for: pairingRecord.deviceUDID)
+        let trustStore = RemotePairingPeerTrustStore(vault: vault)
+        // Preserve the prior credential pair before changing either Keychain
+        // item. A failed second write must not silently erase a working pin.
+        let previousRecord = try Self.readIfPresent(recordKey, from: vault)
+        let previousPin: RemotePairingPeerTrustPin?
+        do {
+            previousPin = try trustStore.load(deviceUDID: pairingRecord.deviceUDID)
+        } catch VaultError.notFound {
+            previousPin = nil
+        }
+
         do {
             try vault.store(recordData, forKey: recordKey)
-            try RemotePairingPeerTrustStore(vault: vault).save(trustPin)
+            try trustStore.save(trustPin)
         } catch {
-            try? vault.delete(forKey: recordKey)
-            try? RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: pairingRecord.deviceUDID)
-            throw error
+            let originalError = error
+            do {
+                if let previousRecord {
+                    try vault.store(previousRecord, forKey: recordKey)
+                } else {
+                    try vault.delete(forKey: recordKey)
+                }
+                if let previousPin {
+                    try trustStore.save(previousPin)
+                } else {
+                    try trustStore.remove(deviceUDID: pairingRecord.deviceUDID)
+                }
+            } catch {
+                throw StoreError.rollbackFailed
+            }
+            throw originalError
         }
     }
 
@@ -95,6 +120,17 @@ public final class RemotePairingSharedCredentialStore: Sendable {
 
     public func trustStore() -> RemotePairingPeerTrustStore {
         RemotePairingPeerTrustStore(vault: vault)
+    }
+
+    private static func readIfPresent(
+        _ key: String,
+        from vault: any CredentialVault
+    ) throws -> Data? {
+        do {
+            return try vault.read(forKey: key)
+        } catch VaultError.notFound {
+            return nil
+        }
     }
 
     private static func digest(_ value: String) -> String {
