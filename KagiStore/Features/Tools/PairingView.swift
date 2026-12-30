@@ -647,7 +647,7 @@ private struct PairingDetailSheet: View {
                                     let confirmed = await downloadStore.confirmRecoveredDeviceInstall(
                                         operationID: recoveryEntry.operationID,
                                         deviceUDID: recoveryEntry.deviceUDID,
-                                        bundleIdentifier: installed.bundleIdentifier,
+                                        bundleIdentifier: bundleIdentifier,
                                         version: installed.versionString)
                                     if confirmed {
                                         recoveryConfirmed = true
