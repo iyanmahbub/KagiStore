@@ -21,7 +21,7 @@ public enum RemotePairingDeviceSessionBootstrap {
         endpoint: NWEndpoint,
         pairingRecord: PairingRecord,
         trustStore: RemotePairingPeerTrustStore,
-        packetRoute: any RemotePairingCDTunnelPacketRoute,
+        packetInterface: any RemotePairingCDTunnelPacketInterface,
         rsdPeerIdentifier: UUID,
         timeout: TimeInterval = 12,
         escrowBag: Data? = nil
@@ -40,6 +40,13 @@ public enum RemotePairingDeviceSessionBootstrap {
             pairVerifySession: verified.pairVerifySession,
             controlHost: verified.controlHost,
             listenerNegotiator: negotiator
+        )
+        let packetRoute = try RemotePairingQUICPacketRoute(
+            host: verified.controlHost,
+            channel: verified.channel,
+            pairVerifySession: verified.pairVerifySession,
+            packetInterface: packetInterface,
+            listenerTimeout: timeout
         )
         do {
             _ = try await lifecycle.establish(
