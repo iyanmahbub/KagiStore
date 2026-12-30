@@ -74,6 +74,15 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         XCTAssertThrowsError(try journal.save(invalidDigest))
     }
 
+    func testRemoteStagingPathValidatorAllowsOnlyKagiStoreUUIDFiles() {
+        XCTAssertTrue(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+            "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"))
+        XCTAssertFalse(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+            "/PublicStaging/OtherApp.ipa"))
+        XCTAssertFalse(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+            "/PublicStaging/KagiStore-../../other.ipa"))
+    }
+
     func testJournalRejectsOutOfRangeProgressAndUnknownState() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
