@@ -74,6 +74,22 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         XCTAssertThrowsError(try journal.save(invalidDigest))
     }
 
+    func testJournalRejectsMalformedAndOversizedPayloads() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("install-recovery.json")
+        let journal = RemotePairingInstallRecoveryJournal(fileURL: fileURL)
+
+        try Data("{".utf8).write(to: fileURL)
+        XCTAssertThrowsError(try journal.load())
+
+        try Data(repeating: 0x41, count: 16_385).write(to: fileURL)
+        XCTAssertThrowsError(try journal.load())
+    }
+
     func testRemoteStagingPathValidatorAllowsOnlyKagiStoreUUIDFiles() {
         XCTAssertTrue(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
             "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"))
