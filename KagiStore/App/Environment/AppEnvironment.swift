@@ -283,11 +283,9 @@ final class AppEnvironment: ObservableObject {
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
 
-        // The installation target follows the selected pairing record, with the
-        // legacy identifier as the fallback for devices that predate records.
-        // No production transport implementation ships, so the link fails closed
-        // and the service reports a typed unavailability rather than an empty
-        // list of apps.
+        // The provider-backed link reads only authenticated session state. It
+        // remains disconnected until Device Center completes peer verification
+        // and the Packet Tunnel Provider reports a live RSD session.
         self.deviceListingService = DeviceListingService(link: PacketTunnelDeviceLink())
 
         let pairingStoreForTargets = pairingStore
