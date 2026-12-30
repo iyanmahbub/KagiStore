@@ -1,0 +1,70 @@
+//
+//  RemotePairingDeviceSessionBootstrap.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+#if canImport(Network) && canImport(Security)
+@preconcurrency import Network
+
+/// Builds the complete authenticated device service session from a saved host
+/// pairing record, a separately confirmed peer trust pin, and a packet route
+/// supplied by the platform Packet Tunnel Provider integration.
+public enum RemotePairingDeviceSessionBootstrap {
+    public enum BootstrapError: Error, Equatable, Sendable {
+        case invalidPeerIdentifier
+        case missingPacketRoute
+    }
+
+    public static func open(
+        endpoint: NWEndpoint,
+        pairingRecord: PairingRecord,
+        trustStore: RemotePairingPeerTrustStore,
+        packetRoute: any RemotePairingCDTunnelPacketRoute,
+        rsdPeerIdentifier: UUID,
+        timeout: TimeInterval = 12,
+        escrowBag: Data? = nil
+    ) async throws -> RemoteServiceDiscoveryDeviceSession {
+        let verified = try await RemotePairingPairVerifyCoordinator.verify(
+            endpoint: endpoint,
+            pairingRecord: pairingRecord,
+            trustStore: trustStore,
+            timeout: timeout
+        )
+        let negotiator = RemotePairingTunnelListenerNegotiator(
+            channel: verified.channel,
+            transportProtocolType: .tcp
+        )
+        let lifecycle = RemotePairingAuthenticatedCDTunnelLifecycle(
+            pairVerifySession: verified.pairVerifySession,
+            controlHost: verified.controlHost,
+            listenerNegotiator: negotiator
+        )
+        do {
+            _ = try await lifecycle.establish(
+                listenerTimeout: timeout,
+                tlsTimeout: timeout,
+                cdtunnelTimeout: timeout
+            )
+            try await lifecycle.activatePacketRoute(using: packetRoute)
+            let authorization = try await lifecycle.makeRSDRouteAuthorization(
+                expectedDeviceUDID: pairingRecord.deviceUDID
+            )
+            let rsd = try await RemoteServiceDiscoveryNetworkClient.connect(
+                using: authorization,
+                peerIdentifier: rsdPeerIdentifier,
+                timeout: timeout
+            )
+            return RemoteServiceDiscoveryDeviceSession(
+                session: rsd,
+                escrowBag: escrowBag
+            )
+        } catch {
+            await lifecycle.cancel()
+            verified.close()
+            throw error
+        }
+    }
+}
+#endif
