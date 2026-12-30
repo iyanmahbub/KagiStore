@@ -8,8 +8,8 @@
 import Foundation
 
 /// Value types supported by the bounded RemoteXPC object-graph codec.
-/// Unsupported kernel objects and file-transfer descriptors are deliberately
-/// not representable; they must use a separately negotiated transport feature.
+/// Unsupported kernel objects are deliberately not representable; they require
+/// separately negotiated platform features outside this value model.
 public indirect enum RemoteXPCValue: Sendable, Equatable {
     case null
     case bool(Bool)
@@ -26,8 +26,8 @@ public indirect enum RemoteXPCValue: Sendable, Equatable {
 }
 
 /// Clean-room codec for the observed RemoteXPC object version 5 primitive,
-/// array and dictionary wire forms. It does not implement file-transfer
-/// descriptors, Mach objects, endpoints, or undocumented future type IDs.
+/// array, dictionary and file-transfer descriptor wire forms. It does not
+/// implement Mach objects, endpoints, or undocumented future type IDs.
 public enum RemoteXPCObjectCodec {
     public enum CodecError: Error, Equatable, Sendable {
         case truncated
