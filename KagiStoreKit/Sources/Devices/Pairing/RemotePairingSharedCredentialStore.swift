@@ -114,8 +114,33 @@ public final class RemotePairingSharedCredentialStore: Sendable {
     }
 
     public func remove(deviceUDID: String) throws {
-        try vault.delete(forKey: Self.recordKey(for: deviceUDID))
-        try RemotePairingPeerTrustStore(vault: vault).remove(deviceUDID: deviceUDID)
+        let recordKey = Self.recordKey(for: deviceUDID)
+        let trustStore = RemotePairingPeerTrustStore(vault: vault)
+        let previousRecord = try Self.readIfPresent(recordKey, from: vault)
+        let previousPin: RemotePairingPeerTrustPin?
+        do {
+            previousPin = try trustStore.load(deviceUDID: deviceUDID)
+        } catch VaultError.notFound {
+            previousPin = nil
+        }
+
+        do {
+            try vault.delete(forKey: recordKey)
+            try trustStore.remove(deviceUDID: deviceUDID)
+        } catch {
+            let originalError = error
+            do {
+                if let previousRecord {
+                    try vault.store(previousRecord, forKey: recordKey)
+                }
+                if let previousPin {
+                    try trustStore.save(previousPin)
+                }
+            } catch {
+                throw StoreError.rollbackFailed
+            }
+            throw originalError
+        }
     }
 
     public func trustStore() -> RemotePairingPeerTrustStore {
