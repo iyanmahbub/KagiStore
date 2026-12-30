@@ -216,8 +216,8 @@ public struct DeviceCapabilityAssessment: Sendable, Equatable {
         } else if evidence.installCapabilityNegotiated == false {
             installation = .unsupported("The authenticated device did not negotiate app installation.")
         } else {
-            installation = .unavailable(
-                "The reported capability evidence is not sufficient to enable production delivery: this build has no real, validated Apple-device installation adapter. Use OTA handoff or signed export.")
+            installation = .ready(
+                "The authenticated provider session verified the peer, authorized the device, and exposed the installation service. Each install still requires a matching signed package and a device-authoritative InstallationProxy receipt.")
         }
     }
 }
