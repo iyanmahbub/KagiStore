@@ -23,7 +23,8 @@ public enum RemoteServiceDiscoveryHandshake {
     public static func makeRequest(
         peerIdentifier: UUID,
         messagingProtocolVersion: UInt64 = defaultMessagingProtocolVersion,
-        remoteXPCVersionFlags: UInt64 = defaultRemoteXPCVersionFlags
+        remoteXPCVersionFlags: UInt64 = defaultRemoteXPCVersionFlags,
+        messageIdentifier: UInt64 = 1
     ) throws -> Data {
         guard (1...UInt64(UInt16.max)).contains(messagingProtocolVersion) else {
             throw HandshakeError.invalidProtocolVersion
@@ -45,6 +46,6 @@ public enum RemoteServiceDiscoveryHandshake {
         return try RemoteXPCObjectCodec.encodeMessage(
             request,
             flags: alwaysSetAndDataFlags,
-            messageIdentifier: 0)
+            messageIdentifier: messageIdentifier)
     }
 }
