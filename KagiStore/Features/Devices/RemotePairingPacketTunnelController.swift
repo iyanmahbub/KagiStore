@@ -172,6 +172,9 @@ final class RemotePairingPacketTunnelController {
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: stagedURL.path
         )
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: 0o400)],
+            ofItemAtPath: stagedURL.path)
         let digest = try Self.sha256(of: stagedURL)
         if let expectedSHA256,
             digest.caseInsensitiveCompare(expectedSHA256) != .orderedSame
