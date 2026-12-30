@@ -381,3 +381,5 @@ Apple's current Xcode guidance explicitly requires enabling the Network Extensio
 - Remote staging recovery is now end-to-end: the provider persists the generated `/PublicStaging/KagiStore-<UUID>.ipa` path before upload begins; after an authenticated reconnect to the same UDID, it attempts to remove only that allowlisted UUID path. A failed cleanup remains journaled for another reconnect. The app does not gain general AFC browse/delete access.
 
 - A new install is blocked if the previous journaled AFC staging file cannot be safely removed. This preserves the orphan path for retry instead of overwriting the only recovery record and leaking an unknown staged package on the device.
+
+- The concrete `PacketTunnelDeviceLink.connect(pairing:)` now consumes only a saved RemotePairing device-identifier record, loads its user-confirmed Ed25519 trust pin, performs fresh Bonjour locator discovery, rejects zero/multiple same-name candidates, reuses a matching authenticated session, and stops a different active target before reconnecting. `AppEnvironment` injects its existing Keychain credential vault; the link no longer exposes a permanently unsupported connect method.
