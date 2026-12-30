@@ -46,6 +46,17 @@ final class AFCParallelUploadTests: XCTestCase {
         XCTAssertEqual(plan.lanes.reduce(0) { $0 + $1.length }, size)
     }
 
+
+    func testMaximumIntegerFileSizePartitionsWithoutOverflow() throws {
+        let plan = try ParallelAFCUploadPlan(
+            fileSize: Int.max, availableConnections: 4)
+        XCTAssertEqual(plan.lanes.count, 4)
+        XCTAssertTrue(plan.coversFileExactly)
+        XCTAssertEqual(plan.lanes.first?.offset, 0)
+        XCTAssertEqual(plan.lanes.last?.offset, Int.max - plan.lanes.last!.length)
+        XCTAssertEqual(plan.lanes.reduce(0) { $0 + $1.length }, Int.max)
+    }
+
     func testFewerConnectionsDegradeInsteadOfFailing() throws {
         let plan = try ParallelAFCUploadPlan(fileSize: 20 * 1_024 * 1_024, availableConnections: 2)
         XCTAssertEqual(plan.lanes.count, 2)
