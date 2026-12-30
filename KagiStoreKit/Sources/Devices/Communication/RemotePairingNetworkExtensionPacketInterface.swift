@@ -80,6 +80,15 @@ public actor RemotePairingNetworkExtensionPacketInterface:
         }
     }
 
+    private func failPendingRead(_ error: InterfaceError) {
+        isClosed = true
+        pendingPackets.removeAll(keepingCapacity: false)
+        pendingPacketByteCount = 0
+        let continuation = pendingRead
+        pendingRead = nil
+        continuation?.resume(throwing: error)
+    }
+
     private func consume(packets: [Data], protocols: [NSNumber]) {
         readInFlight = false
         guard !isClosed else { return }
