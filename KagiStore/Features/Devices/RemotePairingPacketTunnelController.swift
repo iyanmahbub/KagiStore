@@ -285,9 +285,11 @@ final class RemotePairingPacketTunnelController {
         var entry = loaded
 
         if entry.state == "installing" || entry.state == "cancelling" {
+            var providerWasConnected = false
             do {
                 let manager = try await activeManager()
-                guard manager.connection.status == .connected,
+                providerWasConnected = manager.connection.status == .connected
+                guard providerWasConnected,
                     let session = manager.connection as? NETunnelProviderSession
                 else { throw ControllerError.providerUnavailable }
                 let response = try await Self.send(
@@ -306,8 +308,14 @@ final class RemotePairingPacketTunnelController {
                 entry.message = response.message
                 try journal.save(entry)
             } catch {
-                entry.state = "interrupted"
-                entry.message = "The provider operation could not be recovered. Verify the app on the device before retrying."
+                if providerWasConnected {
+                    // Keep the active state so the UI can retry status polling;
+                    // a transient IPC timeout is not proof the install stopped.
+                    entry.message = "The provider is connected but has not answered the recovery status request yet."
+                } else {
+                    entry.state = "interrupted"
+                    entry.message = "The provider operation could not be recovered. Verify the app on the device before retrying."
+                }
                 try? journal.save(entry)
             }
         }
