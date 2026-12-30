@@ -134,9 +134,8 @@ public struct InstallRequest: Sendable {
     }
 }
 
-/// A channel-specific receipt. Neither case means the device installed an app:
-/// an OTA receipt means iOS accepted the handoff URL, and an export receipt
-/// means KagiStore placed a signed artifact in its Files-visible export folder.
+/// A channel-specific receipt. Export and OTA receipts describe handoff only;
+/// deviceInstalled is emitted only after InstallationProxy reports completion.
 public enum InstallDeliveryResult: Sendable, Equatable {
     /// The copied export and its SHA-256 identity.
     case exported(URL, sha256: String)
