@@ -15,8 +15,8 @@ class CIWorkflowTests(unittest.TestCase):
     def test_push_and_pull_request_events_cannot_cancel_each_other(self) -> None:
         self.assertIn("group: ci-${{ github.event_name }}-", CI)
 
-    def test_push_runs_the_fast_lane_without_duplicate_macos_builds(self) -> None:
-        for job in ("hygiene", "kit-tests", "app-build"):
+    def test_push_runs_repository_tests_but_skips_duplicate_macos_builds(self) -> None:
+        for job in ("kit-tests", "app-build"):
             block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
             self.assertIn("github.event_name != 'push'", block, job)
 
@@ -25,11 +25,17 @@ class CIWorkflowTests(unittest.TestCase):
             block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
             self.assertIn("needs: [hygiene, javascript, swift-format]", block, job)
 
+    def test_repository_hygiene_runs_full_preflight_on_push_and_pull_request(self) -> None:
+        block = CI.split("  hygiene:", 1)[1].split("\n  ", 1)[0]
+        self.assertNotIn("github.event_name != 'push'", block)
+        self.assertIn("scripts/preflight.sh", CI)
+
     def test_unsigned_build_waits_for_preflight(self) -> None:
         block = UNSIGNED.split("  build:", 1)[1].split("\n  ", 1)[0]
         self.assertIn("needs: preflight", block)
         self.assertIn("needs.preflight.outputs.stale", block)
         self.assertIn("needs.preflight.outputs.refreshed", block)
+        self.assertIn("scripts/preflight.sh --fast", UNSIGNED)
 
     def test_unsigned_preflight_rejects_superseded_pushes(self) -> None:
         self.assertIn("Reject superseded preflight revisions", UNSIGNED)
