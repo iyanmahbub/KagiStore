@@ -144,7 +144,7 @@ class PortalSwiftContractTests(unittest.TestCase):
 
     def test_retry_regenerates_the_machine_identity_before_the_second_attempt(self):
         store = STORE.read_text(encoding="utf-8")
-        helper = store.split("private func portalAction<T>(", 1)[1].split(
+        helper = store.split("private func portalAction<T: Sendable>(", 1)[1].split(
             "/// Records that this Apple ID", 1
         )[0]
         self.assertEqual(helper.count("operation(session,"), 2, "exactly one retry")
