@@ -402,7 +402,7 @@ class SearchActionAccessibilityTests(unittest.TestCase):
         more = source.split('Button("Show more results")', 1)[1].split('.accessibilityIdentifier("search.more")', 1)[0]
         self.assertIn(".frame(maxWidth: .infinity, minHeight: 44)", more)
         self.assertIn('.accessibilityHint("Loads the next 50 matching results.")', more)
-        clear = source.split('Button("Clear") { recents.clear() }', 1)[1].split("}", 1)[0]
+        clear = source.split('Button("Clear") { recents.clear() }', 1)[1].split("if recents.terms.isEmpty", 1)[0]
         self.assertIn(".frame(minWidth: 44, minHeight: 44)", clear)
         self.assertIn('.accessibilityLabel("Clear recent searches")', clear)
         self.assertIn('.accessibilityHint("Removes all saved recent search terms.")', clear)
