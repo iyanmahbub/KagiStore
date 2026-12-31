@@ -92,7 +92,7 @@ class CoreExecutionOrderingTests(unittest.TestCase):
             "KagiStoreKit/Sources/Signing/Preparation/BundleSigningSupport.swift")
         self.assertIn("for bundle in bundles.sorted(by:", source)
         self.assertIn("$0.depth > $1.depth", source)
-        self.assertIn("let sealHash = try sealBundle(bundle)", source)
+        self.assertIn("let sealHash = try sealBundle(bundle) {", source)
         self.assertIn("try signImage(at: executable, context: context, request: request)", source)
         self.assertLess(
             source.index("for image in loose.sorted"),
@@ -107,7 +107,7 @@ class CoreExecutionOrderingTests(unittest.TestCase):
         self.assertLess(
             source.index("try await produceAndVerify(staged)"),
             source.index("try commit(staged, to: destination)"))
-        self.assertIn("try manager.replaceItemAt(destination, withItemAt: staged)", source)
+        self.assertIn("_ = try manager.replaceItemAt(destination, withItemAt: staged)", source)
         self.assertIn("TransactionError.stagingCleanupFailed", source)
         self.assertIn("try manager.removeItem(at: staged)", source)
 
@@ -141,7 +141,7 @@ class SigningWorkspaceTests(unittest.TestCase):
     def test_quick_sheet_uses_strict_queue_and_full_review_fallback(self):
         source = read("KagiStore/Features/Library/QuickSigningSheet.swift")
         self.assertIn("Quick Signing", source)
-        self.assertIn("Continue to Full Signing Workspace", source)
+        self.assertIn("Advanced Settings · Full Signing Workspace", source)
         self.assertIn("SigningStudioPackageReviewView(context: context)", source)
         self.assertIn("SigningStudioRequestBuilder.makeRequest(", source)
         self.assertIn("SigningPreparationDiagnostics.matchesInspectedBytes(", source)
