@@ -9,9 +9,14 @@ on:
     paths:
       - "KagiStore/**"
       - "KagiStoreKit/**"
+      - "config/**"
       - "scripts/**"
+      - "docs/website/**"
+      - ".swift-format"
       - "project.yml"
       - "Package.swift"
+      - "Package.resolved"
+      - "KagiStoreKit/Package.resolved"
       - ".github/workflows/ci.yml"
       - ".github/workflows/unsigned-ipa.yml"
   pull_request:
@@ -37,8 +42,8 @@ on:
 permissions:
   contents: read
 
-# Share one concurrency group between push and PR events for the same head branch.
-# A newer commit cancels any in-flight validation of an older revision.
+# Push and PR runs use separate groups so the two GitHub events for one commit
+# cannot cancel each other. Newer runs of the same event/ref still supersede stale work.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
