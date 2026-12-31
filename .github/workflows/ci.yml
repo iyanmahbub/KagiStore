@@ -25,11 +25,21 @@ on:
     paths:
       - "KagiStore/**"
       - "KagiStoreKit/**"
+      - "config/**"
       - "scripts/**"
+      - "docs/website/**"
+      - ".swift-format"
       - "project.yml"
       - "Package.swift"
+      - "Package.resolved"
+      - "KagiStoreKit/Package.resolved"
       - ".github/workflows/ci.yml"
       - ".github/workflows/unsigned-ipa.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/publish-release.yml"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/enterprise-ota.yml"
+      - ".github/workflows/sign-anisette-catalog.yml"
   workflow_dispatch:
     inputs:
       swift_base:
