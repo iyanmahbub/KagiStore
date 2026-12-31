@@ -11,7 +11,9 @@ on:
       - arena/a12cfe26-kagistore
     paths:
       - "KagiStore/**"
-      - "KagiStoreKit/**"
+      - "KagiStoreKit/Sources/**"
+      - "KagiStoreKit/Package.swift"
+      - "KagiStoreKit/Package.resolved"
       - "config/**"
       - "scripts/**"
       - "project.yml"
