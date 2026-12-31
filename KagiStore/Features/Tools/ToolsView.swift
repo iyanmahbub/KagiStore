@@ -94,7 +94,7 @@ struct ToolsView: View {
             toolLink(
                 icon: "bolt.fill",
                 title: "JIT",
-                subtitle: "Enable JIT for a paired app",
+                subtitle: "Review JIT readiness and diagnostics",
                 destination: .jit)
             toolLink(
                 icon: "location.fill",
@@ -130,6 +130,11 @@ struct ToolsView: View {
                 title: "Device Diagnostics",
                 subtitle: "Review privacy-safe device and app state",
                 destination: .diagnostics)
+            toolLink(
+                icon: "checkmark.seal",
+                title: "Self-Test",
+                subtitle: "Run on-device subsystem checks",
+                destination: .selfTest)
             toolLink(
                 icon: "doc.viewfinder",
                 title: "IPA Inspector",
@@ -181,6 +186,7 @@ struct ToolsView: View {
         case .files: AnyView(FilesView())
         case .backup: AnyView(BackupView())
         case .diagnostics: AnyView(DeviceDiagnosticsView())
+        case .selfTest: AnyView(SelfTestRunnerView())
         case .ipaInspector: AnyView(IPAInspectionView())
         case .automation: AnyView(AutomationView())
         case .urlScheme: AnyView(URLSchemeTesterView())
@@ -224,6 +230,7 @@ enum ToolDestination: Hashable {
     case files
     case backup
     case diagnostics
+    case selfTest
     case ipaInspector
     case automation
     case urlScheme
