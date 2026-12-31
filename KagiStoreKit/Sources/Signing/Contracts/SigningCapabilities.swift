@@ -36,6 +36,10 @@ public struct SigningCapabilities: OptionSet, Sendable, Codable {
     /// Re-parses each produced signature: superblob and CodeDirectory
     /// validation, page/special-slot hashes, CMS signature and signer binding.
     public static let deepVerification = SigningCapabilities(rawValue: 1 << 7)
+    /// Builds an immutable package-specific execution plan before mutation.
+    public static let deterministicPlanning = SigningCapabilities(rawValue: 1 << 8)
+    /// Validates input/output file boundaries and injection payload types before execution.
+    public static let artifactBoundaryValidation = SigningCapabilities(rawValue: 1 << 9)
 
     /// The baseline every signer must provide to sign at all.
     public static let baseline: SigningCapabilities = [
