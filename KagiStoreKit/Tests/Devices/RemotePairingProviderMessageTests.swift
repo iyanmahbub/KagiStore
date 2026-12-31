@@ -53,9 +53,9 @@ final class RemotePairingProviderMessageTests: XCTestCase {
             operation: .installPackage,
             fileName: "123E4567-E89B-12D3-A456-426614174000.ipa",
             sha256: String(repeating: "a", count: 64),
+            bundleIdentifier: "com.example.install",
             pageOffset: 50,
             pageLimit: 50,
-            bundleIdentifier: "com.example.install",
             operationID: UUID()
         )
         let decoded = try JSONDecoder().decode(
