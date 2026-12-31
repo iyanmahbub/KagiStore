@@ -74,9 +74,6 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if matchesSettingsSearch("home quick actions devices build version feature flags") {
-                    SettingsHomeView()
-                }
                 if let persistenceError = settingsStore.persistenceError {
                     Section {
                         Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
@@ -84,42 +81,181 @@ struct SettingsView: View {
                             .foregroundStyle(Theme.danger)
                     }
                 }
-                if matchesSettingsSearch("appearance theme font tint oled haptics") { appearanceSection }
-                if matchesSettingsSearch("sources refresh automatic manual news repository") { refreshSection }
-                if matchesSettingsSearch("downloads cellular sha-256 checksum signed packages auto sign size guard clipboard") { downloadsSection }
-                if matchesSettingsSearch("signing mode certificates profiles anisette apple account api key") { signingSection }
-                if matchesSettingsSearch("install installation tunnel ota export local server trust profile") { installSection }
-                if matchesSettingsSearch("connectivity loopback responder server") { LoopbackResponderSection() }
-                if matchesSettingsSearch("guides help documentation instructions") { guidesSection }
-                if matchesSettingsSearch("connection network pairing tunnel anisette fix") {
-                    Section {
-                    FixConnectionEntryRow()
-                } header: {
-                    Text("Connection")
-                    } footer: {
-                        Text(
-                            "Checks the network, the pairing record, the loopback tunnel and the Anisette server, and fixes whichever one is failing."
-                        )
+
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    SettingsHomeView()
+
+                    Section("Preferences") {
+                        settingsCategoryLink(
+                            "Appearance",
+                            subtitle: "Theme, font and tint",
+                            icon: "paintpalette"
+                        ) {
+                            Form { appearanceSection }
+                        }
+                        settingsCategoryLink(
+                            "Store & Sources",
+                            subtitle: "Refresh policy and source updates",
+                            icon: "rectangle.stack"
+                        ) {
+                            Form { refreshSection }
+                        }
+                    }
+
+                    Section("App Management") {
+                        settingsCategoryLink(
+                            "Downloads & Queue",
+                            subtitle: "Network, verification and automatic signing",
+                            icon: "arrow.down.circle"
+                        ) {
+                            Form { downloadsSection }
+                        }
+                    }
+
+                    Section("Signing & Accounts") {
+                        settingsCategoryLink(
+                            "Signing Preferences",
+                            subtitle: "Signing engine, Anisette and credentials",
+                            icon: "signature"
+                        ) {
+                            Form { signingSection }
+                        }
+                    }
+
+                    Section("Installation & Devices") {
+                        settingsCategoryLink(
+                            "Installation Methods",
+                            subtitle: "Tunnel availability, OTA and export",
+                            icon: "iphone.and.arrow.down"
+                        ) {
+                            Form {
+                                installSection
+                                LoopbackResponderSection()
+                                Section {
+                                    FixConnectionEntryRow()
+                                } header: {
+                                    Text("Connection")
+                                } footer: {
+                                    Text(
+                                        "Checks the network, pairing record, loopback tunnel and Anisette server, then identifies the failing component."
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Data & Security") {
+                        settingsCategoryLink(
+                            "Backup & Restore",
+                            subtitle: "Encrypted backups and recovery",
+                            icon: "lock.doc"
+                        ) {
+                            Form { backupSection }
+                        }
+                        settingsCategoryLink(
+                            "Storage",
+                            subtitle: "Workspace usage and cleanup",
+                            icon: "externaldrive"
+                        ) {
+                            Form { storageSection }
+                        }
+                    }
+
+                    Section("Support & Advanced") {
+                        settingsCategoryLink(
+                            "Guides",
+                            subtitle: "Setup and troubleshooting",
+                            icon: "book"
+                        ) {
+                            Form { guidesSection }
+                        }
+                        settingsCategoryLink(
+                            "Developer & GitHub",
+                            subtitle: "Repository credentials",
+                            icon: "chevron.left.forwardslash.chevron.right"
+                        ) {
+                            Form { githubSection }
+                        }
+                        settingsCategoryLink(
+                            "Diagnostics & Logs",
+                            subtitle: "Export app state and diagnostic logs",
+                            icon: "waveform.path"
+                        ) {
+                            Form { diagnosticsSection }
+                        }
+                        settingsCategoryLink(
+                            "About KagiStore",
+                            subtitle: "Version, updates and reset",
+                            icon: "info.circle"
+                        ) {
+                            Form { infoSection }
+                        }
+                    }
+                } else {
+                    if matchesSettingsSearch("home quick actions devices build version feature flags") {
+                        SettingsHomeView()
+                    }
+                    if matchesSettingsSearch("appearance theme font tint oled haptics") {
+                        appearanceSection
+                    }
+                    if matchesSettingsSearch("sources refresh automatic manual news repository") {
+                        refreshSection
+                    }
+                    if matchesSettingsSearch("downloads cellular sha-256 checksum signed packages auto sign size guard clipboard") {
+                        downloadsSection
+                    }
+                    if matchesSettingsSearch("signing mode certificates profiles anisette apple account api key") {
+                        signingSection
+                    }
+                    if matchesSettingsSearch("install installation tunnel ota export local server trust profile") {
+                        installSection
+                    }
+                    if matchesSettingsSearch("connectivity loopback responder server") {
+                        LoopbackResponderSection()
+                    }
+                    if matchesSettingsSearch("guides help documentation instructions") {
+                        guidesSection
+                    }
+                    if matchesSettingsSearch("connection network pairing tunnel anisette fix") {
+                        Section {
+                            FixConnectionEntryRow()
+                        } header: {
+                            Text("Connection")
+                        } footer: {
+                            Text(
+                                "Checks the network, the pairing record, the loopback tunnel and the Anisette server, and fixes whichever one is failing."
+                            )
+                        }
+                    }
+                    if matchesSettingsSearch("backup restore encrypted passphrase files") {
+                        backupSection
+                    }
+                    if matchesSettingsSearch("storage exports cache downloads packages cleanup") {
+                        storageSection
+                    }
+                    if matchesSettingsSearch("github token credential repository") {
+                        githubSection
+                    }
+                    if matchesSettingsSearch("diagnostics logs self test errors report") {
+                        diagnosticsSection
+                    }
+                    if matchesSettingsSearch("about version update reset app information") {
+                        infoSection
                     }
                 }
-                if matchesSettingsSearch("backup restore encrypted passphrase files") { backupSection }
-                if matchesSettingsSearch("storage exports cache downloads packages cleanup") { storageSection }
-                if matchesSettingsSearch("github token credential repository") { githubSection }
-                if matchesSettingsSearch("diagnostics logs self test errors report") { diagnosticsSection }
-                if matchesSettingsSearch("about version update reset app information") { infoSection }
             }
             .navigationTitle("Settings")
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Settings")
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "Search Settings"
+            )
             .onAppear {
                 if updateNotice == nil {
                     Task { await checkForUpdate() }
                 }
                 Task { await measureStorage() }
             }
-            // The vault is read after the first frame, never during it: a locked
-            // or unavailable keychain used to look like "no token saved", and a
-            // throwing read on the body's path is exactly the sort of thing that
-            // takes a settings screen down.
             .task { await refreshStoredGitHubToken() }
             .sheet(
                 isPresented: Binding(
@@ -148,7 +284,9 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("All preferences return to their defaults. Sources, libraries, and certificates are untouched.")
+                Text(
+                    "All preferences return to their defaults. Sources, libraries, and certificates are untouched."
+                )
             }
             .confirmationDialog(
                 pendingStorageAction?.title ?? "Remove stored data?",
@@ -169,10 +307,6 @@ struct SettingsView: View {
             } message: {
                 Text(pendingStorageAction?.message ?? "")
             }
-            // Presented from the form, not from the row that opens it: a sheet
-            // attached to a row inside a list can be dropped by the list's
-            // recycling, and the sheet needs the stores re-injected or it traps
-            // the first time it reads one.
             .sheet(isPresented: $showAnisetteSheet) {
                 AnisetteServerSheet(
                     serverURLString: Binding(
@@ -183,10 +317,44 @@ struct SettingsView: View {
                 .kagiEnvironment()
             }
         }
-        // The stack itself is re-injected: Settings is raised as a sheet from the
-        // UIKit tab bridge, and a stack built there starts with whatever the
-        // boundary handed it. Its destinations then push into that same copy.
         .kagiEnvironment()
+    }
+
+    private func settingsCategoryLink<Destination: View>(
+        _ title: String,
+        subtitle: String,
+        icon: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Theme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
     }
 
     private func matchesSettingsSearch(_ keywords: String) -> Bool {
