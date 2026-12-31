@@ -21,6 +21,10 @@ final class SigningModePersistenceTests: XCTestCase {
         XCTAssertEqual(decoded, configuration)
     }
 
+    func testDefaultSigningModeIsAuto() {
+        XCTAssertEqual(StoreConfiguration.default.signingMode, .auto)
+    }
+
     func testLegacyDataWithoutTheKeyDecodesToAuto() throws {
         let legacy = Data(#"{"appearance":"dark"}"#.utf8)
         let decoded = try JSONDecoder().decode(
