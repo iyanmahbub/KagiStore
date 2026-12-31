@@ -74,19 +74,34 @@ final class RemotePairingTunnelListenerNegotiatorTests: XCTestCase {
         }
     }
 
-    func testRejectsZeroOutOfRangeFractionalAndWrongTypePorts() {
-        let invalid = [
-            #"{"response":{"_1":{"createListener":{"port":0,"deviceRawPublicKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","serviceName":"service"}}}}"#,
-            #"{"response":{"_1":{"createListener":{"port":65536,"deviceRawPublicKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","serviceName":"service"}}}}"#,
-            #"{"response":{"_1":{"createListener":{"port":12.5,"deviceRawPublicKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","serviceName":"service"}}}}"#,
-            #"{"response":{"_1":{"createListener":{"port":"1234","deviceRawPublicKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","serviceName":"service"}}}}"#,
-            #"{"response":{"_1":{"createListener":{"deviceRawPublicKey":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=","serviceName":"service"}}}}"#,
-            #"not-json",
-        ]
-        for value in invalid {
-            XCTAssertThrowsError(try RemotePairingTunnelListenerNegotiator.listenerPort(
-                from: Data(value.utf8)), "accepted invalid response: \(value)")
+    func testRejectsZeroOutOfRangeFractionalAndWrongTypePorts() throws {
+        let publicKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+        func response(port: Any? = nil, includePort: Bool = true) throws -> Data {
+            var listener: [String: Any] = [
+                "deviceRawPublicKey": publicKey,
+                "serviceName": "service"
+            ]
+            if includePort {
+                listener["port"] = port ?? NSNull()
+            }
+            return try JSONSerialization.data(withJSONObject: [
+                "response": ["_1": ["createListener": listener]]
+            ])
         }
+
+        let invalid = [
+            try response(port: 0),
+            try response(port: 65_536),
+            try response(port: 12.5),
+            try response(port: "1234"),
+            try response(includePort: false)
+        ]
+        for data in invalid {
+            XCTAssertThrowsError(try RemotePairingTunnelListenerNegotiator.listenerPort(
+                from: data))
+        }
+        XCTAssertThrowsError(try RemotePairingTunnelListenerNegotiator.listenerPort(
+            from: Data("not-json".utf8)))
     }
 }
 #endif
