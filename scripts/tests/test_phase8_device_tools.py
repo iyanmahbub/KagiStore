@@ -83,5 +83,16 @@ class Phase8DeviceToolsTests(unittest.TestCase):
         self.assertIn("cannot forcibly interrupt a script", jit)
 
 
+    def test_self_test_covers_device_capability_and_live_container_boundaries(self) -> None:
+        source = self.read("KagiStore/Features/Settings/Diagnostics/SelfTestSuite.swift")
+        self.assertIn("deviceCapabilityGates", source)
+        self.assertIn("deviceRegistryEvidence", source)
+        self.assertIn("liveContainerHandoff", source)
+        self.assertIn("unconfigured == .transportNotConfigured", source)
+        self.assertIn('active.capabilities.isUnobserved', source)
+        self.assertIn('url.scheme == "livecontainer2"', source)
+        self.assertIn("insecure.url == nil", source)
+
+
 if __name__ == "__main__":
     unittest.main()
