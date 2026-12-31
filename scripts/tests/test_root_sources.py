@@ -171,5 +171,15 @@ class SwiftWiringTests(unittest.TestCase):
                 self.assertIn(f'"{word}"', block)
 
 
+class SourceManagementEmptyStateTests(unittest.TestCase):
+    """The empty message must describe the active source-list filter."""
+
+    def test_empty_all_sources_and_empty_favorites_are_distinct(self):
+        source = read(REPO_ROOT / "KagiStore" / "Features" / "Store" / "Sources" / "SourcesView.swift")
+        self.assertIn('favoritesOnly\n                                ? "No favorites yet', source)
+        self.assertIn(': "No sources yet. Add a feed URL or discover sources on GitHub."', source)
+        self.assertIn('favoritesOnly ? "sources.empty.favorites" : "sources.empty.all"', source)
+
+
 if __name__ == "__main__":
     unittest.main()
