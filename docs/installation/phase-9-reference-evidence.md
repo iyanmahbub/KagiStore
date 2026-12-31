@@ -27,8 +27,13 @@ Added `scripts/tests/test_phase9_website_ecosystem.py` and wired it into the Pag
 5. Every installation method has an explanatory page and an install-centre record.
 6. Unverified releases cannot leak into the app feeds or OTA manifest as installable versions.
 7. The existing website validation layers accept the committed tree.
+8. The artifact gate rejects parent-directory escapes, symlinked files and links that resolve through a symlink, so uploaded Pages content cannot resolve outside the checked site tree.
 
 This closes the integration-test discoverability gap: the Pages workflow now runs the Phase 9 cross-artifact test alongside the focused installation/release tests.
+
+## Artifact-boundary hardening
+
+The Pages artifact checker now rejects symbolic links anywhere in the published tree and rejects local links whose resolved targets escape the website root or pass through a symlink. Dedicated negative regression cases cover parent-directory traversal, direct symlink publication and an internal symlink pointing outside the site. The new artifact-check test module is included in the Pages workflow test sequence.
 
 ## Validation boundary
 
