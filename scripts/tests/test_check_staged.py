@@ -26,7 +26,7 @@ class StagedContentPolicyTests(unittest.TestCase):
         )
 
     def test_test_fixtures_still_reject_private_key_material(self) -> None:
-        marker = b"-----BEGIN RSA PRIVATE KEY-----"
+        marker = b"-----BEGIN RSA " + b"PRIVATE KEY-----"
         self.assertIsNotNone(checker.patterns_for_path("scripts/tests/test_fixture.py")[0].search(marker))
 
     def test_test_fixtures_still_reject_github_tokens(self) -> None:
