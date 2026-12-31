@@ -18,6 +18,7 @@ struct SearchCategoryGrid: View {
 
         var id: String { category?.rawValue ?? "all" }
         var title: String { category?.displayName ?? "All Apps" }
+        var itemNoun: String { category == .games ? "games" : "apps" }
 
         var systemImage: String {
             switch category {
@@ -54,7 +55,7 @@ struct SearchCategoryGrid: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("search.category.\(tile.id)")
-                .accessibilityLabel("\(tile.title), \(tile.count) app\(tile.count == 1 ? "" : "s")")
+                .accessibilityLabel("\(tile.title), \(tile.count) \(tile.itemNoun)")
                 .accessibilityHint("Browse \(tile.title.lowercased()) results.")
             }
         }
@@ -76,7 +77,7 @@ struct SearchCategoryGrid: View {
                     .foregroundStyle(Theme.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(tile.count == 1 ? "1 app" : "\(tile.count.formatted()) apps")
+                Text("\(tile.count.formatted()) \(tile.itemNoun)")
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
                     .monospacedDigit()
