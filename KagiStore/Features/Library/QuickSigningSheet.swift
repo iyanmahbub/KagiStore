@@ -21,7 +21,7 @@ struct QuickSigningSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var engineSelection: SigningBackendSelection = .auto
-    @State private var channel: InstallRequest.Channel = .export
+    @State private var channel: InstallRequest.Channel?
     @State private var packageVerified = false
     @State private var isVerifyingPackage = false
     @State private var isQueueing = false
@@ -130,8 +130,12 @@ struct QuickSigningSheet: View {
         }
     }
 
+    private var resolvedChannel: InstallRequest.Channel {
+        channel ?? targetPlan.availableChannels.first?.channel ?? .export
+    }
+
     private var selectedChannelIsAvailable: Bool {
-        targetPlan.channels.first(where: { $0.channel == channel })?.isAvailable == true
+        targetPlan.channels.first(where: { $0.channel == resolvedChannel })?.isAvailable == true
     }
 
     private var canQuickSign: Bool {
@@ -223,7 +227,7 @@ struct QuickSigningSheet: View {
                 }
             }
             .task {
-                channel = targetPlan.availableChannels.first?.channel ?? .export
+                channel = nil
                 await verifyRetainedPackage()
             }
         }
@@ -306,6 +310,28 @@ struct QuickSigningSheet: View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Installation method")
                 .font(.subheadline.weight(.semibold))
+            Button {
+                channel = nil
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: channel == nil
+                        ? "largecircle.fill.circle" : "circle")
+                        .foregroundStyle(channel == nil ? Color.accentColor : .secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Automatic (recommended)")
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                        Text("Uses \(InstallTargetSelector.name(for: resolvedChannel))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .frame(minHeight: 40)
+            }
+            .buttonStyle(.plain)
+
             ForEach(targetPlan.channels) { option in
                 Button {
                     guard option.isAvailable else { return }
@@ -313,8 +339,7 @@ struct QuickSigningSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: channel == option.channel
-                            ? "largecircle.fill.circle"
-                            : "circle")
+                            ? "largecircle.fill.circle" : "circle")
                             .foregroundStyle(channel == option.channel ? Color.accentColor : .secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(InstallTargetSelector.name(for: option.channel))
@@ -339,7 +364,7 @@ struct QuickSigningSheet: View {
                 .buttonStyle(.plain)
                 .disabled(!option.isAvailable)
             }
-            Text("Auto selects the first currently available route. Direct install and OTA are shown only when their prerequisites are met.")
+            Text("Automatic chooses the first currently available route. Direct install and OTA are shown only when their prerequisites are met.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
@@ -385,7 +410,7 @@ struct QuickSigningSheet: View {
             context: context,
             identityReference: identity.stableReference,
             profileAssignments: assignments,
-            channel: channel,
+            channel: resolvedChannel,
             workspaceDirectory: workspace,
             deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
@@ -414,7 +439,7 @@ struct QuickSigningSheet: View {
             await downloadStore.startInstall(
                 request,
                 title: context.report.displayName,
-                idempotencyKey: "quick-signing:\(context.report.bundleIdentifier):\(context.packageDigest):\(channel.rawValue)",
+                idempotencyKey: "quick-signing:\(context.report.bundleIdentifier):\(context.packageDigest):\(resolvedChannel.rawValue)",
                 sourceProvenance: context.sourceProvenance)
             dismiss()
         }
