@@ -51,7 +51,7 @@ struct WebManagerView: View {
                             .foregroundStyle(.green)
                         LabeledContent("Address", value: "http://<iPhone-IP>:\(runtime.policy.port)")
                             .font(.system(.body, design: .monospaced))
-                        Text("On the same trusted Wi-Fi network, open this address on your computer. Sign in with username kagi and the password above.")
+                        Text("Find the iPhone's IP address in Settings → Wi-Fi → the connected network's info button → IP Address. On the same trusted Wi-Fi network, open the address above on your computer and sign in with username kagi and the password above.")
                             .font(.footnote)
                         Button("Stop Web Manager", role: .destructive) {
                             showStopConfirmation = true
