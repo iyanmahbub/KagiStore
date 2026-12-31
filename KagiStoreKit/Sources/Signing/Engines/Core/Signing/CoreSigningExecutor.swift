@@ -22,16 +22,11 @@ struct CoreSigningExecutor: Sendable {
         #if canImport(Security)
             let startedAt = Date()
 
-            // Validate.
+            var journal = CoreSigningExecutionJournal(plan: plan)
+            journal.begin(.inspect)
             try Task.checkCancellation()
-            guard request.identity.isValid() else {
-                throw StoreError.signingFailed("The signing certificate is outside its validity period or has incomplete validity dates.")
-            }
-            guard request.profile.isValid() else {
-                throw StoreError.profileExpired
-            }
 
-            // Stage the archive.
+            // Recheck the inspected input before opening the archive.
             let currentAttributes = try FileManager.default.attributesOfItem(
                 atPath: request.inputURL.path)
             guard (currentAttributes[.size] as? NSNumber)?.int64Value == plan.inputByteCount else {
@@ -51,6 +46,16 @@ struct CoreSigningExecutor: Sendable {
                 throw StoreError.signingFailed(
                     "The inspected bundle identifier changed after Core completed its preflight plan.")
             }
+            journal.complete(.inspect, detail: appInfo.bundleIdentifier)
+            journal.begin(.validateIdentity)
+            guard request.identity.isValid() else {
+                throw StoreError.signingFailed("The signing certificate is outside its validity period or has incomplete validity dates.")
+            }
+            guard request.profile.isValid() else {
+                throw StoreError.profileExpired
+            }
+            journal.complete(.validateIdentity)
+            journal.begin(.reconcileProfiles)
             // CMS trust, identity-team agreement, main bundle coverage, and an
             // exact dedicated profile for each extension are acceptance gates.
             try SigningEligibility.validate(
@@ -65,12 +70,22 @@ struct CoreSigningExecutor: Sendable {
                 requestedEntitlements: try request.entitlementOverrides.propertyListValues(),
                 increaseMemoryLimit: request.increaseMemoryLimit,
                 appGroups: request.appGroups)
+            journal.complete(.reconcileProfiles)
 
             let workspace = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-core-\(UUID().uuidString)", isDirectory: true)
+            journal.recordArtifact(
+                workspace, role: "Core temporary workspace")
+            let outputWasPresent = FileManager.default.fileExists(atPath: request.outputURL.path)
+            journal.recordArtifact(
+                request.outputURL,
+                role: "signed output destination",
+                state: outputWasPresent ? .preserved : .planned)
             do {
                 request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
                 try archive.extract(prefix: "Payload/", to: workspace)
+                journal.updateArtifact(
+                    workspace, role: "Core temporary workspace", state: .created)
                 let digestAfterExtraction = try InstallPipeline.artifactSHA256(
                     at: request.inputURL).lowercased()
                 guard digestAfterExtraction == plan.inputSHA256 else {
