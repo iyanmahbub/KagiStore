@@ -20,6 +20,7 @@ export PYTHONDONTWRITEBYTECODE=1
 scripts/rebrand.sh --check
 python3 scripts/check_repo.py
 python3 docs/website/build.py --check
+python3 scripts/audit_pages.py --write
 python3 scripts/check_website.py
 python3 scripts/check_release_metadata.py
 python3 scripts/check_site_data.py
