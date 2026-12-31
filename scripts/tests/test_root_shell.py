@@ -257,7 +257,7 @@ class QuickActionRailTests(unittest.TestCase):
     def test_profile_destination_cards_respect_dynamic_type(self):
         source = read("Features/ProfileHub/ProfileHubView.swift")
         self.assertNotIn("GridItem(.adaptive(", source)
-        self.assertIn(".font(.subheadline.weight(.semibold))", source)
+        self.assertIn(".font(.body)", source)
         self.assertIn(".fixedSize(horizontal: false, vertical: true)", source)
         self.assertNotIn(".minimumScaleFactor(0.8)", source)
     def test_scroll_split_is_driven_by_the_environment(self):
