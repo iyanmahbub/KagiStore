@@ -124,7 +124,23 @@ jobs:
           git add -u
           git commit -m "chore(generated): refresh derived project outputs" \
             -m "Regenerate branding assets, website pages, capability data and the app feed from their canonical sources."
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          # The source branch can move while the generators run. Rebase the
+          # generated commit onto the newest remote tip and retry one rejected
+          # push; never force-push or overwrite a concurrent implementation.
+          for attempt in 1 2; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            if ! git rebase "origin/${GITHUB_REF_NAME}"; then
+              git rebase --abort || true
+              echo "::error::Generated outputs conflict with a newer branch revision; refusing to overwrite it."
+              exit 1
+            fi
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            echo "Generated-output push raced with another commit (attempt ${attempt}/2)."
+          done
+          echo "::error::Could not publish generated outputs after two safe push attempts."
+          exit 1
       - name: Dispatch validation for the refreshed revision
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
         env:
