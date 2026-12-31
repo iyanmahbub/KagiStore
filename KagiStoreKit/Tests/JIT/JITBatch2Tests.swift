@@ -68,6 +68,33 @@ final class JITSessionEngineTests: XCTestCase {
         XCTAssertTrue(engine.statusText.contains("device locked"), engine.statusText)
     }
 
+    func testRetryableAttachFailureCanStartAnotherMode() {
+        var engine = JITSessionEngine()
+        engine.reduce(.prepare(mode: .universal, device: .txm), now: origin)
+        engine.reduce(.attachStarted, now: origin)
+        engine.reduce(.debuggerRefused("unsupported attach path"), now: at(1))
+        XCTAssertTrue(engine.canRetryWithAnotherMode)
+
+        engine.reduce(.prepare(mode: .legacy, device: .arm64e), now: at(2))
+        XCTAssertEqual(engine.phase, .preparing(mode: .legacy, device: .arm64e))
+        engine.reduce(.attachStarted, now: at(2))
+        engine.reduce(.attached(pid: 77), now: at(3))
+        engine.reduce(.running(pid: 77), now: at(4))
+        XCTAssertEqual(engine.phase, .running(pid: 77))
+    }
+
+    func testNonRetryableFailureCannotRestartSession() {
+        var engine = JITSessionEngine()
+        engine.reduce(.prepare(mode: .auto, device: .txm), now: origin)
+        engine.reduce(.attachStarted, now: origin)
+        engine.reduce(.attached(pid: 8), now: at(1))
+        engine.reduce(.running(pid: 8), now: at(2))
+        engine.reduce(.tick(at(100)), now: at(100))
+        XCTAssertEqual(engine.phase, .failed(.keepAliveExpired))
+        engine.reduce(.prepare(mode: .auto, device: .txm), now: at(101))
+        XCTAssertEqual(engine.phase, .failed(.keepAliveExpired))
+    }
+
     func testKeepAliveExpiryOnlyAppliesOnceRunning() {
         var engine = JITSessionEngine(keepAliveInterval: 45)
         engine.reduce(.prepare(mode: .auto, device: .txm), now: origin)
