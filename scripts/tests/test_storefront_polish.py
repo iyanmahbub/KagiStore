@@ -138,7 +138,7 @@ class SearchSurfaceTests(unittest.TestCase):
 
     def test_browse_is_a_two_column_gradient_grid_of_real_categories(self) -> None:
         source = read(SEARCH_GRID)
-        self.assertIn("GridItem(.flexible(), spacing: 12)", source)
+        self.assertIn("GridItem(.flexible(), spacing: Theme.Spacing.medium)", source)
         self.assertEqual(source.count("GridItem(.flexible(), spacing: 12)"), 2)
         self.assertIn("LinearGradient(", source)
         view = read(SEARCH)
@@ -169,7 +169,7 @@ class ChartAndBannerTests(unittest.TestCase):
         carousel = source.split("struct StoreFeaturedBannerCarousel: View {", 1)[1].split(
             "/// The ranked chart", 1
         )[0]
-        self.assertIn("LazyHStack(spacing: 12)", carousel)
+        self.assertIn("LazyHStack(spacing: Theme.Spacing.medium)", carousel)
         self.assertNotIn("HStack(spacing: 12)", carousel)
         self.assertIn(".scrollTargetLayout()", carousel)
         self.assertIn(".scrollTargetBehavior(.viewAligned)", carousel)
@@ -180,7 +180,7 @@ class ChartAndBannerTests(unittest.TestCase):
         self.assertIn("GridItem(.fixed(rowHeight), spacing: 0)", source)
         self.assertEqual(source.count("GridItem(.fixed(rowHeight), spacing: 0)"), 3)
         self.assertIn('Text("\\(rank)")', source)
-        self.assertIn("StoreAcquirePill(phase: .get)", source)
+        self.assertIn("StoreAcquirePill(phase: .get, isInteractive: false)", source)
         # The hairline starts at the text's leading edge, not the card's.
         self.assertIn(".padding(.leading, 16 + 20 + 12 + 44 + 12)", source)
         for catalog in (GAMES, APPS):
