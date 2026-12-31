@@ -29,6 +29,7 @@ class CoreSigningPlanTests(unittest.TestCase):
             ".isSymbolicLinkKey",
             "manager.isWritableFile",
             "request.identity.isValid()",
+            "request.identity.certificateKeyMatchVerified",
             "request.profile.isValid()",
             "request.profile.covers(bundleIdentifier:",
             "request.profile.matches(teamIdentifier:",
