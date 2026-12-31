@@ -110,12 +110,16 @@ class SigningWorkspaceTests(unittest.TestCase):
             with self.subTest(feature=feature):
                 self.assertIn(feature, source)
 
-    def test_quick_sheet_routes_to_full_review_without_bypassing_it(self):
+    def test_quick_sheet_uses_strict_queue_and_full_review_fallback(self):
         source = read("KagiStore/Features/Library/QuickSigningSheet.swift")
         self.assertIn("Quick Signing", source)
         self.assertIn("Continue to Full Signing Workspace", source)
         self.assertIn("SigningStudioPackageReviewView(context: context)", source)
-        self.assertNotIn("startInstall(", source)
+        self.assertIn("SigningStudioRequestBuilder.makeRequest(", source)
+        self.assertIn("SigningPreparationDiagnostics.matchesInspectedBytes(", source)
+        self.assertIn("await downloadStore.startInstall(", source)
+        self.assertIn("signing.quick.start", source)
+        self.assertIn("automaticProfileAssignments", source)
 
     def test_package_preparation_exposes_quick_and_full_entry_points(self):
         source = read("KagiStore/Features/Library/SigningPreparationSummaryView.swift")
