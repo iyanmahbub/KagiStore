@@ -44,7 +44,7 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
         guard publicKey.count == 32,
             (try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey)) != nil
         else { throw TrustError.invalidPublicKey }
-        return SHA256.hash(data: publicKey)
+        return SHA256.hash(publicKey)
             .map { String(format: "%02X", $0) }
             .joined()
     }
@@ -139,7 +139,7 @@ public final class RemotePairingPeerTrustStore: Sendable {
     }
 
     private func storageKey(for deviceUDID: String) -> String {
-        let digest = SHA256.hash(data: Data(deviceUDID.utf8))
+        let digest = SHA256.hash(Data(deviceUDID.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
         return "\(namespace).\(digest)"
