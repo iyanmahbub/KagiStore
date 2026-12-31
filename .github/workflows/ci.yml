@@ -153,7 +153,7 @@ jobs:
           fi
           rm -rf .format-out
           mkdir -p .format-out build/.format-tool
-          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
+          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" <<'CONTAINER'
           set -euo pipefail
           command -v git >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq git >/dev/null; }
           git config --global --add safe.directory /w
@@ -215,10 +215,11 @@ jobs:
               body = urllib.parse.quote(message.strip(), safe="")
               print(f"::error file={rel},line={lineno},col={column},title={title}::{body}")
           PYTHON
-          if [[ -s .format-out/lint.log ]]; then
-            echo "Swift formatting diagnostics after the safe formatter pass:"
-            cat .format-out/lint.log
-          fi
+          echo "swift-format post-repair status: $status"
+          echo "Swift formatting diagnostics before repair:"
+          cat .format-out/initial-lint.log || true
+          echo "Swift formatting diagnostics after repair:"
+          cat .format-out/lint.log || true
           if [[ "$status" -ne 0 ]]; then
             echo '::error::swift-format could not produce a clean result; manual source correction is required.'
             exit 1
