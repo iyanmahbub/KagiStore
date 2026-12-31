@@ -136,7 +136,8 @@ class LandingPageTest(unittest.TestCase):
     def test_official_sources_and_credential_promise(self) -> None:
         self.assertIn("iyanmahbub.github.io/KagiStore", self.page)
         self.assertIn("github.com/iyanmahbub/KagiStore", self.page)
-        self.assertIn("never leaves the device", self.page)
+        self.assertIn("Apple handles your sign-in.", self.page)
+        self.assertIn("the password is not sent in plaintext", self.page)
 
     def test_matrix_states_every_supported_release(self) -> None:
         for row in ("iOS 27 and later", "iOS 26.4 – 26.x", "iOS 17.4 – 26.3",
@@ -257,7 +258,7 @@ class LandingPageTest(unittest.TestCase):
     def test_the_hero_states_release_state_and_trust(self) -> None:
         self.assertIn("data-hero-release", self.page)
         self.assertIn("iyanmahbub.github.io/KagiStore", self.page)
-        self.assertIn("never stored on external servers", self.page)
+        self.assertIn("Direct Apple Authentication · No KagiStore Credential Server", self.page)
 
     def test_terminology_is_signing_backend(self) -> None:
         lowered = self.page.lower()
