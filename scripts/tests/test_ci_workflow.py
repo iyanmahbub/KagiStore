@@ -31,13 +31,14 @@ class CIWorkflowTests(unittest.TestCase):
 
     def test_expensive_macos_jobs_wait_for_all_fast_checks(self) -> None:
         for job in ("kit-tests", "app-build"):
-            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            block = job_block(CI, job)
             self.assertIn("needs: [hygiene, javascript, swift-format]", block, job)
 
-    def test_repository_hygiene_runs_full_preflight_on_push_and_pull_request(self) -> None:
+    def test_push_uses_fast_preflight_and_pr_uses_full_preflight(self) -> None:
         block = job_block(CI, "hygiene")
-        self.assertNotIn("github.event_name != 'push'", block)
-        self.assertIn("scripts/preflight.sh", CI)
+        self.assertIn("scripts/preflight.sh --fast", block)
+        self.assertIn("else", block)
+        self.assertIn("scripts/preflight.sh", block)
 
     def test_unsigned_build_waits_for_preflight(self) -> None:
         block = job_block(UNSIGNED, "build")
@@ -46,10 +47,11 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("needs.preflight.outputs.refreshed", block)
         self.assertIn("scripts/preflight.sh --fast", UNSIGNED)
 
-    def test_unsigned_preflight_rejects_superseded_pushes(self) -> None:
-        self.assertIn("Reject superseded preflight revisions", UNSIGNED)
-        self.assertIn('git ls-remote origin "refs/heads/$SOURCE_BRANCH"', UNSIGNED)
-        self.assertIn('LATEST_SHA" != "$GITHUB_SHA"', UNSIGNED)
+    def test_unsigned_preflight_only_rejects_newer_build_relevant_commits(self) -> None:
+        self.assertIn("Check whether newer commits affect preflight or IPA inputs", UNSIGNED)
+        self.assertIn("scripts/check_latest_build_revision.py", UNSIGNED)
+        self.assertIn('git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"', UNSIGNED)
+        self.assertIn("CHECK_STATUS", UNSIGNED)
 
     def test_generated_branding_is_refreshed_and_committed_before_a_build(self) -> None:
         for command in (
