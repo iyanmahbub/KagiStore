@@ -645,7 +645,7 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(cached.map(\.name), ["Alpha", "Zulu"])
     }
     func testRecentSearchesTrimDeduplicateCapRemoveAndClear() {
-        let suiteName = "RecentSearchesStoreTests.\\(UUID().uuidString)"
+        let suiteName = "RecentSearchesStoreTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -679,11 +679,11 @@ final class SearchAndLibraryQueryTests: XCTestCase {
             SearchResult(title: "Activity", subtitle: "Activity", destination: .activity("activity-1"))
         ]
 
-        XCTAssertEqual(Set(results.map(\\.id)).count, results.count)
-        XCTAssertEqual(results[0].id, "app:\\(bundleID)")
-        XCTAssertEqual(results[1].id, "game:\\(bundleID)")
-        XCTAssertEqual(results[2].id, "library:\\(bundleID)")
-        XCTAssertEqual(results[3].id, "source:\\(sourceURL.absoluteString)")
+        XCTAssertEqual(Set(results.map(\.id)).count, results.count)
+        XCTAssertEqual(results[0].id, "app:\(bundleID)")
+        XCTAssertEqual(results[1].id, "game:\(bundleID)")
+        XCTAssertEqual(results[2].id, "library:\(bundleID)")
+        XCTAssertEqual(results[3].id, "source:\(sourceURL.absoluteString)")
         XCTAssertEqual(results[4].id, "certificate:Developer")
         XCTAssertEqual(results[5].id, "activity:activity-1")
     }
