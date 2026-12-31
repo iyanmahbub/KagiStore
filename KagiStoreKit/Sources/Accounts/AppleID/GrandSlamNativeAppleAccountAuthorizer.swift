@@ -261,7 +261,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             } catch {
                 return
             }
-            self?.expireChallenge(identifier)
+            await self?.expireChallenge(identifier)
         }
     }
 
