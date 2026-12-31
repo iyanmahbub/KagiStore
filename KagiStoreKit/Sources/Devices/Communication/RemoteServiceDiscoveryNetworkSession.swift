@@ -82,7 +82,7 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
             throw StreamError.notConnected
         }
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 connection.send(content: bytes, completion: .contentProcessed { error in
                     if let error { continuation.resume(throwing: error) }
                     else { continuation.resume() }
@@ -128,7 +128,7 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
         while result.count < count {
             let remaining = count - result.count
             let part: Data = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                     connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) {
                         content, _, isComplete, error in
                         if let error {
@@ -166,7 +166,7 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
 
     private func waitUntilReady() async throws {
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 connection.stateUpdateHandler = { [weak self] state in
                     guard let self else {
                         continuation.resume(throwing: StreamError.closed)
