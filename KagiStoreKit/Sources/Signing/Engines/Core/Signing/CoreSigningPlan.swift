@@ -148,7 +148,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             request.profile.matches(teamIdentifier: teamIdentifier)
         else {
             throw StoreError.profileUnavailable(
-                "The selected profile does not authorize the inspected bundle identifier and signing team.")
+                "The selected profile does not authorize the edited main bundle identifier and signing team.")
         }
 
         // Resolve every explicit per-bundle assignment before execution. Core
@@ -231,7 +231,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             inputSHA256: inputSHA256,
             requiredCapabilities: SigningCompatibility.required(for: request),
             injectionCount: request.injections.count,
-            nestedProfileCount: request.extensionProfiles.count,
+            nestedProfileCount: plannedAssignments.filter { !$0.isMainBundle }.count,
             profileAssignments: plannedAssignments,
             stages: stages)
     }
