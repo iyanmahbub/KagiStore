@@ -19,6 +19,25 @@ python3 scripts/check_repo.py
 python3 scripts/check_website.py
 python3 scripts/check_release_metadata.py
 python3 scripts/check_site_data.py
+# Exercise the real Unreleased changelog against the current app version before
+# either a simulator build or an IPA package is allowed to start.
+RELEASE_VERSION="$(python3 - <<'PY'
+import re
+from pathlib import Path
+
+text = Path("project.yml").read_text(encoding="utf-8")
+match = re.search(r"^\\s*MARKETING_VERSION:\\s*[\"']?([^\"'\\s]+)", text, re.MULTILINE)
+if not match:
+    raise SystemExit("project.yml has no MARKETING_VERSION")
+print(match.group(1))
+PY
+)"
+NOTES_DIR="$(mktemp -d)"
+trap 'rm -rf "$NOTES_DIR"' EXIT
+python3 scripts/render_release_notes.py \
+  --version "$RELEASE_VERSION" \
+  --output "$NOTES_DIR/release-notes.md" \
+  --notes-json "$NOTES_DIR/release-notes.json"
 # The site's capability page is generated from the app's own catalogue; this
 # proves the published copy still matches it.
 python3 scripts/capability_catalogue.py --check
