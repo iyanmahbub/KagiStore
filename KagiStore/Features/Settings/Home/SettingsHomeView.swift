@@ -27,11 +27,11 @@ struct SettingsHomeView: View {
             FeatureTogglesView()
         }
         Section("At a Glance") {
-            LabeledContent("Enabled sources", value: "\\(sourceStore.records.filter(\\.isEnabled).count)")
-            LabeledContent("Library apps", value: "\\(libraryStore.entries.count)")
-            LabeledContent("Signing identities", value: "\\(signingStore.identities.count)")
-            LabeledContent("Provisioning profiles", value: "\\(signingStore.profiles.count)")
-            LabeledContent("Download records", value: "\\(downloadStore.items.count)")
+            LabeledContent("Enabled sources", value: "\(sourceStore.records.filter(\.isEnabled).count)")
+            LabeledContent("Library apps", value: "\(libraryStore.entries.count)")
+            LabeledContent("Signing identities", value: "\(signingStore.identities.count)")
+            LabeledContent("Provisioning profiles", value: "\(signingStore.profiles.count)")
+            LabeledContent("Download records", value: "\(downloadStore.items.count)")
             LabeledContent(
                 "Local install server",
                 value: environment.installServer.isRunning ? "Running" : "Stopped"
