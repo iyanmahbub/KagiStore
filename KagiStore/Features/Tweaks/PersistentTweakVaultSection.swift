@@ -11,6 +11,7 @@ struct PersistentTweakVaultSection: View {
     @EnvironmentObject private var packageOptionsStore: PackageOptionsStore
     @State private var showingImporter = false
     @State private var importError: String?
+    @State private var dependencyReview: PersistentDebDependencyReview?
 
     var body: some View {
         Section {
@@ -50,7 +51,7 @@ struct PersistentTweakVaultSection: View {
                 }
             }
 
-            if let dependencyReview = packageOptionsStore.persistentDebDependencyReview {
+            if let dependencyReview {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Selected .deb dependency review")
                         .font(.subheadline.weight(.semibold))
@@ -122,6 +123,11 @@ struct PersistentTweakVaultSection: View {
                     importError = error
                 }
             }
+        }
+        .task(id: packageOptionsStore.targetBundleIdentifier + packageOptionsStore.persistentTweakEntries
+            .map { "\($0.sha256):\($0.enabledBundleIdentifiers.contains(packageOptionsStore.targetBundleIdentifier))" }
+            .joined(separator: "|")) {
+            dependencyReview = await packageOptionsStore.loadPersistentDebDependencyReview()
         }
     }
 }
