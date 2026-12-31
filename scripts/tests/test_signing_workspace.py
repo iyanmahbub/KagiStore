@@ -144,6 +144,8 @@ class SigningWorkspaceTests(unittest.TestCase):
         self.assertIn("signing.workspace.engine.", source)
         self.assertIn("Allow capability fallback before signing", source)
         self.assertIn("Automatic (recommended)", source)
+        self.assertIn("AutoSigningPlan.plan(", source)
+        self.assertIn("Auto → \\(plan.backend.displayName)", source)
 
     def test_full_workspace_retains_profile_and_delivery_review(self):
         source = read("KagiStore/Features/Library/SigningStudioPackageReviewView.swift")
