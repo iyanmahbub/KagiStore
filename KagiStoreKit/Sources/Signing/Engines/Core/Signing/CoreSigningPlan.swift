@@ -13,6 +13,7 @@ import Foundation
 /// state and can be inspected by tests and diagnostics.
 public struct CoreSigningPlan: Sendable, Equatable {
     public let bundleIdentifier: String
+    public let inputBundleIdentifier: String
     public let inputByteCount: Int64
     public let inputSHA256: String
     public let requiredCapabilities: SigningCapabilities
@@ -188,6 +189,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
 
         return CoreSigningPlan(
             bundleIdentifier: mainBundleIdentifier,
+            inputBundleIdentifier: inspected.bundleIdentifier,
             inputByteCount: byteCount.int64Value,
             inputSHA256: inputSHA256,
             requiredCapabilities: SigningCompatibility.required(for: request),
