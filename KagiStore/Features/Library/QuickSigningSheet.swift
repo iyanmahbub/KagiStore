@@ -214,7 +214,7 @@ struct QuickSigningSheet: View {
                             .font(.footnote.weight(.medium))
                             .frame(maxWidth: .infinity, minHeight: 40)
                     }
-                    .disabled(isQueueing)
+                    .disabled(isQueueing || isVerifyingPackage)
                     .accessibilityIdentifier("signing.quick.advanced")
                 }
                 .padding(.horizontal, 20)
@@ -225,6 +225,7 @@ struct QuickSigningSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close") { dismiss() }
+                        .disabled(isQueueing)
                 }
             }
             .task {
