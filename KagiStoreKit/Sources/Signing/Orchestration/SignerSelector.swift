@@ -163,6 +163,8 @@ public struct SignerSelector: Sendable {
             (.multiImageSigning, "multi-image signing"),
             (.structuralVerification, "structural verification"),
             (.deepVerification, "deep verification"),
+            (.deterministicPlanning, "deterministic planning"),
+            (.artifactBoundaryValidation, "artifact boundary validation"),
         ]
         let described = names.filter { capabilities.contains($0.0) }.map(\.1)
         let known = names.reduce(into: SigningCapabilities(rawValue: 0)) {
