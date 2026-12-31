@@ -25,6 +25,13 @@ public struct AutoSigner: CodeSigner {
         let execution = try await Self.execute(plan: plan) { backend in
             try await backend.makeSigner(allowFallback: false).sign(request)
         }
+        // A composite backend may report a more concrete inner executor.
+        // Preserve that provenance instead of overwriting it with the outer
+        // Auto candidate selected by the router.
+        let executedBackendID = execution.result.executedBackendID
+            ?? execution.backend.rawValue
+        let executedBackendName = execution.result.executedBackendName
+            ?? execution.backend.displayName
         return execution.result.withMetadata(
             displayName: nil,
             version: nil,
@@ -35,8 +42,8 @@ public struct AutoSigner: CodeSigner {
             presetID: nil,
             presetName: nil,
             warnings: execution.result.warnings + plan.reasons,
-            executedBackendID: execution.backend.rawValue,
-            executedBackendName: execution.backend.displayName)
+            executedBackendID: executedBackendID,
+            executedBackendName: executedBackendName)
     }
 
     /// Runs the precomputed chain. Only a SigningRunFailure with no executed
