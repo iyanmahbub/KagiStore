@@ -50,6 +50,48 @@ struct PersistentTweakVaultSection: View {
                 }
             }
 
+            if let dependencyReview = packageOptionsStore.persistentDebDependencyReview {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Selected .deb dependency review")
+                        .font(.subheadline.weight(.semibold))
+                    if let result = dependencyReview.result {
+                        if !result.installationOrder.isEmpty {
+                            Text("Dependency-first order: " + result.installationOrder.joined(separator: " → "))
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                        }
+                        ForEach(result.findings) { finding in
+                            Label {
+                                Text(finding.message)
+                                    .font(.caption)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } icon: {
+                                Image(systemName: finding.kind == .missingDependency
+                                    ? "exclamationmark.triangle"
+                                    : "xmark.octagon.fill")
+                                    .foregroundStyle(finding.kind == .missingDependency
+                                        ? Theme.warning : Theme.danger)
+                            }
+                        }
+                    }
+                    ForEach(dependencyReview.unreadablePackageNames, id: \.self) { name in
+                        Label("Could not inspect \(name); signing will reject this package.", systemImage: "xmark.octagon.fill")
+                            .font(.caption)
+                            .foregroundStyle(Theme.danger)
+                    }
+                    if dependencyReview.result?.findings.isEmpty == true
+                        && dependencyReview.unreadablePackageNames.isEmpty {
+                        Label("No missing or conflicting selected dependencies found.", systemImage: "checkmark.circle")
+                            .font(.caption)
+                            .foregroundStyle(Theme.success)
+                    }
+                    Text("Missing dependencies must be imported into this app's selected tweak set. Conflicts and dependency cycles must be resolved before signing. KagiStore does not download or execute package maintainer scripts.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+            }
+
             Button {
                 showingImporter = true
             } label: {
