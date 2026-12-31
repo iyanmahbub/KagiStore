@@ -37,6 +37,13 @@ class CommitMessageTests(unittest.TestCase):
             [],
         )
 
+    def test_style_commit_subject_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations(
+                "style(swift): format changed source files"),
+            [],
+        )
+
     def test_non_conventional_subject_is_rejected(self) -> None:
         self.assertTrue(
             check_commits.conventional_subject_violations("fixed the build"))
