@@ -81,6 +81,9 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("style(swift): format changed source files", block)
         self.assertIn("gh workflow run ci.yml", block)
         self.assertIn("gh workflow run unsigned-ipa.yml", block)
+        self.assertIn('git rebase "origin/$SOURCE_BRANCH"', block)
+        self.assertIn('git push origin "HEAD:$SOURCE_BRANCH"', block)
+        self.assertNotIn("push --force", block)
         self.assertIn("actions/cache@", block)
 
     def test_macos_jobs_wait_for_formatter_repair_to_finish(self) -> None:
