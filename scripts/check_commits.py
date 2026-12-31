@@ -13,6 +13,11 @@ FORBIDDEN_COMMIT_MARKERS = re.compile(
     r"co-committed-by|generated-by):\s*.+$"
 )
 
+CONVENTIONAL_SUBJECT = re.compile(
+    r"^(?:feat|fix|perf|refactor|test|docs|build|ci|chore|revert)"
+    r"(?:\\([a-z0-9._/-]+\\))?!?: .{1,60}$"
+)
+
 def commit_message_violations(message: str) -> list[str]:
     """Return all disallowed attribution, signing, review and generation trailers."""
     return [
