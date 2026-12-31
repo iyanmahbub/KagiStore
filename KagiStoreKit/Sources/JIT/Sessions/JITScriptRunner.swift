@@ -42,17 +42,29 @@ public enum JITScriptRunner {
         case unavailable
         case syntaxError(String)
         case runtimeError(String)
+        case scriptTooLarge
+        case invalidAppContext
+        case invalidLaunchRequest
+        case outputLimitExceeded
     }
 
     /// The result a script produces for the caller.
     public struct ScriptResult: Equatable, Sendable {
-        /// Arguments the script passed to `kagi.launch`, ready for the
-        /// launch step to forward to the device link.
         public let launchArguments: [String]
-        /// Log lines the script produced via `kagi.log`.
         public let logLines: [String]
         public let environment: [String: String]
     }
+
+    public static let maximumSourceBytes = 64 * 1_024
+    public static let maximumLogLines = 200
+    public static let maximumLogLineCharacters = 2_048
+    public static let maximumLaunchArguments = 64
+    public static let maximumArgumentCharacters = 1_024
+    public static let maximumEnvironmentEntries = 32
+    public static let maximumEnvironmentKeyCharacters = 128
+    public static let maximumEnvironmentValueCharacters = 1_024
+    public static let maximumAppContextEntries = 32
+    public static let maximumAppContextValueCharacters = 1_024
 
     /// API surface scripts see:
     ///
@@ -61,15 +73,28 @@ public enum JITScriptRunner {
     /// kagi.launch(["--fps", "60"], { GL_ES: "3" });
     /// ```
     public static let apiDocumentation = """
-        kagi.log(message)            // append a line to the run log
-        kagi.launch(args, env)       // request launch with arguments/env
+        kagi.log(message)            // append a bounded line to the run log
+        kagi.launch(args, env)       // request one bounded launch configuration
         """
 
-    /// Runs `script` and returns what it asked for.
+    /// Runs a bounded script in a fresh JavaScript context. Scripts can only
+    /// produce launch metadata; they cannot attach a debugger or start a process.
     public static func run(
         _ script: JITScript,
         appContext: [String: String] = [:]
     ) throws -> ScriptResult {
+        guard script.source.utf8.count <= maximumSourceBytes else {
+            throw ScriptError.scriptTooLarge
+        }
+        guard appContext.count <= maximumAppContextEntries,
+            appContext.allSatisfy({
+                !$0.key.isEmpty && $0.key.count <= maximumEnvironmentKeyCharacters
+                    && $0.value.count <= maximumAppContextValueCharacters
+            })
+        else {
+            throw ScriptError.invalidAppContext
+        }
+
         #if canImport(JavaScriptCore)
             guard let context = JSContext() else {
                 throw ScriptError.unavailable
@@ -78,23 +103,79 @@ public enum JITScriptRunner {
             var logLines: [String] = []
             var launchArguments: [String] = []
             var environment: [String: String] = [:]
+            var didRequestLaunch = false
+            var outputLimitExceeded = false
+            var invalidLaunchRequest = false
 
             let logBlock: @convention(block) (String) -> Void = { message in
-                logLines.append(message)
+                guard logLines.count < maximumLogLines else {
+                    outputLimitExceeded = true
+                    return
+                }
+                let line = String(message.prefix(maximumLogLineCharacters))
+                if message.count > maximumLogLineCharacters {
+                    outputLimitExceeded = true
+                }
+                logLines.append(line)
             }
             let launchBlock: @convention(block) (JSValue, JSValue) -> Void = { args, env in
-                if let array = args.toArray() as? [Any] {
-                    launchArguments = array.map { "\($0)" }
+                guard !didRequestLaunch else {
+                    invalidLaunchRequest = true
+                    return
                 }
-                if let dictionary = env.toDictionary() as? [String: Any] {
-                    environment = dictionary.mapValues { "\($0)" }
+                didRequestLaunch = true
+                guard let rawArguments = args.toArray() as? [Any],
+                    rawArguments.count <= maximumLaunchArguments,
+                    let rawEnvironment = env.toDictionary() as? [String: Any],
+                    rawEnvironment.count <= maximumEnvironmentEntries
+                else {
+                    invalidLaunchRequest = true
+                    return
                 }
+
+                let arguments = rawArguments.map { String(describing: $0) }
+                guard arguments.allSatisfy({
+                    !$0.isEmpty && $0.count <= maximumArgumentCharacters
+                        && !$0.unicodeScalars.contains(where: {
+                            CharacterSet.controlCharacters.contains($0)
+                        })
+                }) else {
+                    invalidLaunchRequest = true
+                    return
+                }
+
+                var validatedEnvironment: [String: String] = [:]
+                for (key, value) in rawEnvironment {
+                    guard !key.isEmpty,
+                        key.count <= maximumEnvironmentKeyCharacters,
+                        key.unicodeScalars.allSatisfy({
+                            CharacterSet.alphanumerics.contains($0) || $0 == "_"
+                        })
+                    else {
+                        invalidLaunchRequest = true
+                        return
+                    }
+                    let text = String(describing: value)
+                    guard text.count <= maximumEnvironmentValueCharacters,
+                        !text.unicodeScalars.contains(where: {
+                            CharacterSet.controlCharacters.contains($0)
+                        })
+                    else {
+                        invalidLaunchRequest = true
+                        return
+                    }
+                    validatedEnvironment[key] = text
+                }
+                launchArguments = arguments
+                environment = validatedEnvironment
             }
 
+            context.exceptionHandler = { _, exception in
+                _ = exception
+            }
             context.setObject(
                 ["log": logBlock, "launch": launchBlock] as NSDictionary,
                 forKeyedSubscript: "kagi" as NSString)
-            // App metadata is read-only input for scripts that branch on it.
             context.setObject(
                 appContext as NSDictionary,
                 forKeyedSubscript: "app" as NSString)
@@ -102,14 +183,20 @@ public enum JITScriptRunner {
             context.evaluateScript(script.source)
             if let exception = context.exception {
                 let message = exception.toString() ?? "script error"
-                throw ScriptError.runtimeError(message)
+                throw ScriptError.runtimeError(String(message.prefix(512)))
+            }
+            if invalidLaunchRequest {
+                throw ScriptError.invalidLaunchRequest
+            }
+            if outputLimitExceeded {
+                throw ScriptError.outputLimitExceeded
             }
 
             return ScriptResult(
                 launchArguments: launchArguments,
-                logLines: logLines, environment: environment)
+                logLines: logLines,
+                environment: environment)
         #else
-            _ = appContext
             throw ScriptError.unavailable
         #endif
     }
