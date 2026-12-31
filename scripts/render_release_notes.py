@@ -20,25 +20,24 @@ SECTION_LABELS = {
     "security": "Security",
     "removed": "Removed",
 }
-VERSION_PATTERN = re.compile(r"^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
-CATEGORY_LABELS = {
-    "Added": ("What's New", "Added"),
-    "Changed": ("Improvements", "Improved"),
-    "Fixed": ("Bug Fixes", "Fixed"),
-    "Security": ("Security", "Security"),
-    "Removed": ("Removed", "Removed"),
-    "Deprecated": ("Deprecations", "Deprecated"),
-}
-UNRELEASED_PATTERN = re.compile(r"^##\\s+\\[?Unreleased\\]?(?:\\s+-.*)?\\s*$", re.IGNORECASE)
-SECTION_PATTERN = re.compile(r"^###\\s+(.+?)\\s*$")
-BULLET_PATTERN = re.compile(r"^\\s*[-*]\\s+(.*)$")
+VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 
 
 def parse_unreleased(text: str) -> list[tuple[str, list[str]]]:
     """Read technical bullets under supported Keep a Changelog categories."""
+    unreleased = re.compile(r"^##\s+\[?Unreleased\]?(?:\s+-.*)?\s*$", re.IGNORECASE)
+    section_pattern = re.compile(r"^###\s+(.+?)\s*$")
+    bullet_pattern = re.compile(r"^\s*[-*]\s+(.*)$")
+    category_labels = {
+        "Added": "What's New",
+        "Changed": "Improvements",
+        "Fixed": "Bug Fixes",
+        "Security": "Security",
+        "Removed": "Removed",
+        "Deprecated": "Deprecations",
+    }
     lines = text.splitlines()
-    start = next((index for index, line in enumerate(lines)
-                  if UNRELEASED_PATTERN.match(line)), None)
+    start = next((index for index, line in enumerate(lines) if unreleased.match(line)), None)
     if start is None:
         raise ValueError("CHANGELOG.md has no ## [Unreleased] section")
 
@@ -57,15 +56,15 @@ def parse_unreleased(text: str) -> list[tuple[str, list[str]]]:
     for line in lines[start + 1:]:
         if line.startswith("## "):
             break
-        section = SECTION_PATTERN.match(line)
+        section = section_pattern.match(line)
         if section:
             flush()
             current_category = section.group(1).strip()
-            if current_category not in CATEGORY_LABELS:
+            if current_category not in category_labels:
                 raise ValueError(f"unsupported changelog category: {current_category}")
             categories.setdefault(current_category, [])
             continue
-        bullet = BULLET_PATTERN.match(line)
+        bullet = bullet_pattern.match(line)
         if bullet and current_category is not None:
             flush()
             current_item = [bullet.group(1).strip()]
@@ -136,7 +135,7 @@ def render_markdown(version: str, summary: str, sections: list[dict[str, Any]]) 
         lines.extend((f"## {section['title']}", ""))
         for item in section["items"]:
             lines.extend((f"### {item['title']}", "", item["description"], ""))
-    return "\\n".join(lines).rstrip() + "\\n"
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def flattened_notes(sections: list[dict[str, Any]]) -> list[str]:
@@ -171,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     notes = flattened_notes(sections)
     args.notes_json.write_text(
         json.dumps({"version": args.version, "notes": notes},
-                   indent=2, ensure_ascii=False) + "\\n",
+                   indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     print(f"render_release_notes: rendered {len(notes)} curated change(s)")
