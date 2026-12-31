@@ -858,7 +858,7 @@ INSTALL_STEPS = """
     </p>
     <ol class="steps">
       <li>
-        <h3>Get the apps and switch on the loopback bridge</h3>
+        <h3 data-i18n="step1Title" data-i18n-fallback="Get the apps and switch on the loopback bridge">Get the apps and switch on the loopback bridge</h3>
         <p>
           <strong>a-Shell mini</strong> runs the installer.
           <strong>Clash Mi</strong> or <strong>WireGuard</strong> carries the loopback
