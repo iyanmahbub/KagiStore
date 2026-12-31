@@ -1,0 +1,62 @@
+"""Structural regression tests for the smart CI and unsigned IPA workflows."""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+UNSIGNED = (ROOT / ".github" / "workflows" / "unsigned-ipa.yml").read_text(
+    encoding="utf-8")
+
+
+class CIWorkflowTests(unittest.TestCase):
+    def test_push_and_pull_request_events_cannot_cancel_each_other(self) -> None:
+        self.assertIn("group: ci-${{ github.event_name }}-", CI)
+
+    def test_push_runs_the_fast_lane_without_duplicate_macos_builds(self) -> None:
+        for job in ("hygiene", "kit-tests", "app-build"):
+            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            self.assertIn("github.event_name != 'push'", block, job)
+
+    def test_expensive_macos_jobs_wait_for_all_fast_checks(self) -> None:
+        for job in ("kit-tests", "app-build"):
+            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            self.assertIn("needs: [hygiene, javascript, swift-format]", block, job)
+
+    def test_unsigned_build_waits_for_preflight(self) -> None:
+        block = UNSIGNED.split("  build:", 1)[1].split("\n  ", 1)[0]
+        self.assertIn("needs: preflight", block)
+        self.assertIn("needs.preflight.outputs.stale", block)
+        self.assertIn("needs.preflight.outputs.refreshed", block)
+
+    def test_unsigned_preflight_rejects_superseded_pushes(self) -> None:
+        self.assertIn("Reject superseded preflight revisions", UNSIGNED)
+        self.assertIn('git ls-remote origin "refs/heads/$SOURCE_BRANCH"', UNSIGNED)
+        self.assertIn('LATEST_SHA" != "$GITHUB_SHA"', UNSIGNED)
+
+    def test_generated_branding_is_refreshed_and_committed_before_a_build(self) -> None:
+        self.assertIn("scripts/rebrand.sh", UNSIGNED)
+        self.assertIn("scripts/preflight.sh", UNSIGNED)
+        self.assertIn("chore(generated): refresh branding outputs", UNSIGNED)
+        self.assertIn("contents: write", UNSIGNED)
+
+    def test_manual_dispatch_does_not_cancel_an_active_unsigned_build(self) -> None:
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'push' }}", UNSIGNED)
+
+    def test_compatible_xcode_derived_data_is_cached(self) -> None:
+        self.assertIn("actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9", UNSIGNED)
+        self.assertIn("path: build/DerivedData", UNSIGNED)
+        self.assertNotIn("xcodebuild clean build", UNSIGNED)
+
+    def test_test_only_package_changes_do_not_trigger_unsigned_ipa_builds(self) -> None:
+        paths = UNSIGNED.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]
+        self.assertIn('KagiStoreKit/Sources/**', paths)
+        self.assertNotIn('KagiStoreKit/**', paths)
+        self.assertNotIn('scripts/tests/**', paths)
+
+
+if __name__ == "__main__":
+    unittest.main()
