@@ -644,4 +644,27 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(first.map(\.name), ["Alpha", "Zulu"])
         XCTAssertEqual(cached.map(\.name), ["Alpha", "Zulu"])
     }
+    func testRecentSearchesTrimDeduplicateCapRemoveAndClear() {
+        let suiteName = "RecentSearchesStoreTests.\\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = RecentSearchesStore(defaults: defaults, storageKey: "terms", limit: 3)
+        store.record("  Alpha  ")
+        store.record("Beta")
+        store.record("alpha")
+        XCTAssertEqual(store.terms, ["alpha", "Beta"])
+
+        store.record("Gamma")
+        store.record("Delta")
+        XCTAssertEqual(store.terms, ["Delta", "Gamma", "alpha"])
+        XCTAssertEqual(defaults.stringArray(forKey: "terms"), store.terms)
+
+        store.remove("Gamma")
+        XCTAssertEqual(store.terms, ["Delta", "alpha"])
+        store.clear()
+        XCTAssertTrue(store.terms.isEmpty)
+        XCTAssertNil(defaults.stringArray(forKey: "terms"))
+    }
+
 }
