@@ -144,9 +144,11 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             guard case .service(let name, let type, let domain, _) = result.endpoint else {
                 return nil
             }
-            let safeName = String(name.unicodeScalars.filter {
-                !CharacterSet.controlCharacters.contains($0)
-            }.prefix(100)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeName = String(
+                name.unicodeScalars.filter {
+                    !CharacterSet.controlCharacters.contains($0)
+                }.prefix(100)
+            ).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !safeName.isEmpty else { return nil }
             let safeDomain = String(domain.prefix(120))
             let safeType = String(type.prefix(80))
@@ -215,16 +217,16 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
 }
 
 #if canImport(Network)
-public extension DiscoveredDevice {
-    /// Reconstructs the Bonjour service endpoint for the live control channel.
-    /// This is a locator only; Pair-Verify must still authenticate the peer.
-    var remotePairingEndpoint: NWEndpoint {
-        .service(
-            name: serviceName,
-            type: serviceType,
-            domain: domain,
-            interface: nil
-        )
+    public extension DiscoveredDevice {
+        /// Reconstructs the Bonjour service endpoint for the live control channel.
+        /// This is a locator only; Pair-Verify must still authenticate the peer.
+        var remotePairingEndpoint: NWEndpoint {
+            .service(
+                name: serviceName,
+                type: serviceType,
+                domain: domain,
+                interface: nil
+            )
+        }
     }
-}
 #endif

@@ -107,7 +107,8 @@ final class DeviceRuntimeCapabilitiesTests: XCTestCase {
                     endpointDiscovered: true, pairingRecordAvailable: true,
                     transportConfigured: true, peerIdentityVerified: true,
                     sessionAuthenticated: true, deviceAuthorized: true,
-                    installCapabilityNegotiated: false)).installation.title,
+                    installCapabilityNegotiated: false)
+            ).installation.title,
             "Unsupported")
         let simulatedPositiveEvidence = DeviceCapabilityAssessment(
             runtime: runtime,

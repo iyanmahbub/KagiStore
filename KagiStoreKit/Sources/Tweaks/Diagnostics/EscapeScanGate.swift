@@ -124,8 +124,10 @@ public enum EscapeScanGate {
                             "\(report.path) is encrypted, so its contents could not be scanned."))
             }
             for finding in report.findings {
-                let needles = finding.details.isEmpty
-                    ? finding.rule.needles.joined(separator: ", ") : finding.details.joined(
+                let needles =
+                    finding.details.isEmpty
+                    ? finding.rule.needles.joined(separator: ", ")
+                    : finding.details.joined(
                         separator: ", ")
                 warnings.append(
                     Warning(

@@ -30,7 +30,7 @@ final class OPACKTests: XCTestCase {
             (.int(0), "08"), (.int(0x27), "2f"), (.int(0x28), "3028"),
             (.int(0xff), "30ff"), (.int(0x100), "310001"),
             (.int(0xffff), "31ffff"), (.int(0x1_0000), "3200000100"),
-            (.real(3.5), "360000000000000c40")
+            (.real(3.5), "360000000000000c40"),
         ]
         for (value, expected) in cases {
             XCTAssertEqual(hex(OPACK.encode(value)), expected)
@@ -76,7 +76,7 @@ final class OPACKTests: XCTestCase {
             .string("pair-setup"), .data([0xDE, 0xAD]),
             .array([.int(1), .string("two"), .bool(true)]),
             .dictionary(["name": .string("iPhone"), "model": .string("iPhone")]),
-            .dictionary(["m": .dictionary(["x": .array([.int(1), .bool(true)])])])
+            .dictionary(["m": .dictionary(["x": .array([.int(1), .bool(true)])])]),
         ]
         for value in values {
             XCTAssertEqual(try OPACK.decode(OPACK.encode(value)), value)
@@ -126,8 +126,7 @@ final class OPACKTests: XCTestCase {
     }
 
     func testDecoderRejectsExcessiveNesting() {
-        let nested = [UInt8](repeating: 0xD1, count: 130) + [0x08] +
-            [UInt8](repeating: 0x03, count: 130)
+        let nested = [UInt8](repeating: 0xD1, count: 130) + [0x08] + [UInt8](repeating: 0x03, count: 130)
         XCTAssertThrowsError(try OPACK.decode(nested)) { error in
             XCTAssertEqual(error as? OPACK.FormatError, .nestingLimitExceeded)
         }

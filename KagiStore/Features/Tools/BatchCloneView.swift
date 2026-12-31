@@ -44,8 +44,10 @@ struct BatchCloneView: View {
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(
             isPresented: $isPickingFile,
-            allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .archive,
-                                  UTType(filenameExtension: "tipa") ?? .archive],
+            allowedContentTypes: [
+                UTType(filenameExtension: "ipa") ?? .archive,
+                UTType(filenameExtension: "tipa") ?? .archive,
+            ],
             allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }

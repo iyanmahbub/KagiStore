@@ -61,8 +61,9 @@ struct DiagnosticRemediesSection: View {
                 } label: {
                     Label(
                         LocalizedStringKey(remedy.remedy.actionTitleKey),
-                        systemImage: "wrench.and.screwdriver")
-                        .font(.footnote.weight(.semibold))
+                        systemImage: "wrench.and.screwdriver"
+                    )
+                    .font(.footnote.weight(.semibold))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)

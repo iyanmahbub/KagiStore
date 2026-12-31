@@ -38,7 +38,8 @@ struct ExpiryProvider: TimelineProvider {
         let now = Date()
         let snapshot = ExpiryWidget.loadSnapshot()
         let entry = ExpiryEntry(date: now, snapshot: snapshot)
-        let hasUrgent = !(snapshot?.expiringSoon(at: now).isEmpty ?? true)
+        let hasUrgent =
+            !(snapshot?.expiringSoon(at: now).isEmpty ?? true)
             || !(snapshot?.expired(at: now).isEmpty ?? true)
         let interval = hasUrgent ? Self.urgentInterval : Self.relaxedInterval
         completion(

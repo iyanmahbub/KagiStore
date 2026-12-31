@@ -176,7 +176,8 @@ final class DevicePresenceCurrencyTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let restored = try decoder.decode(
-            DeviceListingRecord.self, from: encoder.encode(record)).restoredSnapshot
+            DeviceListingRecord.self, from: encoder.encode(record)
+        ).restoredSnapshot
 
         XCTAssertNil(restored.page, "the app rows are deliberately not persisted")
         XCTAssertEqual(restored.history?.appCount, 2)

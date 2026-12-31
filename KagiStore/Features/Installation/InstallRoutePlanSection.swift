@@ -30,9 +30,10 @@ struct InstallRoutePlanSection: View {
             } else {
                 Text(
                     "Choose a package to see which routes apply. Until then, this is what "
-                        + "each route would need.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                        + "each route would need."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 ForEach(environmentSummaries, id: \.title) { summary in
                     LabeledContent(summary.title, value: summary.detail)
                         .font(.footnote)
@@ -43,8 +44,9 @@ struct InstallRoutePlanSection: View {
         } footer: {
             Text(
                 "A prepared package, an export or a handoff is not an installation. Only a "
-                    + "device report that names the app and its version is treated as one.")
-                .font(.caption)
+                    + "device report that names the app and its version is treated as one."
+            )
+            .font(.caption)
         }
     }
 
@@ -75,8 +77,9 @@ struct InstallRoutePlanSection: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(assessment.route.rawValue), \(assessment.environment.title), "
-            + decisionText(assessment.decision))
+        .accessibilityLabel(
+            "\(assessment.route.rawValue), \(assessment.environment.title), "
+                + decisionText(assessment.decision))
     }
 
     @ViewBuilder

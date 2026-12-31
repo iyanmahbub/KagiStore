@@ -18,13 +18,15 @@ import UniformTypeIdentifiers
 enum PackageFileTypes {
     /// `.ipa`. Resolved through Launch Services, falling back to the archive
     /// type so a simulator without the declaration still shows a picker.
-    static let ipa: UTType = UTType(filenameExtension: PackageExportFormat.ipa.fileExtension)
+    static let ipa: UTType =
+        UTType(filenameExtension: PackageExportFormat.ipa.fileExtension)
         ?? .archive
 
     /// `.tipa`, declared by this bundle's `UTImportedTypeDeclarations`. Launch
     /// Services resolves it from that declaration; the MIME type is the fallback
     /// for a build whose plist has not been regenerated yet.
-    static let tipa: UTType = UTType(filenameExtension: PackageExportFormat.tipa.fileExtension)
+    static let tipa: UTType =
+        UTType(filenameExtension: PackageExportFormat.tipa.fileExtension)
         ?? UTType(mimeType: PackageFileTypes.tipaMimeType)
         ?? .archive
 
@@ -56,8 +58,10 @@ enum PackageFileTypes {
     /// owns which extension.
     static let universal: [UTType] =
         all + [.archive, .propertyList]
-        + [certificate, certificateBundle, provisioningProfile, pairingRecord,
-           tweakArchive, tweakLibrary]
+        + [
+            certificate, certificateBundle, provisioningProfile, pairingRecord,
+            tweakArchive, tweakLibrary,
+        ]
 
     /// A type for one extension, falling back to `public.data` so the picker
     /// still offers the file rather than greying it out.

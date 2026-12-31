@@ -63,7 +63,7 @@ public struct DownloadIntegrityPolicy: Sendable {
                 return "This source did not publish a SHA-256 for the package, "
                     + "so it was not downloaded."
             case .digestMalformed(let value):
-                return "The advertised SHA-256 is not a SHA-256 (" 
+                return "The advertised SHA-256 is not a SHA-256 ("
                     + "\(value.count) characters), so the package was not downloaded."
             }
         }

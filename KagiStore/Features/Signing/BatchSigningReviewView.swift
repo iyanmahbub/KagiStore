@@ -32,14 +32,16 @@ struct BatchSigningReviewView: View {
     init(packages: [BatchSigningPackage], preparationWarnings: [String] = []) {
         self.preparationWarnings = preparationWarnings
         _packages = State(initialValue: packages)
-        _appGroupText = State(initialValue: Dictionary(
-            uniqueKeysWithValues: packages.map { package in
-                (package.id, (package.appGroups ?? []).sorted().joined(separator: ", "))
-            }))
-        _entitlementText = State(initialValue: Dictionary(
-            uniqueKeysWithValues: packages.map { package in
-                (package.id, Self.jsonText(package.entitlementOverrides))
-            }))
+        _appGroupText = State(
+            initialValue: Dictionary(
+                uniqueKeysWithValues: packages.map { package in
+                    (package.id, (package.appGroups ?? []).sorted().joined(separator: ", "))
+                }))
+        _entitlementText = State(
+            initialValue: Dictionary(
+                uniqueKeysWithValues: packages.map { package in
+                    (package.id, Self.jsonText(package.entitlementOverrides))
+                }))
     }
 
     var body: some View {
@@ -50,9 +52,10 @@ struct BatchSigningReviewView: View {
                         "Each package has its own identity, profile assignments and package options. "
                             + "Nothing is submitted until every package has an explicit, locally "
                             + "compatible certificate and profile selection. Final signing "
-                            + "authorization is rechecked by the signing pipeline.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                            + "authorization is rechecked by the signing pipeline."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     ForEach(Array(preparationWarnings.enumerated()), id: \.offset) { _, warning in
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
@@ -87,9 +90,10 @@ struct BatchSigningReviewView: View {
                     Text(
                         "One package failure does not mark other packages successful or prevent "
                             + "their independent result rows. Retry remains an explicit "
-                            + "per-package action in the signing queue.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                            + "per-package action in the signing queue."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 } header: {
                     Text("Batch preflight")
                 }
@@ -153,15 +157,19 @@ struct BatchSigningReviewView: View {
     private func identityPicker(for package: BatchSigningPackage) -> some View {
         let assessments = Dictionary(
             uniqueKeysWithValues: SigningPreparationDiagnostics.assessIdentities(
-                SigningPreparationDiagnostics.identityInputs(signingStore.identities)).map {
-                    ($0.id, $0)
+                SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+            ).map {
+                ($0.id, $0)
+            })
+        return Picker(
+            "Signing certificate",
+            selection: binding(
+                package,
+                get: { $0.identityReference },
+                set: { current, reference in
+                    current.replacing(identityReference: reference, profileAssignments: [:])
                 })
-        return Picker("Signing certificate", selection: binding(
-            package,
-            get: { $0.identityReference },
-            set: { current, reference in
-                current.replacing(identityReference: reference, profileAssignments: [:])
-            })) {
+        ) {
             Text("Select certificate explicitly").tag("")
             ForEach(signingStore.identities, id: \.stableReference) { identity in
                 let assessment = assessments[identity.stableReference]
@@ -177,12 +185,14 @@ struct BatchSigningReviewView: View {
             $0.stableReference == package.identityReference
         }
         let identityAssessment = SigningPreparationDiagnostics.assessIdentities(
-            SigningPreparationDiagnostics.identityInputs(signingStore.identities))
-            .first { $0.id == package.identityReference }
+            SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        )
+        .first { $0.id == package.identityReference }
         let eligible = compatibleProfiles(
             for: target, package: package, identity: identity,
             identityUsable: identityAssessment?.isUsable == true)
-        let pickerTitle = target == package.signingTargets.first
+        let pickerTitle =
+            target == package.signingTargets.first
             ? "Main profile" : "Profile · \(target)"
         return Picker(
             pickerTitle,
@@ -203,7 +213,8 @@ struct BatchSigningReviewView: View {
                         }
                     }
                     return current.replacing(profileAssignments: assignments)
-                })) {
+                })
+        ) {
             Text("Select compatible profile").tag("")
             ForEach(eligible, id: \.uuid) { profile in
                 Text("\(profile.name) · \(profile.uuid)").tag(profile.uuid)
@@ -213,49 +224,52 @@ struct BatchSigningReviewView: View {
     }
 
     private func presetPicker(for package: BatchSigningPackage) -> some View {
-        Picker("Package Option Preset", selection: Binding(
-            get: { selectedPresetIDs[package.id]?.uuidString ?? "" },
-            set: { rawValue in
-                guard let index = packages.firstIndex(where: { $0.id == package.id }) else { return }
-                guard let presetID = UUID(uuidString: rawValue),
-                    let preset = packageOptionsStore.presets.first(where: { $0.id == presetID })
-                else {
-                    selectedPresetIDs[package.id] = nil
-                    return
-                }
-                do {
-                    let presetPackage = try BatchSigningPackage.applying(
-                        preset,
-                        to: package.sourceURL,
-                        sourceSHA256: package.sourceSHA256,
-                        displayName: package.displayName,
-                        bundleIdentifier: package.bundleIdentifier,
-                        extensionBundleIdentifiers: package.extensionBundleIdentifiers,
-                        identityReference: package.identityReference,
-                        profileAssignments: package.profileAssignments,
-                        injections: package.injections,
-                        extensionBundlePaths: package.extensionBundlePaths)
-                    let retainedAssignments = package.profileAssignments.filter {
-                        presetPackage.signingTargets.contains($0.key)
+        Picker(
+            "Package Option Preset",
+            selection: Binding(
+                get: { selectedPresetIDs[package.id]?.uuidString ?? "" },
+                set: { rawValue in
+                    guard let index = packages.firstIndex(where: { $0.id == package.id }) else { return }
+                    guard let presetID = UUID(uuidString: rawValue),
+                        let preset = packageOptionsStore.presets.first(where: { $0.id == presetID })
+                    else {
+                        selectedPresetIDs[package.id] = nil
+                        return
                     }
-                    packages[index] = package.replacing(
-                        profileAssignments: retainedAssignments,
-                        edits: presetPackage.edits ?? PackageEditOptions(),
-                        injections: presetPackage.injections,
-                        injectionOptions: presetPackage.injectionOptions,
-                        appGroups: presetPackage.appGroups ?? [],
-                        entitlementOverrides: presetPackage.entitlementOverrides)
-                    appGroupText[package.id] = (presetPackage.appGroups ?? []).sorted()
-                        .joined(separator: ", ")
-                    entitlementText[package.id] = Self.jsonText(presetPackage.entitlementOverrides)
-                    entitlementErrors[package.id] = nil
-                    selectedPresetIDs[package.id] = preset.id
-                } catch {
-                    downloadStore.reportSigningBatchIssue(
-                        "Preset ‘\(preset.name)’ could not be applied to "
-                            + "\(package.displayName): \(error.localizedDescription)")
-                }
-            })) {
+                    do {
+                        let presetPackage = try BatchSigningPackage.applying(
+                            preset,
+                            to: package.sourceURL,
+                            sourceSHA256: package.sourceSHA256,
+                            displayName: package.displayName,
+                            bundleIdentifier: package.bundleIdentifier,
+                            extensionBundleIdentifiers: package.extensionBundleIdentifiers,
+                            identityReference: package.identityReference,
+                            profileAssignments: package.profileAssignments,
+                            injections: package.injections,
+                            extensionBundlePaths: package.extensionBundlePaths)
+                        let retainedAssignments = package.profileAssignments.filter {
+                            presetPackage.signingTargets.contains($0.key)
+                        }
+                        packages[index] = package.replacing(
+                            profileAssignments: retainedAssignments,
+                            edits: presetPackage.edits ?? PackageEditOptions(),
+                            injections: presetPackage.injections,
+                            injectionOptions: presetPackage.injectionOptions,
+                            appGroups: presetPackage.appGroups ?? [],
+                            entitlementOverrides: presetPackage.entitlementOverrides)
+                        appGroupText[package.id] = (presetPackage.appGroups ?? []).sorted()
+                            .joined(separator: ", ")
+                        entitlementText[package.id] = Self.jsonText(presetPackage.entitlementOverrides)
+                        entitlementErrors[package.id] = nil
+                        selectedPresetIDs[package.id] = preset.id
+                    } catch {
+                        downloadStore.reportSigningBatchIssue(
+                            "Preset ‘\(preset.name)’ could not be applied to "
+                                + "\(package.displayName): \(error.localizedDescription)")
+                    }
+                })
+        ) {
             Text("Custom options (no preset)").tag("")
             ForEach(packageOptionsStore.presets.filter(\.isValid)) { preset in
                 Text(preset.name).tag(preset.id.uuidString)
@@ -265,18 +279,27 @@ struct BatchSigningReviewView: View {
 
     private func packageEditControls(for package: BatchSigningPackage) -> some View {
         Group {
-            TextField("Signed display name", text: editBinding(
-                package, get: { $0.displayName }, set: { options, value in
-                    options.displayName = value.isEmpty ? nil : value
-                }))
-            TextField("Version (optional)", text: editBinding(
-                package, get: { $0.version }, set: { options, value in
-                    options.version = value.isEmpty ? nil : value
-                }))
-            TextField("Main bundle identifier (optional)", text: editBinding(
-                package, get: { $0.bundleIdentifier }, set: { options, value in
-                    options.bundleIdentifier = value.isEmpty ? nil : value
-                }))
+            TextField(
+                "Signed display name",
+                text: editBinding(
+                    package, get: { $0.displayName },
+                    set: { options, value in
+                        options.displayName = value.isEmpty ? nil : value
+                    }))
+            TextField(
+                "Version (optional)",
+                text: editBinding(
+                    package, get: { $0.version },
+                    set: { options, value in
+                        options.version = value.isEmpty ? nil : value
+                    }))
+            TextField(
+                "Main bundle identifier (optional)",
+                text: editBinding(
+                    package, get: { $0.bundleIdentifier },
+                    set: { options, value in
+                        options.bundleIdentifier = value.isEmpty ? nil : value
+                    }))
             Toggle("Remove app extensions", isOn: editBoolBinding(package, keyPath: \.removePlugins))
             Toggle("Enable file sharing", isOn: editBoolBinding(package, keyPath: \.fileSharing))
             Toggle("Documents in place", isOn: editBoolBinding(package, keyPath: \.documentsInPlace))
@@ -324,13 +347,15 @@ struct BatchSigningReviewView: View {
                     Text(path.rawValue).tag(path)
                 }
             }
-            Toggle("Inject into app extensions", isOn: Binding(
-                get: { package.injectionOptions.injectIntoExtensions },
-                set: { value in
-                    var options = package.injectionOptions
-                    options.injectIntoExtensions = value
-                    update(package.id) { $0.replacing(injectionOptions: options) }
-                }))
+            Toggle(
+                "Inject into app extensions",
+                isOn: Binding(
+                    get: { package.injectionOptions.injectIntoExtensions },
+                    set: { value in
+                        var options = package.injectionOptions
+                        options.injectIntoExtensions = value
+                        update(package.id) { $0.replacing(injectionOptions: options) }
+                    }))
         }
     }
 
@@ -352,44 +377,49 @@ struct BatchSigningReviewView: View {
     }
 
     private func appGroupControls(for package: BatchSigningPackage) -> some View {
-        TextField("App groups (comma separated)", text: Binding(
-            get: { appGroupText[package.id] ?? "" },
-            set: { value in
-                appGroupText[package.id] = value
-                let groups = Set(value.split(whereSeparator: { $0 == "," || $0.isNewline })
-                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .filter { !$0.isEmpty })
-                update(package.id) { $0.replacing(appGroups: groups) }
-            }))
+        TextField(
+            "App groups (comma separated)",
+            text: Binding(
+                get: { appGroupText[package.id] ?? "" },
+                set: { value in
+                    appGroupText[package.id] = value
+                    let groups = Set(
+                        value.split(whereSeparator: { $0 == "," || $0.isNewline })
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty })
+                    update(package.id) { $0.replacing(appGroups: groups) }
+                }))
     }
 
     private func entitlementControls(for package: BatchSigningPackage) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Requested entitlement overrides (JSON)")
                 .font(.caption.weight(.medium))
-            TextEditor(text: Binding(
-                get: { entitlementText[package.id] ?? "{}" },
-                set: { value in
-                    entitlementText[package.id] = value
-                    do {
-                        let data = Data(value.utf8)
-                        let object = try JSONSerialization.jsonObject(with: data)
-                        guard let dictionary = object as? [String: Any] else {
-                            throw EntitlementOverrides.ValidationError.propertyListRootIsNotDictionary
+            TextEditor(
+                text: Binding(
+                    get: { entitlementText[package.id] ?? "{}" },
+                    set: { value in
+                        entitlementText[package.id] = value
+                        do {
+                            let data = Data(value.utf8)
+                            let object = try JSONSerialization.jsonObject(with: data)
+                            guard let dictionary = object as? [String: Any] else {
+                                throw EntitlementOverrides.ValidationError.propertyListRootIsNotDictionary
+                            }
+                            let overrides = EntitlementOverrides(dictionary)
+                            _ = try overrides.propertyListValues()
+                            update(package.id) { $0.replacing(entitlementOverrides: overrides) }
+                            entitlementErrors[package.id] = nil
+                        } catch {
+                            entitlementErrors[package.id] =
+                                "Enter a valid JSON object containing property-list values. "
+                                + "This draft is not submitted while invalid."
                         }
-                        let overrides = EntitlementOverrides(dictionary)
-                        _ = try overrides.propertyListValues()
-                        update(package.id) { $0.replacing(entitlementOverrides: overrides) }
-                        entitlementErrors[package.id] = nil
-                    } catch {
-                        entitlementErrors[package.id] =
-                            "Enter a valid JSON object containing property-list values. "
-                            + "This draft is not submitted while invalid."
-                    }
-                }))
-                .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 80)
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(.quaternary))
+                    })
+            )
+            .font(.system(.caption, design: .monospaced))
+            .frame(minHeight: 80)
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(.quaternary))
             if let error = entitlementErrors[package.id] {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
@@ -434,17 +464,20 @@ struct BatchSigningReviewView: View {
     private func blockingFindings(for package: BatchSigningPackage) -> [String] {
         var findings = BatchSigningPlanValidation.errors(for: [package])
         if let error = entitlementErrors[package.id] { findings.append(error) }
-        guard let identity = signingStore.identities.first(where: {
-            $0.stableReference == package.identityReference
-        }) else {
+        guard
+            let identity = signingStore.identities.first(where: {
+                $0.stableReference == package.identityReference
+            })
+        else {
             if !findings.contains(where: { $0.contains("identity explicitly") }) {
                 findings.append("Select a stored signing certificate explicitly.")
             }
             return findings
         }
         let identityAssessment = SigningPreparationDiagnostics.assessIdentities(
-            SigningPreparationDiagnostics.identityInputs(signingStore.identities))
-            .first { $0.id == package.identityReference }
+            SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        )
+        .first { $0.id == package.identityReference }
         if let identityAssessment, !identityAssessment.isUsable {
             findings += identityAssessment.blockers.map(\.message)
         }
@@ -506,12 +539,12 @@ struct BatchSigningReviewView: View {
     private func warningFindings(for package: BatchSigningPackage) -> [String] {
         var warnings = [
             "Fresh OCSP, profile authorization and strict signature verification run "
-                + "again immediately before signing.",
+                + "again immediately before signing."
         ]
         if let assessment = SigningPreparationDiagnostics.assessIdentities(
-            SigningPreparationDiagnostics.identityInputs(signingStore.identities))
-            .first(where: { $0.id == package.identityReference })
-        {
+            SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        )
+        .first(where: { $0.id == package.identityReference }) {
             warnings += assessment.warnings.map(\.message)
         }
         return Array(Set(warnings)).sorted()
@@ -627,8 +660,9 @@ enum BatchSigningReviewPreparation {
             identityReference: "",
             profileAssignments: [:],
             edits: nil,
-            extensionBundlePaths: Dictionary(report.extensionInventory.compactMap { item in
-                item.relativePath.map { (item.bundleIdentifier, $0) }
-            }, uniquingKeysWith: { first, _ in first }))
+            extensionBundlePaths: Dictionary(
+                report.extensionInventory.compactMap { item in
+                    item.relativePath.map { (item.bundleIdentifier, $0) }
+                }, uniquingKeysWith: { first, _ in first }))
     }
 }

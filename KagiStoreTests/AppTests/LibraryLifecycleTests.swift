@@ -51,8 +51,9 @@ final class LibraryLifecycleTests: XCTestCase {
     }
 
     func testPreferredUpdateSourcePersistsOnlyStableFeedIdentity() throws {
-        let privateFeedURL = URL(string:
-            "https://user:secret@CATALOG.example/apps.json?token=temporary#section")!
+        let privateFeedURL = URL(
+            string:
+                "https://user:secret@CATALOG.example/apps.json?token=temporary#section")!
         let entry = LibraryEntry(
             bundleIdentifier: "org.example.preferred", name: "Preferred App",
             versionString: "1.0", origin: .file,
@@ -135,9 +136,11 @@ extension LibraryLifecycleTests {
         XCTAssertEqual(store.entries, [existing])
 
         let ambiguous = [
-            LibraryEntry(bundleIdentifier: "org.example.duplicate", name: "First",
+            LibraryEntry(
+                bundleIdentifier: "org.example.duplicate", name: "First",
                 versionString: "1.0", origin: .file),
-            LibraryEntry(bundleIdentifier: "org.example.duplicate", name: "Second",
+            LibraryEntry(
+                bundleIdentifier: "org.example.duplicate", name: "Second",
                 versionString: "2.0", origin: .file),
         ]
         try encoder.encode(ambiguous).write(to: indexURL)
@@ -145,7 +148,8 @@ extension LibraryLifecycleTests {
 
         XCTAssertEqual(store.entries, [existing], "A rejected index must not partially replace the active Library.")
         XCTAssertNotNil(store.persistenceError)
-        XCTAssertEqual(try Data(contentsOf: indexURL), encoder.encode(ambiguous),
+        XCTAssertEqual(
+            try Data(contentsOf: indexURL), encoder.encode(ambiguous),
             "The ambiguous original index must remain untouched.")
     }
 
@@ -258,11 +262,12 @@ extension LibraryLifecycleTests {
         let feed = try XCTUnwrap(URL(string: "https://catalog.example/feed.json"))
         let provenance = LibraryEntry.SourceProvenance(
             feedID: feed, appRecordID: "org.example.app", version: "2.0", linkID: "stable-release")
-        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
-            operation: .replaced, packageSHA256: String(repeating: "A", count: 64),
-            parentSHA256: String(repeating: "b", count: 64),
-            packageURL: URL(fileURLWithPath: "/tmp/replacement.ipa"),
-            sourceProvenance: provenance))
+        let lineage = try XCTUnwrap(
+            LibraryEntry.PackageLineage(
+                operation: .replaced, packageSHA256: String(repeating: "A", count: 64),
+                parentSHA256: String(repeating: "b", count: 64),
+                packageURL: URL(fileURLWithPath: "/tmp/replacement.ipa"),
+                sourceProvenance: provenance))
         let entry = LibraryEntry(
             bundleIdentifier: "org.example.app", name: "Example", versionString: "2.0",
             origin: .source(feed), packageURL: lineage.packageURL,
@@ -271,8 +276,9 @@ extension LibraryLifecycleTests {
         let restored = try JSONDecoder().decode(LibraryEntry.self, from: encoded)
         XCTAssertEqual(restored.packageLineage, [lineage])
         XCTAssertEqual(restored.packageLineage.first?.packageSHA256, String(repeating: "a", count: 64))
-        XCTAssertNil(LibraryEntry.PackageLineage(
-            operation: .imported, packageSHA256: "not-a-digest"))
+        XCTAssertNil(
+            LibraryEntry.PackageLineage(
+                operation: .imported, packageSHA256: "not-a-digest"))
 
         var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         legacy.removeValue(forKey: "packageLineage")
@@ -294,14 +300,16 @@ extension LibraryLifecycleTests {
         let archive = nestedImports.appendingPathComponent("Example.ipa")
         try Data("original package bytes".utf8).write(to: archive)
         let originalDigest = try InstallPipeline.artifactSHA256(at: archive).lowercased()
-        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
-            operation: .imported, packageSHA256: originalDigest, packageURL: archive))
+        let lineage = try XCTUnwrap(
+            LibraryEntry.PackageLineage(
+                operation: .imported, packageSHA256: originalDigest, packageURL: archive))
         let entry = LibraryEntry(
             bundleIdentifier: "org.example.management", name: "Example", versionString: "1.0",
             origin: .file, packageURL: archive, packageLineage: [lineage])
         let manager = LibraryManagementStore(workspaceDirectory: root)
         manager.load()
-        manager.record(.validatePackage, outcome: .succeeded,
+        manager.record(
+            .validatePackage, outcome: .succeeded,
             packageIdentifier: entry.bundleIdentifier, packageSHA256: originalDigest,
             sourceName: archive.lastPathComponent, detail: "Validation completed.")
         await manager.refresh(entries: [entry])
@@ -329,19 +337,22 @@ extension LibraryLifecycleTests {
         let orphanDigest = try InstallPipeline.artifactSHA256(at: orphanArchive).lowercased()
         let manager = LibraryManagementStore(workspaceDirectory: root)
         manager.load()
-        manager.record(.removePackage, outcome: .succeeded,
+        manager.record(
+            .removePackage, outcome: .succeeded,
             packageIdentifier: "org.example.removed", packageSHA256: protectedDigest,
             sourceName: protectedArchive.lastPathComponent, packagePaths: [protectedArchive.path],
             detail: "Removed from the index; archive retained for recovery.")
         await manager.refresh(entries: [])
         XCTAssertEqual(manager.snapshot?.files.first(where: { $0.url == protectedArchive })?.role, .archived)
-        XCTAssertFalse(manager.deleteOrphanedArchive(
-            fileID: protectedArchive.standardizedFileURL.path, entries: []))
+        XCTAssertFalse(
+            manager.deleteOrphanedArchive(
+                fileID: protectedArchive.standardizedFileURL.path, entries: []))
         XCTAssertTrue(FileManager.default.fileExists(atPath: protectedArchive.path))
 
         XCTAssertEqual(manager.snapshot?.files.first(where: { $0.url == orphanArchive })?.packageSHA256, orphanDigest)
-        XCTAssertTrue(manager.deleteOrphanedArchive(
-            fileID: orphanArchive.standardizedFileURL.path, entries: []))
+        XCTAssertTrue(
+            manager.deleteOrphanedArchive(
+                fileID: orphanArchive.standardizedFileURL.path, entries: []))
         XCTAssertFalse(FileManager.default.fileExists(atPath: orphanArchive.path))
         XCTAssertEqual(manager.records.last?.outcome, .succeeded)
     }
@@ -355,9 +366,11 @@ extension LibraryLifecycleTests {
         let manager = LibraryManagementStore(workspaceDirectory: root, historyURL: historyURL)
         manager.load()
         let operationID = UUID()
-        manager.record(.replacePackage, outcome: .interrupted, packageIdentifier: "org.example.retry",
+        manager.record(
+            .replacePackage, outcome: .interrupted, packageIdentifier: "org.example.retry",
             detail: "Replacement started; inspect the Library before retrying.", retryEligible: true, id: operationID)
-        manager.record(.replacePackage, outcome: .failed, packageIdentifier: "org.example.retry",
+        manager.record(
+            .replacePackage, outcome: .failed, packageIdentifier: "org.example.retry",
             detail: "The candidate was unavailable; the retained package was preserved.", retryEligible: true, id: operationID)
         XCTAssertEqual(manager.records.count, 1)
         XCTAssertEqual(manager.records.first?.outcome, .failed)

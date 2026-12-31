@@ -84,7 +84,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 credentials: credentials)
             let triggeredHeaders = try await prepareTwoFactor(initialChallenge)
             try Task.checkCancellation()
-            try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+            try await requireCurrentSession(
+                email: cleanEmail, emailGeneration: emailGeneration,
                 accountKey: accountKey, accountGeneration: accountGeneration)
             let challenge = NativeAppleTwoFactorChallenge(
                 id: initialChallenge.id,
@@ -107,15 +108,18 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             credentials: credentials, serviceURL: gsServiceURL,
             anisette: anisette, sessionHeaders: result.sessionHeaders)
         try Task.checkCancellation()
-        try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+        try await requireCurrentSession(
+            email: cleanEmail, emailGeneration: emailGeneration,
             accountKey: accountKey, accountGeneration: accountGeneration)
         let session = try AppleIDNativeSession(
             email: cleanEmail, grandSlamCredentials: credentials,
             portalCredentials: tokenResult.credentials, serviceURL: gsServiceURL,
             sessionHeaders: tokenResult.sessionHeaders)
-        try await requireCurrentSession(email: cleanEmail, emailGeneration: emailGeneration,
+        try await requireCurrentSession(
+            email: cleanEmail, emailGeneration: emailGeneration,
             accountKey: accountKey, accountGeneration: accountGeneration)
-        try await persistIfCurrent(session, emailGeneration: emailGeneration,
+        try await persistIfCurrent(
+            session, emailGeneration: emailGeneration,
             accountGeneration: accountGeneration)
         return .authorized(session)
     }
@@ -136,7 +140,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         do {
             var sessionHeaders = try await executeTwoFactor(context.challenge, code: code)
             try Task.checkCancellation()
-            try await requireCurrentSession(email: context.email,
+            try await requireCurrentSession(
+                email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: "account:" + context.challenge.credentials.accountIdentifier.adsid,
                 accountGeneration: context.accountGeneration)
@@ -165,7 +170,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 authenticated = challenge.credentials
             }
             let accountKey = "account:" + authenticated.accountIdentifier.adsid
-            try await requireCurrentSession(email: context.email,
+            try await requireCurrentSession(
+                email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: accountKey, accountGeneration: context.accountGeneration)
             let tokenResult = try await requestDeveloperToken(
@@ -174,17 +180,20 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 anisette: context.anisette,
                 sessionHeaders: sessionHeaders)
             try Task.checkCancellation()
-            try await requireCurrentSession(email: context.email,
+            try await requireCurrentSession(
+                email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: accountKey, accountGeneration: context.accountGeneration)
             let session = try AppleIDNativeSession(
                 email: context.email, grandSlamCredentials: authenticated,
                 portalCredentials: tokenResult.credentials, serviceURL: context.serviceURL,
                 sessionHeaders: tokenResult.sessionHeaders)
-            try await requireCurrentSession(email: context.email,
+            try await requireCurrentSession(
+                email: context.email,
                 emailGeneration: context.emailGeneration,
                 accountKey: accountKey, accountGeneration: context.accountGeneration)
-            try await persistIfCurrent(session, emailGeneration: context.emailGeneration,
+            try await persistIfCurrent(
+                session, emailGeneration: context.emailGeneration,
                 accountGeneration: context.accountGeneration)
             return .authorized(session)
         } catch {

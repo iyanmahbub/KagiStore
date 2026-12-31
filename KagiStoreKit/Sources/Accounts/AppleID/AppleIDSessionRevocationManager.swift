@@ -52,10 +52,11 @@ public actor AppleIDSessionRevocationManager {
     ) -> UInt64 {
         let next = (generations[scope] ?? 0) &+ 1
         generations[scope] = next
-        auditEvents.append(AppleIDSessionRevocationAuditEvent(
-            scopeFingerprint: Self.auditIdentifier(for: scope),
-            occurredAt: date,
-            reason: reason))
+        auditEvents.append(
+            AppleIDSessionRevocationAuditEvent(
+                scopeFingerprint: Self.auditIdentifier(for: scope),
+                occurredAt: date,
+                reason: reason))
         if auditEvents.count > 32 {
             auditEvents.removeFirst(auditEvents.count - 32)
         }

@@ -412,7 +412,8 @@ private struct SourceRow: View {
                 .accessibilityLabel(
                     record.isFavorite
                         ? "Remove \(record.displayName) from favorites"
-                        : "Add \(record.displayName) to favorites")
+                        : "Add \(record.displayName) to favorites"
+                )
                 .accessibilityHint("Controls whether this source appears in the favorites filter.")
                 Menu {
                     Button {
@@ -450,7 +451,8 @@ private struct SourceRow: View {
                 Text(readiness.summary)
                     .font(.caption2)
                     .foregroundStyle(
-                        readiness.canVerifyEveryPackage ? .secondary : Theme.warning)
+                        readiness.canVerifyEveryPackage ? .secondary : Theme.warning
+                    )
                     .accessibilityLabel(
                         readiness.warning ?? "Every package in this source can be verified")
             }

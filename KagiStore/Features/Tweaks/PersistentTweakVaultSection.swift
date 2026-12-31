@@ -15,10 +15,13 @@ struct PersistentTweakVaultSection: View {
 
     var body: some View {
         Section {
-            TextField("com.example.app", text: Binding(
-                get: { packageOptionsStore.targetBundleIdentifier },
-                set: { packageOptionsStore.targetBundleIdentifier = $0 }
-            ))
+            TextField(
+                "com.example.app",
+                text: Binding(
+                    get: { packageOptionsStore.targetBundleIdentifier },
+                    set: { packageOptionsStore.targetBundleIdentifier = $0 }
+                )
+            )
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .font(.system(.body, design: .monospaced))
@@ -37,10 +40,13 @@ struct PersistentTweakVaultSection: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        Toggle("Enabled", isOn: Binding(
-                            get: { entry.enabledBundleIdentifiers.contains(packageOptionsStore.targetBundleIdentifier) },
-                            set: { packageOptionsStore.setPersistentInjection($0, entryID: entry.id) }
-                        ))
+                        Toggle(
+                            "Enabled",
+                            isOn: Binding(
+                                get: { entry.enabledBundleIdentifiers.contains(packageOptionsStore.targetBundleIdentifier) },
+                                set: { packageOptionsStore.setPersistentInjection($0, entryID: entry.id) }
+                            )
+                        )
                         .labelsHidden()
                     }
                     .contextMenu {
@@ -67,10 +73,13 @@ struct PersistentTweakVaultSection: View {
                                     .font(.caption)
                                     .fixedSize(horizontal: false, vertical: true)
                             } icon: {
-                                Image(systemName: finding.kind == .missingDependency
-                                    ? "exclamationmark.triangle"
-                                    : "xmark.octagon.fill")
-                                    .foregroundStyle(finding.kind == .missingDependency
+                                Image(
+                                    systemName: finding.kind == .missingDependency
+                                        ? "exclamationmark.triangle"
+                                        : "xmark.octagon.fill"
+                                )
+                                .foregroundStyle(
+                                    finding.kind == .missingDependency
                                         ? Theme.warning : Theme.danger)
                             }
                         }
@@ -81,14 +90,17 @@ struct PersistentTweakVaultSection: View {
                             .foregroundStyle(Theme.danger)
                     }
                     if dependencyReview.result?.findings.isEmpty == true
-                        && dependencyReview.unreadablePackageNames.isEmpty {
+                        && dependencyReview.unreadablePackageNames.isEmpty
+                    {
                         Label("No missing or conflicting selected dependencies found.", systemImage: "checkmark.circle")
                             .font(.caption)
                             .foregroundStyle(Theme.success)
                     }
-                    Text("Missing dependencies must be imported into this app's selected tweak set. Conflicts and dependency cycles must be resolved before signing. KagiStore does not download or execute package maintainer scripts.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Missing dependencies must be imported into this app's selected tweak set. Conflicts and dependency cycles must be resolved before signing. KagiStore does not download or execute package maintainer scripts."
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
             }
@@ -99,10 +111,13 @@ struct PersistentTweakVaultSection: View {
                 Label("Import persistent tweak", systemImage: "plus")
             }
             .disabled(packageOptionsStore.targetBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .alert("Tweak Vault", isPresented: Binding(
-                get: { importError != nil },
-                set: { if !$0 { importError = nil } }
-            )) {
+            .alert(
+                "Tweak Vault",
+                isPresented: Binding(
+                    get: { importError != nil },
+                    set: { if !$0 { importError = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { importError = nil }
             } message: {
                 Text(importError ?? "")
@@ -110,7 +125,9 @@ struct PersistentTweakVaultSection: View {
         } header: {
             Text("Per-app Tweak Vault")
         } footer: {
-            Text("Assignments persist across launches and are isolated by bundle identifier. Payload integrity is checked again before signing. Supported payloads: validated .dylib and .deb files, plus dynamic .framework bundles. Framework symlinks and non-Mach-O executables are rejected.")
+            Text(
+                "Assignments persist across launches and are isolated by bundle identifier. Payload integrity is checked again before signing. Supported payloads: validated .dylib and .deb files, plus dynamic .framework bundles. Framework symlinks and non-Mach-O executables are rejected."
+            )
         }
         .fileImporter(
             isPresented: $showingImporter,
@@ -124,9 +141,12 @@ struct PersistentTweakVaultSection: View {
                 }
             }
         }
-        .task(id: packageOptionsStore.targetBundleIdentifier + packageOptionsStore.persistentTweakEntries
-            .map { "\($0.sha256):\($0.enabledBundleIdentifiers.contains(packageOptionsStore.targetBundleIdentifier))" }
-            .joined(separator: "|")) {
+        .task(
+            id: packageOptionsStore.targetBundleIdentifier
+                + packageOptionsStore.persistentTweakEntries
+                .map { "\($0.sha256):\($0.enabledBundleIdentifiers.contains(packageOptionsStore.targetBundleIdentifier))" }
+                .joined(separator: "|")
+        ) {
             dependencyReview = await packageOptionsStore.loadPersistentDebDependencyReview()
         }
     }

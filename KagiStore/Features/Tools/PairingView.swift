@@ -26,121 +26,129 @@ struct PairingView: View {
     @State private var trustCandidate: DiscoveredDevice?
 
     private var pairingGuideSection: some View {
-                Section("Pairing guide") {
-                    Label("Pairing record setup", systemImage: "lock.shield")
-                        .font(.headline)
-                    Text("Pairing is an Apple device-authentication workflow, not just finding a device on Wi‑Fi. Create a pairing record with a supported Apple host workflow, then import the record here. Imported records are credentials and are stored in the device-only Keychain.")
+        Section("Pairing guide") {
+            Label("Pairing record setup", systemImage: "lock.shield")
+                .font(.headline)
+            Text(
+                "Pairing is an Apple device-authentication workflow, not just finding a device on Wi‑Fi. Create a pairing record with a supported Apple host workflow, then import the record here. Imported records are credentials and are stored in the device-only Keychain."
+            )
+            .font(.footnote)
+            Label("1. Pair with a supported host", systemImage: "1.circle")
+            Label("2. Import the resulting pairing file", systemImage: "2.circle")
+            Label("3. Authenticate a session before device operations", systemImage: "3.circle")
+            Text(
+                "The authenticated RemotePairing protocol, QUIC packet route, Packet Tunnel Provider target, shared Keychain credential handoff, and app-managed connection flow are implemented. Direct installation still requires Apple to grant the Network Extension entitlement and a signed provisioning profile. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export if iOS rejects the provider configuration."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            // The guide is where the four connection routes are written
+            // out; a second copy here would drift from the site.
+            if let loopbackGuide = PublishedGuides.loopbackURL {
+                Link(destination: loopbackGuide) {
+                    Label("Connection routes and the loopback bridge", systemImage: "book")
                         .font(.footnote)
-                    Label("1. Pair with a supported host", systemImage: "1.circle")
-                    Label("2. Import the resulting pairing file", systemImage: "2.circle")
-                    Label("3. Authenticate a session before device operations", systemImage: "3.circle")
-                    Text("The authenticated RemotePairing protocol, QUIC packet route, Packet Tunnel Provider target, shared Keychain credential handoff, and app-managed connection flow are implemented. Direct installation still requires Apple to grant the Network Extension entitlement and a signed provisioning profile. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export if iOS rejects the provider configuration.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    // The guide is where the four connection routes are written
-                    // out; a second copy here would drift from the site.
-                    if let loopbackGuide = PublishedGuides.loopbackURL {
-                        Link(destination: loopbackGuide) {
-                            Label("Connection routes and the loopback bridge", systemImage: "book")
-                                .font(.footnote)
-                        }
-                        .accessibilityIdentifier("pairing.guide.loopback")
-                    }
                 }
+                .accessibilityIdentifier("pairing.guide.loopback")
+            }
+        }
 
     }
 
     private var nearbyServicesSection: some View {
-                Section("Nearby RemotePairing services") {
-                    Button {
-                        Task { await discoverDevices() }
-                    } label: {
-                        Label(isDiscovering ? "Scanning local network…" : "Scan local network", systemImage: "dot.radiowaves.left.and.right")
-                    }
-                    .disabled(isDiscovering)
-                    if isDiscovering {
-                        Button("Cancel scan", role: .cancel) {
-                            discoveryService.cancel()
-                        }
-                    }
-                    if let discoveryError {
-                        Text(discoveryError)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(nearbyDevices) { device in
-                        Button {
-                            trustCandidate = device
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Text(device.serviceName)
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(.primary)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                Text("\(device.serviceType) · \(device.domain) · unverified advertisement")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Label(
-                                    device.authTag == nil
-                                        ? "No authentication tag advertised"
-                                        : "Authentication tag advertised",
-                                    systemImage: device.authTag == nil ? "questionmark.circle" : "checkmark.seal"
-                                )
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                Text("Review peer identity and add a manually verified trust pin")
-                                    .font(.caption2)
-                                    .foregroundStyle(.tint)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Text("Bonjour discovery only observes a network advertisement. Verify the device through Apple pairing before trusting its identity.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        Section("Nearby RemotePairing services") {
+            Button {
+                Task { await discoverDevices() }
+            } label: {
+                Label(isDiscovering ? "Scanning local network…" : "Scan local network", systemImage: "dot.radiowaves.left.and.right")
+            }
+            .disabled(isDiscovering)
+            if isDiscovering {
+                Button("Cancel scan", role: .cancel) {
+                    discoveryService.cancel()
                 }
+            }
+            if let discoveryError {
+                Text(discoveryError)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(nearbyDevices) { device in
+                Button {
+                    trustCandidate = device
+                } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(device.serviceName)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text("\(device.serviceType) · \(device.domain) · unverified advertisement")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Label(
+                            device.authTag == nil
+                                ? "No authentication tag advertised"
+                                : "Authentication tag advertised",
+                            systemImage: device.authTag == nil ? "questionmark.circle" : "checkmark.seal"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        Text("Review peer identity and add a manually verified trust pin")
+                            .font(.caption2)
+                            .foregroundStyle(.tint)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Text(
+                "Bonjour discovery only observes a network advertisement. Verify the device through Apple pairing before trusting its identity."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
 
     }
 
     private var savedRecordsSection: some View {
         Section {
-                    if store.records.isEmpty {
-                        ContentUnavailableView(
-                            "No pairing records",
-                            systemImage: "cable.connector",
-                            description: Text("Import a pairing record produced by a supported host. Importing a file does not connect to or authenticate the device."))
-                    } else {
-                        ForEach(store.records) { record in
-                            PairingRow(record: record)
-                                .contentShape(Rectangle())
-                                .onTapGesture { selectedRecord = record }
-                                .contextMenu {
-                                    Button("Export pairing file…", systemImage: "square.and.arrow.up") {
-                                        exportPayload(record)
-                                    }
-                                    Button("Use as preferred", systemImage: "star") {
-                                        store.setPreferred(record)
-                                    }
-                                }
-                        }
-                        .onDelete { offsets in
-                            pendingRemovals = offsets.sorted().map { offset in
-                                let record = store.records[offset]
-                                return PairingRemovalCandidate(
-                                    id: record.id, deviceName: record.deviceName)
+            if store.records.isEmpty {
+                ContentUnavailableView(
+                    "No pairing records",
+                    systemImage: "cable.connector",
+                    description: Text(
+                        "Import a pairing record produced by a supported host. Importing a file does not connect to or authenticate the device."
+                    ))
+            } else {
+                ForEach(store.records) { record in
+                    PairingRow(record: record)
+                        .contentShape(Rectangle())
+                        .onTapGesture { selectedRecord = record }
+                        .contextMenu {
+                            Button("Export pairing file…", systemImage: "square.and.arrow.up") {
+                                exportPayload(record)
+                            }
+                            Button("Use as preferred", systemImage: "star") {
+                                store.setPreferred(record)
                             }
                         }
+                }
+                .onDelete { offsets in
+                    pendingRemovals = offsets.sorted().map { offset in
+                        let record = store.records[offset]
+                        return PairingRemovalCandidate(
+                            id: record.id, deviceName: record.deviceName)
                     }
-                    Button("Export pairing file…") {
-                        exportPayload(store.records.first)
-                    }
-                    .disabled(store.records.isEmpty)
+                }
+            }
+            Button("Export pairing file…") {
+                exportPayload(store.records.first)
+            }
+            .disabled(store.records.isEmpty)
         } header: {
             Text("Saved pairing records")
         } footer: {
@@ -268,7 +276,8 @@ struct PairingView: View {
 
     private var removalConfirmationMessage: String {
         let names = pendingRemovals.map(\.deviceName).joined(separator: ", ")
-        return "Remove the saved credential for \(names)? This removes only local Keychain pairing data; Library and installation history are unchanged."
+        return
+            "Remove the saved credential for \(names)? This removes only local Keychain pairing data; Library and installation history are unchanged."
     }
 
     @MainActor
@@ -281,7 +290,8 @@ struct PairingView: View {
         do {
             nearbyDevices = try await discoveryService.discover()
             if nearbyDevices.isEmpty {
-                discoveryError = "No RemotePairing advertisements were found. Confirm the device is on the same local network and has its supported pairing service enabled."
+                discoveryError =
+                    "No RemotePairing advertisements were found. Confirm the device is on the same local network and has its supported pairing service enabled."
             }
         } catch is CancellationError {
             discoveryError = "The local-network scan was cancelled."
@@ -296,7 +306,6 @@ struct PairingView: View {
         exportPayload = data.base64EncodedString()
     }
 }
-
 
 /// Collects a peer key through an independent trusted channel and requires
 /// the complete SHA-256 fingerprint before storing it. Bonjour metadata is
@@ -339,7 +348,8 @@ private struct RemotePairingTrustConfirmationSheet: View {
                         ContentUnavailableView(
                             "No compatible RemotePairing record",
                             systemImage: "lock.slash",
-                            description: Text("Import a RemotePairing record that includes a paired device identifier before creating a trust pin.")
+                            description: Text(
+                                "Import a RemotePairing record that includes a paired device identifier before creating a trust pin.")
                         )
                     } else {
                         Picker("Pairing record", selection: $selectedRecordID) {
@@ -373,17 +383,22 @@ private struct RemotePairingTrustConfirmationSheet: View {
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                     }
-                    Text("Obtain the public key and expected fingerprint independently from the device owner or another trusted channel. Never copy them from this Bonjour advertisement.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Obtain the public key and expected fingerprint independently from the device owner or another trusted channel. Never copy them from this Bonjour advertisement."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
                 if saved {
                     Section("Direct device connection") {
                         Button {
                             Task { await startDirectConnection() }
                         } label: {
-                            if isConnecting { Label("Connecting…", systemImage: "arrow.triangle.2.circlepath") }
-                            else { Label("Connect to this device", systemImage: "network") }
+                            if isConnecting {
+                                Label("Connecting…", systemImage: "arrow.triangle.2.circlepath")
+                            } else {
+                                Label("Connect to this device", systemImage: "network")
+                            }
                         }
                         .disabled(isConnecting)
                         Button("Disconnect", role: .destructive) {
@@ -395,9 +410,11 @@ private struct RemotePairingTrustConfirmationSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(connectionStatus.hasPrefix("Connected") ? Theme.success : Theme.warning)
                         }
-                        Text("KagiStore transfers the selected pairing record and confirmed peer pin to its Packet Tunnel extension through a device-only shared Keychain group. iOS may ask you to approve the VPN configuration. Connection succeeds only after Pair-Verify, CDTunnel, QUIC and RSD checks complete.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "KagiStore transfers the selected pairing record and confirmed peer pin to its Packet Tunnel extension through a device-only shared Keychain group. iOS may ask you to approve the VPN configuration. Connection succeeds only after Pair-Verify, CDTunnel, QUIC and RSD checks complete."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
                 }
                 if let errorMessage {
@@ -672,8 +689,11 @@ private struct PairingDetailSheet: View {
                         Button {
                             Task { await refreshInstalledApps() }
                         } label: {
-                            if isRefreshingApps { Label("Refreshing apps…", systemImage: "arrow.clockwise") }
-                            else { Label("Refresh installed apps", systemImage: "list.bullet") }
+                            if isRefreshingApps {
+                                Label("Refreshing apps…", systemImage: "arrow.clockwise")
+                            } else {
+                                Label("Refresh installed apps", systemImage: "list.bullet")
+                            }
                         }
                         .disabled(isRefreshingApps)
                         if let listingStatus {
@@ -722,8 +742,11 @@ private struct PairingDetailSheet: View {
                         Button {
                             showIPAImporter = true
                         } label: {
-                            if isInstalling { Label("Installing…", systemImage: "arrow.down.circle") }
-                            else { Label("Install IPA on device…", systemImage: "arrow.down.app") }
+                            if isInstalling {
+                                Label("Installing…", systemImage: "arrow.down.circle")
+                            } else {
+                                Label("Install IPA on device…", systemImage: "arrow.down.app")
+                            }
                         }
                         .disabled(
                             isInstalling || recoveryEntry?.state == "interrupted"
@@ -739,9 +762,11 @@ private struct PairingDetailSheet: View {
                             }
                         }
                     } else {
-                        Text("Open Nearby RemotePairing services, verify the peer fingerprint, and connect. The provider must complete Pair-Verify, CDTunnel, QUIC and RSD before iOS reports a connected session.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "Open Nearby RemotePairing services, verify the peer fingerprint, and connect. The provider must complete Pair-Verify, CDTunnel, QUIC and RSD before iOS reports a connected session."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
                     if providerStatus != "disconnected" && providerStatus != "Checking…" {
                         Button("Disconnect device tunnel", role: .destructive) {
@@ -759,9 +784,11 @@ private struct PairingDetailSheet: View {
                             .font(.footnote)
                             .foregroundStyle(installStatus.hasPrefix("Installed") ? Theme.success : Theme.warning)
                     }
-                    Text("A connected tunnel is not an installation result. Each IPA is copied into the protected App Group transfer directory, SHA-256 verified by the provider, and sent through InstallationProxy.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "A connected tunnel is not an installation result. Each IPA is copied into the protected App Group transfer directory, SHA-256 verified by the provider, and sent through InstallationProxy."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
                 Section("Provisioning profiles") {
                     if providerStatus == "connected" {
@@ -808,9 +835,11 @@ private struct PairingDetailSheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("Only CMS-signature-verified, currently valid Apple-issued profiles can be installed. This manages profiles already issued by Apple; it does not renew or create them.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "Only CMS-signature-verified, currently valid Apple-issued profiles can be installed. This manages profiles already issued by Apple; it does not renew or create them."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     } else {
                         Text("Connect the authenticated device tunnel to inspect or manage its provisioning profiles.")
                             .font(.footnote)
@@ -822,7 +851,9 @@ private struct PairingDetailSheet: View {
                         store.setPreferred(record)
                     }
                 } footer: {
-                    Text("Preferred record is a convenience for future authenticated adapters; it does not make this record current or trusted.")
+                    Text(
+                        "Preferred record is a convenience for future authenticated adapters; it does not make this record current or trusted."
+                    )
                 }
             }
             .navigationTitle(record.deviceName)
@@ -855,7 +886,9 @@ private struct PairingDetailSheet: View {
             }
             Button("Cancel", role: .cancel) { pendingProfileRemoval = nil }
         } message: {
-            Text("This removes the selected profile from the connected device. It does not revoke the Apple certificate or create a replacement profile.")
+            Text(
+                "This removes the selected profile from the connected device. It does not revoke the Apple certificate or create a replacement profile."
+            )
         }
         .confirmationDialog(
             "Uninstall this app from the device?",
@@ -884,7 +917,9 @@ private struct PairingDetailSheet: View {
             }
             Button("Keep recovery record", role: .cancel) {}
         } message: {
-            Text("Only continue after checking the device and confirming that no installation is still running. KagiStore will mark the old operation as abandoned and clean up its staging file. This does not prove whether the app was installed; verify the app before retrying.")
+            Text(
+                "Only continue after checking the device and confirming that no installation is still running. KagiStore will mark the old operation as abandoned and clean up its staging file. This does not prove whether the app was installed; verify the app before retrying."
+            )
         }
         .fileImporter(
             isPresented: $showProfileImporter,
@@ -961,8 +996,7 @@ private struct PairingDetailSheet: View {
         else { return }
         let controller = RemotePairingPacketTunnelController()
         while !Task.isCancelled {
-            do { try await Task.sleep(for: .seconds(1)) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard let entry = await controller.recoverInstallation(deviceUDID: record.deviceUDID),
                 entry.operationID == operationID
             else { return }
@@ -984,11 +1018,13 @@ private struct PairingDetailSheet: View {
         case "installing":
             recoveryNotice = "\(entry.progressStage) · \(Int(entry.progressFraction * 100))%. Keep this device connected."
         case "interrupted":
-            recoveryNotice = "A previous installation was interrupted. Verify the app on the device before retrying; KagiStore will not assume it failed or succeeded."
+            recoveryNotice =
+                "A previous installation was interrupted. Verify the app on the device before retrying; KagiStore will not assume it failed or succeeded."
         case "failed", "cancelled":
             recoveryNotice = "Previous installation \(entry.state) on \(date). \(entry.message ?? "")"
         case "abandoned":
-            recoveryNotice = "The previous install was manually reconciled as no longer running. Its final outcome remains unknown; verify the app on the device before retrying."
+            recoveryNotice =
+                "The previous install was manually reconciled as no longer running. Its final outcome remains unknown; verify the app on the device before retrying."
         default:
             recoveryNotice = nil
         }
@@ -1001,7 +1037,8 @@ private struct PairingDetailSheet: View {
             try await RemotePairingPacketTunnelController().resolveInterruptedInstall(
                 operationID: entry.operationID,
                 deviceUDID: record.deviceUDID)
-            recoveryNotice = "The old operation is no longer marked active. Its final outcome remains unknown; verify the app on the device before retrying."
+            recoveryNotice =
+                "The old operation is no longer marked active. Its final outcome remains unknown; verify the app on the device before retrying."
             await refreshProviderStatus()
         } catch {
             recoveryNotice = "Interrupted install recovery failed: \(error.localizedDescription)"

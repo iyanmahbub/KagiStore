@@ -16,9 +16,10 @@ private let day: TimeInterval = 24 * 60 * 60
 
 /// A seven-day profile gets a three-day and a one-day warning, once each.
 final class ExpiryReminderPlanTests: XCTestCase {
-    private func entry(_ identifier: String = "com.example.app", name: String = "Example",
-                       expiresIn seconds: TimeInterval) -> ExpirySnapshot.Entry
-    {
+    private func entry(
+        _ identifier: String = "com.example.app", name: String = "Example",
+        expiresIn seconds: TimeInterval
+    ) -> ExpirySnapshot.Entry {
         ExpirySnapshot.Entry(
             bundleIdentifier: identifier, name: name, expiresAt: at(seconds))
     }
@@ -58,8 +59,12 @@ final class ExpiryReminderPlanTests: XCTestCase {
     func testTwoRowsForTheSameProfileCollapse() {
         let expiry = 7 * day
         let reminders = ExpiryReminderPlan.lastDayOnly.reminders(
-            for: [entry(expiresIn: expiry), entry("com.example.app", name: "Copy",
-                                                  expiresIn: expiry)], at: origin)
+            for: [
+                entry(expiresIn: expiry),
+                entry(
+                    "com.example.app", name: "Copy",
+                    expiresIn: expiry),
+            ], at: origin)
         XCTAssertEqual(reminders.count, 1)
     }
 
@@ -84,8 +89,9 @@ final class ExpiryReminderPlanTests: XCTestCase {
 
     func testTheQueueIsCappedInFireOrder() {
         let entries = (0..<40).map { index in
-            entry("com.example.app\(index)", name: "App \(index)",
-                  expiresIn: TimeInterval(index + 2) * day)
+            entry(
+                "com.example.app\(index)", name: "App \(index)",
+                expiresIn: TimeInterval(index + 2) * day)
         }
         let reminders = ExpiryReminderPlan(leadTimes: [.oneDay], maximumReminders: 10)
             .reminders(for: entries, at: origin)

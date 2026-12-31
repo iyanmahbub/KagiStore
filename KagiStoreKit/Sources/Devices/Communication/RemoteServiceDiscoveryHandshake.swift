@@ -39,9 +39,9 @@ public enum RemoteServiceDiscoveryHandshake {
             "UUID": .uuid(peerIdentifier),
             "Properties": .dictionary([
                 "RemoteXPCVersionFlags": .uint64(remoteXPCVersionFlags),
-                "SensitivePropertiesVisible": .bool(true)
+                "SensitivePropertiesVisible": .bool(true),
             ]),
-            "Services": .dictionary([:])
+            "Services": .dictionary([:]),
         ])
         return try RemoteXPCObjectCodec.encodeMessage(
             request,

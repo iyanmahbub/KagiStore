@@ -43,9 +43,10 @@ struct DevicesView: View {
                 if pairingStore.deviceRegistry.devices.isEmpty {
                     Label(
                         "No devices yet. Importing a pairing record adds the device it belongs to.",
-                        systemImage: "iphone.slash")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        systemImage: "iphone.slash"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 } else {
                     ForEach(pairingStore.deviceRegistry.devices) { device in
                         deviceRow(device)
@@ -73,7 +74,9 @@ struct DevicesView: View {
             } header: {
                 Text("Devices")
             } footer: {
-                Text("A device appears here once a pairing credential is stored for it, and stays listed after its last credential is deleted so the loss is visible. These labels describe stored credentials and past attempts; none of them is an open session.")
+                Text(
+                    "A device appears here once a pairing credential is stored for it, and stays listed after its last credential is deleted so the loss is visible. These labels describe stored credentials and past attempts; none of them is an open session."
+                )
             }
 
             Section {
@@ -87,7 +90,9 @@ struct DevicesView: View {
             } header: {
                 Text("Connection readiness")
             } footer: {
-                Text("These states are deliberately separate. Discovery and stored pairing data are not authenticated pairing, device authorization, installation capability, or an install result. Use the Pairing records page to scan or manage credentials; OTA and signed export remain distinct handoff options.")
+                Text(
+                    "These states are deliberately separate. Discovery and stored pairing data are not authenticated pairing, device authorization, installation capability, or an install result. Use the Pairing records page to scan or manage credentials; OTA and signed export remain distinct handoff options."
+                )
             }
 
             Section {
@@ -97,9 +102,11 @@ struct DevicesView: View {
                         ? "No active installation or download jobs"
                         : "\(activeCount) active installation/download job(s)",
                     systemImage: activeCount == 0 ? "checkmark.circle" : "arrow.down.circle")
-                Text("Installation history is shared with the Downloads queue. Export and OTA handoff outcomes are recorded separately and are not proof that the app is installed on a device.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Installation history is shared with the Downloads queue. Export and OTA handoff outcomes are recorded separately and are not proof that the app is installed on a device."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 NavigationLink("Open installation activity and history") {
                     DownloadsView(showsDoneButton: false)
                         .kagiEnvironment()
@@ -118,8 +125,7 @@ struct DevicesView: View {
                     Button {
                         showingRegistrationConfirmation = true
                     } label: {
-                        if isRegisteringDevice { ProgressView("Registering…") }
-                        else { Text("Register development device with Apple") }
+                        if isRegisteringDevice { ProgressView("Registering…") } else { Text("Register development device with Apple") }
                     }
                     .disabled(isRegisteringDevice || registrationUDID.isEmpty || registrationName.isEmpty)
                 } else {
@@ -135,7 +141,9 @@ struct DevicesView: View {
             } header: {
                 Text("Apple development-device registration")
             } footer: {
-                Text("Uses Apple's documented App Store Connect Devices API with the API key configured in Settings. The UDID is user-supplied; KagiStore does not infer it from Bonjour or a pairing record. Registration may consume one of the team's device slots and does not create a provisioning profile, sign an app, install it, or confirm device connectivity.")
+                Text(
+                    "Uses Apple's documented App Store Connect Devices API with the API key configured in Settings. The UDID is user-supplied; KagiStore does not infer it from Bonjour or a pairing record. Registration may consume one of the team's device slots and does not create a provisioning profile, sign an app, install it, or confirm device connectivity."
+                )
             }
         }
         .navigationTitle("Devices")
@@ -154,7 +162,9 @@ struct DevicesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Apple may count a newly registered UDID against the team's device limit. This does not install an app or generate a provisioning profile.")
+            Text(
+                "Apple may count a newly registered UDID against the team's device limit. This does not install an app or generate a provisioning profile."
+            )
         }
     }
 
@@ -192,11 +202,12 @@ struct DevicesView: View {
     private var capabilityAssessment: DeviceCapabilityAssessment {
         let authenticated = authenticatedDeviceUDID != nil
         let installAvailable = negotiatedDeviceCapabilities.contains(.installPackage)
-        let matchingCredential = authenticatedDeviceUDID.map { identifier in
-            pairingStore.records.contains {
-                $0.deviceUDID.caseInsensitiveCompare(identifier) == .orderedSame
-            }
-        } ?? !pairingStore.records.isEmpty
+        let matchingCredential =
+            authenticatedDeviceUDID.map { identifier in
+                pairingStore.records.contains {
+                    $0.deviceUDID.caseInsensitiveCompare(identifier) == .orderedSame
+                }
+            } ?? !pairingStore.records.isEmpty
         return DeviceCapabilityAssessment(
             runtime: .current,
             evidence: DeviceCapabilityEvidence(

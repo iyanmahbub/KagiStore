@@ -76,11 +76,11 @@ struct TweaksView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingPackageOptions) {
             PackageOptionsSheet()
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
         .sheet(isPresented: $showingRecovery) {
             TweakRecoverySheet()
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
     }
 }

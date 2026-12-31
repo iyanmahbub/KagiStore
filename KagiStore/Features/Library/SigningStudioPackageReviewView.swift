@@ -68,7 +68,8 @@ struct SigningStudioPackageReviewView: View {
     private var passportSigningEvidence: AppCompatibilityPassport.SigningEvidence {
         let selectedUUID = profileAssignments[mainBundleIdentifier]
         let profile = selectedUUID.flatMap { uuid in signingStore.profiles.first { $0.uuid == uuid } }
-        let codeCMSVerified = !context.report.codeSignatureImages.isEmpty
+        let codeCMSVerified =
+            !context.report.codeSignatureImages.isEmpty
             && context.report.codeSignatureImages.allSatisfy { $0.cmsSignatureVerified == true }
         return AppCompatibilityPassport.SigningEvidence(
             identityReference: selectedIdentity?.stableReference,
@@ -110,9 +111,10 @@ struct SigningStudioPackageReviewView: View {
         (packageOptionsStore.installEdits ?? PackageEditOptions()).signingTargetIdentifiers(
             mainBundleIdentifier: context.report.bundleIdentifier,
             nestedBundleIdentifiers: context.report.extensionInventory.map(\.bundleIdentifier),
-            nestedBundlePaths: Dictionary(context.report.extensionInventory.compactMap { item in
-                item.relativePath.map { (item.bundleIdentifier, $0) }
-            }, uniquingKeysWith: { first, _ in first }))
+            nestedBundlePaths: Dictionary(
+                context.report.extensionInventory.compactMap { item in
+                    item.relativePath.map { (item.bundleIdentifier, $0) }
+                }, uniquingKeysWith: { first, _ in first }))
     }
 
     private var targets: [BundleTarget] {
@@ -123,10 +125,11 @@ struct SigningStudioPackageReviewView: View {
             if identifier == mainBundleIdentifier {
                 return BundleTarget(label: "Main app", bundleIdentifier: identifier)
             }
-            let name = context.report.extensionInventory.first {
-                edits.resolvedNestedBundleIdentifier(
-                    current: $0.bundleIdentifier, mainBundleIdentifier: context.report.bundleIdentifier) == identifier
-            }?.name ?? identifier
+            let name =
+                context.report.extensionInventory.first {
+                    edits.resolvedNestedBundleIdentifier(
+                        current: $0.bundleIdentifier, mainBundleIdentifier: context.report.bundleIdentifier) == identifier
+                }?.name ?? identifier
             return BundleTarget(label: "Nested app · \(name)", bundleIdentifier: identifier)
         }
     }
@@ -156,9 +159,11 @@ struct SigningStudioPackageReviewView: View {
             Section {
                 Label("Review before signing", systemImage: "hand.raised.fill")
                     .font(.headline)
-                Text("This route preserves the exact Library package and inspected SHA-256. Diagnostics are advisory; queueing invokes the same strict signing pipeline, including fresh certificate revocation checks, per-bundle profile authorization, entitlement validation, and staged output verification.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "This route preserves the exact Library package and inspected SHA-256. Diagnostics are advisory; queueing invokes the same strict signing pipeline, including fresh certificate revocation checks, per-bundle profile authorization, entitlement validation, and staged output verification."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
 
             CompatibilityPassportSection(
@@ -193,14 +198,20 @@ struct SigningStudioPackageReviewView: View {
             }
 
             Section("Signing readiness") {
-                Label(readinessHeadline, systemImage: readinessFindings.contains(where: { $0.severity == .blocking })
-                    ? "xmark.octagon.fill" : "checkmark.shield")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(readinessFindings.contains(where: { $0.severity == .blocking })
+                Label(
+                    readinessHeadline,
+                    systemImage: readinessFindings.contains(where: { $0.severity == .blocking })
+                        ? "xmark.octagon.fill" : "checkmark.shield"
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(
+                    readinessFindings.contains(where: { $0.severity == .blocking })
                         ? Theme.danger : Theme.success)
-                Text("Readiness is a local preparation summary, not authorization. The signing pipeline rechecks the identity, every profile, entitlements, and final signatures before it can report success.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Readiness is a local preparation summary, not authorization. The signing pipeline rechecks the identity, every profile, entitlements, and final signatures before it can report success."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 if readinessFindings.isEmpty {
                     Label("No local readiness blockers found.", systemImage: "checkmark.circle")
                         .font(.footnote)
@@ -265,9 +276,11 @@ struct SigningStudioPackageReviewView: View {
                     isOn: Binding(
                         get: { settingsStore.configuration.allowSigningFallback },
                         set: { settingsStore.setSigningFallbackAllowed($0) }))
-                Text("Fallback is a pre-execution capability decision only. A signer that has started is never replaced after authorization, signing, or verification failure.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Fallback is a pre-execution capability decision only. A signer that has started is never replaced after authorization, signing, or verification failure."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 LabeledContent("Pre-execution resolution", value: resolvedBackendSummary)
                 NavigationLink("Open advanced signing controls") {
                     SigningModeView()
@@ -285,7 +298,8 @@ struct SigningStudioPackageReviewView: View {
                         ForEach(signingStore.identities, id: \.stableReference) { identity in
                             VStack(alignment: .leading) {
                                 Text(identity.label)
-                                Text("\(identity.teamIdentifier ?? "Team ID unavailable") · SHA-256 \(identity.stableReference.prefix(10))…")
+                                Text(
+                                    "\(identity.teamIdentifier ?? "Team ID unavailable") · SHA-256 \(identity.stableReference.prefix(10))…")
                             }
                             .tag(identity.stableReference)
                         }
@@ -293,8 +307,11 @@ struct SigningStudioPackageReviewView: View {
                     if let selectedIdentity {
                         LabeledContent("Certificate", value: selectedIdentity.commonName ?? selectedIdentity.label)
                         LabeledContent("Team ID", value: selectedIdentity.teamIdentifier ?? "Unavailable")
-                        LabeledContent("Validity", value: selectedIdentity.isValid() ? "Currently valid" : "Expired, not yet valid, or incomplete")
-                        LabeledContent("Certificate/key association", value: selectedIdentity.certificateKeyMatchVerified ? "Cryptographically matched" : "Not verified")
+                        LabeledContent(
+                            "Validity", value: selectedIdentity.isValid() ? "Currently valid" : "Expired, not yet valid, or incomplete")
+                        LabeledContent(
+                            "Certificate/key association",
+                            value: selectedIdentity.certificateKeyMatchVerified ? "Cryptographically matched" : "Not verified")
                         LabeledContent("Signing key", value: signingKeyDescription(selectedIdentity.signingKeyStatus))
                         if let selectedIdentityAssessment {
                             ForEach(selectedIdentityAssessment.findings) { finding in
@@ -302,9 +319,10 @@ struct SigningStudioPackageReviewView: View {
                                     Label(
                                         finding.message,
                                         systemImage: finding.severity == .blocking
-                                            ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                        .font(.footnote)
-                                        .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                            ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+                                    )
+                                    .font(.footnote)
+                                    .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
                                     Text(finding.recovery)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -328,9 +346,10 @@ struct SigningStudioPackageReviewView: View {
                     } else if let pinnedIdentityReference {
                         Label(
                             "The saved certificate is unavailable. Choose a replacement explicitly; KagiStore will not fall back to another identity.",
-                            systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.warning)
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
                         Text("Saved reference · \(pinnedIdentityReference.prefix(12))…")
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)
@@ -376,13 +395,19 @@ struct SigningStudioPackageReviewView: View {
                         {
                             LabeledContent("Profile", value: selectedProfile.name)
                             LabeledContent("Profile UUID", value: selectedProfile.uuid)
-                            LabeledContent("Profile signature", value: selectedProfile.signatureVerified
-                                ? "CMS verified locally" : "Unverified")
-                            LabeledContent("Authorized team(s)", value: selectedProfile.teamIdentifiers.joined(separator: ", ").isEmpty
-                                ? "Unavailable" : selectedProfile.teamIdentifiers.joined(separator: ", "))
-                            LabeledContent("Selected identity certificate listed", value: selectedIdentity.map {
-                                selectedProfile.developerCertificates.contains($0.certificateDER) ? "Yes" : "No"
-                            } ?? "Choose identity")
+                            LabeledContent(
+                                "Profile signature",
+                                value: selectedProfile.signatureVerified
+                                    ? "CMS verified locally" : "Unverified")
+                            LabeledContent(
+                                "Authorized team(s)",
+                                value: selectedProfile.teamIdentifiers.joined(separator: ", ").isEmpty
+                                    ? "Unavailable" : selectedProfile.teamIdentifiers.joined(separator: ", "))
+                            LabeledContent(
+                                "Selected identity certificate listed",
+                                value: selectedIdentity.map {
+                                    selectedProfile.developerCertificates.contains($0.certificateDER) ? "Yes" : "No"
+                                } ?? "Choose identity")
                             LabeledContent("App ID claim", value: selectedProfile.applicationIdentifier ?? "Missing")
                             LabeledContent("Expires", value: selectedProfile.expirationDate.formatted(date: .abbreviated, time: .omitted))
                             if let selectedAssessment = assessments.first(where: { $0.uuid == selectedUUID }) {
@@ -390,9 +415,12 @@ struct SigningStudioPackageReviewView: View {
                                     diagnosticFindingRow(finding)
                                 }
                             } else {
-                                Label("The selected profile is no longer available; choose a current profile.", systemImage: "xmark.octagon.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.danger)
+                                Label(
+                                    "The selected profile is no longer available; choose a current profile.",
+                                    systemImage: "xmark.octagon.fill"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(Theme.danger)
                             }
                             let entitlementRows = entitlementReviewRows(
                                 for: target.bundleIdentifier, profile: selectedProfile,
@@ -401,32 +429,41 @@ struct SigningStudioPackageReviewView: View {
                                 DisclosureGroup("Requested versus profile-granted entitlements (\(entitlementRows.count))") {
                                     ForEach(entitlementRows) { row in
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text(isSensitiveEntitlementKey(row.key)
-                                                ? "[redacted sensitive entitlement key]" : row.key)
-                                                .font(.caption.monospaced())
+                                            Text(
+                                                isSensitiveEntitlementKey(row.key)
+                                                    ? "[redacted sensitive entitlement key]" : row.key
+                                            )
+                                            .font(.caption.monospaced())
                                             LabeledContent("Requested", value: row.requested)
                                             LabeledContent("Profile claim", value: row.profileGrant)
                                             LabeledContent("Local policy comparison", value: row.policyResult)
-                                                .foregroundStyle(row.policyResult.hasPrefix("Denied")
-                                                    || row.policyResult.hasPrefix("Not granted")
-                                                    ? Theme.warning : .secondary)
+                                                .foregroundStyle(
+                                                    row.policyResult.hasPrefix("Denied")
+                                                        || row.policyResult.hasPrefix("Not granted")
+                                                        ? Theme.warning : .secondary)
                                         }
                                         .padding(.vertical, 3)
                                     }
-                                    Text("Profile claims are diagnostic inputs, not an authorization grant. Strict signing repeats value-level authorization and verifies the final signed entitlements.")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                    Text(
+                                        "Profile claims are diagnostic inputs, not an authorization grant. Strict signing repeats value-level authorization and verifies the final signed entitlements."
+                                    )
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                                 }
                             }
                         }
                         if candidates.isEmpty {
-                            Text(selectedIdentity == nil
-                                ? "Choose an identity to compare certificate membership, team and signing-key status."
-                                : "No profile currently passes all trust, validity, App ID, team, certificate, device and entitlement checks for this exact bundle.")
-                                .font(.caption)
-                                .foregroundStyle(Theme.warning)
+                            Text(
+                                selectedIdentity == nil
+                                    ? "Choose an identity to compare certificate membership, team and signing-key status."
+                                    : "No profile currently passes all trust, validity, App ID, team, certificate, device and entitlement checks for this exact bundle."
+                            )
+                            .font(.caption)
+                            .foregroundStyle(Theme.warning)
                             if !assessments.isEmpty {
-                                DisclosureGroup("Why the local profiles cannot be assigned (\(assessments.filter { !$0.isSelectable }.count))") {
+                                DisclosureGroup(
+                                    "Why the local profiles cannot be assigned (\(assessments.filter { !$0.isSelectable }.count))"
+                                ) {
                                     ForEach(assessments.filter { !$0.blockers.isEmpty }) { assessment in
                                         VStack(alignment: .leading, spacing: 4) {
                                             Text(assessment.name)
@@ -444,7 +481,8 @@ struct SigningStudioPackageReviewView: View {
                     .padding(.vertical, 3)
                 }
                 ForEach(targets, id: \.bundleIdentifier) { target in
-                    let sourceIdentifier = target.bundleIdentifier == mainBundleIdentifier
+                    let sourceIdentifier =
+                        target.bundleIdentifier == mainBundleIdentifier
                         ? context.report.bundleIdentifier
                         : context.report.extensionInventory.first {
                             (packageOptionsStore.installEdits ?? PackageEditOptions())
@@ -452,35 +490,44 @@ struct SigningStudioPackageReviewView: View {
                                     current: $0.bundleIdentifier,
                                     mainBundleIdentifier: context.report.bundleIdentifier) == target.bundleIdentifier
                         }?.bundleIdentifier ?? target.bundleIdentifier
-                    let observedKeys = Set(context.report.codeSignatureImages
-                        .filter { $0.codeDirectoryIdentifier == sourceIdentifier }
-                        .flatMap(\.embeddedEntitlementKeys))
+                    let observedKeys = Set(
+                        context.report.codeSignatureImages
+                            .filter { $0.codeDirectoryIdentifier == sourceIdentifier }
+                            .flatMap(\.embeddedEntitlementKeys))
                     if !observedKeys.isEmpty {
                         DisclosureGroup("Observed source entitlement keys · \(target.label) (\(observedKeys.count))") {
                             let assigned = profileAssignments[target.bundleIdentifier]
                                 .flatMap { uuid in signingStore.profiles.first { $0.uuid == uuid } }
                             ForEach(observedKeys.sorted(), id: \.self) { key in
-                                let safeKey = isSensitiveEntitlementKey(key)
+                                let safeKey =
+                                    isSensitiveEntitlementKey(key)
                                     ? "[redacted sensitive entitlement key]" : key
                                 let hasClaim = assigned?.entitlements[key] != nil
                                 LabeledContent {
-                                    Text(assigned?.signatureVerified == true
-                                        ? (hasClaim ? "Profile claim exists; value-level comparison still required" : "No matching profile claim")
-                                        : "Profile authorization not established")
+                                    Text(
+                                        assigned?.signatureVerified == true
+                                            ? (hasClaim
+                                                ? "Profile claim exists; value-level comparison still required"
+                                                : "No matching profile claim")
+                                            : "Profile authorization not established")
                                 } label: {
                                     Text(safeKey)
                                 }
                                 .font(.caption)
                             }
-                            Text("Only entitlement names are available from package diagnostics. This comparison does not establish that an existing embedded value is authorized.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            Text(
+                                "Only entitlement names are available from package diagnostics. This comparison does not establish that an existing embedded value is authorized."
+                            )
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                         }
                     }
                 }
-                Text("Each explicit UUID is revalidated against the package, selected identity, bundle identifier, team, entitlements, and device by the strict pipeline. A profile shown here is not a signing authorization.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Each explicit UUID is revalidated against the package, selected identity, bundle identifier, team, entitlements, and device by the strict pipeline. A profile shown here is not a signing authorization."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Section("Delivery and package edits") {
@@ -498,9 +545,11 @@ struct SigningStudioPackageReviewView: View {
                     }
                 }
                 .onAppear(perform: correctUnavailableChannel)
-                Text("Automatic selects the first currently available route. Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery needs an authenticated device session, which this build does not ship.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Automatic selects the first currently available route. Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery needs an authenticated device session, which this build does not ship."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 if let option = targetPlan.channels.first(where: { $0.channel == resolvedChannel }),
                     let unavailability = option.unavailability
                 {
@@ -511,9 +560,10 @@ struct SigningStudioPackageReviewView: View {
                 ForEach(targetPlan.channels.filter { !$0.isAvailable }) { option in
                     Label(
                         "\(InstallTargetSelector.name(for: option.channel)): \(option.unavailability ?? "")",
-                        systemImage: "xmark.circle")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        systemImage: "xmark.circle"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 NavigationLink("Review package edits and injections") {
                     PackageOptionsSheet()
@@ -526,15 +576,17 @@ struct SigningStudioPackageReviewView: View {
                     showQueueConfirmation = true
                 } label: {
                     Label(
-                        hasQueued ? "Queued for signing" :
-                            isQueueing ? "Verifying and queueing…" : "Queue reviewed package for signing",
-                        systemImage: hasQueued ? "checkmark.circle.fill" : "signature")
-                        .frame(maxWidth: .infinity)
+                        hasQueued ? "Queued for signing" : isQueueing ? "Verifying and queueing…" : "Queue reviewed package for signing",
+                        systemImage: hasQueued ? "checkmark.circle.fill" : "signature"
+                    )
+                    .frame(maxWidth: .infinity)
                 }
                 .disabled(!canQueue)
-                Text("This is an explicit queue action. Nothing is automatically signed when diagnostics are opened or when a profile is selected.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "This is an explicit queue action. Nothing is automatically signed when diagnostics are opened or when a profile is selected."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Signing Studio")
@@ -564,7 +616,9 @@ struct SigningStudioPackageReviewView: View {
             Button("Queue for \(deliveryLabel)") { queueReviewedPackage() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The package will remain unchanged. Signing may fail closed if current identity, profile, entitlement, device, certificate, or output-verification checks do not pass.")
+            Text(
+                "The package will remain unchanged. Signing may fail closed if current identity, profile, entitlement, device, certificate, or output-verification checks do not pass."
+            )
         }
     }
 
@@ -593,7 +647,8 @@ struct SigningStudioPackageReviewView: View {
         }
         do {
             let signer = try SignerSelector().select(required: required, configuration: configuration)
-            let engine = signer.id == .core
+            let engine =
+                signer.id == .core
                 ? "Core advanced plan → Core staged signing executor"
                 : signer.displayName
             return "\(signer.displayName) selected before execution · \(engine)"
@@ -605,145 +660,161 @@ struct SigningStudioPackageReviewView: View {
     private var readinessFindings: [SigningReadinessFinding] {
         var findings: [SigningReadinessFinding] = []
         if !packageMatchesInspection {
-            findings.append(SigningReadinessFinding(
-                code: .packageIntegrityFailure,
-                severity: .blocking,
-                context: "\(context.packageURL.lastPathComponent)",
-                message: packageCheckMessage ?? "The package bytes have not passed the retained-digest check.",
-                recovery: "Wait for the package check or reopen the retained Library package to inspect it again.",
-                destination: nil))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .packageIntegrityFailure,
+                    severity: .blocking,
+                    context: "\(context.packageURL.lastPathComponent)",
+                    message: packageCheckMessage ?? "The package bytes have not passed the retained-digest check.",
+                    recovery: "Wait for the package check or reopen the retained Library package to inspect it again.",
+                    destination: nil))
         }
         if !context.integrity.archiveMembersVerified
             || context.integrity.status == .blocked || context.integrity.status == .unavailable
         {
             for finding in context.integrity.findings {
-                findings.append(SigningReadinessFinding(
-                    code: .packageIntegrityFailure,
-                    severity: .blocking,
-                    context: context.packageURL.lastPathComponent,
-                    message: finding.message,
-                    recovery: finding.remediation,
-                    destination: nil))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: .packageIntegrityFailure,
+                        severity: .blocking,
+                        context: context.packageURL.lastPathComponent,
+                        message: finding.message,
+                        recovery: finding.remediation,
+                        destination: nil))
             }
             if context.integrity.findings.isEmpty {
-                findings.append(SigningReadinessFinding(
-                    code: .packageIntegrityFailure, severity: .blocking,
-                    context: context.packageURL.lastPathComponent,
-                    message: "Full archive-member integrity was not established.",
-                    recovery: "Return to package diagnostics and complete archive verification.",
-                    destination: nil))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: .packageIntegrityFailure, severity: .blocking,
+                        context: context.packageURL.lastPathComponent,
+                        message: "Full archive-member integrity was not established.",
+                        recovery: "Return to package diagnostics and complete archive verification.",
+                        destination: nil))
             }
         } else if context.integrity.status == .warnings {
             for finding in context.integrity.warnings {
-                findings.append(SigningReadinessFinding(
-                    code: .packageIntegrityFailure, severity: .warning,
-                    context: context.packageURL.lastPathComponent,
-                    message: finding.message, recovery: finding.remediation, destination: nil))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: .packageIntegrityFailure, severity: .warning,
+                        context: context.packageURL.lastPathComponent,
+                        message: finding.message, recovery: finding.remediation, destination: nil))
             }
         }
 
         if let selectedIdentity {
             if let assessment = selectedIdentityAssessment {
                 for item in assessment.findings {
-                    findings.append(SigningReadinessFinding(
-                        code: .invalidIdentity,
-                        severity: item.severity,
-                        context: selectedIdentity.label,
-                        message: item.message,
-                        recovery: item.recovery,
-                        destination: .certificates))
+                    findings.append(
+                        SigningReadinessFinding(
+                            code: .invalidIdentity,
+                            severity: item.severity,
+                            context: selectedIdentity.label,
+                            message: item.message,
+                            recovery: item.recovery,
+                            destination: .certificates))
                 }
             }
         } else {
-            findings.append(SigningReadinessFinding(
-                code: signingStore.identities.isEmpty ? .missingIdentity : .invalidIdentity,
-                severity: .blocking,
-                context: "Signing identity",
-                message: signingStore.identities.isEmpty
-                    ? "No signing identity is available."
-                    : "Choose a signing identity explicitly.",
-                recovery: "Import or review identities in Profile → Certificates, then select one here.",
-                destination: .certificates))
+            findings.append(
+                SigningReadinessFinding(
+                    code: signingStore.identities.isEmpty ? .missingIdentity : .invalidIdentity,
+                    severity: .blocking,
+                    context: "Signing identity",
+                    message: signingStore.identities.isEmpty
+                        ? "No signing identity is available."
+                        : "Choose a signing identity explicitly.",
+                    recovery: "Import or review identities in Profile → Certificates, then select one here.",
+                    destination: .certificates))
         }
 
         let invalidTargets = plannedTargetIdentifiers.filter { !BundleIdentifierPolicy.isValid($0) }
         if !invalidTargets.isEmpty {
-            findings.append(SigningReadinessFinding(
-                code: .bundleIdentifierMismatch, severity: .blocking,
-                context: context.report.bundleIdentifier,
-                message: "The edited app or nested bundle identifier is invalid.",
-                recovery: "Use a valid reverse-DNS identifier without empty labels or wildcards.",
-                destination: .packageOptions))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .bundleIdentifierMismatch, severity: .blocking,
+                    context: context.report.bundleIdentifier,
+                    message: "The edited app or nested bundle identifier is invalid.",
+                    recovery: "Use a valid reverse-DNS identifier without empty labels or wildcards.",
+                    destination: .packageOptions))
         }
         if Set(plannedTargetIdentifiers).count != plannedTargetIdentifiers.count {
-            findings.append(SigningReadinessFinding(
-                code: .bundleIdentifierMismatch, severity: .blocking,
-                context: context.report.bundleIdentifier,
-                message: "The edited main and nested bundle identifiers are not unique.",
-                recovery: "Choose a unique main bundle identifier or remove the conflicting nested target.",
-                destination: .packageOptions))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .bundleIdentifierMismatch, severity: .blocking,
+                    context: context.report.bundleIdentifier,
+                    message: "The edited main and nested bundle identifiers are not unique.",
+                    recovery: "Choose a unique main bundle identifier or remove the conflicting nested target.",
+                    destination: .packageOptions))
         }
         for target in targets {
             guard let selectedUUID = profileAssignments[target.bundleIdentifier] else {
-                findings.append(SigningReadinessDiagnostics.missingAssignment(
-                    context: "\(target.label) · \(target.bundleIdentifier)",
-                    nested: target.bundleIdentifier != mainBundleIdentifier))
+                findings.append(
+                    SigningReadinessDiagnostics.missingAssignment(
+                        context: "\(target.label) · \(target.bundleIdentifier)",
+                        nested: target.bundleIdentifier != mainBundleIdentifier))
                 continue
             }
             guard let selectedProfile = signingStore.profiles.first(where: { $0.uuid == selectedUUID }) else {
-                findings.append(SigningReadinessFinding(
-                    code: target.bundleIdentifier == mainBundleIdentifier
-                        ? .invalidOrUnverifiedProfile : .nestedProfileAssignmentFailure,
-                    severity: .blocking,
-                    context: "\(target.label) · \(target.bundleIdentifier)",
-                    message: "The assigned profile is no longer available.",
-                    recovery: "Select a currently imported profile for this exact bundle.",
-                    destination: .certificates))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: target.bundleIdentifier == mainBundleIdentifier
+                            ? .invalidOrUnverifiedProfile : .nestedProfileAssignmentFailure,
+                        severity: .blocking,
+                        context: "\(target.label) · \(target.bundleIdentifier)",
+                        message: "The assigned profile is no longer available.",
+                        recovery: "Select a currently imported profile for this exact bundle.",
+                        destination: .certificates))
                 continue
             }
-            guard let assessment = profileAssessments(for: target.bundleIdentifier)
-                .first(where: { $0.uuid == selectedUUID })
+            guard
+                let assessment = profileAssessments(for: target.bundleIdentifier)
+                    .first(where: { $0.uuid == selectedUUID })
             else {
-                findings.append(SigningReadinessFinding(
-                    code: .nestedProfileAssignmentFailure,
-                    severity: .blocking,
-                    context: "\(target.label) · \(target.bundleIdentifier)",
-                    message: "The assigned profile cannot be used for this target (it may already be assigned to the main app).",
-                    recovery: "Assign a distinct, verified profile that covers this exact nested bundle.",
-                    destination: .certificates))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: .nestedProfileAssignmentFailure,
+                        severity: .blocking,
+                        context: "\(target.label) · \(target.bundleIdentifier)",
+                        message: "The assigned profile cannot be used for this target (it may already be assigned to the main app).",
+                        recovery: "Assign a distinct, verified profile that covers this exact nested bundle.",
+                        destination: .certificates))
                 continue
             }
             for issue in assessment.blockers {
-                findings.append(SigningReadinessDiagnostics.profileFailure(
-                    context: "\(target.label) · \(target.bundleIdentifier)",
-                    message: issue.message, recovery: issue.recovery,
-                    nested: target.bundleIdentifier != mainBundleIdentifier))
+                findings.append(
+                    SigningReadinessDiagnostics.profileFailure(
+                        context: "\(target.label) · \(target.bundleIdentifier)",
+                        message: issue.message, recovery: issue.recovery,
+                        nested: target.bundleIdentifier != mainBundleIdentifier))
             }
             for issue in assessment.warnings {
-                findings.append(SigningReadinessFinding(
-                    code: .invalidOrUnverifiedProfile,
-                    severity: .warning,
-                    context: "\(target.label) · \(target.bundleIdentifier)",
-                    message: issue.message, recovery: issue.recovery, destination: .certificates))
+                findings.append(
+                    SigningReadinessFinding(
+                        code: .invalidOrUnverifiedProfile,
+                        severity: .warning,
+                        context: "\(target.label) · \(target.bundleIdentifier)",
+                        message: issue.message, recovery: issue.recovery, destination: .certificates))
             }
         }
 
         for issue in context.report.structuralFindings {
-            findings.append(SigningReadinessFinding(
-                code: .unsupportedBundleLayout,
-                severity: .blocking,
-                context: context.report.bundleIdentifier,
-                message: issue.message,
-                recovery: "Repair or recreate the IPA package, then run package diagnostics again.",
-                destination: nil))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .unsupportedBundleLayout,
+                    severity: .blocking,
+                    context: context.report.bundleIdentifier,
+                    message: issue.message,
+                    recovery: "Repair or recreate the IPA package, then run package diagnostics again.",
+                    destination: nil))
         }
         if let signatureError = context.report.signatureInspectionError {
-            findings.append(SigningReadinessFinding(
-                code: .invalidMachOStructure, severity: .warning,
-                context: context.report.bundleIdentifier,
-                message: signatureError,
-                recovery: "The signing pipeline will parse and validate each supported Mach-O image before accepting output.",
-                destination: nil))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .invalidMachOStructure, severity: .warning,
+                    context: context.report.bundleIdentifier,
+                    message: signatureError,
+                    recovery: "The signing pipeline will parse and validate each supported Mach-O image before accepting output.",
+                    destination: nil))
         }
         for issue in context.report.compatibilityFindings {
             let id = issue.id.lowercased()
@@ -757,13 +828,14 @@ struct SigningStudioPackageReviewView: View {
             } else {
                 continue
             }
-            findings.append(SigningReadinessFinding(
-                code: code,
-                severity: issue.severity == .actionRequired ? .blocking : .warning,
-                context: issue.component,
-                message: issue.message,
-                recovery: issue.recommendation,
-                destination: nil))
+            findings.append(
+                SigningReadinessFinding(
+                    code: code,
+                    severity: issue.severity == .actionRequired ? .blocking : .warning,
+                    context: issue.component,
+                    message: issue.message,
+                    recovery: issue.recommendation,
+                    destination: nil))
         }
 
         var required = SigningCapabilities.baseline
@@ -777,13 +849,14 @@ struct SigningStudioPackageReviewView: View {
                     allowFallback: settingsStore.configuration.allowSigningFallback,
                     verifyAfterSigning: true))
         } catch {
-            findings.append(SigningReadinessFinding(
-                code: .insufficientSigningCapability,
-                severity: .blocking,
-                context: context.report.bundleIdentifier,
-                message: error.localizedDescription,
-                recovery: "Choose a compatible backend or remove unsupported package edits/injections.",
-                destination: .signingSettings))
+            findings.append(
+                SigningReadinessFinding(
+                    code: .insufficientSigningCapability,
+                    severity: .blocking,
+                    context: context.report.bundleIdentifier,
+                    message: error.localizedDescription,
+                    recovery: "Choose a compatible backend or remove unsupported package edits/injections.",
+                    destination: .signingSettings))
         }
         return findings
     }
@@ -791,20 +864,34 @@ struct SigningStudioPackageReviewView: View {
     @ViewBuilder
     private func readinessRow(_ finding: SigningReadinessFinding) -> some View {
         let content = VStack(alignment: .leading, spacing: 3) {
-            Label("\(readinessTitle(finding.code)) · \(finding.context)",
-                systemImage: finding.severity == .blocking ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+            Label(
+                "\(readinessTitle(finding.code)) · \(finding.context)",
+                systemImage: finding.severity == .blocking ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+            )
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
             Text(finding.message).font(.caption)
             Text(finding.recovery).font(.caption2).foregroundStyle(.secondary)
         }
         switch finding.destination {
         case .some(.certificates):
-            NavigationLink { CertificatesView().kagiEnvironment() } label: { content }
+            NavigationLink {
+                CertificatesView().kagiEnvironment()
+            } label: {
+                content
+            }
         case .some(.signingSettings):
-            NavigationLink { SigningModeView().kagiEnvironment() } label: { content }
+            NavigationLink {
+                SigningModeView().kagiEnvironment()
+            } label: {
+                content
+            }
         case .some(.packageOptions):
-            NavigationLink { PackageOptionsSheet().kagiEnvironment() } label: { content }
+            NavigationLink {
+                PackageOptionsSheet().kagiEnvironment()
+            } label: {
+                content
+            }
         case nil:
             content
         }
@@ -846,7 +933,9 @@ struct SigningStudioPackageReviewView: View {
             let profileValue = profile.entitlements[key]
             let sensitive = isSensitiveEntitlementKey(key)
             let requestedText = sensitive ? "[redacted]" : entitlementValueDescription(requestedValue, key: key)
-            let grantText = sensitive ? (profileValue == nil ? "Not granted" : "[redacted]")
+            let grantText =
+                sensitive
+                ? (profileValue == nil ? "Not granted" : "[redacted]")
                 : profileValue.map { entitlementValueDescription($0, key: key) } ?? "Not granted"
             let policyResult: String
             guard profile.signatureVerified, profile.isValid(),
@@ -985,9 +1074,10 @@ struct SigningStudioPackageReviewView: View {
             Label(
                 finding.message,
                 systemImage: finding.severity == .blocking
-                    ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                    ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+            )
+            .font(.caption)
+            .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
             Text(finding.recovery)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -1003,7 +1093,8 @@ struct SigningStudioPackageReviewView: View {
                 } else {
                     profileAssignments[bundleIdentifier] = value
                     if bundleIdentifier == mainBundleIdentifier {
-                        for target in targets where target.bundleIdentifier != mainBundleIdentifier
+                        for target in targets
+                        where target.bundleIdentifier != mainBundleIdentifier
                             && profileAssignments[target.bundleIdentifier] == value
                         {
                             // The main profile is not in the pipeline's extension-profile set.
@@ -1029,7 +1120,8 @@ struct SigningStudioPackageReviewView: View {
                     expectedSHA256: expectedDigest, actualSHA256: actualDigest)
             else {
                 packageMatchesInspection = false
-                packageCheckMessage = "The retained package is missing or has changed since inspection. Signing is blocked; reopen the package in Library to reinspect it."
+                packageCheckMessage =
+                    "The retained package is missing or has changed since inspection. Signing is blocked; reopen the package in Library to reinspect it."
                 return
             }
             packageMatchesInspection = true
@@ -1072,7 +1164,8 @@ struct SigningStudioPackageReviewView: View {
             else {
                 isQueueing = false
                 packageMatchesInspection = false
-                packageCheckMessage = "The retained package changed before queueing. Signing is blocked; reopen the package in Library to reinspect it."
+                packageCheckMessage =
+                    "The retained package changed before queueing. Signing is blocked; reopen the package in Library to reinspect it."
                 return
             }
             await downloadStore.startInstall(

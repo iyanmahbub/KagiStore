@@ -90,7 +90,7 @@ final class SourceReadinessTests: XCTestCase {
                     StoreApp(
                         bundleIdentifier: "com.example.app0", name: "App 0",
                         versions: [AppVersion(versionString: "2.0", links: [link(digest)])])
-                ])
+                ]),
         ])
         let entry = catalog.entry(bundleIdentifier: "com.example.app0")
         XCTAssertNotNil(entry)

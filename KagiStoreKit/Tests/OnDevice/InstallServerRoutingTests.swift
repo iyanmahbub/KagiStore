@@ -43,14 +43,18 @@ final class InstallServerRoutingTests: XCTestCase {
             token: "token-one")
         let packages = [package.token: package]
 
-        XCTAssertNil(InstallServer.selectServedPackage(
-            target: "/app.ipa", from: packages))
-        XCTAssertNil(InstallServer.selectServedPackage(
-            target: "/app.ipa?token=", from: packages))
-        XCTAssertNil(InstallServer.selectServedPackage(
-            target: "/app.ipa?token=token-one&token=token-one",
-            from: packages))
-        XCTAssertNil(InstallServer.selectServedPackage(
-            target: "/app.ipa?other=value", from: packages))
+        XCTAssertNil(
+            InstallServer.selectServedPackage(
+                target: "/app.ipa", from: packages))
+        XCTAssertNil(
+            InstallServer.selectServedPackage(
+                target: "/app.ipa?token=", from: packages))
+        XCTAssertNil(
+            InstallServer.selectServedPackage(
+                target: "/app.ipa?token=token-one&token=token-one",
+                from: packages))
+        XCTAssertNil(
+            InstallServer.selectServedPackage(
+                target: "/app.ipa?other=value", from: packages))
     }
 }

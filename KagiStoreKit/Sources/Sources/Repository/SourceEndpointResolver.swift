@@ -66,11 +66,13 @@ public enum SourceEndpointResolver {
         let lowered = html.lowercased()
         var searchStart = lowered.startIndex
         while let tagStart = lowered.range(of: "<link", range: searchStart..<lowered.endIndex) {
-            guard let tagEnd = lowered.range(
-                of: ">", range: tagStart.upperBound..<lowered.endIndex)
+            guard
+                let tagEnd = lowered.range(
+                    of: ">", range: tagStart.upperBound..<lowered.endIndex)
             else { return nil }
             let tag = lowered[tagStart.lowerBound..<tagEnd.lowerBound]
-            let isAlternate = tag.contains("rel=\"alternate\"") || tag.contains("rel='alternate'")
+            let isAlternate =
+                tag.contains("rel=\"alternate\"") || tag.contains("rel='alternate'")
                 || tag.contains("rel=alternate")
             let isJSON = tag.contains("application/json") || tag.contains("application/feed+json")
             if isAlternate, isJSON, let href = attribute("href", in: tag) {

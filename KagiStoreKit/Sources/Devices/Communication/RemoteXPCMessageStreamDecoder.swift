@@ -111,7 +111,6 @@ public struct RemoteXPCMessageStreamDecoder: Sendable {
     }
 }
 
-
 /// A fully decoded RemoteXPC message with its wrapper metadata preserved.
 public struct RemoteXPCDecodedMessage: Sendable, Equatable {
     public let flags: UInt32

@@ -325,12 +325,14 @@ public enum InstallFailure: Error, Equatable {
         case .deliveryFailed:
             return InstallDiagnostic(
                 stage: stage, summary: summary,
-                recovery: "Check the selected delivery route and its prerequisites. Verify the device or output before submitting a duplicate attempt.",
+                recovery:
+                    "Check the selected delivery route and its prerequisites. Verify the device or output before submitting a duplicate attempt.",
                 retryDisposition: .manualRetry)
         case .channelUnavailable:
             return InstallDiagnostic(
                 stage: stage, summary: summary,
-                recovery: "Choose an available OTA handoff or IPA export route. The unavailable route did not authorize a device operation.",
+                recovery:
+                    "Choose an available OTA handoff or IPA export route. The unavailable route did not authorize a device operation.",
                 retryDisposition: .afterCorrection)
         case .cancelled:
             return InstallDiagnostic(

@@ -268,7 +268,8 @@ public enum FirstInstallationEvaluator {
                     return "A Mac with Xcode is available. Confirm that you have an Apple ID to sign the development build."
                 }
                 if facts.hasDeveloperMode == false {
-                    return "A Mac and Apple ID are available, but Developer Mode must be enabled on this iPhone before an Xcode build can launch."
+                    return
+                        "A Mac and Apple ID are available, but Developer Mode must be enabled on this iPhone before an Xcode build can launch."
                 }
                 if facts.hasDeveloperMode == nil {
                     return "A Mac and Apple ID are available. Confirm that Developer Mode is enabled on this iPhone."

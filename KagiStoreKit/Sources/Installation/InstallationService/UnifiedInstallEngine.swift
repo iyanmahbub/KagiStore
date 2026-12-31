@@ -340,13 +340,14 @@ public struct UnifiedInstallEngine: Sendable {
         let assessments = discover(package)
         guard !assessments.isEmpty else { return .failure(.noRouteApplicable) }
 
-        let ordered = environment.map { preferred in
-            assessments.sorted { lhs, rhs in
-                if lhs.environment == preferred, rhs.environment != preferred { return true }
-                if rhs.environment == preferred, lhs.environment != preferred { return false }
-                return Self.precedes(lhs, rhs)
-            }
-        } ?? assessments
+        let ordered =
+            environment.map { preferred in
+                assessments.sorted { lhs, rhs in
+                    if lhs.environment == preferred, rhs.environment != preferred { return true }
+                    if rhs.environment == preferred, lhs.environment != preferred { return false }
+                    return Self.precedes(lhs, rhs)
+                }
+            } ?? assessments
 
         guard let chosen = ordered.first(where: { $0.isReady }) else {
             let reasons = ordered.compactMap(\.remedy)
@@ -529,40 +530,58 @@ public enum InstallObstacle: Equatable, Sendable {
     public var nextSteps: [String] {
         switch self {
         case .missingPairingRecord:
-            return ["Import a pairing record made on a computer, or pair this device in app "
-                + "where it is supported."]
+            return [
+                "Import a pairing record made on a computer, or pair this device in app "
+                    + "where it is supported."
+            ]
         case .expiredPairingRecord:
-            return ["This pairing record has expired. Import a fresh one; the old one is kept "
-                + "until the new one is accepted."]
+            return [
+                "This pairing record has expired. Import a fresh one; the old one is kept "
+                    + "until the new one is accepted."
+            ]
         case .transportUnavailable:
-            return ["No transport is configured. Export the signed package instead, or use the "
-                + "OTA handoff."]
+            return [
+                "No transport is configured. Export the signed package instead, or use the "
+                    + "OTA handoff."
+            ]
         case .authenticationRequired(let step):
             return ["Sign in again to continue: " + step + "."]
         case .authenticationFailed(let detail):
-            return ["The sign-in was refused: " + detail + ". Check the account, then sign "
-                + "in again."]
+            return [
+                "The sign-in was refused: " + detail + ". Check the account, then sign "
+                    + "in again."
+            ]
         case .twoFactorRejected:
-            return ["The verification code was rejected. Request a new one from a device "
-                + "signed in to this Apple Account."]
+            return [
+                "The verification code was rejected. Request a new one from a device "
+                    + "signed in to this Apple Account."
+            ]
         case .missingSigningIdentity:
             return ["Import a certificate, or create one with your Apple Account."]
         case .missingProfile:
             return ["Choose a provisioning profile that covers this bundle identifier."]
         case .invalidSignature(let detail):
-            return ["The signature did not verify: " + detail + ". Re-sign before handing the "
-                + "package on."]
+            return [
+                "The signature did not verify: " + detail + ". Re-sign before handing the "
+                    + "package on."
+            ]
         case .unsupportedCapability(let detail):
             return ["This build cannot perform that step: " + detail + "."]
         case .deviceDisconnected:
-            return ["The device stopped answering. Reconnect it, then check whether the app "
-                + "is already listed before trying again."]
+            return [
+                "The device stopped answering. Reconnect it, then check whether the app "
+                    + "is already listed before trying again."
+            ]
         case .installationRejected(let detail):
-            return ["The device refused the installation: " + detail + ". Check the device's "
-                + "app list, then correct the profile or the package before another attempt."]
+            return [
+                "The device refused the installation: " + detail + ". Check the device's "
+                    + "app list, then correct the profile or the package before another attempt."
+            ]
         case .verificationFailed(let detail):
-            return ["The package did not verify: " + detail + ". Nothing may be installed "
-                + "from it until it verifies."]
+            return [
+                "The package did not verify: " + detail + ". Nothing may be installed "
+                    + "from it until it verifies."
+            ]
         case .cancelled:
             return ["Cancelled. Nothing was transferred, signed or installed."]
         case .timedOut(let seconds):
@@ -615,7 +634,8 @@ extension InstallEvidence {
         case .installationProxyCompleted(let deviceUDID, let sha256):
             return InstallStateReport(
                 state: .awaitingDeviceEvidence,
-                detail: "InstallationProxy completed on \(deviceUDID) for package \(sha256.prefix(12)); waiting for a device listing to confirm the app and version.",
+                detail:
+                    "InstallationProxy completed on \(deviceUDID) for package \(sha256.prefix(12)); waiting for a device listing to confirm the app and version.",
                 isInstalled: false)
         case .handedOff(let interface):
             return InstallStateReport(

@@ -230,13 +230,15 @@ struct AnisetteServerSheet: View {
     @MainActor
     private func checkSavedServerPool() async {
         guard !isChecking else { return }
-        let candidates = ([validServerURL].compactMap { $0 }
-            + savedServerURLs.compactMap { AnisetteServerURL.validatedServerURL($0) })
+        let candidates =
+            ([validServerURL].compactMap { $0 }
+                + savedServerURLs.compactMap { AnisetteServerURL.validatedServerURL($0) })
         let pool = AnisetteServerPool()
         var seen = Set<String>()
-        let endpoints = Array(candidates.filter {
-            seen.insert($0.absoluteString).inserted
-        }.prefix(pool.maximumCandidateCount))
+        let endpoints = Array(
+            candidates.filter {
+                seen.insert($0.absoluteString).inserted
+            }.prefix(pool.maximumCandidateCount))
         guard !endpoints.isEmpty else {
             errorMessage = "Add at least one valid Anisette endpoint before testing the pool."
             return
@@ -263,17 +265,19 @@ struct AnisetteServerSheet: View {
                 let latency = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
                 let outcome: AnisetteServerProbeResult.Outcome =
                     latency <= pool.maximumProbeLatencyMilliseconds ? .healthy : .tooSlow
-                results.append(AnisetteServerProbeResult(
-                    endpoint: endpoint,
-                    latencyMilliseconds: latency,
-                    outcome: outcome))
+                results.append(
+                    AnisetteServerProbeResult(
+                        endpoint: endpoint,
+                        latencyMilliseconds: latency,
+                        outcome: outcome))
                 headerCounts[endpoint] = headers.count
             } catch {
                 failures += 1
-                results.append(AnisetteServerProbeResult(
-                    endpoint: endpoint,
-                    latencyMilliseconds: nil,
-                    outcome: .unhealthy))
+                results.append(
+                    AnisetteServerProbeResult(
+                        endpoint: endpoint,
+                        latencyMilliseconds: nil,
+                        outcome: .unhealthy))
             }
         }
 
@@ -284,8 +288,10 @@ struct AnisetteServerSheet: View {
             latencyMilliseconds = nil
             headerCount = nil
             deviceIdentifier = nil
-            poolProbeSummary = "No saved endpoint returned a complete Anisette identity within the \(pool.maximumProbeLatencyMilliseconds)-ms latency limit."
-            errorMessage = failures == endpoints.count
+            poolProbeSummary =
+                "No saved endpoint returned a complete Anisette identity within the \(pool.maximumProbeLatencyMilliseconds)-ms latency limit."
+            errorMessage =
+                failures == endpoints.count
                 ? "Every saved Anisette endpoint failed. Check the URLs and server availability."
                 : "The saved endpoints responded, but none met the health and latency requirements."
             return
@@ -302,7 +308,8 @@ struct AnisetteServerSheet: View {
             serverURL: fastest,
             lastSuccessAt: Date.now,
             lastAttemptReachedServer: true)
-        poolProbeSummary = "Selected \(fastest.host ?? "the fastest endpoint") at \(result.latencyMilliseconds ?? 0) ms. \(ordered.count) healthy; \(failures) failed; \(endpoints.count - ordered.count - failures) too slow."
+        poolProbeSummary =
+            "Selected \(fastest.host ?? "the fastest endpoint") at \(result.latencyMilliseconds ?? 0) ms. \(ordered.count) healthy; \(failures) failed; \(endpoints.count - ordered.count - failures) too slow."
     }
 
     @MainActor

@@ -107,8 +107,9 @@ final class InstallOperationLifecycleTests: XCTestCase {
         _ = operation.advance(to: .preparing)
         _ = operation.advance(to: .prepared)
         _ = operation.advance(to: .handingOff)
-        _ = operation.record(evidence: .installationProxyCompleted(
-            deviceUDID: "device-1", sha256: String(repeating: "a", count: 64)))
+        _ = operation.record(
+            evidence: .installationProxyCompleted(
+                deviceUDID: "device-1", sha256: String(repeating: "a", count: 64)))
         XCTAssertEqual(operation.state, .awaitingDeviceEvidence)
         XCTAssertFalse(operation.report.isInstalled)
         XCTAssertTrue(operation.report.detail.contains("InstallationProxy completed"))
@@ -118,8 +119,10 @@ final class InstallOperationLifecycleTests: XCTestCase {
         var operation = self.operation()
         _ = operation.advance(to: .preparing)
         _ = operation.advance(to: .prepared)
-        XCTAssertFalse(operation.record(evidence: .deviceReported(
-            bundleIdentifier: "com.example.app", version: "1.0")))
+        XCTAssertFalse(
+            operation.record(
+                evidence: .deviceReported(
+                    bundleIdentifier: "com.example.app", version: "1.0")))
         XCTAssertFalse(operation.report.isInstalled)
     }
 

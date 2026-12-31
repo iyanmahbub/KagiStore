@@ -67,7 +67,8 @@ struct StoreUpdatesButton: View {
         .accessibilityLabel(
             pendingCount == 0
                 ? Text("App Updates")
-                : Text("App Updates, \(pendingCount) available"))
+                : Text("App Updates, \(pendingCount) available")
+        )
         .accessibilityIdentifier("store.appUpdates")
         .sheet(isPresented: $isPresentingUpdates) {
             UpdatesView()

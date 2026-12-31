@@ -127,9 +127,11 @@ public actor SelfHealingSigner {
             return .refused(.blocked(blocker))
 
         case .resign(let candidate, let reason):
-            guard let identity = backups.first(where: {
-                $0.stableReference.caseInsensitiveCompare(candidate.identifier) == .orderedSame
-            }) else {
+            guard
+                let identity = backups.first(where: {
+                    $0.stableReference.caseInsensitiveCompare(candidate.identifier) == .orderedSame
+                })
+            else {
                 return .refused(.backupNotAvailable(candidate.identifier))
             }
             guard let status = backupRevocations[identity.stableReference],

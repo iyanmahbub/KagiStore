@@ -81,8 +81,9 @@ struct BundleDependencySection: View {
                 Text(
                     showsAllNodes
                         ? "Show separately provisioned only"
-                        : "Show embedded frameworks and libraries")
-                    .font(.footnote)
+                        : "Show embedded frameworks and libraries"
+                )
+                .font(.footnote)
             }
         }
     }

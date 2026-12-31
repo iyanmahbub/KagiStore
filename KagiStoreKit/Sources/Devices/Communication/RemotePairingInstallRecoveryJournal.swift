@@ -74,7 +74,8 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             )
         else { return nil }
         self.fileManager = fileManager
-        self.fileURL = container
+        self.fileURL =
+            container
             .appendingPathComponent("RemotePairing", isDirectory: true)
             .appendingPathComponent("install-recovery.json")
     }
@@ -103,10 +104,11 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
     /// cleanup. An interrupted operation is intentionally protected because
     /// the provider may not have proved that device-side consumption stopped.
     public func protectedStagedFileNames() throws -> Set<String> {
-        Set(try readPayload().entries.compactMap { entry in
-            ["installing", "cancelling", "interrupted"].contains(entry.state)
-                ? entry.stagedFileName : nil
-        })
+        Set(
+            try readPayload().entries.compactMap { entry in
+                ["installing", "cancelling", "interrupted"].contains(entry.state)
+                    ? entry.stagedFileName : nil
+            })
     }
 
     public func save(_ entry: Entry) throws {
@@ -118,11 +120,13 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             payload.entries[index] = entry
         } else {
             if payload.entries.count >= 16 {
-                guard let removableIndex = payload.entries.indices.first(where: {
-                    let candidate = payload.entries[$0]
-                    return ["installed", "failed", "cancelled", "abandoned"].contains(candidate.state)
-                        && candidate.remoteStagingPath == nil
-                }) else { throw JournalError.oversized }
+                guard
+                    let removableIndex = payload.entries.indices.first(where: {
+                        let candidate = payload.entries[$0]
+                        return ["installed", "failed", "cancelled", "abandoned"].contains(candidate.state)
+                            && candidate.remoteStagingPath == nil
+                    })
+                else { throw JournalError.oversized }
                 payload.entries.remove(at: removableIndex)
             }
             payload.entries.append(entry)
@@ -148,7 +152,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             return Payload(version: 1, entries: [])
         }
         let directoryValues = try directory.resourceValues(forKeys: [
-            .isDirectoryKey, .isSymbolicLinkKey
+            .isDirectoryKey, .isSymbolicLinkKey,
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw JournalError.invalidEntry
@@ -175,8 +179,9 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             throw JournalError.invalidEntry
         }
         for entry in payload.entries { try Self.validate(entry) }
-        guard Set(payload.entries.map { $0.deviceUDID.lowercased() }).count
-            == payload.entries.count,
+        guard
+            Set(payload.entries.map { $0.deviceUDID.lowercased() }).count
+                == payload.entries.count,
             Set(payload.entries.map(\.operationID)).count == payload.entries.count
         else { throw JournalError.invalidEntry }
         return payload
@@ -189,7 +194,7 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
             withIntermediateDirectories: true,
             attributes: Self.fileProtectionAttributes)
         let directoryValues = try directory.resourceValues(forKeys: [
-            .isDirectoryKey, .isSymbolicLinkKey
+            .isDirectoryKey, .isSymbolicLinkKey,
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw JournalError.invalidEntry
@@ -198,9 +203,9 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
         guard data.count <= 65_536 else { throw JournalError.oversized }
         try data.write(to: fileURL, options: Self.writeOptions)
         #if os(iOS) || os(tvOS) || os(watchOS)
-        try fileManager.setAttributes(
-            Self.fileProtectionAttributes,
-            ofItemAtPath: fileURL.path)
+            try fileManager.setAttributes(
+                Self.fileProtectionAttributes,
+                ofItemAtPath: fileURL.path)
         #endif
     }
 
@@ -222,17 +227,17 @@ public final class RemotePairingInstallRecoveryJournal: @unchecked Sendable {
 
     private static var fileProtectionAttributes: [FileAttributeKey: Any] {
         #if os(iOS) || os(tvOS) || os(watchOS)
-        return [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            return [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         #else
-        return [:]
+            return [:]
         #endif
     }
 
     private static var writeOptions: Data.WritingOptions {
         #if os(iOS) || os(tvOS) || os(watchOS)
-        return [.atomic, .completeFileProtectionUnlessOpen]
+            return [.atomic, .completeFileProtectionUnlessOpen]
         #else
-        return [.atomic]
+            return [.atomic]
         #endif
     }
 

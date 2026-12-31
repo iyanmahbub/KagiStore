@@ -134,7 +134,8 @@ public enum InstallFailureExplainer {
         switch error {
         case .channelUnavailable(let channel, _):
             if channel == .tunnel {
-                return "Direct device installation needs an authenticated device session, which this build does not ship. Export the signed package or use the OTA handoff instead."
+                return
+                    "Direct device installation needs an authenticated device session, which this build does not ship. Export the signed package or use the OTA handoff instead."
             }
             return "That delivery channel cannot run right now. Choose one of the available channels in the installation target section."
         case .noDeviceSelected:
@@ -142,9 +143,11 @@ public enum InstallFailureExplainer {
         case .deviceUnknown:
             return "The selected device is no longer stored. Pick another device in Device Center, or import its pairing record again."
         case .pairingRequired:
-            return "This device is known by an identifier only. Import its pairing record in Device Center to use a direct channel, or export the signed package."
+            return
+                "This device is known by an identifier only. Import its pairing record in Device Center to use a direct channel, or export the signed package."
         case .unsupportedPairingIdentity:
-            return "The stored credential is a lockdown record, not a RemotePairing host identity, so it cannot open a device session. Export the package or import a RemotePairing record."
+            return
+                "The stored credential is a lockdown record, not a RemotePairing host identity, so it cannot open a device session. Export the package or import a RemotePairing record."
         }
     }
 

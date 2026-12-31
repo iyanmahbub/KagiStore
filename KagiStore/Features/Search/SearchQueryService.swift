@@ -183,8 +183,9 @@ actor SearchQueryService {
         activityRevision: String = ""
     ) -> [SearchResult] {
         let term = rawTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hasCatalogConstraints = scope.supportsCatalogFilters && (
-            installedOnly || sourceFilter != nil || categoryFilter != nil
+        let hasCatalogConstraints =
+            scope.supportsCatalogFilters
+            && (installedOnly || sourceFilter != nil || categoryFilter != nil
                 || developerFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                 || releaseTrackFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
                 || compatibilityFilter != .all)
@@ -246,12 +247,14 @@ actor SearchQueryService {
                 let selectedSource = sourceFilter
                 let sourceName = selectedSource.flatMap { sourceNames[$0] }
                 let sourceLabel = sourceName.map { " · \($0)" } ?? ""
-                let status = installed == nil
+                let status =
+                    installed == nil
                     ? "App · \(entry.app.bundleIdentifier)\(sourceLabel)"
                     : "In Library · \(entry.app.bundleIdentifier)\(sourceLabel)"
                 let subtitleKey = installed == nil ? "App · %@" : "In Library · %@"
-                let destination: SearchResultDestination = scope == .games
-                    || (scope == .all && catalogCategory == .games)
+                let destination: SearchResultDestination =
+                    scope == .games
+                        || (scope == .all && catalogCategory == .games)
                     ? .game(bundleIdentifier: entry.app.bundleIdentifier)
                     : .app(bundleIdentifier: entry.app.bundleIdentifier)
                 let relevance = relevanceScore(
@@ -259,93 +262,102 @@ actor SearchQueryService {
                     searchable: [entry.app.bundleIdentifier, entry.app.developerName, entry.app.subtitle]
                         .compactMap { $0 }.joined(separator: " "),
                     term: term)
-                matches.append(SearchResult(
-                    title: entry.app.name,
-                    subtitle: status,
-                    destination: destination,
-                    sourceID: selectedSource,
-                    sortDate: catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.date,
-                    relevance: relevance == 0 && matchingCategories.contains(catalogCategory) ? 10 : relevance,
-                    subtitleKey: subtitleKey,
-                    subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
+                matches.append(
+                    SearchResult(
+                        title: entry.app.name,
+                        subtitle: status,
+                        destination: destination,
+                        sourceID: selectedSource,
+                        sortDate: catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.date,
+                        relevance: relevance == 0 && matchingCategories.contains(catalogCategory) ? 10 : relevance,
+                        subtitleKey: subtitleKey,
+                        subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
             }
         }
 
         if !term.isEmpty && (scope == .library || scope == .all) {
             let query = LibraryScopeQuery(term)
-            let matchedCatalogBundles = Set(matches.compactMap { result -> String? in
-                switch result.destination {
-                case .app(let identifier), .game(let identifier): return identifier
-                default: return nil
-                }
-            })
-            for entry in library where query.matches(entryName: entry.name)
+            let matchedCatalogBundles = Set(
+                matches.compactMap { result -> String? in
+                    switch result.destination {
+                    case .app(let identifier), .game(let identifier): return identifier
+                    default: return nil
+                    }
+                })
+            for entry in library
+            where query.matches(entryName: entry.name)
                 || entry.bundleIdentifier.localizedCaseInsensitiveContains(term)
             {
                 // Prefer the Store detail when the same app already matched;
                 // a distinct Library name must still be searchable when it did not.
                 if scope == .all && matchedCatalogBundles.contains(entry.bundleIdentifier) { continue }
-                matches.append(SearchResult(
-                    title: entry.name,
-                    subtitle: "Library · \(entry.bundleIdentifier) · \(entry.versionString)",
-                    destination: .library(bundleIdentifier: entry.bundleIdentifier),
-                    sourceID: originURL(entry.origin),
-                    sortDate: entry.importedAt,
-                    relevance: relevanceScore(
-                        title: entry.name, searchable: entry.bundleIdentifier, term: term),
-                    subtitleKey: "Library · %@ · %@",
-                    subtitleArguments: [entry.bundleIdentifier, entry.versionString]))
+                matches.append(
+                    SearchResult(
+                        title: entry.name,
+                        subtitle: "Library · \(entry.bundleIdentifier) · \(entry.versionString)",
+                        destination: .library(bundleIdentifier: entry.bundleIdentifier),
+                        sourceID: originURL(entry.origin),
+                        sortDate: entry.importedAt,
+                        relevance: relevanceScore(
+                            title: entry.name, searchable: entry.bundleIdentifier, term: term),
+                        subtitleKey: "Library · %@ · %@",
+                        subtitleArguments: [entry.bundleIdentifier, entry.versionString]))
             }
         }
 
         if !term.isEmpty && (scope == .sources || scope == .all) {
             let query = SourcesScopeQuery(term)
-            for source in sources where query.matches(
+            for source in sources
+            where query.matches(
                 sourceName: source.displayName, feedURL: source.feedURL)
             {
-                matches.append(SearchResult(
-                    title: source.displayName,
-                    subtitle: source.lastError == nil ? "Source" : "Source · refresh issue",
-                    destination: .source(source.feedURL),
-                    sourceID: source.feedURL,
-                    sortDate: source.lastChecked,
-                    relevance: relevanceScore(
+                matches.append(
+                    SearchResult(
                         title: source.displayName,
-                        searchable: [source.feedURL.host, source.feedURL.path]
-                            .compactMap { $0 }.joined(separator: " "),
-                        term: term),
-                    subtitleKey: source.lastError == nil ? "Source" : "Source · refresh issue"))
+                        subtitle: source.lastError == nil ? "Source" : "Source · refresh issue",
+                        destination: .source(source.feedURL),
+                        sourceID: source.feedURL,
+                        sortDate: source.lastChecked,
+                        relevance: relevanceScore(
+                            title: source.displayName,
+                            searchable: [source.feedURL.host, source.feedURL.path]
+                                .compactMap { $0 }.joined(separator: " "),
+                            term: term),
+                        subtitleKey: source.lastError == nil ? "Source" : "Source · refresh issue"))
             }
         }
 
         if !term.isEmpty && (scope == .certificates || scope == .all) {
             let query = CertificatesScopeQuery(term)
             for name in certificateNames where query.matches(commonName: name) {
-                matches.append(SearchResult(
-                    title: name,
-                    subtitle: "Signing identity",
-                    destination: .certificate(name),
-                    relevance: relevanceScore(title: name, searchable: name, term: term),
-                    subtitleKey: "Signing identity"))
+                matches.append(
+                    SearchResult(
+                        title: name,
+                        subtitle: "Signing identity",
+                        destination: .certificate(name),
+                        relevance: relevanceScore(title: name, searchable: name, term: term),
+                        subtitleKey: "Signing identity"))
             }
         }
 
         if !term.isEmpty && (scope == .activity || scope == .all) {
-            for activity in activityRecords where
+            for activity in activityRecords
+            where
                 activity.title.localizedCaseInsensitiveContains(term)
-                    || activity.searchableText.localizedCaseInsensitiveContains(term)
-                    || activity.status.localizedCaseInsensitiveContains(term)
+                || activity.searchableText.localizedCaseInsensitiveContains(term)
+                || activity.status.localizedCaseInsensitiveContains(term)
             {
-                matches.append(SearchResult(
-                    title: activity.title,
-                    subtitle: activity.status,
-                    destination: .activity(activity.id),
-                    sortDate: activity.updatedAt,
-                    relevance: relevanceScore(
+                matches.append(
+                    SearchResult(
                         title: activity.title,
-                        searchable: "\(activity.searchableText) \(activity.status)",
-                        term: term),
-                    subtitleKey: activity.status))
+                        subtitle: activity.status,
+                        destination: .activity(activity.id),
+                        sortDate: activity.updatedAt,
+                        relevance: relevanceScore(
+                            title: activity.title,
+                            searchable: "\(activity.searchableText) \(activity.status)",
+                            term: term),
+                        subtitleKey: activity.status))
             }
         }
 

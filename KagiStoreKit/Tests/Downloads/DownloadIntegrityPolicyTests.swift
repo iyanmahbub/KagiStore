@@ -57,29 +57,33 @@ final class DownloadIntegrityPolicyTests: XCTestCase {
 
     func testDigestIsNormalisedToLowercase() {
         let upper = String(repeating: "A", count: 64)
-        guard case .admitted(let checksum) = DownloadIntegrityPolicy.standard.verdict(
-            for: request(checksum: upper))
+        guard
+            case .admitted(let checksum) = DownloadIntegrityPolicy.standard.verdict(
+                for: request(checksum: upper))
         else { return XCTFail("an upper-case digest is still a digest") }
         XCTAssertEqual(checksum, String(repeating: "a", count: 64))
     }
 
     func testWrongLengthIsRefusedEvenForAPlainDownload() {
-        guard case .refused(.digestMalformed) = DownloadIntegrityPolicy.standard.verdict(
-            for: request(checksum: String(repeating: "a", count: 40)))
+        guard
+            case .refused(.digestMalformed) = DownloadIntegrityPolicy.standard.verdict(
+                for: request(checksum: String(repeating: "a", count: 40)))
         else { return XCTFail("a 40-character digest cannot match a SHA-256") }
     }
 
     func testNonHexadecimalIsRefused() {
         let notHex = String(repeating: "z", count: 64)
-        guard case .refused(.digestMalformed) = DownloadIntegrityPolicy.standard.verdict(
-            for: request(checksum: notHex))
+        guard
+            case .refused(.digestMalformed) = DownloadIntegrityPolicy.standard.verdict(
+                for: request(checksum: notHex))
         else { return XCTFail("letters outside a–f are not a SHA-256") }
     }
 
     func testSurroundingWhitespaceIsToleratedForAValidDigest() {
         let padded = " " + String(repeating: "b", count: 64) + "\n"
-        guard case .admitted(let checksum) = DownloadIntegrityPolicy.standard.verdict(
-            for: request(checksum: padded))
+        guard
+            case .admitted(let checksum) = DownloadIntegrityPolicy.standard.verdict(
+                for: request(checksum: padded))
         else { return XCTFail("padded but valid") }
         XCTAssertEqual(checksum, String(repeating: "b", count: 64))
     }

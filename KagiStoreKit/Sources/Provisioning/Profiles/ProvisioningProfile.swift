@@ -119,11 +119,13 @@ public struct ProvisioningProfile: Sendable {
         public var errorDescription: String? {
             switch self {
             case .notAProfile(let reason):
-                return "The selected file is not a readable provisioning profile: \(reason). Choose a .mobileprovision file issued by Apple."
+                return
+                    "The selected file is not a readable provisioning profile: \(reason). Choose a .mobileprovision file issued by Apple."
             case .missingField(let field):
                 return "The provisioning profile is missing required field \(field). Re-download the profile from the developer account."
             case .invalidSignature:
-                return "The provisioning profile CMS signature or trusted Apple certificate chain is invalid. It cannot authorize signing; obtain a verified profile from Apple."
+                return
+                    "The provisioning profile CMS signature or trusted Apple certificate chain is invalid. It cannot authorize signing; obtain a verified profile from Apple."
             case .tooLarge:
                 return "The provisioning profile exceeds the \(ProvisioningProfile.maximumImportSize)-byte import limit."
             }
@@ -152,7 +154,8 @@ public struct ProvisioningProfile: Sendable {
     /// `applicationSeed`; it always means App ID prefix, never signing team.
     public var applicationIdentifierPrefix: String? {
         guard let identifier = applicationIdentifier else { return nil }
-        let candidates = applicationIdentifierPrefixes.isEmpty
+        let candidates =
+            applicationIdentifierPrefixes.isEmpty
             ? [String(identifier.prefix { $0 != "." })]
             : applicationIdentifierPrefixes
         return candidates.first { identifier.hasPrefix($0 + ".") }
@@ -263,8 +266,9 @@ public struct ProvisioningProfile: Sendable {
         guard let entitlements = root["Entitlements"] as? [String: Any] else {
             throw ProfileError.missingField("Entitlements")
         }
-        guard let applicationIdentifier =
-            (entitlements["application-identifier"] as? String)
+        guard
+            let applicationIdentifier =
+                (entitlements["application-identifier"] as? String)
                 ?? (entitlements["com.apple.application-identifier"] as? String)
         else {
             throw ProfileError.missingField("Entitlements.application-identifier")

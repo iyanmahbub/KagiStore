@@ -8,9 +8,9 @@
 import CoreFoundation
 import Foundation
 #if canImport(Darwin)
-import Darwin
+    import Darwin
 #elseif canImport(Glibc)
-import Glibc
+    import Glibc
 #endif
 
 /// Negotiated network parameters returned by the CDTunnel reliable-stream handshake.
@@ -21,8 +21,10 @@ public struct RemotePairingCDTunnelInfo: Equatable, Sendable {
     public let serverAddress: String
     public let serverRSDPort: UInt16
 
-    public init(clientAddress: String, clientNetmask: String, clientMTU: Int,
-                serverAddress: String, serverRSDPort: UInt16) {
+    public init(
+        clientAddress: String, clientNetmask: String, clientMTU: Int,
+        serverAddress: String, serverRSDPort: UInt16
+    ) {
         self.clientAddress = clientAddress
         self.clientNetmask = clientNetmask
         self.clientMTU = clientMTU
@@ -207,157 +209,159 @@ public struct RemotePairingCDTunnelFrameDecoder: Sendable {
 }
 
 #if canImport(Network) && canImport(Security)
-/// Performs the CDTunnel handshake over an already authenticated TLS-PSK stream.
-/// The caller must retain this object until completion and own subsequent packet I/O.
-public final class RemotePairingCDTunnelHandshakeClient: @unchecked Sendable {
-    public enum HandshakeError: Error, Equatable, Sendable {
-        case invalidTimeout
-        case alreadyStarted
-        case timedOut
-        case cancelled
-        case streamClosed
-    }
-
-    public typealias Completion = @Sendable (Result<RemotePairingCDTunnelInfo, Error>) -> Void
-
-    private let lock = NSLock()
-    private let tunnel: any RemotePairingPSKTunnel
-    private var decoder = RemotePairingCDTunnelFrameDecoder()
-    private var completion: Completion?
-    private var timeoutWorkItem: DispatchWorkItem?
-    private var started = false
-    private var finished = false
-    private var storedTrailingBytes = Data()
-
-    public init(tunnel: any RemotePairingPSKTunnel) {
-        self.tunnel = tunnel
-    }
-
-    /// Bytes received after the handshake response, retained for the next stream layer.
-    public var trailingBytes: Data {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedTrailingBytes
-    }
-
-    public func start(
-        mtu: Int = RemotePairingCDTunnelCodec.defaultMTU,
-        timeout: TimeInterval = 10,
-        completion: @escaping Completion
-    ) {
-        guard timeout.isFinite, timeout > 0, timeout <= 30 else {
-            completion(.failure(HandshakeError.invalidTimeout))
-            return
-        }
-        let request: Data
-        do {
-            request = try RemotePairingCDTunnelCodec.makeClientHandshakeRequest(mtu: mtu)
-        } catch {
-            completion(.failure(error))
-            return
+    /// Performs the CDTunnel handshake over an already authenticated TLS-PSK stream.
+    /// The caller must retain this object until completion and own subsequent packet I/O.
+    public final class RemotePairingCDTunnelHandshakeClient: @unchecked Sendable {
+        public enum HandshakeError: Error, Equatable, Sendable {
+            case invalidTimeout
+            case alreadyStarted
+            case timedOut
+            case cancelled
+            case streamClosed
         }
 
-        lock.lock()
-        guard !started else {
-            lock.unlock()
-            completion(.failure(HandshakeError.alreadyStarted))
-            return
-        }
-        started = true
-        self.completion = completion
-        let work = DispatchWorkItem { [weak self] in
-            self?.finish(.failure(HandshakeError.timedOut), closeTunnel: true)
-        }
-        timeoutWorkItem = work
-        lock.unlock()
+        public typealias Completion = @Sendable (Result<RemotePairingCDTunnelInfo, Error>) -> Void
 
-        DispatchQueue.global(qos: .userInitiated).asyncAfter(
-            deadline: .now() + timeout, execute: work
-        )
-        tunnel.send(request) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success:
-                self.receiveNext()
-            case .failure(let error):
-                self.finish(.failure(error), closeTunnel: true)
+        private let lock = NSLock()
+        private let tunnel: any RemotePairingPSKTunnel
+        private var decoder = RemotePairingCDTunnelFrameDecoder()
+        private var completion: Completion?
+        private var timeoutWorkItem: DispatchWorkItem?
+        private var started = false
+        private var finished = false
+        private var storedTrailingBytes = Data()
+
+        public init(tunnel: any RemotePairingPSKTunnel) {
+            self.tunnel = tunnel
+        }
+
+        /// Bytes received after the handshake response, retained for the next stream layer.
+        public var trailingBytes: Data {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedTrailingBytes
+        }
+
+        public func start(
+            mtu: Int = RemotePairingCDTunnelCodec.defaultMTU,
+            timeout: TimeInterval = 10,
+            completion: @escaping Completion
+        ) {
+            guard timeout.isFinite, timeout > 0, timeout <= 30 else {
+                completion(.failure(HandshakeError.invalidTimeout))
+                return
             }
-        }
-    }
+            let request: Data
+            do {
+                request = try RemotePairingCDTunnelCodec.makeClientHandshakeRequest(mtu: mtu)
+            } catch {
+                completion(.failure(error))
+                return
+            }
 
-    public func cancel() {
-        finish(.failure(HandshakeError.cancelled), closeTunnel: true)
-    }
-
-    private func receiveNext() {
-        lock.lock()
-        guard !finished else {
+            lock.lock()
+            guard !started else {
+                lock.unlock()
+                completion(.failure(HandshakeError.alreadyStarted))
+                return
+            }
+            started = true
+            self.completion = completion
+            let work = DispatchWorkItem { [weak self] in
+                self?.finish(.failure(HandshakeError.timedOut), closeTunnel: true)
+            }
+            timeoutWorkItem = work
             lock.unlock()
-            return
-        }
-        lock.unlock()
 
-        tunnel.receive(maximumLength: RemotePairingCDTunnelCodec.maximumBodyByteCount
-            + RemotePairingCDTunnelCodec.headerByteCount) { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .failure(let error):
-                self.finish(.failure(error), closeTunnel: true)
-            case .success(let data):
-                guard !data.isEmpty else {
-                    self.finish(.failure(HandshakeError.streamClosed), closeTunnel: true)
-                    return
-                }
-                self.lock.lock()
-                guard !self.finished else {
-                    self.lock.unlock()
-                    return
-                }
-                let decoded: Result<RemotePairingCDTunnelInfo?, Error>
-                do {
-                    try self.decoder.append(data)
-                    if let body = try self.decoder.nextBody() {
-                        let info = try RemotePairingCDTunnelCodec.decodeHandshakeResponse(body)
-                        self.storedTrailingBytes = self.decoder.remainingBytes
-                        decoded = .success(info)
-                    } else {
-                        decoded = .success(nil)
-                    }
-                } catch {
-                    decoded = .failure(error)
-                }
-                self.lock.unlock()
-
-                switch decoded {
-                case .success(.some(let info)):
-                    self.finish(.success(info), closeTunnel: false)
-                case .success(.none):
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(
+                deadline: .now() + timeout, execute: work
+            )
+            tunnel.send(request) { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .success:
                     self.receiveNext()
                 case .failure(let error):
                     self.finish(.failure(error), closeTunnel: true)
                 }
             }
         }
-    }
 
-    private func finish(
-        _ result: Result<RemotePairingCDTunnelInfo, Error>,
-        closeTunnel: Bool
-    ) {
-        lock.lock()
-        guard !finished else {
-            lock.unlock()
-            return
+        public func cancel() {
+            finish(.failure(HandshakeError.cancelled), closeTunnel: true)
         }
-        finished = true
-        let callback = completion
-        completion = nil
-        timeoutWorkItem?.cancel()
-        timeoutWorkItem = nil
-        lock.unlock()
 
-        if closeTunnel { tunnel.cancel() }
-        callback?(result)
+        private func receiveNext() {
+            lock.lock()
+            guard !finished else {
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+
+            tunnel.receive(
+                maximumLength: RemotePairingCDTunnelCodec.maximumBodyByteCount
+                    + RemotePairingCDTunnelCodec.headerByteCount
+            ) { [weak self] result in
+                guard let self else { return }
+                switch result {
+                case .failure(let error):
+                    self.finish(.failure(error), closeTunnel: true)
+                case .success(let data):
+                    guard !data.isEmpty else {
+                        self.finish(.failure(HandshakeError.streamClosed), closeTunnel: true)
+                        return
+                    }
+                    self.lock.lock()
+                    guard !self.finished else {
+                        self.lock.unlock()
+                        return
+                    }
+                    let decoded: Result<RemotePairingCDTunnelInfo?, Error>
+                    do {
+                        try self.decoder.append(data)
+                        if let body = try self.decoder.nextBody() {
+                            let info = try RemotePairingCDTunnelCodec.decodeHandshakeResponse(body)
+                            self.storedTrailingBytes = self.decoder.remainingBytes
+                            decoded = .success(info)
+                        } else {
+                            decoded = .success(nil)
+                        }
+                    } catch {
+                        decoded = .failure(error)
+                    }
+                    self.lock.unlock()
+
+                    switch decoded {
+                    case .success(.some(let info)):
+                        self.finish(.success(info), closeTunnel: false)
+                    case .success(.none):
+                        self.receiveNext()
+                    case .failure(let error):
+                        self.finish(.failure(error), closeTunnel: true)
+                    }
+                }
+            }
+        }
+
+        private func finish(
+            _ result: Result<RemotePairingCDTunnelInfo, Error>,
+            closeTunnel: Bool
+        ) {
+            lock.lock()
+            guard !finished else {
+                lock.unlock()
+                return
+            }
+            finished = true
+            let callback = completion
+            completion = nil
+            timeoutWorkItem?.cancel()
+            timeoutWorkItem = nil
+            lock.unlock()
+
+            if closeTunnel { tunnel.cancel() }
+            callback?(result)
+        }
     }
-}
 #endif

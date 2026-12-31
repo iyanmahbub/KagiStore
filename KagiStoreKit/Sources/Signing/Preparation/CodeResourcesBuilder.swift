@@ -93,10 +93,11 @@ enum CodeResourcesBuilder {
         guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
             throw BuildError.unreadableBundle(bundleDirectory)
         }
-        guard let enumerator = manager.enumerator(
-            at: bundleURL,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
-            options: [])
+        guard
+            let enumerator = manager.enumerator(
+                at: bundleURL,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey],
+                options: [])
         else { throw BuildError.unreadableBundle(bundleDirectory) }
 
         var entries: [(path: String, url: URL)] = []
@@ -177,12 +178,13 @@ enum CodeResourcesBuilder {
             files2[entry.path] = .dictionary(record)
         }
 
-        let manifest = serialize(.dictionary([
-            "files": .dictionary(files),
-            "files2": .dictionary(files2),
-            "rules": rules,
-            "rules2": rules2,
-        ]))
+        let manifest = serialize(
+            .dictionary([
+                "files": .dictionary(files),
+                "files2": .dictionary(files2),
+                "rules": rules,
+                "rules2": rules2,
+            ]))
         guard manifest.count <= limits.maximumManifestBytes else {
             throw BuildError.resourceLimitExceeded("CodeResources manifest bytes")
         }

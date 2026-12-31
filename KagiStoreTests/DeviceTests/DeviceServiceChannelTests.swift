@@ -161,8 +161,11 @@ final class DeviceServiceChannelTests: XCTestCase {
     }
 
     func testAnUnauthorisedRequestNeverReachesTheChannel() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(
-            payload: .installed(bundleIdentifier: "app.kagistore.demo")))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .installed(bundleIdentifier: "app.kagistore.demo")))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization(capabilities: .listInstalledApps))
         do {
@@ -180,8 +183,11 @@ final class DeviceServiceChannelTests: XCTestCase {
     // MARK: - Successful calls
 
     func testAnInstallReportsOnlyTheCapabilityItDemonstrated() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(
-            payload: .installed(bundleIdentifier: "app.kagistore.demo"), deviceMessage: "OK"))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .installed(bundleIdentifier: "app.kagistore.demo"), deviceMessage: "OK"))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization(),
             now: { Date(timeIntervalSince1970: 1_800_000_500) })
@@ -199,24 +205,33 @@ final class DeviceServiceChannelTests: XCTestCase {
     }
 
     func testAListIsPassedThroughWithItsContents() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(payload: .applications([
-            DeviceApplication(bundleIdentifier: "app.one", version: "1.0", name: "One"),
-            DeviceApplication(bundleIdentifier: "app.two")
-        ])))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .applications([
+                        DeviceApplication(bundleIdentifier: "app.one", version: "1.0", name: "One"),
+                        DeviceApplication(bundleIdentifier: "app.two"),
+                    ])))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization())
         let attempt = try await coordinator.perform(
             DeviceServiceRequest(service: .installationProxy, operation: .listApplications))
-        XCTAssertEqual(attempt.outcome, .applications([
-            DeviceApplication(bundleIdentifier: "app.one", version: "1.0", name: "One"),
-            DeviceApplication(bundleIdentifier: "app.two")
-        ]))
+        XCTAssertEqual(
+            attempt.outcome,
+            .applications([
+                DeviceApplication(bundleIdentifier: "app.one", version: "1.0", name: "One"),
+                DeviceApplication(bundleIdentifier: "app.two"),
+            ]))
         XCTAssertTrue(attempt.observedCapabilities.isUnobserved)
     }
 
     func testAProfileInstallRecordsOnlyTheProfileCapability() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(
-            payload: .profileInstalled(profileIdentifier: "PROFILE-UUID")))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .profileInstalled(profileIdentifier: "PROFILE-UUID")))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization())
         let attempt = try await coordinator.perform(
@@ -229,8 +244,11 @@ final class DeviceServiceChannelTests: XCTestCase {
     // MARK: - Refusals
 
     func testAnInstallThatNamesAnotherBundleIsMalformed() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(
-            payload: .installed(bundleIdentifier: "app.somebody.else")))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .installed(bundleIdentifier: "app.somebody.else")))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization())
         do {
@@ -258,9 +276,13 @@ final class DeviceServiceChannelTests: XCTestCase {
     }
 
     func testAListEntryWithoutAnIdentifierIsMalformed() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(payload: .applications([
-            DeviceApplication(bundleIdentifier: "  ")
-        ])))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .applications([
+                        DeviceApplication(bundleIdentifier: "  ")
+                    ])))
+        ])
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization())
         do {
@@ -329,8 +351,11 @@ final class DeviceServiceChannelTests: XCTestCase {
     // MARK: - Registry integration
 
     func testASuccessfulAttemptRecordsOnlyWhatItObserved() async throws {
-        let channel = ScriptedDeviceChannel([.respond(DeviceServiceResponse(
-            payload: .installed(bundleIdentifier: "app.kagistore.demo")))])
+        let channel = ScriptedDeviceChannel([
+            .respond(
+                DeviceServiceResponse(
+                    payload: .installed(bundleIdentifier: "app.kagistore.demo")))
+        ])
         let target = device()
         let coordinator = DeviceServiceCoordinator(
             channel: channel, authorization: try authorization(device: target),

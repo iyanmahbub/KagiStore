@@ -50,10 +50,12 @@ struct SignerHandoffSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text("Have a signing app already? Import a package, hand it over, and bring the "
-                     + "signed file back. KagiStore measures both files itself.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Have a signing app already? Import a package, hand it over, and bring the "
+                        + "signed file back. KagiStore measures both files itself."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 Button {
                     isChoosingPackage = true
                 } label: {
@@ -66,8 +68,9 @@ struct SignerHandoffSection: View {
         } header: {
             Text("Hand off to your signer")
         } footer: {
-            Text("KagiStore does not detect signing apps and does not open their URL schemes. iOS "
-                 + "decides whether a package installs; KagiStore never reports a package as installed.")
+            Text(
+                "KagiStore does not detect signing apps and does not open their URL schemes. iOS "
+                    + "decides whether a package installs; KagiStore never reports a package as installed.")
         }
         .fileImporter(
             isPresented: $isChoosingPackage,
@@ -139,8 +142,9 @@ struct SignerHandoffSection: View {
             Button {
                 isChoosingReturned = true
             } label: {
-                Label(SignerHandoffMethod.documentPickerReturn.title,
-                      systemImage: "tray.and.arrow.down")
+                Label(
+                    SignerHandoffMethod.documentPickerReturn.title,
+                    systemImage: "tray.and.arrow.down")
             }
             Button("Cancel handoff", role: .destructive) { handoff.cancel() }
         case .readyForHandoff:
@@ -149,10 +153,12 @@ struct SignerHandoffSection: View {
             } label: {
                 Label("Mark handed to iOS", systemImage: "checkmark.circle")
             }
-            Text("Install the package from the signer, or from the returned file, then check your "
-                 + "Home Screen. KagiStore cannot confirm the result.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "Install the package from the signer, or from the returned file, then check your "
+                    + "Home Screen. KagiStore cannot confirm the result."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
             Button("Cancel handoff", role: .destructive) { handoff.cancel() }
         case .imported, .inspected, .signedReturned, .handoffCompleted, .outcomeUnknown,
             .cancelled:
@@ -161,8 +167,10 @@ struct SignerHandoffSection: View {
     }
 
     private var handoffStages: [SignerHandoffStage] {
-        [.imported, .inspected, .awaitingSigner, .sentToSigner, .signedReturned,
-         .readyForHandoff, .handoffCompleted, .outcomeUnknown]
+        [
+            .imported, .inspected, .awaitingSigner, .sentToSigner, .signedReturned,
+            .readyForHandoff, .handoffCompleted, .outcomeUnknown,
+        ]
     }
 
     private func symbol(for stage: SignerHandoffStage, current: SignerHandoffStage) -> String {

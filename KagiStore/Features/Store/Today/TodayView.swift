@@ -64,7 +64,7 @@ struct TodayView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
         .sheet(item: $selectedShelf) { destination in
             StoreShelfView(destination: destination) { selectedShelf = nil }
@@ -143,12 +143,14 @@ struct TodayView: View {
         .scrollDismissesKeyboard(.immediately)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(
-            top: Theme.Spacing.xSmall,
-            leading: Theme.Layout.horizontalScreenInset,
-            bottom: Theme.Spacing.xSmall,
-            trailing: Theme.Layout.horizontalScreenInset
-        ))
+        .listRowInsets(
+            EdgeInsets(
+                top: Theme.Spacing.xSmall,
+                leading: Theme.Layout.horizontalScreenInset,
+                bottom: Theme.Spacing.xSmall,
+                trailing: Theme.Layout.horizontalScreenInset
+            )
+        )
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)
@@ -227,12 +229,16 @@ struct TodayView: View {
     }
 
     private func shelfLabel(_ title: String, icon: String) -> some View {
-        Label { Text(LocalizedStringKey(title)) } icon: { Image(systemName: icon) }
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, Theme.Spacing.medium)
-            .padding(.vertical, Theme.Spacing.xSmall)
-            .background(Theme.cardBackground, in: Capsule())
-            .foregroundStyle(Theme.accent)
+        Label {
+            Text(LocalizedStringKey(title))
+        } icon: {
+            Image(systemName: icon)
+        }
+        .font(.subheadline.weight(.medium))
+        .padding(.horizontal, Theme.Spacing.medium)
+        .padding(.vertical, Theme.Spacing.xSmall)
+        .background(Theme.cardBackground, in: Capsule())
+        .foregroundStyle(Theme.accent)
     }
 
     private func shelfRoute(_ title: String, icon: String, route: AppRoute) -> some View {
@@ -331,7 +337,9 @@ struct TodayView: View {
                 .font(.caption)
                 .foregroundStyle(Theme.secondary)
             ForEach(noteworthyEntries.prefix(3), id: \.app.bundleIdentifier) { entry in
-                Button { selectedApp = entry.app } label: {
+                Button {
+                    selectedApp = entry.app
+                } label: {
                     StoreEditorialUpdateRow(entry: entry)
                 }
                 .buttonStyle(.plain)
@@ -344,7 +352,9 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
             ForEach(recentEntries, id: \.app.bundleIdentifier) { entry in
-                Button { selectedApp = entry.app } label: {
+                Button {
+                    selectedApp = entry.app
+                } label: {
                     StoreAppRow(entry: entry)
                 }
                 .buttonStyle(.plain)

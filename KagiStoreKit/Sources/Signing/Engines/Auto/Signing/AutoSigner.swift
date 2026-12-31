@@ -28,9 +28,11 @@ public struct AutoSigner: CodeSigner {
         // A composite backend may report a more concrete inner executor.
         // Preserve that provenance instead of overwriting it with the outer
         // Auto candidate selected by the router.
-        let executedBackendID = execution.result.executedBackendID
+        let executedBackendID =
+            execution.result.executedBackendID
             ?? execution.backend.rawValue
-        let executedBackendName = execution.result.executedBackendName
+        let executedBackendName =
+            execution.result.executedBackendName
             ?? execution.backend.displayName
         return execution.result.withMetadata(
             displayName: nil,
@@ -72,15 +74,18 @@ public struct AutoSigner: CodeSigner {
                 return (result, backend)
             } catch {
                 if Task.isCancelled || error is CancellationError
-                    || (error as? StoreError) == .cancelled {
+                    || (error as? StoreError) == .cancelled
+                {
                     throw CancellationError()
                 }
 
                 if let preflight = error as? SigningRunFailure,
-                    preflight.executedBackend == nil {
-                    failures.append(contentsOf: preflight.failures.map {
-                        "\(backend.displayName): \($0)"
-                    })
+                    preflight.executedBackend == nil
+                {
+                    failures.append(
+                        contentsOf: preflight.failures.map {
+                            "\(backend.displayName): \($0)"
+                        })
                     continue
                 }
 

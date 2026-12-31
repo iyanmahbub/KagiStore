@@ -42,7 +42,9 @@ struct WebManagerView: View {
                 } header: {
                     Text("Connection")
                 } footer: {
-                    Text("The server shares only KagiStore's app-owned workspace. It does not expose other app containers or the iPhone file system.")
+                    Text(
+                        "The server shares only KagiStore's app-owned workspace. It does not expose other app containers or the iPhone file system."
+                    )
                 }
 
                 Section {
@@ -51,8 +53,10 @@ struct WebManagerView: View {
                             .foregroundStyle(.green)
                         LabeledContent("Address", value: "http://<iPhone-IP>:\(runtime.policy.port)")
                             .font(.system(.body, design: .monospaced))
-                        Text("Find the iPhone's IP address in Settings → Wi-Fi → the connected network's info button → IP Address. On the same trusted Wi-Fi network, open the address above on your computer and sign in with username kagi and the password above.")
-                            .font(.footnote)
+                        Text(
+                            "Find the iPhone's IP address in Settings → Wi-Fi → the connected network's info button → IP Address. On the same trusted Wi-Fi network, open the address above on your computer and sign in with username kagi and the password above."
+                        )
+                        .font(.footnote)
                         Button("Stop Web Manager", role: .destructive) {
                             showStopConfirmation = true
                         }
@@ -76,10 +80,14 @@ struct WebManagerView: View {
                 Section {
                     Label("HTTP is not encrypted", systemImage: "exclamationmark.shield")
                         .foregroundStyle(.orange)
-                    Text("Use this only on a trusted private network. The password and transferred files travel over HTTP without transport encryption. Stop the server immediately after the transfer. Do not use public Wi-Fi.")
-                        .font(.footnote)
-                    Text("The server requires a password for file reads, uploads, deletes and WebDAV operations. The unauthenticated page itself exposes no workspace contents.")
-                        .font(.footnote)
+                    Text(
+                        "Use this only on a trusted private network. The password and transferred files travel over HTTP without transport encryption. Stop the server immediately after the transfer. Do not use public Wi-Fi."
+                    )
+                    .font(.footnote)
+                    Text(
+                        "The server requires a password for file reads, uploads, deletes and WebDAV operations. The unauthenticated page itself exposes no workspace contents."
+                    )
+                    .font(.footnote)
                 } header: {
                     Text("Security")
                 }

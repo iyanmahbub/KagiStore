@@ -118,8 +118,9 @@ struct InstallTargetSection: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Label(
                     InstallTargetSelector.name(for: option.channel),
-                    systemImage: icon(for: option.channel))
-                    .font(.subheadline.weight(.medium))
+                    systemImage: icon(for: option.channel)
+                )
+                .font(.subheadline.weight(.medium))
                 Spacer(minLength: 8)
                 Text(option.isAvailable ? "Available" : "Unavailable")
                     .font(.caption.weight(.semibold))

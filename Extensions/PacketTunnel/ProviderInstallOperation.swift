@@ -64,7 +64,8 @@ actor ProviderInstallOperation {
             }
             operationID = entry.operationID
             deviceUDID = entry.deviceUDID
-            state = ["installing", "cancelling"].contains(entry.state)
+            state =
+                ["installing", "cancelling"].contains(entry.state)
                 ? "interrupted" : entry.state
             progressFraction = entry.progressFraction
             progressStage = entry.progressStage
@@ -74,7 +75,8 @@ actor ProviderInstallOperation {
             if state == "interrupted" {
                 var interrupted = entry
                 interrupted.state = "interrupted"
-                interrupted.message = "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
+                interrupted.message =
+                    "The provider stopped before a terminal installation result was recorded. Verify the app on the device before retrying."
                 self.message = interrupted.message
                 try journal.save(interrupted)
             }
@@ -124,19 +126,20 @@ actor ProviderInstallOperation {
                 let installResult = try await session.installPackage(
                     at: packageURL,
                     progress: { update in
-                    guard let value = update.percentComplete,
-                        value.isFinite, (0...100).contains(value)
-                    else { return }
-                    let stage = update.stage ?? "Installing"
-                    let rawFraction = value / 100
-                    let overallFraction = stage == "Uploading package"
-                        ? rawFraction * 0.35
-                        : 0.35 + rawFraction * 0.65
-                    Task {
-                        await self?.update(
-                            id: id, stage: stage, fraction: overallFraction)
-                    }
-                },
+                        guard let value = update.percentComplete,
+                            value.isFinite, (0...100).contains(value)
+                        else { return }
+                        let stage = update.stage ?? "Installing"
+                        let rawFraction = value / 100
+                        let overallFraction =
+                            stage == "Uploading package"
+                            ? rawFraction * 0.35
+                            : 0.35 + rawFraction * 0.65
+                        Task {
+                            await self?.update(
+                                id: id, stage: stage, fraction: overallFraction)
+                        }
+                    },
                     stagingPath: { path in
                         await self?.recordStagingPath(id: id, path: path)
                     })
@@ -155,7 +158,9 @@ actor ProviderInstallOperation {
                 await self?.finish(
                     id: id,
                     state: "interrupted",
-                    message: "Cancellation was requested, but device-side completion was not confirmed. Verify the app on the device before retrying.")
+                    message:
+                        "Cancellation was requested, but device-side completion was not confirmed. Verify the app on the device before retrying."
+                )
             } catch let error as RemoteServiceDiscoveryInstallationProxyClient.InstallError {
                 try? FileManager.default.removeItem(at: packageURL)
                 if case .outcomeUnknown(let detail) = error {
@@ -239,12 +244,14 @@ actor ProviderInstallOperation {
         else { throw OperationError.recoveryJournalUnavailable }
 
         state = "abandoned"
-        message = "The user confirmed that no installation is still running. The final install outcome remains unknown; verify the app on the device."
+        message =
+            "The user confirmed that no installation is still running. The final install outcome remains unknown; verify the app on the device."
         persist(state: state, message: message)
         guard journalIsValid else { throw OperationError.recoveryJournalUnavailable }
 
         if !(await cleanupInterruptedStaging(using: session)) {
-            message = "The install outcome remains unknown. Remote staging cleanup is pending and will be retried on the next authenticated session."
+            message =
+                "The install outcome remains unknown. Remote staging cleanup is pending and will be retried on the next authenticated session."
             persist(state: state, message: message)
         }
         return snapshot(for: id)
@@ -322,7 +329,8 @@ actor ProviderInstallOperation {
                 updated.operationID == currentID
             else {
                 journalIsValid = false
-                self.message = self.message
+                self.message =
+                    self.message
                     ?? "The recovery journal no longer matches this device operation."
                 // If the remote staging path cannot be durably recorded, stop
                 // the active transfer. Continuing could leave an untracked IPA
@@ -338,7 +346,8 @@ actor ProviderInstallOperation {
             try journal.save(updated)
         } catch {
             journalIsValid = false
-            self.message = self.message
+            self.message =
+                self.message
                 ?? "The recovery journal could not be updated. This operation may require manual device verification."
             // Fail closed if persistence fails while the install task is
             // active; its cancellation path preserves remote staging.

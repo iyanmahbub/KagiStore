@@ -33,7 +33,7 @@ final class ConfigurationTests: XCTestCase {
         configuration.signingPresets = [preset]
         configuration.activeSigningPresetID = preset.id
         configuration.signingIdentityReferencesByBundleIdentifier = [
-            "org.example.app": String(repeating: "a", count: 64),
+            "org.example.app": String(repeating: "a", count: 64)
         ]
 
         try store.save(configuration)
@@ -76,7 +76,8 @@ final class ConfigurationTests: XCTestCase {
     }
 
     func testMalformedPerAppIdentityPinsAreDiscardedWithoutDroppingOtherSettings() throws {
-        let data = Data("""
+        let data = Data(
+            """
             {"appearance":"dark","signingIdentityReferencesByBundleIdentifier":{
               "org.example.valid":"\(String(repeating: "A", count: 64))",
               "not-a-bundle-id":"\(String(repeating: "b", count: 64))",

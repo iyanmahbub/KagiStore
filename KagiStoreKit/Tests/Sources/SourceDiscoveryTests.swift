@@ -109,11 +109,11 @@ final class SourceDiscoveryTests: XCTestCase {
 
     func testReleaseResolverPreservesPrereleaseChannelAndStableBuilds() throws {
         let payload = """
-        [
-          {"tag_name":"v2.0","prerelease":false,"assets":[{"name":"stable.ipa","browser_download_url":"https://cdn.example/stable.ipa"}]},
-          {"tag_name":"v2.1-beta","prerelease":true,"assets":[{"name":"beta.tipa","browser_download_url":"https://cdn.example/beta.tipa"}]}
-        ]
-        """
+            [
+              {"tag_name":"v2.0","prerelease":false,"assets":[{"name":"stable.ipa","browser_download_url":"https://cdn.example/stable.ipa"}]},
+              {"tag_name":"v2.1-beta","prerelease":true,"assets":[{"name":"beta.tipa","browser_download_url":"https://cdn.example/beta.tipa"}]}
+            ]
+            """
         let stable = try ReleaseFeedResolver.versions(fromReleases: Data(payload.utf8))
         let all = try ReleaseFeedResolver.versions(fromReleases: Data(payload.utf8), track: .all)
         XCTAssertEqual(stable.map(\.versionString), ["2.0"])

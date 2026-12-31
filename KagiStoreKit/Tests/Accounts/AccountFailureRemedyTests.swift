@@ -43,8 +43,9 @@ final class AccountFailureRemedyTests: XCTestCase {
                 return XCTFail("no guidance for \(sample)")
             }
             for forbidden in ["upload", "send your password", "email", "paste", "pastebin"] {
-                XCTAssertFalse(guidance.lowercased().contains(forbidden),
-                               "\(sample) suggested \(forbidden)")
+                XCTAssertFalse(
+                    guidance.lowercased().contains(forbidden),
+                    "\(sample) suggested \(forbidden)")
             }
         }
     }

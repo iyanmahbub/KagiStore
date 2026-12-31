@@ -34,7 +34,8 @@ public enum RemoteXPCHTTP2RequestEncoder {
         maximumFrameSize: Int = RemoteXPCHTTP2FrameCodec.defaultMaximumFrameSize
     ) throws -> [RemoteXPCHTTP2Frame] {
         guard streamIdentifier > 0, streamIdentifier <= 0x7fff_ffff,
-            streamIdentifier & 1 == 1 else {
+            streamIdentifier & 1 == 1
+        else {
             throw EncoderError.invalidStreamIdentifier
         }
         guard (1...RemoteXPCHTTP2FrameCodec.maximumAllowedFrameSize).contains(maximumFrameSize) else {
@@ -49,11 +50,12 @@ public enum RemoteXPCHTTP2RequestEncoder {
             let isLast = end == block.count
             var flags: UInt8 = isLast ? 0x4 : 0
             if frames.isEmpty && endStream { flags |= 0x1 }
-            frames.append(RemoteXPCHTTP2Frame(
-                type: frames.isEmpty ? 0x1 : 0x9,
-                flags: flags,
-                streamIdentifier: streamIdentifier,
-                payload: payload))
+            frames.append(
+                RemoteXPCHTTP2Frame(
+                    type: frames.isEmpty ? 0x1 : 0x9,
+                    flags: flags,
+                    streamIdentifier: streamIdentifier,
+                    payload: payload))
             offset = end
         } while offset < block.count
         return frames
@@ -81,15 +83,18 @@ public enum RemoteXPCHTTP2RequestEncoder {
             guard aggregate <= maximumHeaderBlockSize else {
                 throw EncoderError.headerBlockTooLarge
             }
-            let validName = name.first == ":"
+            let validName =
+                name.first == ":"
                 ? [":method", ":scheme", ":authority", ":path", ":protocol"].contains(name)
                 : name.utf8.allSatisfy(isValidNameByte)
             guard !name.isEmpty, name == name.lowercased(), validName else {
                 throw EncoderError.invalidHeaderName
             }
-            guard !value.unicodeScalars.contains(where: {
-                $0.value == 0 || $0.value == 10 || $0.value == 13
-            }) else {
+            guard
+                !value.unicodeScalars.contains(where: {
+                    $0.value == 0 || $0.value == 10 || $0.value == 13
+                })
+            else {
                 throw EncoderError.invalidHeaderValue
             }
 
@@ -241,6 +246,6 @@ public enum RemoteXPCHTTP2RequestEncoder {
         .init(name: "user-agent", value: ""),
         .init(name: "vary", value: ""),
         .init(name: "via", value: ""),
-        .init(name: "www-authenticate", value: "")
+        .init(name: "www-authenticate", value: ""),
     ]
 }

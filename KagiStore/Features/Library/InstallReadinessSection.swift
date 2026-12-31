@@ -107,16 +107,18 @@ struct InstallReadinessSection: View {
                     .font(.footnote)
                     .foregroundStyle(storageVerdict == .critical ? Theme.danger : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if storageVerdict != .sufficient, let shortfall = InstallReadiness.shortfall(
-                    freeBytes: freeBytes, packageBytes: report.packageBytes)
+                if storageVerdict != .sufficient,
+                    let shortfall = InstallReadiness.shortfall(
+                        freeBytes: freeBytes, packageBytes: report.packageBytes)
                 {
                     Button {
                         showingStorageDetail = true
                     } label: {
                         Label(
                             "Free up \(Self.format(shortfall))",
-                            systemImage: "externaldrive.badge.minus")
-                            .font(.footnote.weight(.semibold))
+                            systemImage: "externaldrive.badge.minus"
+                        )
+                        .font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.borderless)
                 }
@@ -157,9 +159,11 @@ struct InstallReadinessSection: View {
         case .sufficient:
             return "\(Self.format(freeBytes)) free; this install needs about \(Self.format(required))."
         case .warning:
-            return "\(Self.format(freeBytes)) free is below the \(Self.format(required)) this install may use. It can still fit, but signing may run out of room."
+            return
+                "\(Self.format(freeBytes)) free is below the \(Self.format(required)) this install may use. It can still fit, but signing may run out of room."
         case .critical:
-            return "Only \(Self.format(freeBytes)) free. An install of this package needs about \(Self.format(required)) and will very likely fail."
+            return
+                "Only \(Self.format(freeBytes)) free. An install of this package needs about \(Self.format(required)) and will very likely fail."
         }
     }
 
@@ -266,8 +270,9 @@ struct InstallReadinessSection: View {
                     } label: {
                         Label(
                             "Drop Extensions (Save \(slotPlan.extensionsSaved) App ID(s))",
-                            systemImage: "puzzlepiece.extension")
-                            .font(.footnote.weight(.semibold))
+                            systemImage: "puzzlepiece.extension"
+                        )
+                        .font(.footnote.weight(.semibold))
                     }
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("installGuard.dropExtensions")

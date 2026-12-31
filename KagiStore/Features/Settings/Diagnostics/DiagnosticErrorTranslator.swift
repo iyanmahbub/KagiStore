@@ -186,8 +186,9 @@ enum DiagnosticRedactor {
     /// `someone@example.com` → `s***@example.com`. Short local parts keep their
     /// first character only, so the domain is still readable for support.
     static func redactEmails(in text: String) -> String {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})"#)
+        guard
+            let regex = try? NSRegularExpression(
+                pattern: #"([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\.[A-Za-z]{2,})"#)
         else {
             return text
         }

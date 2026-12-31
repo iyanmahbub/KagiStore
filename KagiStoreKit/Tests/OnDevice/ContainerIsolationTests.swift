@@ -38,7 +38,8 @@ final class ContainerIsolationTests: XCTestCase {
     }
 
     func testNothingInTheDisclosureCallsAContainerInstalled() {
-        let text = ContainerIsolation.supportedMechanics.joined(separator: " ")
+        let text =
+            ContainerIsolation.supportedMechanics.joined(separator: " ")
             + ContainerIsolation.limitations.map(\.detail).joined(separator: " ")
             + ContainerIsolation.stateNotice
         XCTAssertFalse(text.lowercased().contains("is installed"))

@@ -61,8 +61,10 @@ final class FreeAccountEntitlementSanitizerTests: XCTestCase {
         ])
         let report = sanitizer.sanitize(
             request,
-            profileGrants: ["com.apple.developer.healthkit",
-                            "com.apple.developer.icloud-services"])
+            profileGrants: [
+                "com.apple.developer.healthkit",
+                "com.apple.developer.icloud-services",
+            ])
         XCTAssertTrue(report.isUnchanged)
         XCTAssertEqual(values(report).count, 2)
     }
@@ -74,11 +76,13 @@ final class FreeAccountEntitlementSanitizerTests: XCTestCase {
             "com.apple.developer.homekit": true,
         ])
         let report = sanitizer.sanitize(request)
-        XCTAssertEqual(report.removals.map(\.key), [
-            "beta-reports-active",
-            "com.apple.developer.homekit",
-            "com.apple.developer.siri",
-        ])
+        XCTAssertEqual(
+            report.removals.map(\.key),
+            [
+                "beta-reports-active",
+                "com.apple.developer.homekit",
+                "com.apple.developer.siri",
+            ])
         XCTAssertEqual(report.removals.last?.cause, .paidMembershipOnly)
         XCTAssertEqual(report.removals.first?.cause, .appStoreOnly)
         XCTAssertTrue(values(report).isEmpty)

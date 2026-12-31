@@ -43,8 +43,10 @@ final class SettingsStore: ObservableObject {
     ) {
         self.configuration = configuration
         self.configurationStore = configurationStore
-        self.signingPolicyStore = signingPolicyStore ?? SigningPolicyStore(
-            Self.policySnapshot(for: configuration))
+        self.signingPolicyStore =
+            signingPolicyStore
+            ?? SigningPolicyStore(
+                Self.policySnapshot(for: configuration))
         self.persistenceError = initialPersistenceError
         Self.currentConfiguration = configuration
         publishSigningPolicy(configuration)

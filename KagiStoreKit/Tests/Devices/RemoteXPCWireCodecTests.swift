@@ -27,7 +27,8 @@ final class RemoteXPCWireCodecTests: XCTestCase {
     func testHTTP2DecoderHandlesMultipleFramesInOneRead() throws {
         let first = RemoteXPCHTTP2Frame(type: 4, flags: 0, streamIdentifier: 0, payload: Data())
         let second = RemoteXPCHTTP2Frame(type: 0, flags: 1, streamIdentifier: 1, payload: Data([9]))
-        let bytes = try RemoteXPCHTTP2FrameCodec.encode(first)
+        let bytes =
+            try RemoteXPCHTTP2FrameCodec.encode(first)
             + RemoteXPCHTTP2FrameCodec.encode(second)
         var decoder = RemoteXPCHTTP2FrameCodec()
         try decoder.append(bytes)
@@ -45,8 +46,9 @@ final class RemoteXPCWireCodecTests: XCTestCase {
     }
 
     func testHTTP2DecoderRejectsOversizeFrame() throws {
-        let frame = RemoteXPCHTTP2Frame(type: 0, flags: 0, streamIdentifier: 1,
-                                        payload: Data(repeating: 0, count: 32))
+        let frame = RemoteXPCHTTP2Frame(
+            type: 0, flags: 0, streamIdentifier: 1,
+            payload: Data(repeating: 0, count: 32))
         var decoder = RemoteXPCHTTP2FrameCodec()
         try decoder.append(try RemoteXPCHTTP2FrameCodec.encode(frame))
         XCTAssertThrowsError(try decoder.nextFrame(maximumFrameSize: 16))
@@ -79,28 +81,27 @@ final class RemoteXPCWireCodecTests: XCTestCase {
     }
 }
 
+func testRemoteXPCDecoderAcceptsEmptyChannelControlWrapper() throws {
+    var bytes = Data()
+    appendLittleEndian(RemoteXPCMessageCodec.messageMagic, to: &bytes)
+    appendLittleEndian(UInt32(0x1), to: &bytes)
+    appendLittleEndian(UInt64(0), to: &bytes)
+    appendLittleEndian(UInt64(0), to: &bytes)
 
-    func testRemoteXPCDecoderAcceptsEmptyChannelControlWrapper() throws {
-        var bytes = Data()
-        appendLittleEndian(RemoteXPCMessageCodec.messageMagic, to: &bytes)
-        appendLittleEndian(UInt32(0x1), to: &bytes)
-        appendLittleEndian(UInt64(0), to: &bytes)
-        appendLittleEndian(UInt64(0), to: &bytes)
+    let envelope = try RemoteXPCMessageCodec.decode(bytes)
+    XCTAssertEqual(envelope.flags, 1)
+    XCTAssertEqual(envelope.messageIdentifier, 0)
+    XCTAssertTrue(envelope.body.isEmpty)
 
-        let envelope = try RemoteXPCMessageCodec.decode(bytes)
-        XCTAssertEqual(envelope.flags, 1)
-        XCTAssertEqual(envelope.messageIdentifier, 0)
-        XCTAssertTrue(envelope.body.isEmpty)
+    var streamDecoder = RemoteXPCMessageStreamDecoder()
+    try streamDecoder.append(bytes)
+    XCTAssertEqual(try streamDecoder.nextMessage(), envelope)
+    XCTAssertNil(try streamDecoder.nextMessage())
+}
 
-        var streamDecoder = RemoteXPCMessageStreamDecoder()
-        try streamDecoder.append(bytes)
-        XCTAssertEqual(try streamDecoder.nextMessage(), envelope)
-        XCTAssertNil(try streamDecoder.nextMessage())
-    }
-
-    private func appendLittleEndian<T: FixedWidthInteger>(
-        _ value: T, to data: inout Data
-    ) {
-        var little = value.littleEndian
-        withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
-    }
+private func appendLittleEndian<T: FixedWidthInteger>(
+    _ value: T, to data: inout Data
+) {
+    var little = value.littleEndian
+    withUnsafeBytes(of: &little) { data.append(contentsOf: $0) }
+}

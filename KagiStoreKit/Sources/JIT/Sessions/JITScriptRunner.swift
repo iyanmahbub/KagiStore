@@ -153,12 +153,14 @@ public enum JITScriptRunner {
                 }
 
                 let arguments = rawArguments.map { String(describing: $0) }
-                guard arguments.allSatisfy({
-                    !$0.isEmpty && $0.count <= maximumArgumentCharacters
-                        && !$0.unicodeScalars.contains(where: {
-                            CharacterSet.controlCharacters.contains($0)
-                        })
-                }) else {
+                guard
+                    arguments.allSatisfy({
+                        !$0.isEmpty && $0.count <= maximumArgumentCharacters
+                            && !$0.unicodeScalars.contains(where: {
+                                CharacterSet.controlCharacters.contains($0)
+                            })
+                    })
+                else {
                     invalidLaunchRequest = true
                     return
                 }

@@ -50,7 +50,8 @@ struct SigningModeView: View {
         .sheet(isPresented: $showingBatchReview) {
             BatchSigningReviewView(
                 packages: preparedBatchPackages,
-                preparationWarnings: batchPreparationNotice?.components(separatedBy: "\n") ?? [])
+                preparationWarnings: batchPreparationNotice?.components(separatedBy: "\n") ?? []
+            )
             .kagiEnvironment()
         }
         .alert("Batch preparation", isPresented: $showingBatchPreparationNotice) {
@@ -61,8 +62,8 @@ struct SigningModeView: View {
         .confirmationDialog(
             "Clear all signing history?",
             isPresented: $showingClearHistoryConfirmation,
-            titleVisibility: .visible)
-        {
+            titleVisibility: .visible
+        ) {
             Button("Clear history", role: .destructive) {
                 downloadStore.clearSigningHistory()
             }
@@ -88,8 +89,8 @@ struct SigningModeView: View {
             "Signing preset",
             isPresented: Binding(
                 get: { presetError != nil },
-                set: { if !$0 { presetError = nil } }))
-        {
+                set: { if !$0 { presetError = nil } })
+        ) {
             Button("OK", role: .cancel) { presetError = nil }
         } message: {
             Text(presetError ?? "")
@@ -157,7 +158,8 @@ struct SigningModeView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(
                         "\(selection.displayName). \(selection.summary). "
-                            + (isSelected ? "Selected." : "Not selected."))
+                            + (isSelected ? "Selected." : "Not selected.")
+                    )
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("signing.engine.\(selection.rawValue)")
                     .frame(minHeight: 44)
@@ -167,7 +169,8 @@ struct SigningModeView: View {
             Text("Signing engine")
         } footer: {
             Text(
-                "Auto is the default coordinator. It selects Core, Native or Standard from the package requirements and records the selected and executed backend. Core uses its own staged signing executor over KagiStore's shared archive, Mach-O, CMS, profile and verification primitives, with deterministic preflight and per-target profile reconciliation. Native and Standard remain separate execution modes. Fallback is allowed only after an explicit pre-execution capability rejection; authorization, signing and verification failures remain terminal.")
+                "Auto is the default coordinator. It selects Core, Native or Standard from the package requirements and records the selected and executed backend. Core uses its own staged signing executor over KagiStore's shared archive, Mach-O, CMS, profile and verification primitives, with deterministic preflight and per-target profile reconciliation. Native and Standard remain separate execution modes. Fallback is allowed only after an explicit pre-execution capability rejection; authorization, signing and verification failures remain terminal."
+            )
         }
     }
 
@@ -181,9 +184,10 @@ struct SigningModeView: View {
                     set: { settingsStore.setSigningFallbackAllowed($0) }))
             Text(
                 "This only resolves unsupported capability requests before signing begins. "
-                    + "Authorization, execution, and verification failures are terminal.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                    + "Authorization, execution, and verification failures are terminal."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         } header: {
             Text("Failure policy")
         }
@@ -214,9 +218,10 @@ struct SigningModeView: View {
                             Text(
                                 preset.isApplicable
                                     ? "\(preset.selection.displayName) · capability fallback \(preset.allowFallback ? "on" : "off")"
-                                    : "Unavailable or verification policy is invalid")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                    : "Unavailable or verification policy is invalid"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -240,9 +245,11 @@ struct SigningModeView: View {
                 }
             }
             if settingsStore.configuration.signingPresets.isEmpty {
-                Text("Presets store backend selection and pre-signing capability fallback policy. Runtime failures remain terminal; signature and profile verification are mandatory.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Presets store backend selection and pre-signing capability fallback policy. Runtime failures remain terminal; signature and profile verification are mandatory."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
         } header: {
             Text("Saved presets")
@@ -321,7 +328,9 @@ struct SigningModeView: View {
         } header: {
             Text("Batch signing queue")
         } footer: {
-            Text("Packages are signed serially through the existing Standard/Native selector and exported individually. One failure does not stop the remaining queue. A partial batch is never labeled successful.")
+            Text(
+                "Packages are signed serially through the existing Standard/Native selector and exported individually. One failure does not stop the remaining queue. A partial batch is never labeled successful."
+            )
         }
     }
 
@@ -395,7 +404,8 @@ struct SigningModeView: View {
                             LabeledContent("CodeDirectory page verification", value: verificationLabel(record.codeDirectoryVerification))
                             LabeledContent("CMS signature verification", value: verificationLabel(record.cmsVerification))
                             LabeledContent("CodeResources seal verification", value: verificationLabel(record.resourceSealVerification))
-                            LabeledContent("Entitlement authorization", value: verificationLabel(record.entitlementAuthorizationVerification))
+                            LabeledContent(
+                                "Entitlement authorization", value: verificationLabel(record.entitlementAuthorizationVerification))
                             if let keys = record.requestedEntitlementKeys, !keys.isEmpty {
                                 LabeledContent("Requested entitlement keys", value: keys.joined(separator: ", "))
                             }
@@ -409,9 +419,11 @@ struct SigningModeView: View {
                                 LabeledContent("Recovery", value: recovery)
                             }
                             if record.stagedArtifactRecovery == .retainedForRecovery {
-                                Text("A staged artifact was retained after cleanup failed. Its path is intentionally not persisted in history; inspect the live failure notice before closing it.")
-                                    .font(.caption)
-                                    .foregroundStyle(Theme.warning)
+                                Text(
+                                    "A staged artifact was retained after cleanup failed. Its path is intentionally not persisted in history; inspect the live failure notice before closing it."
+                                )
+                                .font(.caption)
+                                .foregroundStyle(Theme.warning)
                             }
                             if let warnings = record.backendNote {
                                 LabeledContent("Warnings / backend details", value: warnings)
@@ -452,9 +464,11 @@ struct SigningModeView: View {
             Label(
                 settingsStore.configuration.signingMode.displayName,
                 systemImage: "signature")
-            Text("The selected mode is shared with install signing. Presets are stored in app configuration; signing credentials are never included.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                "The selected mode is shared with install signing. Presets are stored in app configuration; signing credentials are never included."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         } header: {
             Text("Current selection")
         }

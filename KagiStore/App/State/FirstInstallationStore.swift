@@ -279,10 +279,12 @@ final class FirstInstallationStore: ObservableObject {
             defaults.object(forKey: signerAnswerKey) == nil
             ? nil
             : defaults.bool(forKey: signerAnswerKey)
-        let appleID: Bool? = defaults.object(forKey: appleIDAnswerKey) == nil
+        let appleID: Bool? =
+            defaults.object(forKey: appleIDAnswerKey) == nil
             ? (signing.accounts.isEmpty ? nil : true)
             : defaults.bool(forKey: appleIDAnswerKey)
-        let paidMembership: Bool? = defaults.object(forKey: paidMembershipAnswerKey) == nil
+        let paidMembership: Bool? =
+            defaults.object(forKey: paidMembershipAnswerKey) == nil
             ? nil
             : defaults.bool(forKey: paidMembershipAnswerKey)
 
@@ -297,7 +299,8 @@ final class FirstInstallationStore: ObservableObject {
             account = nil
         }
 
-        let profileDeviceConfirmed: Bool? = defaults.object(forKey: adHocProfileAnswerKey) == nil
+        let profileDeviceConfirmed: Bool? =
+            defaults.object(forKey: adHocProfileAnswerKey) == nil
             ? nil
             : defaults.bool(forKey: adHocProfileAnswerKey)
         let eligibleAdHocProfiles = signing.profiles.filter { profile in
@@ -307,9 +310,10 @@ final class FirstInstallationStore: ObservableObject {
                 && profile.entitlements["get-task-allow"] as? Bool == false
                 && profile.provisionsAllDevices == false
                 && profile.provisionedDevices?.isEmpty == false
-                && (platforms == nil || platforms?.contains(where: {
-                    $0.caseInsensitiveCompare("iOS") == .orderedSame
-                }) == true)
+                && (platforms == nil
+                    || platforms?.contains(where: {
+                        $0.caseInsensitiveCompare("iOS") == .orderedSame
+                    }) == true)
         }
         let matchingDistributionIdentity = eligibleAdHocProfiles.contains { profile in
             signing.identities.contains { identity in
@@ -330,7 +334,8 @@ final class FirstInstallationStore: ObservableObject {
         }
         let matchingProfile = eligibleAdHocProfiles.isEmpty ? false : profileDeviceConfirmed
 
-        let adHocDelivery: Bool? = defaults.object(forKey: adHocDeliveryAnswerKey) == nil
+        let adHocDelivery: Bool? =
+            defaults.object(forKey: adHocDeliveryAnswerKey) == nil
             ? nil
             : defaults.bool(forKey: adHocDeliveryAnswerKey)
 

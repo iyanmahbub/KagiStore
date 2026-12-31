@@ -32,21 +32,26 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
         }
         let selection = selectedURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
         let isAutomatic = ["", "auto", "default"].contains(selection.lowercased())
-        let endpoint = isAutomatic
+        let endpoint =
+            isAutomatic
             ? nil
             : AnisetteServerURL.validatedServerURL(selection)
         guard isAutomatic || endpoint != nil else {
             throw AnisetteGenerator.GenerationError.invalidServerURL
         }
         let existing = endpoint.map { AnisetteRecordVault.load(serverURL: $0, vault: vault) } ?? nil
-        let perServerRecords = isAutomatic
-            ? Dictionary(uniqueKeysWithValues: AnisetteServerCatalog.savedUserEndpoints().compactMap { url in
-                AnisetteRecordVault.load(serverURL: url, vault: vault, allowLegacyHostFallback: false).map {
-                    (url.absoluteString, $0)
-                }
-            })
+        let perServerRecords =
+            isAutomatic
+            ? Dictionary(
+                uniqueKeysWithValues: AnisetteServerCatalog.savedUserEndpoints().compactMap { url in
+                    AnisetteRecordVault.load(serverURL: url, vault: vault, allowLegacyHostFallback: false).map {
+                        (url.absoluteString, $0)
+                    }
+                })
             : [:]
-        let result = try await (isAutomatic
+        let result =
+            try await
+            (isAutomatic
             ? generator.headersFromCandidates(
                 selection: "auto",
                 deviceName: deviceName,

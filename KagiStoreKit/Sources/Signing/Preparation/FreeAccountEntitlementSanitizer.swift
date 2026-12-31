@@ -122,7 +122,7 @@ public struct FreeAccountEntitlementSanitizer: Sendable {
 
     /// Keys that only mean something in an App Store submission.
     public static let appStoreOnlyKeys: Set<String> = [
-        "beta-reports-active",
+        "beta-reports-active"
     ]
 
     public init() {}
@@ -153,22 +153,25 @@ public struct FreeAccountEntitlementSanitizer: Sendable {
             if Self.paidMembershipOnlyKeys.contains(key) {
                 values.removeValue(forKey: key)
                 removals.append(
-                    Removal(key: key, cause: .paidMembershipOnly,
-                            previousValue: Self.describe(original[key])))
+                    Removal(
+                        key: key, cause: .paidMembershipOnly,
+                        previousValue: Self.describe(original[key])))
                 continue
             }
 
             if Self.appStoreOnlyKeys.contains(key) {
                 values.removeValue(forKey: key)
                 removals.append(
-                    Removal(key: key, cause: .appStoreOnly,
-                            previousValue: Self.describe(original[key])))
+                    Removal(
+                        key: key, cause: .appStoreOnly,
+                        previousValue: Self.describe(original[key])))
                 continue
             }
 
             if key == "aps-environment",
-               let environment = original[key] as? String,
-               environment.caseInsensitiveCompare("production") == .orderedSame {
+                let environment = original[key] as? String,
+                environment.caseInsensitiveCompare("production") == .orderedSame
+            {
                 values[key] = "development"
                 removals.append(
                     Removal(key: key, cause: .productionPush, previousValue: environment))

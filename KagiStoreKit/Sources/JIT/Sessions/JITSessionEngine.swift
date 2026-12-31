@@ -202,8 +202,9 @@ public struct JITSessionEngine: Sendable, Equatable {
             throw Failure.scriptRejected("\(name) is not a .js script")
         }
         guard bytes > 0, bytes <= Self.maximumScriptBytes else {
-            throw Failure.scriptRejected("\(name) is \(bytes) bytes; the limit is "
-                + "\(Self.maximumScriptBytes)")
+            throw Failure.scriptRejected(
+                "\(name) is \(bytes) bytes; the limit is "
+                    + "\(Self.maximumScriptBytes)")
         }
         guard !scripts.contains(trimmed) else { return }
         guard scripts.count < Self.maximumScripts else {

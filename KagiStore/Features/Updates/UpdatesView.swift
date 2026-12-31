@@ -35,10 +35,12 @@ struct UpdatesView: View {
 
     private var invalidReleaseMetadataCount: Int {
         libraryStore.entries.reduce(into: 0) { total, entry in
-            total += UpdateDiscovery.candidates(
-                bundleIdentifier: entry.bundleIdentifier,
-                currentVersion: entry.updateComparisonVersion.rawValue,
-                catalog: sourceStore.catalog).invalidVersionCount
+            total +=
+                UpdateDiscovery.candidates(
+                    bundleIdentifier: entry.bundleIdentifier,
+                    currentVersion: entry.updateComparisonVersion.rawValue,
+                    catalog: sourceStore.catalog
+                ).invalidVersionCount
         }
     }
 
@@ -84,8 +86,11 @@ struct UpdatesView: View {
                             checkTask = Task { await checkForUpdates() }
                         }
                     } label: {
-                        if isChecking { Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly) }
-                        else { Label("Check", systemImage: "arrow.clockwise").labelStyle(.iconOnly) }
+                        if isChecking {
+                            Label("Cancel", systemImage: "xmark").labelStyle(.iconOnly)
+                        } else {
+                            Label("Check", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+                        }
                     }
                     .disabled(sourceStore.isRefreshing && !isChecking)
                     .accessibilityLabel(isChecking ? "Cancel update check" : "Check for updates")
@@ -99,9 +104,12 @@ struct UpdatesView: View {
                         .foregroundStyle(Theme.warning)
                 }
                 if invalidReleaseMetadataCount > 0 {
-                    Label("Ignored \(invalidReleaseMetadataCount) malformed release version record(s).", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.warning)
+                    Label(
+                        "Ignored \(invalidReleaseMetadataCount) malformed release version record(s).",
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
                 }
             }
 
@@ -133,7 +141,9 @@ struct UpdatesView: View {
                 } header: {
                     Text("Rollback copies")
                 } footer: {
-                    Text("A copy of the build an update replaced. Restoring imports it into the library so it can be signed and installed like any other package.")
+                    Text(
+                        "A copy of the build an update replaced. Restoring imports it into the library so it can be signed and installed like any other package."
+                    )
                 }
             }
 
@@ -156,21 +166,29 @@ struct UpdatesView: View {
                         }
                     } footer: {
                         if update.candidates.count > 1 {
-                            Text("Multiple release candidates are listed separately. Choose the exact source and channel; no publisher is selected on your behalf.")
-                                .foregroundStyle(Theme.warning)
+                            Text(
+                                "Multiple release candidates are listed separately. Choose the exact source and channel; no publisher is selected on your behalf."
+                            )
+                            .foregroundStyle(Theme.warning)
                         }
                         if update.hasDuplicateBundleRecords {
-                            Text("This feed publishes duplicate records for the same bundle identifier. Review each source candidate; no record is selected automatically.")
-                                .foregroundStyle(Theme.warning)
+                            Text(
+                                "This feed publishes duplicate records for the same bundle identifier. Review each source candidate; no record is selected automatically."
+                            )
+                            .foregroundStyle(Theme.warning)
                         }
                         if update.invalidVersionCount > 0 {
                             Text("Ignored \(update.invalidVersionCount) release record(s) with malformed version metadata.")
                                 .foregroundStyle(Theme.warning)
                         }
                         if let installed = update.entry.installedVersionString {
-                            Text("Last device-reported installed version: \(installed). Candidates must be newer than this version and the retained package, when present.")
+                            Text(
+                                "Last device-reported installed version: \(installed). Candidates must be newer than this version and the retained package, when present."
+                            )
                         } else if update.entry.packageURL != nil {
-                            Text("Compared with retained local package version \(update.entry.parsedVersion.rawValue). Device-installed state is not inferred from Library presence.")
+                            Text(
+                                "Compared with retained local package version \(update.entry.parsedVersion.rawValue). Device-installed state is not inferred from Library presence."
+                            )
                         } else {
                             Text("Compared with recorded package metadata; no device-reported installed version is known.")
                         }
@@ -198,9 +216,11 @@ struct UpdatesView: View {
             }
 
             Section {
-                Text("Downloading verifies transfer size or digest when published. IPA integrity and expected identity/version are checked before Library publication. A download does not sign, replace the retained package, or confirm installation.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Downloading verifies transfer size or digest when published. IPA integrity and expected identity/version are checked before Library publication. A download does not sign, replace the retained package, or confirm installation."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Updates")
@@ -210,13 +230,16 @@ struct UpdatesView: View {
         .onChange(of: sourceStore.catalogRevision) { _, _ in
             libraryStore.checkForUpdates(catalog: sourceStore.catalog)
         }
-        .alert("Update", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
-            }
+        .alert(
+            "Update",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } })
+        ) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
     }
 
     private var statusDescription: String {
@@ -234,9 +257,11 @@ struct UpdatesView: View {
         guard let lastSuccessfulRefresh else {
             return "Using cached source metadata · No successful refresh recorded"
         }
-        let staleSuffix = Date().timeIntervalSince(lastSuccessfulRefresh) > 24 * 60 * 60
+        let staleSuffix =
+            Date().timeIntervalSince(lastSuccessfulRefresh) > 24 * 60 * 60
             ? " · older than 24 hours" : ""
-        return "Latest successful feed refresh \(lastSuccessfulRefresh.formatted(date: .abbreviated, time: .shortened))\(staleSuffix) · Source metadata only"
+        return
+            "Latest successful feed refresh \(lastSuccessfulRefresh.formatted(date: .abbreviated, time: .shortened))\(staleSuffix) · Source metadata only"
     }
 
     private var emptyDescription: String {
@@ -248,7 +273,8 @@ struct UpdatesView: View {
     private func candidateRow(
         _ entry: LibraryEntry, candidate: UpdateDiscovery.Candidate
     ) -> some View {
-        let isPreferredSource = LibraryEntry.stableFeedIdentity(for: candidate.source.id)
+        let isPreferredSource =
+            LibraryEntry.stableFeedIdentity(for: candidate.source.id)
             == entry.preferredUpdateSourceURL
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -304,8 +330,9 @@ struct UpdatesView: View {
                             bundleIdentifier: entry.bundleIdentifier,
                             sourceURL: isPreferredSource ? nil : candidate.source.id)
                     } label: {
-                        Label(isPreferredSource ? "Unpin source" : "Prefer source",
-                              systemImage: isPreferredSource ? "pin.slash" : "pin")
+                        Label(
+                            isPreferredSource ? "Unpin source" : "Prefer source",
+                            systemImage: isPreferredSource ? "pin.slash" : "pin")
                     }
                     .font(.caption)
                     Button("Skip release") {
@@ -336,18 +363,20 @@ struct UpdatesView: View {
         let refreshed = UpdateDiscovery.candidates(
             bundleIdentifier: entry.bundleIdentifier,
             currentVersion: entry.updateComparisonVersion.rawValue,
-            catalog: sourceStore.catalog)
-            .candidates.first { candidateToRefresh in
-                candidateToRefresh.id == candidate.id
-                    && (entry.skippedVersion.map {
-                        candidateToRefresh.version.parsedVersion != VersionNumber($0)
-                    } ?? true)
-            }
+            catalog: sourceStore.catalog
+        )
+        .candidates.first { candidateToRefresh in
+            candidateToRefresh.id == candidate.id
+                && (entry.skippedVersion.map {
+                    candidateToRefresh.version.parsedVersion != VersionNumber($0)
+                } ?? true)
+        }
         guard let refreshed, let link = refreshed.link,
             refreshed.version.parsedVersion.isValid,
             refreshed.version.parsedVersion > entry.updateComparisonVersion
         else {
-            errorMessage = "This source publication changed or is no longer newer than the current package. Refresh sources, review the current candidates, and choose one again."
+            errorMessage =
+                "This source publication changed or is no longer newer than the current package. Refresh sources, review the current candidates, and choose one again."
             return
         }
         let provenance = LibraryEntry.SourceProvenance(

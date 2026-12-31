@@ -36,12 +36,13 @@ final class InstallQueueRecoveryConfirmationTests: XCTestCase {
             stage: InstallOperationState.handingOff.rawValue,
             startedAt: startedAt,
             updatedAt: startedAt)
-        try await checkpointStore.save(.init(
-            jobID: jobID.uuidString,
-            state: .interrupted,
-            step: 4,
-            title: "Recovered package",
-            operation: operation))
+        try await checkpointStore.save(
+            .init(
+                jobID: jobID.uuidString,
+                state: .interrupted,
+                step: 4,
+                title: "Recovered package",
+                operation: operation))
 
         let queue = InstallQueue(
             pipeline: InstallPipeline(material: { _ in

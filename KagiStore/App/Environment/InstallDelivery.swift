@@ -93,8 +93,10 @@ enum EnvironmentDelivery {
     ) async throws -> InstallDeliveryResult? {
         switch request.channel {
         case .export:
-            let documents = FileManager.default.urls(
-                for: .documentDirectory, in: .userDomainMask).first ?? workspace
+            let documents =
+                FileManager.default.urls(
+                    for: .documentDirectory, in: .userDomainMask
+                ).first ?? workspace
             let exports = exportsDirectory(documentsDirectory: documents)
             try FileManager.default.createDirectory(
                 at: exports,
@@ -139,8 +141,10 @@ enum EnvironmentDelivery {
                 throw CancellationError()
             } catch let otaError {
                 if Task.isCancelled { throw CancellationError() }
-                let documents = FileManager.default.urls(
-                    for: .documentDirectory, in: .userDomainMask).first ?? workspace
+                let documents =
+                    FileManager.default.urls(
+                        for: .documentDirectory, in: .userDomainMask
+                    ).first ?? workspace
                 let exports = exportsDirectory(documentsDirectory: documents)
                 do {
                     try FileManager.default.createDirectory(

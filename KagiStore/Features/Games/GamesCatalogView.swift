@@ -126,7 +126,9 @@ struct GamesCatalogView: View {
                     SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
                     ForEach(recentlyUpdatedGames.prefix(6), id: \.app.bundleIdentifier) { entry in
                         let date = entry.newestVersion?.date?.formatted(date: .abbreviated, time: .omitted) ?? "date unavailable"
-                        Button { present(entry.app) } label: {
+                        Button {
+                            present(entry.app)
+                        } label: {
                             StoreAppRow(entry: entry)
                         }
                         .buttonStyle(.plain)
@@ -136,7 +138,9 @@ struct GamesCatalogView: View {
                 }
                 SectionHeader(title: "All Games")
                 ForEach(games, id: \.app.bundleIdentifier) { entry in
-                    Button { present(entry.app) } label: {
+                    Button {
+                        present(entry.app)
+                    } label: {
                         StoreAppRow(entry: entry)
                     }
                     .buttonStyle(.plain)
@@ -149,12 +153,14 @@ struct GamesCatalogView: View {
         .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(
-            top: Theme.Spacing.xSmall,
-            leading: Theme.Layout.horizontalScreenInset,
-            bottom: Theme.Spacing.xSmall,
-            trailing: Theme.Layout.horizontalScreenInset
-        ))
+        .listRowInsets(
+            EdgeInsets(
+                top: Theme.Spacing.xSmall,
+                leading: Theme.Layout.horizontalScreenInset,
+                bottom: Theme.Spacing.xSmall,
+                trailing: Theme.Layout.horizontalScreenInset
+            )
+        )
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)

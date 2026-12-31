@@ -115,7 +115,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         let operationID = UUID()
         for operation in [
             RemotePairingProviderRequest.Operation.installStatus,
-            .cancelInstall
+            .cancelInstall,
         ] {
             let request = RemotePairingProviderRequest(
                 operation: operation,
@@ -135,7 +135,7 @@ final class RemotePairingProviderMessageTests: XCTestCase {
         for operation in [
             RemotePairingProviderRequest.Operation.listProvisioningProfiles,
             .installProvisioningProfile,
-            .removeProvisioningProfile
+            .removeProvisioningProfile,
         ] {
             let request = RemotePairingProviderRequest(
                 operation: operation,

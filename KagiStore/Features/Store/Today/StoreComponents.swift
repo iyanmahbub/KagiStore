@@ -48,10 +48,11 @@ struct StoreAppRow: View {
                     if let badge = entry.verificationBadge {
                         StatusPill(
                             text: badge,
-                            color: Theme.warning)
-                            .accessibilityLabel(
-                                "The newest version publishes no SHA-256, so it will not be "
-                                    + "downloaded")
+                            color: Theme.warning
+                        )
+                        .accessibilityLabel(
+                            "The newest version publishes no SHA-256, so it will not be "
+                                + "downloaded")
                     }
                     if entry.sources.count > 1 {
                         StatusPill(

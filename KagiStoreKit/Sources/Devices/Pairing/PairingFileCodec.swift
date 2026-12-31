@@ -254,7 +254,8 @@ public struct PairingFileStore: Sendable {
                 decoded = try PairingFileCodec.decode(data, fileName: name)
             } catch {
                 let udid = (name as NSString).deletingPathExtension
-                let detail = (error as? PairingFileCodec.Failure)?.errorDescription
+                let detail =
+                    (error as? PairingFileCodec.Failure)?.errorDescription
                     ?? error.localizedDescription
                 dropped.append(
                     Dropped(udid: udid, fileName: name, reason: .unreadable(detail)))

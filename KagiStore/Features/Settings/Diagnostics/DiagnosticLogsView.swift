@@ -114,7 +114,8 @@ struct DiagnosticLogsView: View {
                         .padding(.vertical, 7)
                         .background(
                             logs.filter == category ? Theme.accentSoft : Theme.card,
-                            in: Capsule())
+                            in: Capsule()
+                        )
                         .foregroundStyle(logs.filter == category ? Theme.accent : .primary)
                     }
                     .buttonStyle(.plain)
@@ -134,7 +135,8 @@ struct DiagnosticLogsView: View {
         } label: {
             Label(
                 copiedAt == nil ? "Copy Full Log" : "Copied",
-                systemImage: copiedAt == nil ? "doc.on.doc" : "checkmark")
+                systemImage: copiedAt == nil ? "doc.on.doc" : "checkmark"
+            )
             .font(.subheadline.weight(.semibold))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
@@ -158,7 +160,8 @@ struct DiagnosticLogsView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("diagnostics.share")
         } else {
-            Button {} label: {
+            Button {
+            } label: {
                 Label("Share Log (.txt)", systemImage: "square.and.arrow.up")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)

@@ -27,8 +27,9 @@ public enum LoopbackTunnelProbe {
     public static var handshakeRoundTrips: Bool {
         let serverSeed = Data(repeating: 0x19, count: 32)
         let clientSeed = Data(repeating: 0x27, count: 32)
-        guard let identity = try? LoopbackTunnelIdentity(
-            serverPrivateKey: serverSeed, clientPrivateKey: clientSeed),
+        guard
+            let identity = try? LoopbackTunnelIdentity(
+                serverPrivateKey: serverSeed, clientPrivateKey: clientSeed),
             var responder = try? LoopbackNoiseEngine(identity: identity),
             let started = Self.initiation(
                 identity: identity, clientSeed: clientSeed, serverPublic: identity.serverPublicKey),

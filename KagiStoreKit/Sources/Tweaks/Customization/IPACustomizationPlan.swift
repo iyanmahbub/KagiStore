@@ -181,7 +181,8 @@ public struct IPACustomizationPlan: Sendable, Equatable {
         if let minimum = customization.minimumOSVersion, !isDottedVersion(minimum) {
             throw Failure.invalidMinimumOS(minimum)
         }
-        let newIdentifier = customization.bundleIdentifier?
+        let newIdentifier =
+            customization.bundleIdentifier?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             ?? facts.bundleIdentifier
         guard BundleIdentifierPolicy.isValid(newIdentifier) else {
@@ -203,7 +204,8 @@ public struct IPACustomizationPlan: Sendable, Equatable {
         add(newIdentifier, facts.infoPlistPath, "CFBundleShortVersionString", customization.version)
         add(newIdentifier, facts.infoPlistPath, "CFBundleVersion", customization.buildVersion)
         add(newIdentifier, facts.infoPlistPath, "MinimumOSVersion", customization.minimumOSVersion)
-        add(newIdentifier, facts.infoPlistPath, "LSMinimumSystemVersion",
+        add(
+            newIdentifier, facts.infoPlistPath, "LSMinimumSystemVersion",
             customization.minimumOSVersion)
 
         // A clone must rewrite every nested identifier, or the second copy shares

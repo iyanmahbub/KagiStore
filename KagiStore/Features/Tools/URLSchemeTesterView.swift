@@ -76,7 +76,8 @@ struct URLSchemeTesterView: View {
                 Button {
                     guard let candidateURL else { return }
                     openURL(candidateURL) { accepted in
-                        handoffMessage = accepted
+                        handoffMessage =
+                            accepted
                             ? "iOS accepted the handoff. The destination app may still decline the link."
                             : "Nothing on this device accepts that scheme."
                     }

@@ -62,12 +62,14 @@ final class NativeAppleAccountAuthorizerTests: XCTestCase {
 
     func testTwoFactorChallengeExpiresAtFiveMinuteBoundary() {
         let created = Date(timeIntervalSince1970: 1_000)
-        XCTAssertFalse(AppleIDTwoFactorChallengePolicy.isExpired(
-            createdAt: created,
-            now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime - 1)))
-        XCTAssertTrue(AppleIDTwoFactorChallengePolicy.isExpired(
-            createdAt: created,
-            now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime)))
+        XCTAssertFalse(
+            AppleIDTwoFactorChallengePolicy.isExpired(
+                createdAt: created,
+                now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime - 1)))
+        XCTAssertTrue(
+            AppleIDTwoFactorChallengePolicy.isExpired(
+                createdAt: created,
+                now: created.addingTimeInterval(AppleIDTwoFactorChallengePolicy.lifetime)))
     }
 
     func testTwoFactorChallengeCapacityIsBounded() {

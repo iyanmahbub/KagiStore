@@ -345,7 +345,8 @@ public struct BundleDependencyGraph: Sendable, Equatable {
         }
 
         for node in nodes where node.role == .framework {
-            let frameworkIdentifier = node.identifier.hasSuffix(".framework")
+            let frameworkIdentifier =
+                node.identifier.hasSuffix(".framework")
                 ? String(node.identifier.dropLast(".framework".count))
                 : node.identifier
             guard frameworkIdentifier == applicationIdentifier else { continue }
@@ -398,7 +399,8 @@ public struct BundleDependencyGraph: Sendable, Equatable {
 
     private static func canonical(_ findings: [Finding]) -> [Finding] {
         var seen = Set<String>()
-        return findings
+        return
+            findings
             .filter { seen.insert($0.id).inserted }
             .sorted { lhs, rhs in
                 if lhs.severity != rhs.severity { return lhs.severity < rhs.severity }

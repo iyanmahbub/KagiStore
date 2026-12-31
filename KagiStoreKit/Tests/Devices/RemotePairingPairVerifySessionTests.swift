@@ -80,20 +80,23 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
         signingKey: Curve25519.Signing.PrivateKey? = nil
     ) throws -> Data {
         let devicePublic = Data(fixture.deviceEphemeralPrivate.publicKey.rawRepresentation)
-        let transcript = devicePublic
+        let transcript =
+            devicePublic
             + Data(signedIdentifier.utf8)
             + fixture.hostEphemeralPublic
         let signature = try (signingKey ?? fixture.peerPrivate).signature(for: transcript)
-        let proof = Data(TLV8.encode([
-            TLV8.Item(type: 0x01, string: signedIdentifier),
-            TLV8.Item(type: 0x0A, value: Array(signature)),
-        ]))
+        let proof = Data(
+            TLV8.encode([
+                TLV8.Item(type: 0x01, string: signedIdentifier),
+                TLV8.Item(type: 0x0A, value: Array(signature)),
+            ]))
         let encrypted = try seal(proof, key: fixture.verifyKey, label: "PV-Msg02")
-        return Data(TLV8.encode([
-            TLV8.Item(type: 0x06, value: [0x02]),
-            TLV8.Item(type: 0x03, value: Array(devicePublic)),
-            TLV8.Item(type: 0x05, value: Array(encrypted)),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: 0x06, value: [0x02]),
+                TLV8.Item(type: 0x03, value: Array(devicePublic)),
+                TLV8.Item(type: 0x05, value: Array(encrypted)),
+            ]))
     }
 
     func testMutualPairVerifyCompletesOnlyAfterDeviceStateFour() throws {
@@ -115,11 +118,13 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
             "HOST-PAIRING-ID")
         let hostSignature = try XCTUnwrap(TLV8.value(of: 0x0A, in: hostItems))
         let devicePublic = Data(f.deviceEphemeralPrivate.publicKey.rawRepresentation)
-        let hostTranscript = f.hostEphemeralPublic
+        let hostTranscript =
+            f.hostEphemeralPublic
             + Data("HOST-PAIRING-ID".utf8)
             + devicePublic
-        XCTAssertTrue(f.hostPrivate.publicKey.isValidSignature(
-            Data(hostSignature), for: hostTranscript))
+        XCTAssertTrue(
+            f.hostPrivate.publicKey.isValidSignature(
+                Data(hostSignature), for: hostTranscript))
 
         let result = try f.session.receiveDeviceMessage(
             Data(TLV8.encode([TLV8.Item(type: 0x06, value: [0x04])])))
@@ -131,8 +136,10 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
     func testRejectsInvalidPeerSignatureAndWithholdsSharedSecret() throws {
         let f = try fixture()
         let wrongSigner = Curve25519.Signing.PrivateKey()
-        XCTAssertThrowsError(try f.session.receiveDeviceMessage(
-            deviceState2(fixture: f, signingKey: wrongSigner))) { error in
+        XCTAssertThrowsError(
+            try f.session.receiveDeviceMessage(
+                deviceState2(fixture: f, signingKey: wrongSigner))
+        ) { error in
             XCTAssertEqual(error as? RemotePairingPairVerifyError, .invalidPeerSignature)
         }
         XCTAssertEqual(f.session.state, .failed)
@@ -141,8 +148,10 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
 
     func testRejectsUnexpectedPeerIdentifier() throws {
         let f = try fixture(expectedPeerIdentifier: "EXPECTED-DEVICE")
-        XCTAssertThrowsError(try f.session.receiveDeviceMessage(
-            deviceState2(fixture: f))) { error in
+        XCTAssertThrowsError(
+            try f.session.receiveDeviceMessage(
+                deviceState2(fixture: f))
+        ) { error in
             XCTAssertEqual(error as? RemotePairingPairVerifyError, .peerIdentityMismatch)
         }
         XCTAssertEqual(f.session.state, .failed)
@@ -151,10 +160,11 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
 
     func testRejectsPeerErrorAndCannotRestartFailedSession() throws {
         let f = try fixture()
-        let errorMessage = Data(TLV8.encode([
-            TLV8.Item(type: 0x06, value: [0x02]),
-            TLV8.Item(type: 0x07, value: [0x02]),
-        ]))
+        let errorMessage = Data(
+            TLV8.encode([
+                TLV8.Item(type: 0x06, value: [0x02]),
+                TLV8.Item(type: 0x07, value: [0x02]),
+            ]))
         XCTAssertThrowsError(try f.session.receiveDeviceMessage(errorMessage)) { error in
             XCTAssertEqual(error as? RemotePairingPairVerifyError, .peerRejected)
         }
@@ -170,12 +180,15 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
             data: bytes, startNewSession: true, sequenceNumber: 7)
         XCTAssertEqual(envelope.origin, .host)
         XCTAssertEqual(envelope.sequenceNumber, 7)
-        XCTAssertEqual(envelope.root.value(at: ["event", "_0", "pairingData", "_0", "kind"])?.stringValue,
+        XCTAssertEqual(
+            envelope.root.value(at: ["event", "_0", "pairingData", "_0", "kind"])?.stringValue,
             "verifyManualPairing")
-        XCTAssertEqual(envelope.root.value(
-            at: ["event", "_0", "pairingData", "_0", "startNewSession"])?.boolValue, true)
-        XCTAssertEqual(envelope.root.value(
-            at: ["event", "_0", "pairingData", "_0", "data"])?.stringValue,
+        XCTAssertEqual(
+            envelope.root.value(
+                at: ["event", "_0", "pairingData", "_0", "startNewSession"])?.boolValue, true)
+        XCTAssertEqual(
+            envelope.root.value(
+                at: ["event", "_0", "pairingData", "_0", "data"])?.stringValue,
             bytes.base64EncodedString())
         XCTAssertNil(envelope.root.value(at: ["request"]))
     }

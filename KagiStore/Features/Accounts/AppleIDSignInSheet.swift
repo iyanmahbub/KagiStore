@@ -73,7 +73,8 @@ struct AppleIDSignInSheet: View {
                     serverURLString: Binding(
                         get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
                         set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                    ))
+                    )
+                )
                 .kagiEnvironment()
             }
             .onDisappear {
@@ -241,9 +242,11 @@ struct AppleIDSignInSheet: View {
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    Text("KagiStore can refresh the Developer Portal token while the saved Apple Account session remains valid. If the Apple Account session itself expires, sign in again from Accounts; the saved session remains unchanged until a new sign-in succeeds.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "KagiStore can refresh the Developer Portal token while the saved Apple Account session remains valid. If the Apple Account session itself expires, sign in again from Accounts; the saved session remains unchanged until a new sign-in succeeds."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
                 .padding(14)
                 .cardStyle()
@@ -350,7 +353,8 @@ struct AppleIDSignInSheet: View {
         }
         // The UDID comes from a pairing record, which is the only place the
         // install knows a real device identifier rather than a bus address.
-        detectedUDID = environment.pairingStore.records
+        detectedUDID =
+            environment.pairingStore.records
             .first(where: { $0.deviceUDID.isEmpty == false })?.deviceUDID
     }
 

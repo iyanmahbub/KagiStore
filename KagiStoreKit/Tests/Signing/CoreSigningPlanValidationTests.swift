@@ -25,82 +25,90 @@ final class CoreSigningPlanValidationTests: XCTestCase {
     }
 
     func testCompleteAssignmentsForEditedTargetsAreAccepted() throws {
-        XCTAssertNoThrow(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, mainUUID, isMain: true),
-                assignment(extensionID, extensionUUID),
-            ],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertNoThrow(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, mainUUID, isMain: true),
+                    assignment(extensionID, extensionUUID),
+                ],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testMainOnlyAssignmentIsAcceptedForSingleTarget() throws {
-        XCTAssertNoThrow(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [assignment(mainID, mainUUID, isMain: true)],
-            signingTargets: [mainID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertNoThrow(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [assignment(mainID, mainUUID, isMain: true)],
+                signingTargets: [mainID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testMissingNestedAssignmentIsRejected() {
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [assignment(mainID, mainUUID, isMain: true)],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [assignment(mainID, mainUUID, isMain: true)],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testDuplicateAndUnexpectedAssignmentsAreRejected() {
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, mainUUID, isMain: true),
-                assignment(extensionID, extensionUUID),
-                assignment(extensionID, "another-profile"),
-            ],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, mainUUID, isMain: true),
-                assignment("com.example.unexpected", extensionUUID),
-            ],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, mainUUID, isMain: true),
+                    assignment(extensionID, extensionUUID),
+                    assignment(extensionID, "another-profile"),
+                ],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, mainUUID, isMain: true),
+                    assignment("com.example.unexpected", extensionUUID),
+                ],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testMainAssignmentMustMatchSelectedMainProfile() {
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, "wrong-main-profile", isMain: true),
-                assignment(extensionID, extensionUUID),
-            ],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, "wrong-main-profile", isMain: true),
+                    assignment(extensionID, extensionUUID),
+                ],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testNestedTargetCannotReuseMainProfile() {
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, mainUUID, isMain: true),
-                assignment(extensionID, mainUUID),
-            ],
-            signingTargets: [mainID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, mainUUID, isMain: true),
+                    assignment(extensionID, mainUUID),
+                ],
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 
     func testDuplicateSigningTargetsAreRejected() {
-        XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
-            [
-                assignment(mainID, mainUUID, isMain: true),
-                assignment(extensionID, extensionUUID),
-            ],
-            signingTargets: [mainID, extensionID, extensionID],
-            mainBundleIdentifier: mainID,
-            mainProfileUUID: mainUUID))
+        XCTAssertThrowsError(
+            try CoreSigningPlan.validateProfileAssignmentCoverage(
+                [
+                    assignment(mainID, mainUUID, isMain: true),
+                    assignment(extensionID, extensionUUID),
+                ],
+                signingTargets: [mainID, extensionID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID))
     }
 }

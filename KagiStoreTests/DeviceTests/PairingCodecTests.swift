@@ -31,8 +31,12 @@ final class PairingCodecTests: XCTestCase {
             ([0x00], 0x74f8_39c5_93dc_67fd),
             ([0x00, 0x01], 0x0d6c_8009_d9a9_4f5a),
             ([0x00, 0x01, 0x02], 0x8567_6696_d7fb_7e2d),
-            ([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-              0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e], 0xa129_ca61_49be_45e5)
+            (
+                [
+                    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+                    0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+                ], 0xa129_ca61_49be_45e5
+            ),
         ]
         for entry in cases {
             XCTAssertEqual(
@@ -70,8 +74,9 @@ final class PairingCodecTests: XCTestCase {
     }
 
     func testBytesAreLittleEndian() {
-        XCTAssertEqual(SipHash24.bytes(of: 0x0102_0304_0506_0708),
-                       [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01])
+        XCTAssertEqual(
+            SipHash24.bytes(of: 0x0102_0304_0506_0708),
+            [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01])
     }
 
     // MARK: - TLV8
@@ -80,7 +85,7 @@ final class PairingCodecTests: XCTestCase {
         let items = [
             TLV8.Item(type: 0x01, value: [1, 2, 3]),
             TLV8.Item(type: 0x02, string: "KagiStore"),
-            TLV8.Item(type: 0x03, value: [])
+            TLV8.Item(type: 0x03, value: []),
         ]
         let encoded = TLV8.encode(items)
         XCTAssertEqual(try TLV8.decode(encoded), items)
@@ -116,11 +121,13 @@ final class PairingCodecTests: XCTestCase {
 
     func testADifferentTypeEndsTheRun() throws {
         let bytes: [UInt8] = [0x05, 0x01, 0xAA, 0x06, 0x01, 0xBB, 0x05, 0x01, 0xCC]
-        XCTAssertEqual(try TLV8.decode(bytes), [
-            TLV8.Item(type: 0x05, value: [0xAA]),
-            TLV8.Item(type: 0x06, value: [0xBB]),
-            TLV8.Item(type: 0x05, value: [0xCC])
-        ])
+        XCTAssertEqual(
+            try TLV8.decode(bytes),
+            [
+                TLV8.Item(type: 0x05, value: [0xAA]),
+                TLV8.Item(type: 0x06, value: [0xBB]),
+                TLV8.Item(type: 0x05, value: [0xCC]),
+            ])
     }
 
     func testATypeWithNoLengthIsRefused() {
@@ -144,7 +151,7 @@ final class PairingCodecTests: XCTestCase {
     func testValueLookupFindsTheFirstItemOfAType() {
         let items = [
             TLV8.Item(type: 0x01, value: [0xA1]),
-            TLV8.Item(type: 0x02, value: [0xB2])
+            TLV8.Item(type: 0x02, value: [0xB2]),
         ]
         XCTAssertEqual(TLV8.value(of: 0x02, in: items), [0xB2])
         XCTAssertNil(TLV8.value(of: 0x03, in: items))

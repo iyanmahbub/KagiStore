@@ -26,23 +26,27 @@ final class LiveContainerBridgeTests: XCTestCase {
         XCTAssertEqual(
             components.queryItems?.first(where: { $0.name == "url" })?.value,
             archiveURL.absoluteString)
-        XCTAssertFalse(components.queryItems?.contains(where: {
-            $0.name == "callback"
-        }) ?? false)
+        XCTAssertFalse(
+            components.queryItems?.contains(where: {
+                $0.name == "callback"
+            }) ?? false)
     }
 
     func testRejectsHTTPAndCredentialBearingArchiveURLs() throws {
-        XCTAssertThrowsError(try LiveContainerBridge().handoff(
-            archiveURL: URL(string: "http://example.com/app.ipa")!,
-            installedSchemes: ["livecontainer"]))
-        XCTAssertThrowsError(try LiveContainerBridge().handoff(
-            archiveURL: URL(string: "https://user:secret@example.com/app.ipa")!,
-            installedSchemes: ["livecontainer"]))
+        XCTAssertThrowsError(
+            try LiveContainerBridge().handoff(
+                archiveURL: URL(string: "http://example.com/app.ipa")!,
+                installedSchemes: ["livecontainer"]))
+        XCTAssertThrowsError(
+            try LiveContainerBridge().handoff(
+                archiveURL: URL(string: "https://user:secret@example.com/app.ipa")!,
+                installedSchemes: ["livecontainer"]))
     }
 
     func testRequiresAnInstalledContainerVariant() throws {
         let archiveURL = URL(fileURLWithPath: "/tmp/app.ipa")
-        XCTAssertThrowsError(try LiveContainerBridge().handoff(
-            archiveURL: archiveURL, installedSchemes: []))
+        XCTAssertThrowsError(
+            try LiveContainerBridge().handoff(
+                archiveURL: archiveURL, installedSchemes: []))
     }
 }

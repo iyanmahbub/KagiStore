@@ -58,7 +58,8 @@ extension DeviceRegistry {
             let transport: Transport = record.format == .lockdown ? .lockdown : .remotePairing
             let id = Device.stableID(transport: transport, identifier: record.deviceUDID)
             let existed = knownBefore.contains(id)
-            let held = devices.first { $0.id == id }?
+            let held =
+                devices.first { $0.id == id }?
                 .pairingRecordIDs.contains(record.id) ?? false
             // `learn` merges on the stable identity and never resets what a session earned.
             learn(record: record)
@@ -77,7 +78,8 @@ extension DeviceRegistry {
             forget(pairingRecordID: recordID)
         }
 
-        let withoutCredentials = devices
+        let withoutCredentials =
+            devices
             .filter { $0.credentialState == .credentialMissing }
             .map(\.id)
             .sorted()

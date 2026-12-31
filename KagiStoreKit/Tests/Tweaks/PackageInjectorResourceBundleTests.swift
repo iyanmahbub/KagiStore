@@ -20,11 +20,11 @@ final class PackageInjectorResourceBundleTests: XCTestCase {
     private func minimalARM64Executable() -> Data {
         var data = Data()
         for word: UInt32 in [
-            0xFEED_FACF, // MH_MAGIC_64
-            0x0100_000C, // CPU_TYPE_ARM64
-            0,            // CPU_SUBTYPE_ARM64_ALL
-            2,            // MH_EXECUTE
-            0, 0, 0, 0   // no load commands, flags, reserved
+            0xFEED_FACF,  // MH_MAGIC_64
+            0x0100_000C,  // CPU_TYPE_ARM64
+            0,  // CPU_SUBTYPE_ARM64_ALL
+            2,  // MH_EXECUTE
+            0, 0, 0, 0,  // no load commands, flags, reserved
         ] {
             var littleEndian = word.littleEndian
             withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
@@ -39,17 +39,19 @@ final class PackageInjectorResourceBundleTests: XCTestCase {
         let payload = root.appendingPathComponent("Sample.bundle", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        try writeInfo([
-            "CFBundlePackageType": "APPL",
-            "CFBundleExecutable": "Example",
-            "CFBundleIdentifier": "app.example.target",
-        ], to: app)
+        try writeInfo(
+            [
+                "CFBundlePackageType": "APPL",
+                "CFBundleExecutable": "Example",
+                "CFBundleIdentifier": "app.example.target",
+            ], to: app)
         try minimalARM64Executable().write(to: app.appendingPathComponent("Example"))
-        try writeInfo([
-            "CFBundlePackageType": "BNDL",
-            "CFBundleIdentifier": "app.example.resources",
-            "CFBundleName": "Sample",
-        ], to: payload)
+        try writeInfo(
+            [
+                "CFBundlePackageType": "BNDL",
+                "CFBundleIdentifier": "app.example.resources",
+                "CFBundleName": "Sample",
+            ], to: payload)
         try Data("resource-data".utf8).write(to: payload.appendingPathComponent("Payload.dat"))
 
         let injector = PackageInjector()
@@ -73,16 +75,18 @@ final class PackageInjectorResourceBundleTests: XCTestCase {
         let payload = root.appendingPathComponent("NotABundle.bundle", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        try writeInfo([
-            "CFBundlePackageType": "APPL",
-            "CFBundleExecutable": "Example",
-            "CFBundleIdentifier": "app.example.target",
-        ], to: app)
+        try writeInfo(
+            [
+                "CFBundlePackageType": "APPL",
+                "CFBundleExecutable": "Example",
+                "CFBundleIdentifier": "app.example.target",
+            ], to: app)
         try minimalARM64Executable().write(to: app.appendingPathComponent("Example"))
-        try writeInfo([
-            "CFBundlePackageType": "APPL",
-            "CFBundleIdentifier": "app.example.wrong",
-        ], to: payload)
+        try writeInfo(
+            [
+                "CFBundlePackageType": "APPL",
+                "CFBundleIdentifier": "app.example.wrong",
+            ], to: payload)
 
         XCTAssertThrowsError(try PackageInjector().review(payloads: [payload], into: app))
     }

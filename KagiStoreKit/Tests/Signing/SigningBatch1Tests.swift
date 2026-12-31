@@ -217,8 +217,9 @@ final class PKCS12ArchiveFormatTests: XCTestCase {
             XCTAssertNil(PKCS12ArchiveFormat.exportDecision(requested: scheme).scheme, scheme.rawValue)
             XCTAssertFalse(PKCS12ArchiveFormat.canExport(scheme))
         }
-        guard case .refuse(let scheme, let reason) = PKCS12ArchiveFormat.exportDecision(
-            requested: .legacyTripleDES)
+        guard
+            case .refuse(let scheme, let reason) = PKCS12ArchiveFormat.exportDecision(
+                requested: .legacyTripleDES)
         else {
             return XCTFail("exporting 3DES must be refused")
         }

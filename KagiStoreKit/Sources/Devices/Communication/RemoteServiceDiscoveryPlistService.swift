@@ -38,7 +38,7 @@ public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
             UInt8((count >> 24) & 0xff),
             UInt8((count >> 16) & 0xff),
             UInt8((count >> 8) & 0xff),
-            UInt8(count & 0xff)
+            UInt8(count & 0xff),
         ])
         frame.append(payload)
         try await stream.send(frame)
@@ -47,7 +47,8 @@ public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
     public func receive() async throws -> [String: Any] {
         let header = try await stream.receive(count: 4)
         guard header.count == 4 else { throw ServiceError.invalidFrameLength }
-        let count = (UInt32(header[0]) << 24)
+        let count =
+            (UInt32(header[0]) << 24)
             | (UInt32(header[1]) << 16)
             | (UInt32(header[2]) << 8)
             | UInt32(header[3])
@@ -77,7 +78,7 @@ public final class RemoteServiceDiscoveryPlistService: @unchecked Sendable {
 
     public func close() {
         #if canImport(Network)
-        (stream as? NetworkAFCStreamConnection)?.close()
+            (stream as? NetworkAFCStreamConnection)?.close()
         #endif
     }
 }

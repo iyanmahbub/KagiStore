@@ -243,9 +243,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 guard await installOperation.cleanupInterruptedStaging(using: session) else {
                     throw ProviderError.staleStagingCleanupFailed
                 }
-                guard try await installOperation.start(
-                    id: operationID, session: session, packageURL: fileURL,
-                    bundleIdentifier: request.bundleIdentifier)
+                guard
+                    try await installOperation.start(
+                        id: operationID, session: session, packageURL: fileURL,
+                        bundleIdentifier: request.bundleIdentifier)
                 else { throw ProviderError.duplicateStart }
                 return RemotePairingProviderResponse(
                     requestID: request.requestID,
@@ -390,14 +391,15 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
 
         let directory = container.appendingPathComponent("Transfers", isDirectory: true)
         let directoryValues = try directory.resourceValues(forKeys: [
-            .isDirectoryKey, .isSymbolicLinkKey
+            .isDirectoryKey, .isSymbolicLinkKey,
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             return nil
         }
         let fileURL = directory.appendingPathComponent(identifier.uuidString + suffix)
-        guard fileURL.standardizedFileURL.deletingLastPathComponent()
-            == directory.standardizedFileURL
+        guard
+            fileURL.standardizedFileURL.deletingLastPathComponent()
+                == directory.standardizedFileURL
         else { return nil }
         let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true else { return nil }

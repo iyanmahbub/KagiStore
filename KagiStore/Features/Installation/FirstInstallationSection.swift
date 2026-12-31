@@ -23,18 +23,21 @@ struct FirstInstallationSection: View {
             ForEach(store.outcome.routes.filter(\.route.canPerformFirstInstallation)) { route in
                 row(for: route)
             }
-            Text("""
+            Text(
+                """
                 KagiStore installs under your own Apple ID or a signer you already control. It \
                 does not use a shared certificate, and it will not sign anything it cannot \
                 sign with an identity you hold.
-                """)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                """
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         } header: {
             Text("First installation")
         } footer: {
-            Text("Facts come from what KagiStore holds: identities imported, profiles stored, "
-                 + "pairing records saved, and your answers below.")
+            Text(
+                "Facts come from what KagiStore holds: identities imported, profiles stored, "
+                    + "pairing records saved, and your answers below.")
         }
 
         Section("Installation prerequisites KagiStore cannot infer") {

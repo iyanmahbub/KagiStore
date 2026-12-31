@@ -46,7 +46,8 @@ final class SignerHandoffStore: ObservableObject {
             try record.advance(to: .awaitingSigner)
             current = record
             packageURL = url
-            notice = report.embeddedProfile == nil
+            notice =
+                report.embeddedProfile == nil
                 ? "This package has no embedded profile, so a signer has to build one. KagiStore will check the returned package before iOS sees it."
                 : "Package measured. Hand it to your signer, then bring the signed package back."
         } catch {

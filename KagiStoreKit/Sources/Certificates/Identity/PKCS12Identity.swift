@@ -33,7 +33,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             case .platformUnavailable:
                 return "Certificate import requires Apple Security.framework."
             case .unreadable(let reason):
-                return "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
+                return
+                    "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
             case .tooLarge:
                 return "The PKCS#12 file exceeds the \(PKCS12Identity.maximumImportSize)-byte import limit."
             case .badPassword:
@@ -172,7 +173,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             let privateKey: SecKey
             if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
                 applicationTag: keychainApplicationTag,
-                certificateDER: certificateDER) {
+                certificateDER: certificateDER)
+            {
                 privateKey = rsaKey
             } else {
                 // Restore native-issued EC identities created before the
@@ -208,7 +210,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             }
             var certificateError: Unmanaged<CFError>?
             var privateError: Unmanaged<CFError>?
-            guard let certificatePublicDER = SecKeyCopyExternalRepresentation(
+            guard
+                let certificatePublicDER = SecKeyCopyExternalRepresentation(
                     certificatePublicKey, &certificateError) as Data?,
                 let privatePublicDER = SecKeyCopyExternalRepresentation(
                     privatePublicKey, &privateError) as Data?,
@@ -365,7 +368,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             else { return false }
             var certificateError: Unmanaged<CFError>?
             var privateError: Unmanaged<CFError>?
-            guard let certificatePublic = SecKeyCopyExternalRepresentation(
+            guard
+                let certificatePublic = SecKeyCopyExternalRepresentation(
                     certificateKey, &certificateError) as Data?,
                 let privatePublic = SecKeyCopyExternalRepresentation(
                     privatePublicKey, &privateError) as Data?

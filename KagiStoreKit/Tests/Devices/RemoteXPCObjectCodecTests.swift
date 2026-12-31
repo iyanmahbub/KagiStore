@@ -17,7 +17,7 @@ final class RemoteXPCObjectCodecTests: XCTestCase {
             "date": .dateNanoseconds(1_234_567_890),
             "double": .double(3.25),
             "nested": .dictionary(["enabled": .bool(false), "label": .string("KagiStore")]),
-            "uuid": .uuid(identifier)
+            "uuid": .uuid(identifier),
         ])
         let encoded = try RemoteXPCObjectCodec.encode(value)
         XCTAssertEqual(try RemoteXPCObjectCodec.decode(encoded), value)
@@ -32,7 +32,7 @@ final class RemoteXPCObjectCodecTests: XCTestCase {
             0x01, 0x00, 0x00, 0x00,
             0x6b, 0x00, 0x00, 0x00,
             0x00, 0x90, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
-            0x76, 0x00, 0x00, 0x00
+            0x76, 0x00, 0x00, 0x00,
         ])
         XCTAssertEqual(encoded, expected)
     }
@@ -44,7 +44,7 @@ final class RemoteXPCObjectCodecTests: XCTestCase {
             0x00, 0xe0, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00,
             0x01, 0x00, 0x00, 0x00,
             0x00, 0x90, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
-            0x76, 0x00, 0x00, 0x00
+            0x76, 0x00, 0x00, 0x00,
         ])
         XCTAssertEqual(encoded, expected)
         XCTAssertEqual(try RemoteXPCObjectCodec.decode(encoded), .array([.string("v")]))

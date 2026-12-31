@@ -57,7 +57,7 @@ public struct LiveContainerBridge: Sendable, Equatable {
             components.scheme = variant.scheme
             components.host = "install"
             components.queryItems = [
-                URLQueryItem(name: "url", value: archiveURL.absoluteString),
+                URLQueryItem(name: "url", value: archiveURL.absoluteString)
             ]
             return components.url
         }

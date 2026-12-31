@@ -15,7 +15,8 @@ struct FeaturedView: View {
 
     var body: some View {
         List {
-            let entries = category.map { sourceStore.catalog.editorial(category: $0).featured }
+            let entries =
+                category.map { sourceStore.catalog.editorial(category: $0).featured }
                 ?? sourceStore.catalog.featuredEntries()
             if entries.isEmpty {
                 ContentUnavailableView(
@@ -41,7 +42,7 @@ struct FeaturedView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
     }
 }

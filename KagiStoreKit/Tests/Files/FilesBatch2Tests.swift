@@ -65,7 +65,6 @@ final class LocalFileTransferServerTests: XCTestCase {
             .serve(.davPut, path: "ok.ipa"))
     }
 
-
     func testOpenPolicyIsReadOnlyForEveryFileOperation() {
         let readOnly = LocalFileTransferServer(authorization: .open)
         XCTAssertEqual(
@@ -174,7 +173,6 @@ final class AppDataArchiveManagerTests: XCTestCase {
         XCTAssertEqual(AppDataArchiveManager.freeSlotCount, 3)
     }
 }
-
 
 final class LocalFileTransferRuntimeTests: XCTestCase {
     private func makeWorkspace() throws -> URL {

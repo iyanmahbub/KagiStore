@@ -14,7 +14,7 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
     func testCheckinSendsXMLPlistAndRequiresBothReplies() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin"],
-            ["Request": "StartService"]
+            ["Request": "StartService"],
         ])
         let client = try RemoteServiceDiscoveryLockdownCheckinClient(
             serviceName: "com.apple.afc", stream: stream)
@@ -24,7 +24,8 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
         let sent = stream.sentData
         XCTAssertEqual(sent.count, 1)
         XCTAssertGreaterThan(sent[0].count, 4)
-        let length = Int(sent[0][0]) << 24
+        let length =
+            Int(sent[0][0]) << 24
             | Int(sent[0][1]) << 16
             | Int(sent[0][2]) << 8
             | Int(sent[0][3])
@@ -56,7 +57,6 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
         XCTAssertEqual(stream.remainingByteCount, 0)
     }
 
-
     func testRSDCheckinDeviceErrorStopsBeforeSecondReply() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin", "Error": "PairingDialogResponsePending"]
@@ -78,7 +78,7 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
     func testDeviceStartServiceErrorIsPreserved() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin"],
-            ["Request": "StartService", "Error": "ServiceProhibited"]
+            ["Request": "StartService", "Error": "ServiceProhibited"],
         ])
         let client = try RemoteServiceDiscoveryLockdownCheckinClient(
             serviceName: "com.apple.afc", stream: stream)
@@ -97,7 +97,7 @@ final class RemoteServiceDiscoveryLockdownCheckinTests: XCTestCase {
     func testEmptyEscrowBagIsRejectedBeforeNetworkWrite() async throws {
         let stream = FakeRSDPlistStream([
             ["Request": "RSDCheckin"],
-            ["Request": "StartService"]
+            ["Request": "StartService"],
         ])
         let client = try RemoteServiceDiscoveryLockdownCheckinClient(
             serviceName: "com.apple.afc", stream: stream)
@@ -122,14 +122,15 @@ private final class FakeRSDPlistStream: AFCStreamConnection, @unchecked Sendable
 
     init(_ replies: [[String: Any]]) {
         for reply in replies {
-            let payload = (try? PropertyListSerialization.data(
-                fromPropertyList: reply, format: .xml, options: 0)) ?? Data()
+            let payload =
+                (try? PropertyListSerialization.data(
+                    fromPropertyList: reply, format: .xml, options: 0)) ?? Data()
             let length = UInt32(payload.count)
             incoming.append(contentsOf: [
                 UInt8((length >> 24) & 0xff),
                 UInt8((length >> 16) & 0xff),
                 UInt8((length >> 8) & 0xff),
-                UInt8(length & 0xff)
+                UInt8(length & 0xff),
             ])
             incoming.append(payload)
         }

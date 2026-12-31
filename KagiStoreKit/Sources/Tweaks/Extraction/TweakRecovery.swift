@@ -180,7 +180,8 @@ public enum TweakRecovery {
             guard found.count < maximumPayloads else {
                 throw TweakRecoveryError.tooManyPayloads(maximumPayloads)
             }
-            let parent = relative.contains("/")
+            let parent =
+                relative.contains("/")
                 ? String(relative.dropLast(relative.split(separator: "/").last!.count + 1))
                 : ""
             found.append(

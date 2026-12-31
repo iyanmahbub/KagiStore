@@ -7,7 +7,7 @@
 import Foundation
 import XCTest
 #if canImport(Network)
-import Network
+    import Network
 #endif
 
 @testable import KagiStoreKit
@@ -45,7 +45,6 @@ final class AFCParallelUploadTests: XCTestCase {
         XCTAssertEqual(plan.lanes.map(\.offset), [0, 10 * 1_024 * 1_024 + 4, 20 * 1_024 * 1_024 + 8, 30 * 1_024 * 1_024 + 12])
         XCTAssertEqual(plan.lanes.reduce(0) { $0 + $1.length }, size)
     }
-
 
     func testMaximumIntegerFileSizePartitionsWithoutOverflow() throws {
         let plan = try ParallelAFCUploadPlan(
@@ -236,93 +235,95 @@ private final class FakeAFCConnection: AFCStreamConnection, @unchecked Sendable 
     }
 }
 
-
 #if canImport(Network)
-extension AFCParallelUploadTests {
-    func testNetworkAFCStreamRefusesZeroPort() {
-        XCTAssertThrowsError(
-            try NetworkAFCStreamConnection(host: NWEndpoint.Host("127.0.0.1"), port: 0)
-        )
-    }
+    extension AFCParallelUploadTests {
+        func testNetworkAFCStreamRefusesZeroPort() {
+            XCTAssertThrowsError(
+                try NetworkAFCStreamConnection(host: NWEndpoint.Host("127.0.0.1"), port: 0)
+            )
+        }
 
-    func testNetworkAFCStreamRefusesIOBeforeConnect() async throws {
-        let stream = try NetworkAFCStreamConnection(
-            host: NWEndpoint.Host("127.0.0.1"), port: 1)
-        do {
-            try await stream.send(Data([0x01]))
-            XCTFail("send before connect must be refused")
-        } catch {
-            XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .notConnected)
+        func testNetworkAFCStreamRefusesIOBeforeConnect() async throws {
+            let stream = try NetworkAFCStreamConnection(
+                host: NWEndpoint.Host("127.0.0.1"), port: 1)
+            do {
+                try await stream.send(Data([0x01]))
+                XCTFail("send before connect must be refused")
+            } catch {
+                XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .notConnected)
+            }
+            do {
+                _ = try await stream.receive(count: 1)
+                XCTFail("receive before connect must be refused")
+            } catch {
+                XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .notConnected)
+            }
+            stream.close()
         }
-        do {
-            _ = try await stream.receive(count: 1)
-            XCTFail("receive before connect must be refused")
-        } catch {
-            XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .notConnected)
-        }
-        stream.close()
-    }
 
-    func testNetworkAFCStreamRejectsInvalidReadLength() async throws {
-        let stream = try NetworkAFCStreamConnection(
-            host: NWEndpoint.Host("127.0.0.1"), port: 1)
-        do {
-            _ = try await stream.receive(count: 0)
-            XCTFail("zero-byte reads are invalid")
-        } catch {
-            XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .invalidReadCount)
+        func testNetworkAFCStreamRejectsInvalidReadLength() async throws {
+            let stream = try NetworkAFCStreamConnection(
+                host: NWEndpoint.Host("127.0.0.1"), port: 1)
+            do {
+                _ = try await stream.receive(count: 0)
+                XCTFail("zero-byte reads are invalid")
+            } catch {
+                XCTAssertEqual(error as? NetworkAFCStreamConnection.ConnectionError, .invalidReadCount)
+            }
+            stream.close()
         }
-        stream.close()
     }
-}
 #endif
 
-
 #if canImport(Network)
-extension AFCParallelUploadTests {
-    func testCancelledOrUncertainInstallationPreservesRemoteStagingForRecovery() {
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    CancellationError(), taskIsCancelled: false))
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    NSError(domain: "transport", code: 1), taskIsCancelled: true))
-        XCTAssertFalse(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    NSError(domain: "device", code: 2), taskIsCancelled: false))
+    extension AFCParallelUploadTests {
+        func testCancelledOrUncertainInstallationPreservesRemoteStagingForRecovery() {
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        CancellationError(), taskIsCancelled: false))
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        NSError(domain: "transport", code: 1), taskIsCancelled: true))
+            XCTAssertFalse(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        NSError(domain: "device", code: 2), taskIsCancelled: false))
 
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    NSError(domain: "transport", code: 3),
-                    taskIsCancelled: false,
-                    installCommandWasSent: true))
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    RemoteServiceDiscoveryInstallationProxyClient.InstallError.completionNotReported,
-                    taskIsCancelled: false,
-                    installCommandWasSent: true))
-        XCTAssertFalse(
-            RemoteServiceDiscoveryInstallationProxyClient
-                .shouldPreserveRemoteStagingAfterFailure(
-                    RemoteServiceDiscoveryInstallationProxyClient.InstallError.deviceRejected("Rejected"),
-                    taskIsCancelled: false,
-                    installCommandWasSent: true))
-    }
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        NSError(domain: "transport", code: 3),
+                        taskIsCancelled: false,
+                        installCommandWasSent: true))
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        RemoteServiceDiscoveryInstallationProxyClient.InstallError.completionNotReported,
+                        taskIsCancelled: false,
+                        installCommandWasSent: true))
+            XCTAssertFalse(
+                RemoteServiceDiscoveryInstallationProxyClient
+                    .shouldPreserveRemoteStagingAfterFailure(
+                        RemoteServiceDiscoveryInstallationProxyClient.InstallError.deviceRejected("Rejected"),
+                        taskIsCancelled: false,
+                        installCommandWasSent: true))
+        }
 
-    func testAFCUploadRemotePathMustBeAbsoluteAndCannotTraverse() throws {
-        XCTAssertNoThrow(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
-            "/PublicStaging/KagiStore.ipa"))
-        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
-            "PublicStaging/KagiStore.ipa"))
-        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
-            "/PublicStaging/../Library/KagiStore.ipa"))
-        XCTAssertThrowsError(try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
-            "/PublicStaging/\0KagiStore.ipa"))
+        func testAFCUploadRemotePathMustBeAbsoluteAndCannotTraverse() throws {
+            XCTAssertNoThrow(
+                try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+                    "/PublicStaging/KagiStore.ipa"))
+            XCTAssertThrowsError(
+                try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+                    "PublicStaging/KagiStore.ipa"))
+            XCTAssertThrowsError(
+                try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+                    "/PublicStaging/../Library/KagiStore.ipa"))
+            XCTAssertThrowsError(
+                try RemoteServiceDiscoveryAFCUploadClient.validateRemotePath(
+                    "/PublicStaging/\0KagiStore.ipa"))
+        }
     }
-}
 #endif

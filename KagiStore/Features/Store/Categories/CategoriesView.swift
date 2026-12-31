@@ -77,7 +77,7 @@ private struct CategoryAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
     }
 }

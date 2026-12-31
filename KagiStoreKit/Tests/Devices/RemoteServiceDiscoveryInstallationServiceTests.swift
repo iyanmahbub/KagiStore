@@ -19,7 +19,8 @@ final class RemoteServiceDiscoveryInstallationServiceTests: XCTestCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertGreaterThan(sent[0].count, 4)
         let bytes = sent[0]
-        let length = (UInt32(bytes[0]) << 24)
+        let length =
+            (UInt32(bytes[0]) << 24)
             | (UInt32(bytes[1]) << 16)
             | (UInt32(bytes[2]) << 8)
             | UInt32(bytes[3])
@@ -71,95 +72,98 @@ final class RemoteServiceDiscoveryInstallationServiceTests: XCTestCase {
 }
 
 #if canImport(Network)
-extension RemoteServiceDiscoveryInstallationServiceTests {
-    func testAFCStagingRemovalIsIdempotentForMissingFiles() {
-        XCTAssertTrue(
-            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(0))
-        XCTAssertTrue(
-            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(8))
-        XCTAssertFalse(
-            RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(10))
-    }
-
-    func testInstallationProxyRequestShapes() throws {
-        let install = RemoteServiceDiscoveryInstallationProxyClient.makeInstallRequest(
-            packagePath: "/PublicStaging/KagiStore.ipa",
-            clientOptions: ["PackageType": "Developer"]
-        )
-        XCTAssertEqual(install["Command"] as? String, "Install")
-        XCTAssertEqual(install["PackagePath"] as? String, "/PublicStaging/KagiStore.ipa")
-        XCTAssertEqual(
-            (install["ClientOptions"] as? [String: String])?["PackageType"],
-            "Developer"
-        )
-
-        let browse = RemoteServiceDiscoveryInstallationProxyClient.makeBrowseRequest()
-        XCTAssertEqual(browse["Command"] as? String, "Browse")
-        XCTAssertNotNil((browse["ClientOptions"] as? [String: [String]])?["ReturnAttributes"])
-
-        let uninstall = RemoteServiceDiscoveryInstallationProxyClient.makeUninstallRequest(
-            bundleIdentifier: "com.example.app", clientOptions: [:]
-        )
-        XCTAssertEqual(uninstall["Command"] as? String, "Uninstall")
-        XCTAssertEqual(uninstall["ApplicationIdentifier"] as? String, "com.example.app")
-    }
-
-    func testPostInstallTransportFailureRemainsAnUnknownDeviceOutcome() {
-        let uncertain = RemoteServiceDiscoveryInstallationProxyClient.InstallError
-            .outcomeUnknown("connection closed before Complete")
-        let rejected = RemoteServiceDiscoveryInstallationProxyClient.InstallError
-            .deviceRejected("installation rejected")
-
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(uncertain))
-        XCTAssertFalse(
-            RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(rejected))
-        XCTAssertTrue(
-            RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
-                uncertain, taskIsCancelled: false, installCommandWasSent: true))
-        XCTAssertFalse(
-            RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
-                rejected, taskIsCancelled: false, installCommandWasSent: true))
-    }
-
-    func testMisagentRequestShapesAndStatusValidation() throws {
-        let profile = Data([0x01, 0x02, 0x03])
-        XCTAssertEqual(RemoteServiceDiscoveryMisagentClient.maximumReturnedProfiles, 128)
-        XCTAssertEqual(
-            RemoteServiceDiscoveryMisagentClient.maximumTotalReturnedProfileByteCount,
-            32 * 1_024 * 1_024)
-        let install = RemoteServiceDiscoveryMisagentClient.makeInstallRequest(profileData: profile)
-        XCTAssertEqual(install["MessageType"] as? String, "Install")
-        XCTAssertEqual(install["Profile"] as? Data, profile)
-        XCTAssertEqual(install["ProfileType"] as? String, "Provisioning")
-
-        let remove = RemoteServiceDiscoveryMisagentClient.makeRemoveRequest(
-            profileIdentifier: "profile.example"
-        )
-        XCTAssertEqual(remove["MessageType"] as? String, "Remove")
-        XCTAssertEqual(remove["ProfileID"] as? String, "profile.example")
-
-        let copyAll = RemoteServiceDiscoveryMisagentClient.makeCopyAllRequest()
-        XCTAssertEqual(copyAll["MessageType"] as? String, "CopyAll")
-        XCTAssertNoThrow(try RemoteServiceDiscoveryMisagentClient.validateSuccess(
-            ["Status": NSNumber(value: 0)]
-        ))
-        XCTAssertThrowsError(try RemoteServiceDiscoveryMisagentClient.validateSuccess(
-            ["Status": NSNumber(value: 7)]
-        )) {
-            XCTAssertEqual(
-                $0 as? RemoteServiceDiscoveryMisagentClient.MisagentError,
-                .deviceRejected(7)
-            )
+    extension RemoteServiceDiscoveryInstallationServiceTests {
+        func testAFCStagingRemovalIsIdempotentForMissingFiles() {
+            XCTAssertTrue(
+                RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(0))
+            XCTAssertTrue(
+                RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(8))
+            XCTAssertFalse(
+                RemoteServiceDiscoveryAFCFileOperations.removalStatusIsComplete(10))
         }
-        XCTAssertThrowsError(try RemoteServiceDiscoveryMisagentClient.validateSuccess([:])) {
-            XCTAssertEqual(
-                $0 as? RemoteServiceDiscoveryMisagentClient.MisagentError,
-                .malformedResponse
+
+        func testInstallationProxyRequestShapes() throws {
+            let install = RemoteServiceDiscoveryInstallationProxyClient.makeInstallRequest(
+                packagePath: "/PublicStaging/KagiStore.ipa",
+                clientOptions: ["PackageType": "Developer"]
             )
+            XCTAssertEqual(install["Command"] as? String, "Install")
+            XCTAssertEqual(install["PackagePath"] as? String, "/PublicStaging/KagiStore.ipa")
+            XCTAssertEqual(
+                (install["ClientOptions"] as? [String: String])?["PackageType"],
+                "Developer"
+            )
+
+            let browse = RemoteServiceDiscoveryInstallationProxyClient.makeBrowseRequest()
+            XCTAssertEqual(browse["Command"] as? String, "Browse")
+            XCTAssertNotNil((browse["ClientOptions"] as? [String: [String]])?["ReturnAttributes"])
+
+            let uninstall = RemoteServiceDiscoveryInstallationProxyClient.makeUninstallRequest(
+                bundleIdentifier: "com.example.app", clientOptions: [:]
+            )
+            XCTAssertEqual(uninstall["Command"] as? String, "Uninstall")
+            XCTAssertEqual(uninstall["ApplicationIdentifier"] as? String, "com.example.app")
+        }
+
+        func testPostInstallTransportFailureRemainsAnUnknownDeviceOutcome() {
+            let uncertain = RemoteServiceDiscoveryInstallationProxyClient.InstallError
+                .outcomeUnknown("connection closed before Complete")
+            let rejected = RemoteServiceDiscoveryInstallationProxyClient.InstallError
+                .deviceRejected("installation rejected")
+
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(uncertain))
+            XCTAssertFalse(
+                RemoteServiceDiscoveryInstallationProxyClient.outcomeIsUnknown(rejected))
+            XCTAssertTrue(
+                RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
+                    uncertain, taskIsCancelled: false, installCommandWasSent: true))
+            XCTAssertFalse(
+                RemoteServiceDiscoveryInstallationProxyClient.shouldPreserveRemoteStagingAfterFailure(
+                    rejected, taskIsCancelled: false, installCommandWasSent: true))
+        }
+
+        func testMisagentRequestShapesAndStatusValidation() throws {
+            let profile = Data([0x01, 0x02, 0x03])
+            XCTAssertEqual(RemoteServiceDiscoveryMisagentClient.maximumReturnedProfiles, 128)
+            XCTAssertEqual(
+                RemoteServiceDiscoveryMisagentClient.maximumTotalReturnedProfileByteCount,
+                32 * 1_024 * 1_024)
+            let install = RemoteServiceDiscoveryMisagentClient.makeInstallRequest(profileData: profile)
+            XCTAssertEqual(install["MessageType"] as? String, "Install")
+            XCTAssertEqual(install["Profile"] as? Data, profile)
+            XCTAssertEqual(install["ProfileType"] as? String, "Provisioning")
+
+            let remove = RemoteServiceDiscoveryMisagentClient.makeRemoveRequest(
+                profileIdentifier: "profile.example"
+            )
+            XCTAssertEqual(remove["MessageType"] as? String, "Remove")
+            XCTAssertEqual(remove["ProfileID"] as? String, "profile.example")
+
+            let copyAll = RemoteServiceDiscoveryMisagentClient.makeCopyAllRequest()
+            XCTAssertEqual(copyAll["MessageType"] as? String, "CopyAll")
+            XCTAssertNoThrow(
+                try RemoteServiceDiscoveryMisagentClient.validateSuccess(
+                    ["Status": NSNumber(value: 0)]
+                ))
+            XCTAssertThrowsError(
+                try RemoteServiceDiscoveryMisagentClient.validateSuccess(
+                    ["Status": NSNumber(value: 7)]
+                )
+            ) {
+                XCTAssertEqual(
+                    $0 as? RemoteServiceDiscoveryMisagentClient.MisagentError,
+                    .deviceRejected(7)
+                )
+            }
+            XCTAssertThrowsError(try RemoteServiceDiscoveryMisagentClient.validateSuccess([:])) {
+                XCTAssertEqual(
+                    $0 as? RemoteServiceDiscoveryMisagentClient.MisagentError,
+                    .malformedResponse
+                )
+            }
         }
     }
-}
 #endif
 
 private final class FakePlistServiceStream: AFCStreamConnection, @unchecked Sendable {
@@ -168,15 +172,16 @@ private final class FakePlistServiceStream: AFCStreamConnection, @unchecked Send
     private var sentFrames: [Data] = []
 
     init(response: [String: Any]) {
-        let payload = (try? PropertyListSerialization.data(
-            fromPropertyList: response, format: .xml, options: 0
-        )) ?? Data()
+        let payload =
+            (try? PropertyListSerialization.data(
+                fromPropertyList: response, format: .xml, options: 0
+            )) ?? Data()
         let length = UInt32(payload.count)
         var framed = Data([
             UInt8((length >> 24) & 0xff),
             UInt8((length >> 16) & 0xff),
             UInt8((length >> 8) & 0xff),
-            UInt8(length & 0xff)
+            UInt8(length & 0xff),
         ])
         framed.append(payload)
         incoming = framed

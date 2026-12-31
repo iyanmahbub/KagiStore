@@ -69,10 +69,10 @@ public actor UpdateRollbackStore {
         let base =
             directoryURL
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-                .first?
-                .appendingPathComponent("KagiStore/UpdateBackups", isDirectory: true)
+            .first?
+            .appendingPathComponent("KagiStore/UpdateBackups", isDirectory: true)
             ?? FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore/UpdateBackups", isDirectory: true)
+            .appendingPathComponent("KagiStore/UpdateBackups", isDirectory: true)
         self.directoryURL = base
         self.indexURL = base.appendingPathComponent("index.json")
     }

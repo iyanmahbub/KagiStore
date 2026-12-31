@@ -172,7 +172,8 @@ struct CertificatesView: View {
                         chainDER: Array(certificates.dropFirst()))
                     if signingStore.importIssuedCertificate(
                         request: request,
-                        issuedCertificate: issued) {
+                        issuedCertificate: issued)
+                    {
                         signingStore.clearPendingCertificateRequest()
                     }
                 } catch {
@@ -319,7 +320,9 @@ struct CertificatesView: View {
                     pendingPortalAppIDRemoval = nil
                 }
             } message: {
-                Text("Apple will remove \(pendingPortalAppIDRemoval?.identifier ?? "this bundle identifier"). Existing profiles that depend on it may stop working. This cannot be undone here.")
+                Text(
+                    "Apple will remove \(pendingPortalAppIDRemoval?.identifier ?? "this bundle identifier"). Existing profiles that depend on it may stop working. This cannot be undone here."
+                )
             }
             .confirmationDialog(
                 "Delete this App Group?",
@@ -343,7 +346,9 @@ struct CertificatesView: View {
                 }
                 Button("Cancel", role: .cancel) { pendingPortalAppGroupRemoval = nil }
             } message: {
-                Text("Deleting \(pendingPortalAppGroupRemoval?.identifier ?? "this App Group") can break apps and extensions that rely on its shared container. This cannot be undone.")
+                Text(
+                    "Deleting \(pendingPortalAppGroupRemoval?.identifier ?? "this App Group") can break apps and extensions that rely on its shared container. This cannot be undone."
+                )
             }
             .alert(
                 "Rename App Group",
@@ -379,16 +384,18 @@ struct CertificatesView: View {
                         }
                         Section("App Groups") {
                             ForEach(signingStore.portalAppGroups) { group in
-                                Toggle(isOn: Binding(
-                                    get: { selectedAppGroupIDs.contains(group.applicationGroup) },
-                                    set: { selected in
-                                        if selected {
-                                            selectedAppGroupIDs.insert(group.applicationGroup)
-                                        } else {
-                                            selectedAppGroupIDs.remove(group.applicationGroup)
+                                Toggle(
+                                    isOn: Binding(
+                                        get: { selectedAppGroupIDs.contains(group.applicationGroup) },
+                                        set: { selected in
+                                            if selected {
+                                                selectedAppGroupIDs.insert(group.applicationGroup)
+                                            } else {
+                                                selectedAppGroupIDs.remove(group.applicationGroup)
+                                            }
                                         }
-                                    }
-                                )) {
+                                    )
+                                ) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(group.name)
                                         Text(group.identifier)
@@ -533,7 +540,8 @@ struct CertificatesView: View {
             .padding(12)
             .background(
                 Theme.warning.opacity(0.12),
-                in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+                in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous)
                     .strokeBorder(Theme.warning.opacity(0.35), lineWidth: 1)
@@ -784,8 +792,10 @@ struct CertificatesView: View {
                         }
                         .font(.caption.weight(.semibold))
                     }
-                    .disabled(isCreatingPortalAppGroup || signingStore.isRefreshingPortalUsage
-                        || portalAppGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        isCreatingPortalAppGroup || signingStore.isRefreshingPortalUsage
+                            || portalAppGroupIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
                     .accessibilityIdentifier("certificates.appGroups.add")
                     if signingStore.portalAppGroups.isEmpty {
                         Text("No App Groups are registered on the selected team.")
@@ -866,11 +876,12 @@ struct CertificatesView: View {
                             if signingStore.isIssuingDevelopmentCertificate {
                                 ProgressView().controlSize(.small)
                             }
-                            Text(signingStore.isIssuingDevelopmentCertificate
-                                ? "Requesting certificate…"
-                                : (signingStore.pendingCertificateRequest?.submissionAttempted == true
-                                    ? "Check certificate status"
-                                    : "Issue certificate automatically"))
+                            Text(
+                                signingStore.isIssuingDevelopmentCertificate
+                                    ? "Requesting certificate…"
+                                    : (signingStore.pendingCertificateRequest?.submissionAttempted == true
+                                        ? "Check certificate status"
+                                        : "Issue certificate automatically"))
                         }
                         .font(.caption.weight(.semibold))
                     }
@@ -901,12 +912,14 @@ struct CertificatesView: View {
                         }
                         .accessibilityIdentifier("certificates.csr.create")
                     } else {
-                        Text(signingStore.pendingCertificateRequest?.submissionAttempted == true
-                            ? "This request may already have reached Apple. KagiStore will check the certificate inventory without submitting a duplicate request."
-                            : "A certificate request is saved on this device. KagiStore can submit it automatically, or you can export the PEM request and complete issuance on Apple's website.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            signingStore.pendingCertificateRequest?.submissionAttempted == true
+                                ? "This request may already have reached Apple. KagiStore will check the certificate inventory without submitting a duplicate request."
+                                : "A certificate request is saved on this device. KagiStore can submit it automatically, or you can export the PEM request and complete issuance on Apple's website."
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         Button {
                             if let request = signingStore.pendingCertificateRequest {
                                 exportedCertificateRequest = ExportedCertificateRequestDocument(
@@ -971,7 +984,10 @@ struct CertificatesView: View {
                         }
                         .font(.caption.weight(.semibold))
                     }
-                    .disabled(isRegisteringAppID || isProvisioningProfile || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        isRegisteringAppID || isProvisioningProfile
+                            || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
                     .accessibilityIdentifier("certificates.appID.register")
                     Button {
                         let bundleID = profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -991,7 +1007,10 @@ struct CertificatesView: View {
                         }
                         .font(.caption.weight(.semibold))
                     }
-                    .disabled(isProvisioningProfile || isRegisteringAppID || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(
+                        isProvisioningProfile || isRegisteringAppID
+                            || profileBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    )
                     .accessibilityIdentifier("certificates.profile.request")
                 }
             } else {
@@ -1010,13 +1029,15 @@ struct CertificatesView: View {
             throw StoreError.preconditionFailed("The certificate file is empty or exceeds the safe size limit.")
         }
         if let text = String(data: data, encoding: .ascii),
-            text.contains("-----BEGIN CERTIFICATE-----") {
+            text.contains("-----BEGIN CERTIFICATE-----")
+        {
             let marker = "-----BEGIN CERTIFICATE-----"
             let endMarker = "-----END CERTIFICATE-----"
             var remainder = text[...]
             var certificates: [Data] = []
             while let start = remainder.range(of: marker),
-                let end = remainder.range(of: endMarker, range: start.upperBound..<remainder.endIndex) {
+                let end = remainder.range(of: endMarker, range: start.upperBound..<remainder.endIndex)
+            {
                 let encoded = remainder[start.upperBound..<end.lowerBound]
                     .filter { !$0.isWhitespace }
                 guard let der = Data(base64Encoded: String(encoded)),
@@ -1121,18 +1142,26 @@ struct CertificatesView: View {
                     count: signingStore.profiles.filter { !profileStatus($0).isUsable }.count,
                     systemImage: "exclamationmark.shield")
             }
-            Text("Expiry forecasts use parsed dates from the currently imported certificate and profile records. Verified revocation is shown only when a fresh, fingerprint-bound OCSP result exists; no result does not mean ‘not revoked.’")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("Expiry affects future signing readiness; it does not by itself stop an app already installed. Library records and saved preferences do not retain profile UUID-to-package assignments, so no package or saved-profile impact is inferred from display names or old expiry dates. Profile revocation is not inferred without trusted evidence.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("The dashboard never substitutes the main app profile for an extension. Assign each nested bundle explicitly in Signing Studio; the production signing checks still decide authorization.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("Apple account sessions remain separate from imported certificates. Certificates are identified by SHA-256 fingerprint, not the currently selected account.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "Expiry forecasts use parsed dates from the currently imported certificate and profile records. Verified revocation is shown only when a fresh, fingerprint-bound OCSP result exists; no result does not mean ‘not revoked.’"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Text(
+                "Expiry affects future signing readiness; it does not by itself stop an app already installed. Library records and saved preferences do not retain profile UUID-to-package assignments, so no package or saved-profile impact is inferred from display names or old expiry dates. Profile revocation is not inferred without trusted evidence."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Text(
+                "The dashboard never substitutes the main app profile for an extension. Assign each nested bundle explicitly in Signing Studio; the production signing checks still decide authorization."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Text(
+                "Apple account sessions remain separate from imported certificates. Certificates are identified by SHA-256 fingerprint, not the currently selected account."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .cardStyle()
     }
@@ -1202,16 +1231,19 @@ struct CertificatesView: View {
         let now = Date()
         return signingStore.identities.filter { identity in
             let status = identityStatus(identity, now: now)
-            let matchesTeam = teamQuery.isEmpty
+            let matchesTeam =
+                teamQuery.isEmpty
                 || (identity.teamIdentifier ?? "").localizedCaseInsensitiveContains(teamQuery)
-            let forecast = identity.notAfter.map {
-                CertificateProfileLifecycle.expiryForecast(expiration: $0, now: now)
-            } ?? .beyond90Days
-            return matchesTeam && passesFilter(
-                identityFilter, isUsable: status.isUsable,
-                isExpired: status == .expired,
-                statusCode: status.rawValue,
-                expiryForecast: forecast)
+            let forecast =
+                identity.notAfter.map {
+                    CertificateProfileLifecycle.expiryForecast(expiration: $0, now: now)
+                } ?? .beyond90Days
+            return matchesTeam
+                && passesFilter(
+                    identityFilter, isUsable: status.isUsable,
+                    isExpired: status == .expired,
+                    statusCode: status.rawValue,
+                    expiryForecast: forecast)
         }.sorted { lhs, rhs in
             switch lifecycleSort {
             case .expiration:
@@ -1240,12 +1272,13 @@ struct CertificatesView: View {
             let matchesTeam = teamQuery.isEmpty || teams.localizedCaseInsensitiveContains(teamQuery)
             let forecast = CertificateProfileLifecycle.expiryForecast(
                 expiration: profile.expirationDate, now: now)
-            return matchesTeam && passesFilter(
-                profileFilter, isUsable: status.isUsable,
-                isExpired: status == .expired,
-                isUnverified: status == .unverified,
-                statusCode: status.rawValue,
-                expiryForecast: forecast)
+            return matchesTeam
+                && passesFilter(
+                    profileFilter, isUsable: status.isUsable,
+                    isExpired: status == .expired,
+                    isUnverified: status == .unverified,
+                    statusCode: status.rawValue,
+                    expiryForecast: forecast)
         }.sorted { lhs, rhs in
             switch lifecycleSort {
             case .expiration:
@@ -1376,7 +1409,8 @@ struct CertificatesView: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(
                                 selectedIdentityReference == identity.stableReference
-                                    ? Theme.accent : .secondary)
+                                    ? Theme.accent : .secondary
+                            )
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(
@@ -1431,14 +1465,17 @@ struct CertificatesView: View {
                     LabeledContent(
                         "Certificate/private-key association",
                         value: identity.certificateKeyMatchVerified
-                            ? "Cryptographically matched" : "Not verified")
-                        .font(.caption)
+                            ? "Cryptographically matched" : "Not verified"
+                    )
+                    .font(.caption)
                     LabeledContent("Signing key", value: signingKeyDescription(identity.signingKeyStatus))
                         .font(.caption)
                     if let notAfter = identity.notAfter {
-                        Text("Expires \(notAfter.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(notAfter)) · \(CertificateProfileLifecycle.expiryForecast(expiration: notAfter).title)")
-                            .font(.caption)
-                            .foregroundStyle(status.isUsable ? Theme.warning : .secondary)
+                        Text(
+                            "Expires \(notAfter.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(notAfter)) · \(CertificateProfileLifecycle.expiryForecast(expiration: notAfter).title)"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(status.isUsable ? Theme.warning : .secondary)
                     }
                     let linkedProfiles = signingStore.profiles.filter { profile in
                         CertificateProfileLifecycle.relationship(
@@ -1452,14 +1489,21 @@ struct CertificatesView: View {
                         referencesByBundleIdentifier: settingsStore.configuration.signingIdentityReferencesByBundleIdentifier)
                     if !preferenceBundles.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("Exact-fingerprint saved signing preferences: \(preferenceBundles.count)", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
-                                .font(.caption.weight(.medium))
-                            Text(preferenceBundles.prefix(4).joined(separator: ", ")
-                                + (preferenceBundles.count > 4 ? ", …" : ""))
-                                .font(.caption2).foregroundStyle(.secondary)
-                                .textSelection(.enabled)
-                            Text("These are preference references, not proof that a saved package currently uses this identity. Signing eligibility is recomputed when signing starts.")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            Label(
+                                "Exact-fingerprint saved signing preferences: \(preferenceBundles.count)",
+                                systemImage: "arrow.trianglehead.2.clockwise.rotate.90"
+                            )
+                            .font(.caption.weight(.medium))
+                            Text(
+                                preferenceBundles.prefix(4).joined(separator: ", ")
+                                    + (preferenceBundles.count > 4 ? ", …" : "")
+                            )
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            Text(
+                                "These are preference references, not proof that a saved package currently uses this identity. Signing eligibility is recomputed when signing starts."
+                            )
+                            .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     if !linkedProfiles.isEmpty {
@@ -1475,9 +1519,10 @@ struct CertificatesView: View {
                                 Label(
                                     finding.message,
                                     systemImage: finding.severity == .blocking
-                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
                                 Text(finding.recovery)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -1641,12 +1686,14 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if signingStore.portalCertificates.isEmpty {
-                    Text(signingStore.portalUsageUpdatedAt == nil
-                        ? "Refresh the portal inventory to check for existing certificates."
-                        : "No development certificates were returned for this team.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .cardStyle()
+                    Text(
+                        signingStore.portalUsageUpdatedAt == nil
+                            ? "Refresh the portal inventory to check for existing certificates."
+                            : "No development certificates were returned for this team."
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .cardStyle()
                 }
                 ForEach(signingStore.portalCertificates) { certificate in
                     HStack(alignment: .top, spacing: 10) {
@@ -1657,14 +1704,16 @@ struct CertificatesView: View {
                             Text(certificate.name)
                                 .font(.subheadline.weight(.medium))
                                 .lineLimit(1)
-                            Text([
-                                certificate.platform,
-                                certificate.status,
-                                certificate.serialNumber.map { "Serial \($0)" } ?? "Serial unavailable"
-                            ].joined(separator: " · "))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .textSelection(.enabled)
+                            Text(
+                                [
+                                    certificate.platform,
+                                    certificate.status,
+                                    certificate.serialNumber.map { "Serial \($0)" } ?? "Serial unavailable",
+                                ].joined(separator: " · ")
+                            )
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                             if let expiration = certificate.expirationDate {
                                 Text("Expires \(expiration.formatted(date: .abbreviated, time: .shortened))")
                                     .font(.caption2)
@@ -1681,7 +1730,8 @@ struct CertificatesView: View {
                         .buttonStyle(.borderless)
                         .disabled(
                             signingStore.isRefreshingPortalUsage
-                                || portalTeamIdentifier == nil)
+                                || portalTeamIdentifier == nil
+                        )
                         .accessibilityLabel("Revoke certificate \(certificate.name)")
                     }
                     .padding(10)
@@ -1781,15 +1831,21 @@ struct CertificatesView: View {
                 .font(.caption)
             LabeledContent("Date validity", value: profileDateValidity(profile))
                 .font(.caption)
-            LabeledContent("Team", value: profile.teamName.map { "\($0) · \(profile.teamIdentifiers.joined(separator: ", "))" } ?? profile.teamIdentifiers.joined(separator: ", "))
-                .font(.caption)
+            LabeledContent(
+                "Team",
+                value: profile.teamName.map { "\($0) · \(profile.teamIdentifiers.joined(separator: ", "))" }
+                    ?? profile.teamIdentifiers.joined(separator: ", ")
+            )
+            .font(.caption)
             LabeledContent("Distribution", value: CertificateProfileLifecycle.distributionType(of: profile))
                 .font(.caption)
             LabeledContent("Device scope", value: CertificateProfileLifecycle.deviceScope(of: profile))
                 .font(.caption)
-            Text("Expires \(profile.expirationDate.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(profile.expirationDate)) · \(CertificateProfileLifecycle.expiryForecast(expiration: profile.expirationDate).title)")
-                .font(.caption)
-                .foregroundStyle(status.isUsable ? Theme.warning : Theme.danger)
+            Text(
+                "Expires \(profile.expirationDate.formatted(date: .abbreviated, time: .shortened)) · \(expiryRemainingLabel(profile.expirationDate)) · \(CertificateProfileLifecycle.expiryForecast(expiration: profile.expirationDate).title)"
+            )
+            .font(.caption)
+            .foregroundStyle(status.isUsable ? Theme.warning : Theme.danger)
             if profile.signatureVerified {
                 if authorizedIdentities.isEmpty {
                     Label(
@@ -1798,15 +1854,17 @@ struct CertificatesView: View {
                             : exactIdentityMatches.isEmpty
                                 ? "No imported private-key identity fingerprint is listed in this profile's authorization data."
                                 : "An exact certificate fingerprint is present, but team, validity, key availability, or fresh verified OCSP checks prevent a current relationship.",
-                        systemImage: "person.crop.circle.badge.xmark")
-                        .font(.caption)
-                        .foregroundStyle(Theme.warning)
+                        systemImage: "person.crop.circle.badge.xmark"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
                 } else {
                     Label(
                         "Verified certificate/team match: " + authorizedIdentities.map(\.label).sorted().joined(separator: ", "),
-                        systemImage: "link")
-                        .font(.caption)
-                        .foregroundStyle(Theme.success)
+                        systemImage: "link"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Theme.success)
                 }
             } else {
                 Label("Unverified payload metadata is inspection-only and never authorizes signing.", systemImage: "exclamationmark.shield")
@@ -1859,33 +1917,43 @@ struct CertificatesView: View {
         if let creationDate = profile.creationDate, creationDate > now {
             return "This profile is not valid until \(creationDate.formatted(date: .abbreviated, time: .shortened))."
         }
-        guard let identity = signingStore.identities.first(where: { identity in
-            profile.developerCertificates.contains(identity.certificateDER)
-                && identity.teamIdentifier.map { profile.matches(teamIdentifier: $0) } == true
-        }) else {
-            return "No imported certificate matches this profile's exact developer-certificate membership and Team ID. Import a compatible identity or profile."
+        guard
+            let identity = signingStore.identities.first(where: { identity in
+                profile.developerCertificates.contains(identity.certificateDER)
+                    && identity.teamIdentifier.map { profile.matches(teamIdentifier: $0) } == true
+            })
+        else {
+            return
+                "No imported certificate matches this profile's exact developer-certificate membership and Team ID. Import a compatible identity or profile."
         }
         guard identity.isValid() else {
-            return "Profile ‘\(profile.name)’ names \(identity.label), but that certificate is expired, not yet valid, or has incomplete validity dates. Replace the certificate before signing."
+            return
+                "Profile ‘\(profile.name)’ names \(identity.label), but that certificate is expired, not yet valid, or has incomplete validity dates. Replace the certificate before signing."
         }
         switch identity.signingKeyStatus {
         case .unavailable:
-            return "Certificate \(identity.label) has no available private signing key. Re-import the PKCS#12 identity with its private key."
+            return
+                "Certificate \(identity.label) has no available private signing key. Re-import the PKCS#12 identity with its private key."
         case .unsupported:
-            return "Certificate \(identity.label) has a key type the active signing backend cannot use. Choose a supported RSA or ECDSA identity."
+            return
+                "Certificate \(identity.label) has a key type the active signing backend cannot use. Choose a supported RSA or ECDSA identity."
         case .available:
             break
         }
         if profile.provisionsAllDevices {
-            return "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; fresh verified OCSP, exact app/extension assignment, and strict signing authorization are still checked when you sign."
+            return
+                "Verified profile and signing identity \(identity.label) match. This profile is not device-limited; fresh verified OCSP, exact app/extension assignment, and strict signing authorization are still checked when you sign."
         }
         if let deviceUDID = InstallTargetResolver.deviceUDID(environment: environment) {
             guard profile.isEligible(forDeviceUDID: deviceUDID) else {
-                return "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
+                return
+                    "Profile ‘\(profile.name)’ does not include the selected device (UDID ending \(deviceUDID.suffix(6))). Register it with the team and refresh the profile."
             }
-            return "Verified profile and signing identity \(identity.label) match the selected device. Fresh verified OCSP and every app/extension assignment are rechecked by the strict signing path."
+            return
+                "Verified profile and signing identity \(identity.label) match the selected device. Fresh verified OCSP and every app/extension assignment are rechecked by the strict signing path."
         }
-        return "Certificate and team match \(identity.label), but this device-scoped profile has no target UDID to evaluate. Select a device or import an authenticated all-device profile. Fresh OCSP and exact app/extension authorization still run at signing time."
+        return
+            "Certificate and team match \(identity.label), but this device-scoped profile has no target UDID to evaluate. Select a device or import an authenticated all-device profile. Fresh OCSP and exact app/extension authorization still run at signing time."
     }
 
     private func profileDateValidity(_ profile: ProvisioningProfile, now: Date = Date()) -> String {
@@ -1897,7 +1965,8 @@ struct CertificatesView: View {
         }
         if profile.expirationDate <= now { return "Expired" }
         let forecast = CertificateProfileLifecycle.expiryForecast(
-            expiration: profile.expirationDate, now: now).title.lowercased()
+            expiration: profile.expirationDate, now: now
+        ).title.lowercased()
         return "Current · \(expiryRemainingLabel(profile.expirationDate, now: now)) · \(forecast)"
     }
 

@@ -16,7 +16,9 @@ struct ImportView: View {
     var body: some View {
         List {
             Section {
-                Button { showingImporter = true } label: {
+                Button {
+                    showingImporter = true
+                } label: {
                     Label("Choose an IPA or TIPA from Files", systemImage: "square.and.arrow.down")
                 }
                 .accessibilityIdentifier("quick.import.choose")

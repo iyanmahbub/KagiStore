@@ -209,7 +209,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.versionString = versionString
-        self.installedVersionString = installedVersionString
+        self.installedVersionString =
+            installedVersionString
             ?? (status == .installed ? versionString : nil)
         self.isFavorite = isFavorite
         self.isPinned = isPinned
@@ -247,12 +248,14 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         origin = try container.decode(Origin.self, forKey: .origin)
         sourceProvenance = try container.decodeIfPresent(
             SourceProvenance.self, forKey: .sourceProvenance)
-        packageLineage = try container.decodeIfPresent(
-            [PackageLineage].self, forKey: .packageLineage) ?? []
+        packageLineage =
+            try container.decodeIfPresent(
+                [PackageLineage].self, forKey: .packageLineage) ?? []
         packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
-        installedVersionString = try container.decodeIfPresent(
-            String.self, forKey: .installedVersionString)
+        installedVersionString =
+            try container.decodeIfPresent(
+                String.self, forKey: .installedVersionString)
             ?? (status == .installed ? versionString : nil)
         importedAt = try container.decodeIfPresent(Date.self, forKey: .importedAt) ?? Date()
         profileExpiry = try container.decodeIfPresent(Date.self, forKey: .profileExpiry)
@@ -266,8 +269,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             try container.decodeIfPresent(
                 Bool.self, forKey: .updatesIgnored) ?? false
         preferredUpdateSourceURL = try container.decodeIfPresent(
-            URL.self, forKey: .preferredUpdateSourceURL)
-            .flatMap(Self.stableFeedIdentity(for:))
+            URL.self, forKey: .preferredUpdateSourceURL
+        )
+        .flatMap(Self.stableFeedIdentity(for:))
     }
 
     /// Best locally available package version for update comparisons; if no

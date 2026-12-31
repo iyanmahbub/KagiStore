@@ -14,7 +14,8 @@ final class RemotePairingEncryptedControlStreamTests: XCTestCase {
 
     private func nonce(_ counter: UInt64) -> ChaChaPoly.Nonce {
         var value = counter.littleEndian
-        let bytes = withUnsafeBytes(of: &value) { Data($0) }
+        let bytes =
+            withUnsafeBytes(of: &value) { Data($0) }
             + Data(repeating: 0, count: 4)
         return try! ChaChaPoly.Nonce(data: bytes)
     }
@@ -56,8 +57,9 @@ final class RemotePairingEncryptedControlStreamTests: XCTestCase {
 
         let envelope = try RemotePairingEncryptedMessage.envelope(
             ciphertext: ciphertext, origin: .host, sequenceNumber: 12)
-        XCTAssertEqual(envelope.root.value(
-            at: ["message", "streamEncrypted", "_0"])?.stringValue,
+        XCTAssertEqual(
+            envelope.root.value(
+                at: ["message", "streamEncrypted", "_0"])?.stringValue,
             ciphertext.base64EncodedString())
         XCTAssertEqual(try RemotePairingEncryptedMessage.ciphertext(from: envelope), ciphertext)
     }
@@ -95,16 +97,20 @@ final class RemotePairingEncryptedControlStreamTests: XCTestCase {
     }
 
     func testRejectsInvalidSecretOversizeAndMalformedEnvelope() throws {
-        XCTAssertThrowsError(try RemotePairingEncryptedControlStream(
-            authenticatedSharedSecret: Data(repeating: 0, count: 31)))
+        XCTAssertThrowsError(
+            try RemotePairingEncryptedControlStream(
+                authenticatedSharedSecret: Data(repeating: 0, count: 31)))
         let stream = try RemotePairingEncryptedControlStream(authenticatedSharedSecret: secret)
-        XCTAssertThrowsError(try stream.seal(Data(
-            repeating: 0,
-            count: RemotePairingEncryptedControlStream.maximumPlaintextByteCount + 1)))
-        let plain = try RemotePairingEnvelope(root: .object([
-            "originatedBy": .string("device"), "sequenceNumber": .number(0),
-            "response": .object([:])
-        ]), originatedBy: "device", sequenceNumber: 0)
+        XCTAssertThrowsError(
+            try stream.seal(
+                Data(
+                    repeating: 0,
+                    count: RemotePairingEncryptedControlStream.maximumPlaintextByteCount + 1)))
+        let plain = try RemotePairingEnvelope(
+            root: .object([
+                "originatedBy": .string("device"), "sequenceNumber": .number(0),
+                "response": .object([:]),
+            ]), originatedBy: "device", sequenceNumber: 0)
         XCTAssertThrowsError(try RemotePairingEncryptedMessage.ciphertext(from: plain))
     }
 }

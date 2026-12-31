@@ -35,9 +35,10 @@ public struct AppleIDSessionVault: Sendable {
         } catch VaultError.notFound {
             existingIndex = nil
         }
-        var identifiers = existingIndex.map {
-            $0.split(separator: "\n").map(String.init)
-        } ?? []
+        var identifiers =
+            existingIndex.map {
+                $0.split(separator: "\n").map(String.init)
+            } ?? []
         guard identifiers.count <= 64,
             identifiers.allSatisfy({ !$0.isEmpty && !$0.contains("\n") })
         else {
@@ -145,9 +146,10 @@ public struct AppleIDSessionVault: Sendable {
         } catch VaultError.notFound {
             previousIndex = nil
         }
-        let identifiers = previousIndex.map {
-            $0.split(separator: "\n").map(String.init)
-        } ?? []
+        let identifiers =
+            previousIndex.map {
+                $0.split(separator: "\n").map(String.init)
+            } ?? []
         guard identifiers.count <= 64,
             identifiers.allSatisfy({ !$0.isEmpty && !$0.contains("\n") }),
             Set(identifiers).count == identifiers.count

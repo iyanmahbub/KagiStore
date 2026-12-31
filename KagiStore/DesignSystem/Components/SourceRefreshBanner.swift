@@ -18,9 +18,11 @@ struct SourceRefreshBanner: View {
                 Image(systemName: "wifi.exclamationmark")
                     .foregroundStyle(Theme.warning)
                     .accessibilityHidden(true)
-                Text("\(sourceStore.lastRefreshErrors.count) source\(sourceStore.lastRefreshErrors.count == 1 ? "" : "s") could not refresh.")
-                    .font(.subheadline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(
+                    "\(sourceStore.lastRefreshErrors.count) source\(sourceStore.lastRefreshErrors.count == 1 ? "" : "s") could not refresh."
+                )
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     Task {
                         await sourceStore.refreshAll()

@@ -165,7 +165,7 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
             throw ConnectionError.invalidPayloadLength
         }
         var payload = Data()
-        appendSetting(0x2, value: 0, to: &payload) // ENABLE_PUSH = 0
+        appendSetting(0x2, value: 0, to: &payload)  // ENABLE_PUSH = 0
         appendSetting(0x3, value: maximumConcurrentStreams, to: &payload)
         appendSetting(0x4, value: initialWindowSize, to: &payload)
         return RemoteXPCHTTP2Frame(
@@ -346,7 +346,8 @@ public struct RemoteXPCHTTP2ConnectionMachine: Sendable, Equatable {
         }
         try streams.reset(frame.streamIdentifier)
         try flowControl.closeStream(frame.streamIdentifier)
-        let removedBytes = completedDataFrames
+        let removedBytes =
+            completedDataFrames
             .filter { $0.streamIdentifier == frame.streamIdentifier }
             .reduce(0) { $0 + $1.payload.count }
         completedDataFrames.removeAll { $0.streamIdentifier == frame.streamIdentifier }

@@ -279,7 +279,8 @@ extension StoreConfiguration {
             ?? defaults.expiryRecheckOnActive
         let storedSigningMode = try? container.decode(
             String.self, forKey: .signingMode)
-        signingMode = SigningBackendSelection.fromStoredValue(storedSigningMode)
+        signingMode =
+            SigningBackendSelection.fromStoredValue(storedSigningMode)
             ?? defaults.signingMode
         allowSigningFallback =
             try container.decodeIfPresent(

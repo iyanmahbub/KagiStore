@@ -144,8 +144,9 @@ public struct VerifiedAnisetteCatalog: Sendable, Equatable {
     }
 
     public func serverMetadata(for endpoint: URL) -> AnisetteCatalogPayload.Server? {
-        guard let canonical = AnisetteServerURL.validatedServerURL(endpoint.absoluteString)?
-            .absoluteString
+        guard
+            let canonical = AnisetteServerURL.validatedServerURL(endpoint.absoluteString)?
+                .absoluteString
         else { return nil }
         return servers.first { server in
             AnisetteServerURL.validatedServerURL(server.url)?.absoluteString == canonical
@@ -249,7 +250,6 @@ public enum AnisetteCatalogVerifier {
         return standard.date(from: value)
     }
 }
-
 
 /// Chooses an existing identity for a target only when a verified catalog
 /// explicitly confirms that both endpoints share the same ADI implementation and family.

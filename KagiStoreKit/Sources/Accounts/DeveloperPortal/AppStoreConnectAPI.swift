@@ -540,7 +540,8 @@ public struct AppStoreConnectAPI: Sendable {
         let expirationDate: Date?
         if let rawDate = attributes["expirationDate"] as? String {
             let formatter = ISO8601DateFormatter()
-            expirationDate = formatter.date(from: rawDate)
+            expirationDate =
+                formatter.date(from: rawDate)
                 ?? {
                     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                     return formatter.date(from: rawDate)
@@ -668,7 +669,8 @@ public struct AppStoreConnectAPI: Sendable {
         let expirationDate: Date?
         if let rawDate = attributes["expirationDate"] as? String {
             let formatter = ISO8601DateFormatter()
-            expirationDate = formatter.date(from: rawDate)
+            expirationDate =
+                formatter.date(from: rawDate)
                 ?? {
                     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                     return formatter.date(from: rawDate)

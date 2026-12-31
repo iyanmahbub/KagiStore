@@ -36,8 +36,10 @@ struct StoreEditorialEmptyState: View {
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
-                    .background(.white.opacity(0.18), in: RoundedRectangle(
-                        cornerRadius: Theme.Radius.compactCard, style: .continuous))
+                    .background(
+                        .white.opacity(0.18),
+                        in: RoundedRectangle(
+                            cornerRadius: Theme.Radius.compactCard, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(LocalizedStringKey(eyebrow))
                         .font(.caption.weight(.semibold))
@@ -61,7 +63,8 @@ struct StoreEditorialEmptyState: View {
                             .padding(.vertical, 10)
                             .background(
                                 action.isProminent ? Color.white : Color.white.opacity(0.16),
-                                in: Capsule())
+                                in: Capsule()
+                            )
                             .foregroundStyle(action.isProminent ? Theme.accent : Color.white)
                     }
                     .buttonStyle(.plain)

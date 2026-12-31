@@ -50,7 +50,7 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
         var request: [String: Any] = [
             "Label": "KagiStore",
             "ProtocolVersion": Self.protocolVersion,
-            "Request": "RSDCheckin"
+            "Request": "RSDCheckin",
         ]
         if let escrowBag {
             request["EscrowBag"] = escrowBag
@@ -91,7 +91,7 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
             UInt8((length >> 24) & 0xff),
             UInt8((length >> 16) & 0xff),
             UInt8((length >> 8) & 0xff),
-            UInt8(length & 0xff)
+            UInt8(length & 0xff),
         ])
         frame.append(payload)
         try await stream.send(frame)
@@ -100,7 +100,8 @@ public actor RemoteServiceDiscoveryLockdownCheckinClient {
     private func receivePropertyList() async throws -> [String: Any] {
         let header = try await stream.receive(count: 4)
         guard header.count == 4 else { throw CheckinError.invalidFrameLength }
-        let length = (UInt32(header[header.startIndex]) << 24)
+        let length =
+            (UInt32(header[header.startIndex]) << 24)
             | (UInt32(header[header.startIndex + 1]) << 16)
             | (UInt32(header[header.startIndex + 2]) << 8)
             | UInt32(header[header.startIndex + 3])

@@ -228,20 +228,23 @@ public actor AnisetteServerCircuitBreaker {
     }
 
     private static func endpointFingerprint(_ url: URL) -> String {
-        let identity = AnisetteServerCatalog.canonicalServerURL(url.absoluteString)?.absoluteString
+        let identity =
+            AnisetteServerCatalog.canonicalServerURL(url.absoluteString)?.absoluteString
             ?? url.absoluteString
         let digest = SHA256.hash(Data(identity.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
     private func persist(now: Date = .now) {
-        let live = unavailableUntil
+        let live =
+            unavailableUntil
             .filter { $0.value > now }
             .sorted { $0.value > $1.value }
             .prefix(64)
-        let values = Dictionary(uniqueKeysWithValues: live.map {
-            ($0.key, $0.value.timeIntervalSince1970)
-        })
+        let values = Dictionary(
+            uniqueKeysWithValues: live.map {
+                ($0.key, $0.value.timeIntervalSince1970)
+            })
         defaults.set(values, forKey: storageKey)
         unavailableUntil = Dictionary(uniqueKeysWithValues: live.map { ($0.key, $0.value) })
     }

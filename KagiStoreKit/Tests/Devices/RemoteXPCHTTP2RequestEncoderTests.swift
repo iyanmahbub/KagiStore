@@ -14,7 +14,7 @@ final class RemoteXPCHTTP2RequestEncoderTests: XCTestCase {
             RemoteXPCHPACKDecoder.HeaderField(name: ":scheme", value: "https"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":authority", value: "device.local"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":path", value: "/"),
-            RemoteXPCHPACKDecoder.HeaderField(name: "content-type", value: "application/x-apple-remotexpc")
+            RemoteXPCHPACKDecoder.HeaderField(name: "content-type", value: "application/x-apple-remotexpc"),
         ]
         let block = try RemoteXPCHTTP2RequestEncoder.encodeHeaderBlock(fields)
         var decoder = RemoteXPCHPACKDecoder()
@@ -27,7 +27,7 @@ final class RemoteXPCHTTP2RequestEncoderTests: XCTestCase {
             RemoteXPCHPACKDecoder.HeaderField(name: ":scheme", value: "https"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":authority", value: "device.local"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":path", value: "/"),
-            RemoteXPCHPACKDecoder.HeaderField(name: "x-payload", value: String(repeating: "a", count: 40))
+            RemoteXPCHPACKDecoder.HeaderField(name: "x-payload", value: String(repeating: "a", count: 40)),
         ]
         let frames = try RemoteXPCHTTP2RequestEncoder.encode(
             fields, streamIdentifier: 1, maximumFrameSize: 16)
@@ -44,7 +44,7 @@ final class RemoteXPCHTTP2RequestEncoderTests: XCTestCase {
         let fields = [
             RemoteXPCHPACKDecoder.HeaderField(name: ":method", value: "POST"),
             RemoteXPCHPACKDecoder.HeaderField(name: "content-type", value: "x"),
-            RemoteXPCHPACKDecoder.HeaderField(name: ":path", value: "/")
+            RemoteXPCHPACKDecoder.HeaderField(name: ":path", value: "/"),
         ]
         XCTAssertThrowsError(try RemoteXPCHTTP2RequestEncoder.encode(fields, streamIdentifier: 2))
         XCTAssertThrowsError(try RemoteXPCHTTP2RequestEncoder.encodeHeaderBlock(fields))
@@ -55,7 +55,7 @@ final class RemoteXPCHTTP2RequestEncoderTests: XCTestCase {
             RemoteXPCHPACKDecoder.HeaderField(name: ":method", value: "POST"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":scheme", value: "https"),
             RemoteXPCHPACKDecoder.HeaderField(name: ":path", value: "/"),
-            RemoteXPCHPACKDecoder.HeaderField(name: "connection", value: "keep-alive")
+            RemoteXPCHPACKDecoder.HeaderField(name: "connection", value: "keep-alive"),
         ]
         XCTAssertThrowsError(try RemoteXPCHTTP2RequestEncoder.encodeHeaderBlock(fields))
     }

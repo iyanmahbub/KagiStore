@@ -204,8 +204,9 @@ public struct RemotePairingEnvelope: Equatable, Sendable {
     public let sequenceNumber: UInt32
 
     public init(root: RemotePairingJSON, originatedBy: String, sequenceNumber: UInt32) throws {
-        guard let encoded = try? JSONSerialization.data(
-            withJSONObject: root.foundationValue, options: [.sortedKeys])
+        guard
+            let encoded = try? JSONSerialization.data(
+                withJSONObject: root.foundationValue, options: [.sortedKeys])
         else {
             throw RemotePairingWireError.malformedJSON("the envelope is not serialisable")
         }
@@ -359,7 +360,6 @@ public enum RemotePairingHandshakeRequest {
     }
 }
 
-
 /// Builds a host PairingData event. Pairing messages are events, not requests.
 public enum RemotePairingPairingDataEvent {
     public static func envelope(
@@ -437,7 +437,8 @@ public struct RemotePairingFrameDecoder: Sendable {
         }
         guard buffer.count >= RemotePairingEnvelope.headerByteCount else { return nil }
         let lengthBytes = buffer.dropFirst(marker.count).prefix(2)
-        let length = Int(lengthBytes[lengthBytes.startIndex]) << 8
+        let length =
+            Int(lengthBytes[lengthBytes.startIndex]) << 8
             | Int(lengthBytes[lengthBytes.startIndex + 1])
         guard buffer.count >= RemotePairingEnvelope.headerByteCount + length else { return nil }
         let start = RemotePairingEnvelope.headerByteCount
@@ -473,7 +474,6 @@ public struct RemotePairingSequenceMonitor: Equatable, Sendable {
     }
 }
 
-
 /// Raw-socket encrypted message envelope used after successful Pair-Verify.
 /// Ciphertext is base64 encoded inside message.streamEncrypted._0.
 public enum RemotePairingEncryptedMessage {
@@ -491,7 +491,7 @@ public enum RemotePairingEncryptedMessage {
             root: .object([
                 "message": message,
                 "originatedBy": .string(origin.rawValue),
-                "sequenceNumber": .number(Double(sequenceNumber))
+                "sequenceNumber": .number(Double(sequenceNumber)),
             ]),
             originatedBy: origin.rawValue,
             sequenceNumber: sequenceNumber)
@@ -499,8 +499,9 @@ public enum RemotePairingEncryptedMessage {
 
     /// Plaintext envelopes and malformed/non-canonical base64 are rejected.
     public static func ciphertext(from envelope: RemotePairingEnvelope) throws -> Data {
-        guard let encoded = envelope.root.value(
-            at: ["message", "streamEncrypted", "_0"])?.stringValue,
+        guard
+            let encoded = envelope.root.value(
+                at: ["message", "streamEncrypted", "_0"])?.stringValue,
             let bytes = Data(base64Encoded: encoded),
             bytes.base64EncodedString() == encoded
         else {

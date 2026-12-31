@@ -130,7 +130,8 @@ enum AnisetteEndpointBookmark {
 
     static var saved: [URL] {
         let raw = UserDefaults.standard.string(forKey: defaultsKey) ?? ""
-        return raw
+        return
+            raw
             .split(separator: "\n")
             .compactMap { AnisetteServerURL.validatedServerURL(String($0)) }
     }
@@ -185,7 +186,8 @@ enum ConnectionProbes {
         return ConnectionCheck(
             kind: .pairing,
             verdict: .warning,
-            detail: "\(usable.count) pairing record(s) are stored and structurally usable, but no live device session has been authenticated.")
+            detail:
+                "\(usable.count) pairing record(s) are stored and structurally usable, but no live device session has been authenticated.")
     }
 
     /// Checks the local UDP responder and the Noise engine self-test.
@@ -209,9 +211,9 @@ enum ConnectionProbes {
         return ConnectionCheck(
             kind: .tunnel,
             verdict: .warning,
-            detail: "The local UDP responder is listening and its in-process Noise self-test passes. It does not connect to a remote device.")
+            detail:
+                "The local UDP responder is listening and its in-process Noise self-test passes. It does not connect to a remote device.")
     }
-
 
     struct AnisetteResult {
         let check: ConnectionCheck
@@ -373,4 +375,3 @@ enum UIDeviceName {
         #endif
     }
 }
-

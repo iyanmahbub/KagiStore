@@ -236,7 +236,6 @@ public actor InstallQueue {
         return true
     }
 
-
     /// Adds a job and starts the queue if it is idle. A supplied
     /// idempotency key deduplicates active submissions from the same flow.
     @discardableResult

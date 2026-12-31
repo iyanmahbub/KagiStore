@@ -398,9 +398,11 @@ public actor DeveloperPortalService {
         guard report.canCreateAppID else {
             throw Failure.noFreeSlot(earliestRelease: report.earliestRelease)
         }
-        guard !report.unrecorded.contains(where: {
-            $0.caseInsensitiveCompare(normalized) == .orderedSame
-        }) else {
+        guard
+            !report.unrecorded.contains(where: {
+                $0.caseInsensitiveCompare(normalized) == .orderedSame
+            })
+        else {
             throw Failure.duplicateAppID(normalized)
         }
         do {
@@ -452,8 +454,7 @@ public actor DeveloperPortalService {
     }
 
     /// The operations App Groups need, and the support this build has for them.
-    public func appGroupOperations(groupIdentifier: String? = nil) -> (AppGroupSupport, [PortalOperation])
-    {
+    public func appGroupOperations(groupIdentifier: String? = nil) -> (AppGroupSupport, [PortalOperation]) {
         var operations: [PortalOperation] = [
             PortalOperation(
                 purpose: .listAppGroups, method: "GET",
@@ -530,7 +531,8 @@ public struct ProvisioningProfileExport: Sendable {
     /// Whether the profile is still usable, and whether it lists devices.
     public func summary(now: Date = Date()) -> String {
         let state = profile.isValid(now: now) ? "valid" : "expired"
-        let devices = profile.provisionsAllDevices
+        let devices =
+            profile.provisionsAllDevices
             ? "all devices" : "\(profile.provisionedDevices?.count ?? 0) devices"
         return "\(profile.name) is \(state), covers \(devices), expires "
             + "\(profile.expirationDate.formatted(date: .abbreviated, time: .omitted))."

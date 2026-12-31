@@ -78,7 +78,8 @@ struct SourceAddSheet: View {
                     Text("Repository")
                 } footer: {
                     Text(
-                        "A GitHub repository link is normalized to its releases feed. Sources merge into one catalog, deduplicated by bundle identifier.")
+                        "A GitHub repository link is normalized to its releases feed. Sources merge into one catalog, deduplicated by bundle identifier."
+                    )
                 }
 
                 if let message = localError ?? sourceStore.importError {

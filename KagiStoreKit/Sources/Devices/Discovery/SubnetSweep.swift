@@ -214,7 +214,8 @@ public enum SubnetSweep {
         /// One line for the screen.
         public var summary: String {
             let asked = "\(targets.count) of \(targets.count + omitted) hosts on \(subnet.dotted)"
-            let line: String = isComplete
+            let line: String =
+                isComplete
                 ? "Asking \(asked) for \(serviceType)."
                 : "Asking \(asked) for \(serviceType); the rest wait for the next sweep."
             guard excluded > 0 else { return line }

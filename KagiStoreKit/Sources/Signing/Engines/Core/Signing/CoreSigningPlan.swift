@@ -177,8 +177,9 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
                 }
                 let selected = availableProfiles[index]
-                guard bundleIdentifier == mainBundleIdentifier
-                    || selected.uuid != request.profile.uuid
+                guard
+                    bundleIdentifier == mainBundleIdentifier
+                        || selected.uuid != request.profile.uuid
                 else {
                     throw StoreError.profileUnavailable(
                         "A nested bundle cannot reuse the main app profile as its dedicated profile assignment.")

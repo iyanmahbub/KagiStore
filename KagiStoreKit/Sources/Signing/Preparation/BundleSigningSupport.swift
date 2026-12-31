@@ -180,9 +180,10 @@ enum BundleSigningSupport {
     /// the signing sequence.
     static func collectMachOImages(in root: URL) throws -> [URL] {
         let manager = FileManager.default
-        guard let enumerator = manager.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard
+            let enumerator = manager.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
         else {
             throw StoreError.signingFailed("Could not enumerate staged package files.")
         }
@@ -223,8 +224,7 @@ enum BundleSigningSupport {
             let path = imageURL.standardizedFileURL.path
             guard seenPaths.insert(path).inserted else { continue }
             let handle: FileHandle
-            do { handle = try FileHandle(forReadingFrom: imageURL) }
-            catch {
+            do { handle = try FileHandle(forReadingFrom: imageURL) } catch {
                 throw StoreError.signingFailed(
                     "Could not read staged package member \(url.lastPathComponent): \(error.localizedDescription)")
             }
@@ -241,7 +241,8 @@ enum BundleSigningSupport {
                 Array(head.prefix(4)) != [0xCA, 0xFE, 0xBA, 0xBE]
             {
                 throw StoreError.signingFailed(
-                    "Unsupported universal Mach-O byte order or width in \(url.lastPathComponent); only FAT_MAGIC containers can be signed.")
+                    "Unsupported universal Mach-O byte order or width in \(url.lastPathComponent); only FAT_MAGIC containers can be signed."
+                )
             }
             if MachOImage.looksLikeMachO(head) {
                 results.append(imageURL)
@@ -258,13 +259,13 @@ enum BundleSigningSupport {
         for nestedBundle in try nestedAppBundles(in: appDirectory) {
             let infoURL = nestedBundle.appendingPathComponent("Info.plist")
             let data: Data
-            do { data = try Data(contentsOf: infoURL) }
-            catch {
+            do { data = try Data(contentsOf: infoURL) } catch {
                 throw StoreError.signingFailed(
                     "Could not inspect nested app bundle at \(infoURL.path): \(error.localizedDescription)")
             }
-            guard let info = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any],
+            guard
+                let info = try? PropertyListSerialization.propertyList(
+                    from: data, options: [], format: nil) as? [String: Any],
                 let identifier = info["CFBundleIdentifier"] as? String,
                 BundleIdentifierPolicy.isValid(identifier), identifiers.insert(identifier).inserted
             else {
@@ -290,8 +291,10 @@ enum BundleSigningSupport {
         var embedded: [String: Data] = [:]
         let mainInfoURL = appDirectory.appendingPathComponent("Info.plist")
         let mainInfoData = try Data(contentsOf: mainInfoURL)
-        guard let mainInfo = (try? PropertyListSerialization.propertyList(
-            from: mainInfoData, options: [], format: nil)) as? [String: Any],
+        guard
+            let mainInfo =
+                (try? PropertyListSerialization.propertyList(
+                    from: mainInfoData, options: [], format: nil)) as? [String: Any],
             let mainIdentifier = mainInfo["CFBundleIdentifier"] as? String
         else { throw StoreError.signingFailed("Main app metadata has no bundle identifier.") }
         guard BundleIdentifierPolicy.isValid(mainIdentifier),
@@ -306,13 +309,14 @@ enum BundleSigningSupport {
         for nestedBundle in try nestedAppBundles(in: appDirectory) {
             let infoURL = nestedBundle.appendingPathComponent("Info.plist")
             let data: Data
-            do { data = try Data(contentsOf: infoURL) }
-            catch {
+            do { data = try Data(contentsOf: infoURL) } catch {
                 throw StoreError.signingFailed(
                     "Nested app bundle metadata is missing: \(infoURL.path)")
             }
-            guard let info = (try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil)) as? [String: Any],
+            guard
+                let info =
+                    (try? PropertyListSerialization.propertyList(
+                        from: data, options: [], format: nil)) as? [String: Any],
                 let identifier = info["CFBundleIdentifier"] as? String,
                 BundleIdentifierPolicy.isValid(identifier), embedded[identifier] == nil
             else {
@@ -338,10 +342,11 @@ enum BundleSigningSupport {
     /// App Clip layouts, so each executable receives its own authorized
     /// profile before any code is signed.
     static func nestedAppBundles(in appDirectory: URL) throws -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: appDirectory,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: appDirectory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [])
         else {
             throw StoreError.signingFailed("Could not enumerate nested app bundles.")
         }
@@ -387,8 +392,9 @@ enum BundleSigningSupport {
             let plist: [String: Any]
             do {
                 data = try Data(contentsOf: infoURL)
-                guard let parsed = try PropertyListSerialization.propertyList(
-                    from: data, options: [], format: nil) as? [String: Any]
+                guard
+                    let parsed = try PropertyListSerialization.propertyList(
+                        from: data, options: [], format: nil) as? [String: Any]
                 else { throw StoreError.signingFailed("Info.plist is not a dictionary") }
                 plist = parsed
             } catch {
@@ -487,9 +493,10 @@ enum BundleSigningSupport {
             guard path.hasPrefix(rootPath + "/") else { continue }
             let depth = path.dropFirst(rootPath.count + 1)
                 .split(separator: "/").count
-            bundles.append(try makeBundle(
-                directory: url, depth: depth,
-                identifier: nil))
+            bundles.append(
+                try makeBundle(
+                    directory: url, depth: depth,
+                    identifier: nil))
         }
         var seenIdentifiers = Set<String>()
         for bundle in bundles {

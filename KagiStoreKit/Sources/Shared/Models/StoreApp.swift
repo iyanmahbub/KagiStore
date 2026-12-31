@@ -141,9 +141,10 @@ public struct StoreApp: Codable, Identifiable, Hashable, Sendable {
 
     /// True when a build newer than `version` exists in this entry.
     public func hasUpdate(since version: VersionNumber) -> Bool {
-        version.isValid && versions.contains {
-            $0.parsedVersion.isValid && $0.parsedVersion > version
-        }
+        version.isValid
+            && versions.contains {
+                $0.parsedVersion.isValid && $0.parsedVersion > version
+            }
     }
 }
 

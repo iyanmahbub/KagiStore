@@ -67,7 +67,8 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
             !device.contains("\0"), !peer.contains("\0")
         else { throw TrustError.invalidIdentity }
         let expected = try fingerprint(for: publicKey)
-        let supplied = typedFingerprint
+        let supplied =
+            typedFingerprint
             .filter { !$0.isWhitespace && $0 != "-" }
             .uppercased()
         guard supplied == expected else { throw TrustError.fingerprintMismatch }

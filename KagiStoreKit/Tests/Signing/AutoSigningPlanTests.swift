@@ -24,14 +24,18 @@ final class AutoSigningPlanTests: XCTestCase {
     }
 
     func testMainOnlyProfileAssignmentDoesNotForceCoreRouting() {
-        XCTAssertFalse(AutoSigningPlan.hasNestedTargets(
-            profileAssignmentCount: 1, extensionProfileCount: 0))
-        XCTAssertTrue(AutoSigningPlan.hasNestedTargets(
-            profileAssignmentCount: 2, extensionProfileCount: 1))
-        XCTAssertTrue(AutoSigningPlan.hasNestedTargets(
-            profileAssignmentCount: 0, extensionProfileCount: 1))
-        XCTAssertFalse(AutoSigningPlan.hasNestedTargets(
-            profileAssignmentCount: 0, extensionProfileCount: 0))
+        XCTAssertFalse(
+            AutoSigningPlan.hasNestedTargets(
+                profileAssignmentCount: 1, extensionProfileCount: 0))
+        XCTAssertTrue(
+            AutoSigningPlan.hasNestedTargets(
+                profileAssignmentCount: 2, extensionProfileCount: 1))
+        XCTAssertTrue(
+            AutoSigningPlan.hasNestedTargets(
+                profileAssignmentCount: 0, extensionProfileCount: 1))
+        XCTAssertFalse(
+            AutoSigningPlan.hasNestedTargets(
+                profileAssignmentCount: 0, extensionProfileCount: 0))
     }
 
     func testTweakPayloadsRouteToTheHookPipeline() {

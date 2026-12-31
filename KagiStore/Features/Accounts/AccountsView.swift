@@ -76,7 +76,8 @@ struct AccountsView: View {
                     serverURLString: Binding(
                         get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
                         set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                    ))
+                    )
+                )
                 .kagiEnvironment()
             }
         }
@@ -88,7 +89,9 @@ struct AccountsView: View {
             EmptyStateView(
                 icon: "person.crop.circle",
                 title: "No accounts yet",
-                message: "Sign in with an Apple ID to create a native Apple session. Team-specific portal actions require a native Apple session and a checked Team ID.")
+                message:
+                    "Sign in with an Apple ID to create a native Apple session. Team-specific portal actions require a native Apple session and a checked Team ID."
+            )
         } else {
             ScrollView {
                 LazyVStack(spacing: 14) {
@@ -154,9 +157,10 @@ struct AccountsView: View {
                         if refreshingNativeTeamsFor == accountIdentifier {
                             ProgressView().controlSize(.small)
                         }
-                        Text(refreshingNativeTeamsFor == accountIdentifier
-                            ? "Loading teams…"
-                            : "Load teams from Apple")
+                        Text(
+                            refreshingNativeTeamsFor == accountIdentifier
+                                ? "Loading teams…"
+                                : "Load teams from Apple")
                     }
                 }
                 .font(.caption.weight(.semibold))
@@ -165,7 +169,9 @@ struct AccountsView: View {
                 if let teams = signingStore.nativeAppleTeams[accountIdentifier], !teams.isEmpty {
                     Menu("Choose an Apple team") {
                         ForEach(teams) { team in
-                            Button("\(team.name) · \(team.membership.rawValue.capitalized)\(team.status.isEmpty ? "" : " · \(team.status)")") {
+                            Button(
+                                "\(team.name) · \(team.membership.rawValue.capitalized)\(team.status.isEmpty ? "" : " · \(team.status)")"
+                            ) {
                                 nativeTeamDrafts[accountIdentifier] = team.teamIdentifier
                             }
                         }
@@ -253,15 +259,17 @@ struct AccountsView: View {
                                 if registeringNativeDeviceFor == accountIdentifier {
                                     ProgressView().controlSize(.small)
                                 }
-                                Text(registeringNativeDeviceFor == accountIdentifier
-                                    ? "Registering device…"
-                                    : "Register device with Apple")
+                                Text(
+                                    registeringNativeDeviceFor == accountIdentifier
+                                        ? "Registering device…"
+                                        : "Register device with Apple")
                             }
                         }
                         .font(.caption.weight(.semibold))
                         .disabled(
                             registeringNativeDeviceFor != nil
-                                || (nativeDeviceUDIDDrafts[accountIdentifier] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                || (nativeDeviceUDIDDrafts[accountIdentifier] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        )
                         .accessibilityIdentifier("accounts.native.registerDevice")
                         if accountIdentifier == signingStore.activeNativeAppleAccountIdentifier,
                             !signingStore.portalDevices.isEmpty
@@ -289,16 +297,20 @@ struct AccountsView: View {
                         Label("Team selected · inventory not yet confirmed", systemImage: "info.circle")
                             .font(.caption)
                             .foregroundStyle(Theme.warning)
-                        Text("Apple returned empty App ID and device lists. This can be a new team; membership is not independently confirmed until an inventory item exists.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "Apple returned empty App ID and device lists. This can be a new team; membership is not independently confirmed until an inventory item exists."
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     }
                     Text("\(material.certificateLabels.count) certificate/profile matches · \(material.profileCount) usable profiles")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text("\(usage.used) of 10 new App IDs recorded here in the last 7 days · \(usage.remaining) remaining by this device's ledger")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "\(usage.used) of 10 new App IDs recorded here in the last 7 days · \(usage.remaining) remaining by this device's ledger"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                     if material.certificateLabels.isEmpty {
                         Text("No imported certificate is currently authorized by a valid profile for this team.")
                             .font(.caption2)
@@ -314,14 +326,18 @@ struct AccountsView: View {
                         == signingStore.activeNativeAppleAccountIdentifier,
                         let refreshedAt = signingStore.portalUsageUpdatedAt
                     {
-                        Text("\(signingStore.portalAppIDs.count) App IDs · \(signingStore.portalDevices.count) devices checked · \(refreshedAt.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                } else {
-                    Text("Load teams from Apple to choose a team directly, or enter a Team ID from your existing certificate/profile. KagiStore checks App IDs and devices before saving the selection.")
+                        Text(
+                            "\(signingStore.portalAppIDs.count) App IDs · \(signingStore.portalDevices.count) devices checked · \(refreshedAt.formatted(date: .abbreviated, time: .shortened))"
+                        )
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(
+                        "Load teams from Apple to choose a team directly, or enter a Team ID from your existing certificate/profile. KagiStore checks App IDs and devices before saving the selection."
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 if let portalError = signingStore.nativeAppleTeamErrors[accountIdentifier] {
                     Text(portalError)

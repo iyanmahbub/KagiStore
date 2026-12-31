@@ -170,88 +170,96 @@ struct LibraryView: View {
     /// boundary so a screen that reads one cannot trap.
     private func libraryPresentations<Content: View>(_ content: Content) -> some View {
         content
-        .sheet(isPresented: $showDownloads, onDismiss: {
-            downloadActivityID = nil
-        }) {
-            AnyView(DownloadsView(initialActivityID: downloadActivityID))
-            .kagiEnvironment()
-        }
-        .sheet(isPresented: $showLibraryDetail, onDismiss: {
-            selectedLibraryID = nil
-        }) {
-            // A `Group` because the stores are injected on the presented view:
-            // `.kagiEnvironment()` after an `if` statement would apply to the
-            // statement, not to what it built.
-            Group {
-                if let selectedLibraryID {
-                    VStack(spacing: 0) {
-                        HStack {
-                            Text(
-                                libraryStore.entries.first {
-                                    $0.bundleIdentifier == selectedLibraryID
-                                }?.name ?? "App details"
-                            )
-                            .font(.headline)
-                            .lineLimit(1)
-                            Spacer()
-                            Button("Done") { showLibraryDetail = false }
-                        }
-                        .padding()
-                        Divider()
-                        AnyView(LibraryDetailView(bundleIdentifier: selectedLibraryID))
-                            .frame(maxHeight: .infinity)
-                    }
-                } else {
-                    EmptyView()
+            .sheet(
+                isPresented: $showDownloads,
+                onDismiss: {
+                    downloadActivityID = nil
                 }
+            ) {
+                AnyView(DownloadsView(initialActivityID: downloadActivityID))
+                    .kagiEnvironment()
             }
-            .kagiEnvironment()
-        }
-        .sheet(item: $noteTarget) { target in
-            AppNoteSheet(
-                target: target,
-                initialText: appNotes[target.bundleIdentifier] ?? ""
-            ) { text in
-                saveNote(text, for: target)
-            }
-            .kagiEnvironment()
-        }
-        .task {
-            guard appNoteStore == nil else { return }
-            let store = AppNoteStore(fileURL: AppNoteTarget.fileURL)
-            appNoteStore = store
-            appNotes = await store.allNotes()
-            pruneNotesIfLibraryLoaded()
-        }
-
-        .alert(
-            "Note",
-            isPresented: Binding(
-                get: { noteNotice != nil },
-                set: { if !$0 { noteNotice = nil } })
-        ) {
-            Button("OK", role: .cancel) { noteNotice = nil }
-        } message: {
-            Text(noteNotice ?? "")
-        }
-        .sheet(isPresented: $showUpdates) {
-            NavigationStack { UpdatesView() }
-            .kagiEnvironment()
-        }
-        .sheet(isPresented: $showLibraryManagement) {
-            NavigationStack {
-                LibraryManagementView(manager: environment.libraryManagementStore)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showLibraryManagement = false }
+            .sheet(
+                isPresented: $showLibraryDetail,
+                onDismiss: {
+                    selectedLibraryID = nil
+                }
+            ) {
+                // A `Group` because the stores are injected on the presented view:
+                // `.kagiEnvironment()` after an `if` statement would apply to the
+                // statement, not to what it built.
+                Group {
+                    if let selectedLibraryID {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text(
+                                    libraryStore.entries.first {
+                                        $0.bundleIdentifier == selectedLibraryID
+                                    }?.name ?? "App details"
+                                )
+                                .font(.headline)
+                                .lineLimit(1)
+                                Spacer()
+                                Button("Done") { showLibraryDetail = false }
+                            }
+                            .padding()
+                            Divider()
+                            AnyView(LibraryDetailView(bundleIdentifier: selectedLibraryID))
+                                .frame(maxHeight: .infinity)
                         }
+                    } else {
+                        EmptyView()
                     }
+                }
+                .kagiEnvironment()
             }
-            .kagiEnvironment()
-        }
-        .sheet(isPresented: Binding(
-            get: { packageComparisonURLs != nil },
-            set: { if !$0 { packageComparisonURLs = nil } })) {
+            .sheet(item: $noteTarget) { target in
+                AppNoteSheet(
+                    target: target,
+                    initialText: appNotes[target.bundleIdentifier] ?? ""
+                ) { text in
+                    saveNote(text, for: target)
+                }
+                .kagiEnvironment()
+            }
+            .task {
+                guard appNoteStore == nil else { return }
+                let store = AppNoteStore(fileURL: AppNoteTarget.fileURL)
+                appNoteStore = store
+                appNotes = await store.allNotes()
+                pruneNotesIfLibraryLoaded()
+            }
+
+            .alert(
+                "Note",
+                isPresented: Binding(
+                    get: { noteNotice != nil },
+                    set: { if !$0 { noteNotice = nil } })
+            ) {
+                Button("OK", role: .cancel) { noteNotice = nil }
+            } message: {
+                Text(noteNotice ?? "")
+            }
+            .sheet(isPresented: $showUpdates) {
+                NavigationStack { UpdatesView() }
+                    .kagiEnvironment()
+            }
+            .sheet(isPresented: $showLibraryManagement) {
+                NavigationStack {
+                    LibraryManagementView(manager: environment.libraryManagementStore)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { showLibraryManagement = false }
+                            }
+                        }
+                }
+                .kagiEnvironment()
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { packageComparisonURLs != nil },
+                    set: { if !$0 { packageComparisonURLs = nil } })
+            ) {
                 NavigationStack {
                     IPAInspectionView(packageURLs: packageComparisonURLs ?? [])
                         .toolbar {
@@ -262,113 +270,120 @@ struct LibraryView: View {
                 }
                 .kagiEnvironment()
             }
-        .sheet(isPresented: Binding(
-            get: { batchShareURLs != nil },
-            set: { if !$0 { batchShareURLs = nil } })) {
+            .sheet(
+                isPresented: Binding(
+                    get: { batchShareURLs != nil },
+                    set: { if !$0 { batchShareURLs = nil } })
+            ) {
                 if let batchShareURLs {
                     ShareSheet(items: batchShareURLs)
                 }
             }
-        .fileImporter(
-            isPresented: $showBatchReplacementImporter,
-            allowedContentTypes: [.data], allowsMultipleSelection: true
-        ) { result in
-            guard case .success(let urls) = result,
-                batchReplacementPreparationTask == nil else { return }
-            batchReplacementPreparationTask = Task { @MainActor in
-                await prepareBatchReplacements(from: urls)
-                if Task.isCancelled { releaseReplacementSecurityScopes() }
-                batchReplacementPreparationTask = nil
+            .fileImporter(
+                isPresented: $showBatchReplacementImporter,
+                allowedContentTypes: [.data], allowsMultipleSelection: true
+            ) { result in
+                guard case .success(let urls) = result,
+                    batchReplacementPreparationTask == nil
+                else { return }
+                batchReplacementPreparationTask = Task { @MainActor in
+                    await prepareBatchReplacements(from: urls)
+                    if Task.isCancelled { releaseReplacementSecurityScopes() }
+                    batchReplacementPreparationTask = nil
+                }
             }
-        }
     }
 
     /// Replacement and removal dialogs, scene phases, and store observers.
     private func libraryLifecycle<Content: View>(_ content: Content) -> some View {
         content
-        .confirmationDialog(
-            "Replace validated selected package(s)?",
-            isPresented: $confirmBatchReplacement, titleVisibility: .visible
-        ) {
-            Button("Replace eligible packages", role: .destructive) {
-                Task { await commitBatchReplacements() }
+            .confirmationDialog(
+                "Replace validated selected package(s)?",
+                isPresented: $confirmBatchReplacement, titleVisibility: .visible
+            ) {
+                Button("Replace eligible packages", role: .destructive) {
+                    Task { await commitBatchReplacements() }
+                }
+                .disabled(!pendingBatchReplacements.contains(where: { $0.canProceed }))
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    "\(pendingBatchReplacements.filter { $0.canProceed }.count) package(s) will be individually revalidated and committed. Any failure leaves that app's current package in place; earlier successful items remain committed. Package history and provenance are retained. The active item completes before cancellation takes effect.\n\(pendingBatchReplacements.filter { $0.canProceed }.map { "\($0.entry.name): \($0.entry.versionString) → \($0.candidateReport.version)" }.joined(separator: "; "))"
+                )
             }
-            .disabled(!pendingBatchReplacements.contains(where: { $0.canProceed }))
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("\(pendingBatchReplacements.filter { $0.canProceed }.count) package(s) will be individually revalidated and committed. Any failure leaves that app's current package in place; earlier successful items remain committed. Package history and provenance are retained. The active item completes before cancellation takes effect.\n\(pendingBatchReplacements.filter { $0.canProceed }.map { "\($0.entry.name): \($0.entry.versionString) → \($0.candidateReport.version)" }.joined(separator: "; "))")
-        }
-        .confirmationDialog(
-            "Remove selected apps from Library?",
-            isPresented: $confirmBatchRemoval, titleVisibility: .visible
-        ) {
-            Button("Remove selected records", role: .destructive) {
-                batchRemovalResults = libraryStore.removeBatch(
-                    bundleIdentifiers: selectedBatchIDs.sorted())
-                selectedBatchIDs.removeAll()
-                isSelectingBatch = false
-                let succeeded = batchRemovalResults.filter { $0.status == .succeeded }.count
-                let failed = batchRemovalResults.filter { $0.status == .failed }.count
-                let skipped = batchRemovalResults.filter { $0.status == .skipped }.count
-                batchNotice = "Batch removal: \(succeeded) removed, \(failed) failed, \(skipped) skipped. Package files were preserved; review item-level results before retrying."
+            .confirmationDialog(
+                "Remove selected apps from Library?",
+                isPresented: $confirmBatchRemoval, titleVisibility: .visible
+            ) {
+                Button("Remove selected records", role: .destructive) {
+                    batchRemovalResults = libraryStore.removeBatch(
+                        bundleIdentifiers: selectedBatchIDs.sorted())
+                    selectedBatchIDs.removeAll()
+                    isSelectingBatch = false
+                    let succeeded = batchRemovalResults.filter { $0.status == .succeeded }.count
+                    let failed = batchRemovalResults.filter { $0.status == .failed }.count
+                    let skipped = batchRemovalResults.filter { $0.status == .skipped }.count
+                    batchNotice =
+                        "Batch removal: \(succeeded) removed, \(failed) failed, \(skipped) skipped. Package files were preserved; review item-level results before retrying."
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    "This removes up to 64 selected Library records after one atomic index save. Package files are not deleted. Completed signing or installation jobs are not cancelled."
+                )
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This removes up to 64 selected Library records after one atomic index save. Package files are not deleted. Completed signing or installation jobs are not cancelled.")
-        }
-        .onDisappear {
-            batchValidationTask?.cancel()
-            batchReplacementPreparationTask?.cancel()
-            batchReplacementTask?.cancel()
-            if batchReplacementPreparationTask == nil && batchReplacementTask == nil {
-                releaseReplacementSecurityScopes()
+            .onDisappear {
+                batchValidationTask?.cancel()
+                batchReplacementPreparationTask?.cancel()
+                batchReplacementTask?.cancel()
+                if batchReplacementPreparationTask == nil && batchReplacementTask == nil {
+                    releaseReplacementSecurityScopes()
+                }
             }
-        }
-        .onAppear {
-            refreshSortDay()
-            libraryStore.checkForUpdates(catalog: sourceStore.catalog)
-            openPendingDownloads()
-            openPendingLibraryDetail()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { refreshSortDay() }
-        }
-        .onChange(of: selectedFilter) { _, _ in refreshSortDay() }
-        .onChange(of: environment.pendingDownloadsOpen) { _, open in
-            guard open else { return }
-            openPendingDownloads()
-        }
-        .onChange(of: environment.pendingLibraryDetail) { _, identifier in
-            guard identifier != nil else { return }
-            openPendingLibraryDetail()
-        }
-        .onChange(of: libraryStore.revision) { _, _ in
-            openPendingLibraryDetail()
-            if libraryStore.entries.isEmpty { searchText = "" }
-            pruneNotesIfLibraryLoaded()
-            Task { await environment.libraryManagementStore.refresh(entries: libraryStore.entries) }
-        }
-        .onChange(of: sourceStore.catalogRevision) { _, _ in
-            libraryStore.checkForUpdates(catalog: sourceStore.catalog)
-        }
-        .task(id: sortTaskID) {
-            let taskID = sortTaskID
-            if !normalizedSearchText.isEmpty {
-                do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
+            .onAppear {
+                refreshSortDay()
+                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+                openPendingDownloads()
+                openPendingLibraryDetail()
             }
-            let snapshot = libraryStore.entries
-            let sorted = await LibraryListQueryService.shared.sortedEntries(
-                snapshot,
-                revision: libraryStore.revision,
-                sort: settingsStore.configuration.librarySort,
-                filter: selectedFilter,
-                query: normalizedSearchText)
-            guard !Task.isCancelled, taskID == sortTaskID else { return }
-            sortedEntries = sorted
-            completedSortTaskID = taskID
-        }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { refreshSortDay() }
+            }
+            .onChange(of: selectedFilter) { _, _ in refreshSortDay() }
+            .onChange(of: environment.pendingDownloadsOpen) { _, open in
+                guard open else { return }
+                openPendingDownloads()
+            }
+            .onChange(of: environment.pendingLibraryDetail) { _, identifier in
+                guard identifier != nil else { return }
+                openPendingLibraryDetail()
+            }
+            .onChange(of: libraryStore.revision) { _, _ in
+                openPendingLibraryDetail()
+                if libraryStore.entries.isEmpty { searchText = "" }
+                pruneNotesIfLibraryLoaded()
+                Task { await environment.libraryManagementStore.refresh(entries: libraryStore.entries) }
+            }
+            .onChange(of: sourceStore.catalogRevision) { _, _ in
+                libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+            }
+            .task(id: sortTaskID) {
+                let taskID = sortTaskID
+                if !normalizedSearchText.isEmpty {
+                    do { try await Task.sleep(nanoseconds: 150_000_000) } catch { return }
+                }
+                let snapshot = libraryStore.entries
+                let sorted = await LibraryListQueryService.shared.sortedEntries(
+                    snapshot,
+                    revision: libraryStore.revision,
+                    sort: settingsStore.configuration.librarySort,
+                    filter: selectedFilter,
+                    query: normalizedSearchText)
+                guard !Task.isCancelled, taskID == sortTaskID else { return }
+                sortedEntries = sorted
+                completedSortTaskID = taskID
+            }
     }
-
 
     /// Compact width: rows select an entry and present its detail in a
     /// separate sheet instead of registering a stack-wide destination.
@@ -508,7 +523,8 @@ struct LibraryView: View {
             !CertificateProfileLifecycle.certificateStatus(
                 CertificateProfileLifecycle.IdentityEvidence(identity: identity),
                 revocation: signingStore.revocation[identity.stableReference],
-                certificateDER: identity.certificateDER).isUsable
+                certificateDER: identity.certificateDER
+            ).isUsable
         }.count
         let profiles = signingStore.profiles.filter {
             !CertificateProfileLifecycle.profileStatus($0).isUsable
@@ -534,10 +550,11 @@ struct LibraryView: View {
                     environment.profileRequest = ProfileSheetRequest(target: .certificates)
                 } label: {
                     Label {
-                        Text(LocalizedStringKey(
-                            certificatesNeedingReview == 0
-                                ? "Certificates healthy"
-                                : "\(certificatesNeedingReview) need review"))
+                        Text(
+                            LocalizedStringKey(
+                                certificatesNeedingReview == 0
+                                    ? "Certificates healthy"
+                                    : "\(certificatesNeedingReview) need review"))
                     } icon: {
                         Image(
                             systemName: certificatesNeedingReview == 0
@@ -548,7 +565,8 @@ struct LibraryView: View {
                     .padding(.vertical, 7)
                     .background(
                         (certificatesNeedingReview == 0 ? Theme.success : Theme.warning).opacity(0.15),
-                        in: Capsule())
+                        in: Capsule()
+                    )
                     .foregroundStyle(
                         certificatesNeedingReview == 0 ? Theme.success : Theme.warning)
                 }
@@ -650,7 +668,8 @@ struct LibraryView: View {
             .accessibilityLabel(
                 String(
                     format: NSLocalizedString("Downloads, %lld active", comment: ""),
-                    downloadStore.activeCount))
+                    downloadStore.activeCount)
+            )
             .accessibilityIdentifier("library.downloads")
             libraryMenu
             StoreAvatarButton()
@@ -688,10 +707,18 @@ struct LibraryView: View {
                 .disabled(selectedBatchPackageURLs.count < 2 || batchValidationTask != nil)
                 Button {
                     batchShareURLs = selectedBatchPackageURLs
-                    environment.libraryManagementStore.record(.exportPackage,
-                        outcome: .interrupted, detail: "Prepared the system share sheet for \(selectedBatchPackageURLs.count) retained package file(s). The share sheet does not report reliable destination completion; verify the exported files.", retryEligible: true)
-                    environment.libraryManagementStore.record(.batchOperation,
-                        outcome: .interrupted, detail: "Batch package export was handed to the system share sheet for \(selectedBatchPackageURLs.count) selected items; destination completion is unconfirmed.", retryEligible: true)
+                    environment.libraryManagementStore.record(
+                        .exportPackage,
+                        outcome: .interrupted,
+                        detail:
+                            "Prepared the system share sheet for \(selectedBatchPackageURLs.count) retained package file(s). The share sheet does not report reliable destination completion; verify the exported files.",
+                        retryEligible: true)
+                    environment.libraryManagementStore.record(
+                        .batchOperation,
+                        outcome: .interrupted,
+                        detail:
+                            "Batch package export was handed to the system share sheet for \(selectedBatchPackageURLs.count) selected items; destination completion is unconfirmed.",
+                        retryEligible: true)
                 } label: {
                     Label("Export selected package files", systemImage: "square.and.arrow.up")
                 }
@@ -701,9 +728,10 @@ struct LibraryView: View {
                 } label: {
                     Label("Review replacements for selected apps…", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .disabled(selectedBatchIDs.isEmpty || preparingBatchReplacement
-                    || batchReplacementTask != nil || batchValidationTask != nil
-                    || !pendingBatchReplacements.isEmpty)
+                .disabled(
+                    selectedBatchIDs.isEmpty || preparingBatchReplacement
+                        || batchReplacementTask != nil || batchValidationTask != nil
+                        || !pendingBatchReplacements.isEmpty)
                 Button(role: .destructive) {
                     confirmBatchRemoval = true
                 } label: {
@@ -786,9 +814,10 @@ struct LibraryView: View {
                     if !libraryStore.entries.isEmpty {
                         SearchBarView(
                             text: $searchText, placeholder: "Search Library by name, bundle ID, version, or signer",
-                            accessibilityID: "library.search")
-                            .padding(.horizontal)
-                            .padding(.top, Theme.Spacing.xSmall)
+                            accessibilityID: "library.search"
+                        )
+                        .padding(.horizontal)
+                        .padding(.top, Theme.Spacing.xSmall)
                     }
                     filterBar
                     List {
@@ -801,16 +830,21 @@ struct LibraryView: View {
                         DurableExtractionSessionsSection(finishZIPImportsInLibrary: true)
                         if !libraryPackageURLsForConflictReview.isEmpty {
                             Section("Package conflict review") {
-                                Text("Inspect up to 16 retained IPA/TIPA packages for duplicate bundle identities, variants, hierarchy, dependency observations, provenance, and unavailable metadata.")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(
+                                    "Inspect up to 16 retained IPA/TIPA packages for duplicate bundle identities, variants, hierarchy, dependency observations, provenance, and unavailable metadata."
+                                )
+                                .font(.caption).foregroundStyle(.secondary)
                                 if localPackageEntries.count > 16 {
-                                    Text("Showing the first 16 of \(localPackageEntries.count) safe retained package records. Review later batches separately.")
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                    Text(
+                                        "Showing the first 16 of \(localPackageEntries.count) safe retained package records. Review later batches separately."
+                                    )
+                                    .font(.caption2).foregroundStyle(.secondary)
                                 }
                                 Button {
                                     packageComparisonURLs = libraryPackageURLsForConflictReview
                                 } label: {
-                                    Label("Review conflicts (\(libraryPackageURLsForConflictReview.count) package(s))",
+                                    Label(
+                                        "Review conflicts (\(libraryPackageURLsForConflictReview.count) package(s))",
                                         systemImage: "exclamationmark.triangle")
                                 }
                             }
@@ -841,14 +875,18 @@ struct LibraryView: View {
                                 .accessibilityIdentifier("library.progress")
                         } else if sortedEntries.isEmpty && environment.activeImports.isEmpty {
                             ContentUnavailableView(
-                                LocalizedStringKey(normalizedSearchText.isEmpty
-                                    ? (selectedFilter.emptyTitle ?? "No matching apps") : "No matching apps"),
+                                LocalizedStringKey(
+                                    normalizedSearchText.isEmpty
+                                        ? (selectedFilter.emptyTitle ?? "No matching apps") : "No matching apps"),
                                 systemImage: normalizedSearchText.isEmpty
                                     ? (selectedFilter == .updates ? "arrow.down.circle" : "square.stack") : "magnifyingglass",
-                                description: Text(LocalizedStringKey(normalizedSearchText.isEmpty
-                                    ? "Choose another Library view or add an app to continue."
-                                    : "Try a different name, bundle ID, version, or signer, or clear the search.")))
-                                .accessibilityIdentifier("library.empty")
+                                description: Text(
+                                    LocalizedStringKey(
+                                        normalizedSearchText.isEmpty
+                                            ? "Choose another Library view or add an app to continue."
+                                            : "Try a different name, bundle ID, version, or signer, or clear the search."))
+                            )
+                            .accessibilityIdentifier("library.empty")
                         } else {
                             ForEach(sortedEntries) { entry in
                                 entryRow(entry, presentsDetail: presentsDetail)
@@ -859,7 +897,11 @@ struct LibraryView: View {
                     .scrollContentBackground(.hidden)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: Theme.Spacing.xSmall, leading: Theme.Layout.horizontalScreenInset, bottom: Theme.Spacing.xSmall, trailing: Theme.Layout.horizontalScreenInset))
+                    .listRowInsets(
+                        EdgeInsets(
+                            top: Theme.Spacing.xSmall, leading: Theme.Layout.horizontalScreenInset, bottom: Theme.Spacing.xSmall,
+                            trailing: Theme.Layout.horizontalScreenInset)
+                    )
                     .contentMargins(.bottom, 76, for: .scrollContent)
                     .refreshable {
                         await sourceStore.refreshCatalogFromCache()
@@ -888,7 +930,8 @@ struct LibraryView: View {
                         .padding(.vertical, Theme.Spacing.small)
                         .background(
                             selectedFilter == filter ? Theme.tintSoft : Theme.cardBackground,
-                            in: Capsule())
+                            in: Capsule()
+                        )
                         .foregroundStyle(selectedFilter == filter ? Theme.accent : Color.primary)
                         .frame(minHeight: Theme.Control.minimumHitTarget)
                         .contentShape(Capsule())
@@ -1037,8 +1080,10 @@ struct LibraryView: View {
     private var batchOperationsSection: some View {
         Section("Batch package operations") {
             if isSelectingBatch {
-                Text("Selected \(selectedBatchIDs.count) of up to 64 apps. Validation/removal/export are bounded to 64; comparison and replacement review use at most 16 safe local IPA/TIPA inputs per run.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(
+                    "Selected \(selectedBatchIDs.count) of up to 64 apps. Validation/removal/export are bounded to 64; comparison and replacement review use at most 16 safe local IPA/TIPA inputs per run."
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
             if let progress = batchValidationProgress {
                 ProgressView(value: Double(progress.completed), total: Double(max(progress.total, 1))) {
@@ -1060,16 +1105,20 @@ struct LibraryView: View {
                         Text(item.element).font(.caption).foregroundStyle(.secondary)
                     }
                 } label: {
-                    Label("\(result.id) · \(result.outcome.rawValue.capitalized) · \(result.findingCount) finding(s)",
-                        systemImage: result.outcome == .succeeded ? "checkmark.circle" : "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(result.outcome == .failed ? Theme.warning : .primary)
+                    Label(
+                        "\(result.id) · \(result.outcome.rawValue.capitalized) · \(result.findingCount) finding(s)",
+                        systemImage: result.outcome == .succeeded ? "checkmark.circle" : "exclamationmark.circle"
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(result.outcome == .failed ? Theme.warning : .primary)
                 }
             }
             if !batchCancelledIDs.isEmpty {
-                Label("Cancelled before validation: \(batchCancelledIDs.joined(separator: ", "))",
-                    systemImage: "pause.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                Label(
+                    "Cancelled before validation: \(batchCancelledIDs.joined(separator: ", "))",
+                    systemImage: "pause.circle"
+                )
+                .font(.caption).foregroundStyle(.secondary)
                 Button("Retry remaining cancelled items") {
                     let entries = libraryStore.entries.filter { batchCancelledIDs.contains($0.bundleIdentifier) }
                     batchCancelledIDs = []
@@ -1125,9 +1174,11 @@ struct LibraryView: View {
                                 .font(.caption).foregroundStyle(Theme.warning)
                         }
                     } else {
-                        Label("Complete before/after comparison is unavailable; this candidate cannot be committed from this review.",
-                            systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(Theme.warning)
+                        Label(
+                            "Complete before/after comparison is unavailable; this candidate cannot be committed from this review.",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.caption).foregroundStyle(Theme.warning)
                     }
                     ForEach(preview.assessment.findings) { finding in
                         VStack(alignment: .leading, spacing: 3) {
@@ -1137,12 +1188,16 @@ struct LibraryView: View {
                             Text(finding.recommendedAction).font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    Text("The replacement changes the retained package bytes. Bundle identifiers, entitlements, profiles and signatures are never silently rewritten.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(
+                        "The replacement changes the retained package bytes. Bundle identifiers, entitlements, profiles and signatures are never silently rewritten."
+                    )
+                    .font(.caption2).foregroundStyle(.secondary)
                 } label: {
-                    Label("Replacement preview · \(preview.entry.name) · \(preview.assessment.state.rawValue)",
-                        systemImage: preview.assessment.state == .blocked ? "xmark.octagon" : "arrow.triangle.2.circlepath")
-                        .font(.footnote)
+                    Label(
+                        "Replacement preview · \(preview.entry.name) · \(preview.assessment.state.rawValue)",
+                        systemImage: preview.assessment.state == .blocked ? "xmark.octagon" : "arrow.triangle.2.circlepath"
+                    )
+                    .font(.footnote)
                 }
             }
             if pendingBatchReplacements.contains(where: { $0.canProceed }) {
@@ -1162,9 +1217,11 @@ struct LibraryView: View {
             }
             if !batchRemovalResults.isEmpty {
                 ForEach(batchRemovalResults) { result in
-                    Label("\(result.bundleIdentifier) · \(result.status.rawValue.capitalized)",
-                        systemImage: result.status == .succeeded ? "checkmark.circle" : "exclamationmark.circle")
-                        .font(.caption)
+                    Label(
+                        "\(result.bundleIdentifier) · \(result.status.rawValue.capitalized)",
+                        systemImage: result.status == .succeeded ? "checkmark.circle" : "exclamationmark.circle"
+                    )
+                    .font(.caption)
                     Text(result.detail).font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -1190,7 +1247,8 @@ struct LibraryView: View {
         var matched = Set<String>()
         for sourceURL in urls.prefix(16) {
             guard !Task.isCancelled else {
-                batchReplacementResults.append("Cancelled before reviewing remaining replacement candidates. No additional packages were inspected or changed.")
+                batchReplacementResults.append(
+                    "Cancelled before reviewing remaining replacement candidates. No additional packages were inspected or changed.")
                 break
             }
             guard ["ipa", "tipa"].contains(sourceURL.pathExtension.lowercased()), sourceURL.isFileURL else {
@@ -1200,12 +1258,14 @@ struct LibraryView: View {
             if sourceURL.startAccessingSecurityScopedResource() {
                 replacementScopedURLs.insert(sourceURL)
             }
-            guard let inputValues = try? sourceURL.resourceValues(
+            guard
+                let inputValues = try? sourceURL.resourceValues(
                     forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                 inputValues.isRegularFile == true, inputValues.isSymbolicLink != true,
                 let fileSize = inputValues.fileSize, fileSize >= 0, Int64(fileSize) <= 8_589_934_592
             else {
-                batchReplacementResults.append("Skipped \(sourceURL.lastPathComponent): not a safe regular IPA/TIPA within the 8 GiB input limit.")
+                batchReplacementResults.append(
+                    "Skipped \(sourceURL.lastPathComponent): not a safe regular IPA/TIPA within the 8 GiB input limit.")
                 continue
             }
             do {
@@ -1225,14 +1285,16 @@ struct LibraryView: View {
                     candidateTask.cancel()
                 }
                 guard !Task.isCancelled else {
-                    batchReplacementResults.append("Cancelled after finishing the active candidate inspection. This candidate was not committed.")
+                    batchReplacementResults.append(
+                        "Cancelled after finishing the active candidate inspection. This candidate was not committed.")
                     break
                 }
                 guard let entry = selected[candidate.0.bundleIdentifier],
                     matched.insert(entry.bundleIdentifier).inserted,
                     let currentURL = safeLocalPackageURL(for: entry)
                 else {
-                    batchReplacementResults.append("Skipped \(sourceURL.lastPathComponent): package identity was not selected or was duplicated.")
+                    batchReplacementResults.append(
+                        "Skipped \(sourceURL.lastPathComponent): package identity was not selected or was duplicated.")
                     continue
                 }
                 let currentTask = Task.detached(priority: .utility) {
@@ -1249,7 +1311,8 @@ struct LibraryView: View {
                     currentTask.cancel()
                 }
                 if current.1.caseInsensitiveCompare(candidate.1) == .orderedSame {
-                    batchReplacementResults.append("Skipped \(entry.bundleIdentifier): candidate bytes are already the retained package; no replacement was needed.")
+                    batchReplacementResults.append(
+                        "Skipped \(entry.bundleIdentifier): candidate bytes are already the retained package; no replacement was needed.")
                     continue
                 }
                 let currentEvidence = PackageConflictAnalyzer.PackageEvidence(
@@ -1260,7 +1323,8 @@ struct LibraryView: View {
                     verifiedFileSHA256: candidate.1,
                     displayLabel: "Candidate · \(sourceURL.lastPathComponent)")
                 let comparison = try? await PackageComparisonService.compareInBackground(
-                    .init(report: current.0, packageURL: currentURL,
+                    .init(
+                        report: current.0, packageURL: currentURL,
                         sourceProvenance: entry.sourceProvenance, manifest: current.2),
                     .init(report: candidate.0, packageURL: sourceURL, manifest: candidate.2))
                 guard !Task.isCancelled else {
@@ -1270,19 +1334,21 @@ struct LibraryView: View {
                 let assessment = PackageConflictAnalyzer.assessReplacement(
                     current: currentEvidence, candidate: candidateEvidence,
                     integrityStatus: candidate.3.status, comparison: comparison)
-                pendingBatchReplacements.append(BatchReplacementPreview(
-                    entry: entry, sourceURL: sourceURL, candidateReport: candidate.0,
-                    candidateSHA256: candidate.1, existingSHA256: current.1,
-                    validationStatus: candidate.3.status,
-                    validationDiagnostics: candidate.3.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" },
-                    assessment: assessment, comparison: comparison))
+                pendingBatchReplacements.append(
+                    BatchReplacementPreview(
+                        entry: entry, sourceURL: sourceURL, candidateReport: candidate.0,
+                        candidateSHA256: candidate.1, existingSHA256: current.1,
+                        validationStatus: candidate.3.status,
+                        validationDiagnostics: candidate.3.findings.map { "\($0.severity.rawValue): \($0.message) · \($0.remediation)" },
+                        assessment: assessment, comparison: comparison))
             } catch {
                 batchReplacementResults.append("Failed to inspect \(sourceURL.lastPathComponent): \(error.localizedDescription)")
             }
         }
         if !Task.isCancelled {
             for entry in selectedBatchEntries where !matched.contains(entry.bundleIdentifier) {
-                batchReplacementResults.append("Skipped \(entry.bundleIdentifier): no unique selected replacement package matched this app.")
+                batchReplacementResults.append(
+                    "Skipped \(entry.bundleIdentifier): no unique selected replacement package matched this app.")
             }
         }
         if urls.count > 16 {
@@ -1307,7 +1373,8 @@ struct LibraryView: View {
             var completed = 0
             for preview in eligible {
                 guard !Task.isCancelled else {
-                    batchReplacementResults.append("Cancelled before replacing \(preview.entry.bundleIdentifier). This and later items remain unchanged.")
+                    batchReplacementResults.append(
+                        "Cancelled before replacing \(preview.entry.bundleIdentifier). This and later items remain unchanged.")
                     continue
                 }
                 if !replacementScopedURLs.contains(preview.sourceURL),
@@ -1323,7 +1390,8 @@ struct LibraryView: View {
                 if let error {
                     batchReplacementResults.append("Failed · \(preview.entry.bundleIdentifier): \(error)")
                 } else {
-                    batchReplacementResults.append("Succeeded · \(preview.entry.bundleIdentifier) replaced after revalidation; lineage remains recorded.")
+                    batchReplacementResults.append(
+                        "Succeeded · \(preview.entry.bundleIdentifier) replaced after revalidation; lineage remains recorded.")
                     pendingBatchReplacements.removeAll { $0.id == preview.id }
                 }
                 completed += 1
@@ -1336,12 +1404,15 @@ struct LibraryView: View {
             }
             let succeededCount = batchReplacementResults.filter { $0.hasPrefix("Succeeded ·") }.count
             let failedCount = batchReplacementResults.filter { $0.hasPrefix("Failed ·") }.count
-            environment.libraryManagementStore.record(.batchOperation,
+            environment.libraryManagementStore.record(
+                .batchOperation,
                 outcome: Task.isCancelled ? .cancelled : (failedCount == 0 ? .succeeded : .failed),
-                detail: "Batch replacement finished: \(succeededCount) succeeded, \(failedCount) failed, \(eligible.count - succeededCount - failedCount) cancelled or not applied.",
+                detail:
+                    "Batch replacement finished: \(succeededCount) succeeded, \(failedCount) failed, \(eligible.count - succeededCount - failedCount) cancelled or not applied.",
                 retryEligible: failedCount > 0 || Task.isCancelled)
             if !batchReplacementResults.isEmpty {
-                batchNotice = "Batch replacement finished item by item. Completed items remain committed; failed or cancelled items keep their existing package and can be reviewed again."
+                batchNotice =
+                    "Batch replacement finished item by item. Completed items remain committed; failed or cancelled items keep their existing package and can be reviewed again."
             }
         }
     }
@@ -1383,12 +1454,14 @@ struct LibraryView: View {
                 batchValidationResults.append(item)
             }
             for item in result.items where item.id != "batch-limit" {
-                let operationOutcome: LibraryManagementStore.Outcome = switch item.outcome {
-                case .succeeded: .succeeded
-                case .failed: .failed
-                case .skipped: .skipped
-                }
-                environment.libraryManagementStore.record(.validatePackage,
+                let operationOutcome: LibraryManagementStore.Outcome =
+                    switch item.outcome {
+                    case .succeeded: .succeeded
+                    case .failed: .failed
+                    case .skipped: .skipped
+                    }
+                environment.libraryManagementStore.record(
+                    .validatePackage,
                     outcome: operationOutcome, packageIdentifier: item.id,
                     packageSHA256: item.packageSHA256,
                     detail: "Batch validation status \(item.status.rawValue). "
@@ -1397,21 +1470,25 @@ struct LibraryView: View {
             }
             if result.cancelled {
                 for identifier in result.remainingItemIDs {
-                    environment.libraryManagementStore.record(.validatePackage,
+                    environment.libraryManagementStore.record(
+                        .validatePackage,
                         outcome: .cancelled, packageIdentifier: identifier,
                         detail: "Batch validation was cancelled before this item completed.", retryEligible: true)
                 }
             }
-            environment.libraryManagementStore.record(.batchOperation,
+            environment.libraryManagementStore.record(
+                .batchOperation,
                 outcome: result.cancelled ? .cancelled : (result.failed.isEmpty ? .succeeded : .failed),
-                detail: "Validated \(result.items.count) selected package result(s); \(result.failed.count) failed, \(result.skipped.count) skipped, \(result.remainingItemCount) remain.",
+                detail:
+                    "Validated \(result.items.count) selected package result(s); \(result.failed.count) failed, \(result.skipped.count) skipped, \(result.remainingItemCount) remain.",
                 retryEligible: result.cancelled || !result.failed.isEmpty)
             await environment.libraryManagementStore.refresh(entries: libraryStore.entries)
             batchCancelledIDs = result.cancelled ? result.remainingItemIDs : []
             batchValidationProgress = nil
             batchValidationTask = nil
             if result.cancelled {
-                batchNotice = "Validation cancelled. \(result.items.count) completed; \(result.remainingItemCount) remain available for retry. Completed package results were preserved."
+                batchNotice =
+                    "Validation cancelled. \(result.items.count) completed; \(result.remainingItemCount) remain available for retry. Completed package results were preserved."
             }
         }
     }
@@ -1756,10 +1833,11 @@ private struct LibraryDetailView: View {
         let candidates = UpdateDiscovery.candidates(
             bundleIdentifier: bundleIdentifier,
             currentVersion: entry.updateComparisonVersion.rawValue,
-            catalog: sourceStore.catalog).candidates.filter { candidate in
-                guard let skipped = entry.skippedVersion else { return true }
-                return candidate.version.parsedVersion != VersionNumber(skipped)
-            }
+            catalog: sourceStore.catalog
+        ).candidates.filter { candidate in
+            guard let skipped = entry.skippedVersion else { return true }
+            return candidate.version.parsedVersion != VersionNumber(skipped)
+        }
         return UpdateDiscovery.latestCandidatesByChannel(candidates)
     }
 
@@ -1821,13 +1899,14 @@ private struct LibraryDetailView: View {
         let refreshed = UpdateDiscovery.candidates(
             bundleIdentifier: entry.bundleIdentifier,
             currentVersion: entry.updateComparisonVersion.rawValue,
-            catalog: sourceStore.catalog)
-            .candidates.first { candidateToRefresh in
-                candidateToRefresh.id == candidate.id
-                    && (entry.skippedVersion.map {
-                        candidateToRefresh.version.parsedVersion != VersionNumber($0)
-                    } ?? true)
-            }
+            catalog: sourceStore.catalog
+        )
+        .candidates.first { candidateToRefresh in
+            candidateToRefresh.id == candidate.id
+                && (entry.skippedVersion.map {
+                    candidateToRefresh.version.parsedVersion != VersionNumber($0)
+                } ?? true)
+        }
         guard let refreshed, refreshed.link != nil, refreshed.publication != nil,
             refreshed.version.parsedVersion.isValid,
             refreshed.version.parsedVersion > entry.updateComparisonVersion
@@ -1852,7 +1931,8 @@ private struct LibraryDetailView: View {
             let provenance = updateProvenance(for: refreshed),
             let publication = refreshed.publication
         else {
-            updateActionMessage = "This source candidate changed or is no longer newer than the known package/device version. Refresh sources, review the available versions, and choose again."
+            updateActionMessage =
+                "This source candidate changed or is no longer newer than the known package/device version. Refresh sources, review the available versions, and choose again."
             return
         }
         Task {
@@ -1878,7 +1958,8 @@ private struct LibraryDetailView: View {
             let link = refreshed.link,
             let provenance = updateProvenance(for: refreshed)
         else {
-            updateActionMessage = "The selected source candidate changed, is no longer newer, or signing prerequisites are unavailable. Refresh and review the release, then verify signing inputs in Profile."
+            updateActionMessage =
+                "The selected source candidate changed, is no longer newer, or signing prerequisites are unavailable. Refresh and review the release, then verify signing inputs in Profile."
             return
         }
         let request = InstallRequest(
@@ -1926,12 +2007,13 @@ private struct LibraryDetailView: View {
     private func packageIntegritySection(_ url: URL) -> some View {
         Section("Package Integrity") {
             if let result = packageIntegrity {
-                let title: String = switch result.status {
-                case .valid: "Validated"
-                case .warnings: "Inspected with warnings"
-                case .blocked: "Validation blocked"
-                case .unavailable: "Validation unavailable"
-                }
+                let title: String =
+                    switch result.status {
+                    case .valid: "Validated"
+                    case .warnings: "Inspected with warnings"
+                    case .blocked: "Validation blocked"
+                    case .unavailable: "Validation unavailable"
+                    }
                 Label(title, systemImage: result.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
                     .foregroundStyle(result.status == .valid ? Theme.success : Theme.warning)
                 if result.archiveMembersVerified {
@@ -1947,11 +2029,17 @@ private struct LibraryDetailView: View {
                     LabeledContent("Archive entries", value: "\(report.archiveEntryCount)")
                     LabeledContent("Nested extensions", value: "\(report.extensionInventory.count)")
                     LabeledContent("Frameworks", value: "\(report.frameworkInventory.count)")
-                    LabeledContent("Architectures (static)", value: report.architectures.isEmpty ? "Unavailable" : report.architectures.joined(separator: ", "))
+                    LabeledContent(
+                        "Architectures (static)",
+                        value: report.architectures.isEmpty ? "Unavailable" : report.architectures.joined(separator: ", "))
                     LabeledContent("Declared minimum OS", value: report.minimumOSVersion ?? "Unavailable")
-                    LabeledContent("Main executable", value: report.executableSignatureSlotDetected == true ? "Signature slot detected; authenticity not established" : "Not verified")
+                    LabeledContent(
+                        "Main executable",
+                        value: report.executableSignatureSlotDetected == true
+                            ? "Signature slot detected; authenticity not established" : "Not verified")
                     if let profile = report.embeddedProfile {
-                        LabeledContent("Embedded profile", value: profile.signatureVerified ? "Signature parsed and verified" : "Unverified signature")
+                        LabeledContent(
+                            "Embedded profile", value: profile.signatureVerified ? "Signature parsed and verified" : "Unverified signature")
                         LabeledContent("Profile covers app ID", value: profile.coversMainBundle ? "Declared match" : "No declared match")
                     } else {
                         LabeledContent("Embedded profile", value: "Unavailable or absent")
@@ -1959,8 +2047,10 @@ private struct LibraryDetailView: View {
                     ForEach(report.extensionInventory, id: \.bundleIdentifier) { ext in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(ext.bundleIdentifier).font(.caption.weight(.medium))
-                            Text("\(ext.architectures?.joined(separator: ", ") ?? "Architecture unavailable") · minimum OS \(ext.minimumOSVersion ?? "unavailable")")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            Text(
+                                "\(ext.architectures?.joined(separator: ", ") ?? "Architecture unavailable") · minimum OS \(ext.minimumOSVersion ?? "unavailable")"
+                            )
+                            .font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                     ForEach(report.compatibilityFindings, id: \.id) { item in
@@ -2194,111 +2284,132 @@ private struct LibraryDetailView: View {
     }
 
     private func libraryDetailContent(for entry: LibraryEntry) -> AnyView {
-        let list = AnyView(List {
-            overviewSection(for: entry)
-            if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
-            organizationSection(for: entry)
-            signingSection(for: entry)
-            lastErrorSection(for: entry)
-            if let packageURL = entry.packageURL {
-                packageIntegritySection(packageURL)
-            }
-            packageLineageSection(for: entry)
-            if let inspection {
-                inspectionSection(inspection)
-            }
-            compatibilityPassportSection(for: entry)
-            provisioningCoverageSection
-            refreshReadinessSection
-            packageActionsSection(for: entry)
-            availableUpdatesSection(for: entry)
-            removeLibrarySection()
-        })
-        let loading = AnyView(list.task(id: entry.packageURL) {
-            inspection = nil
-            compatibilityPassportReport = nil
-            packageIntegrity = nil
-            await loadInspection()
-        })
-        let replaceDialog = AnyView(loading.confirmationDialog(
-            "Replace the retained package for \(entry.name)?",
-            isPresented: $confirmPackageReplacement,
-            titleVisibility: .visible
-        ) {
-            Button("Choose replacement IPA/TIPA", role: .destructive) {
-                showingReplacementImporter = true
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The selected package must match \(entry.bundleIdentifier). The old archive is preserved unless validation and index persistence both succeed.")
-        })
-        let replacementImporter = AnyView(replaceDialog.fileImporter(
-            isPresented: $showingReplacementImporter,
-            allowedContentTypes: [.data], allowsMultipleSelection: false
-        ) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
-            Task {
-                replacementMessage = await environment.replaceLibraryPackage(
-                    bundleIdentifier: bundleIdentifier, from: url)
-                    ?? "Replacement completed after validation and index commit. The previous package archive and provenance remain available in Library lineage."
-            }
-        })
-        let replacementAlert = AnyView(replacementImporter.alert(
-            "Package replacement", isPresented: Binding(
-                get: { replacementMessage != nil },
-                set: { if !$0 { replacementMessage = nil } })) {
-                    Button("OK", role: .cancel) { replacementMessage = nil }
-                } message: {
-                    Text(replacementMessage ?? "")
-                })
-        let inspectorSheet = AnyView(replacementAlert.sheet(isPresented: $showIPAInspector) {
-            NavigationStack {
-                IPAInspectionView(packageURL: entry.packageURL)
-            }
-            .kagiEnvironment()
-        })
-        let editorSheet = AnyView(inspectorSheet.sheet(isPresented: $showPackageEditor) {
-            Group {
+        let list = AnyView(
+            List {
+                overviewSection(for: entry)
+                if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
+                organizationSection(for: entry)
+                signingSection(for: entry)
+                lastErrorSection(for: entry)
                 if let packageURL = entry.packageURL {
-                    PackageEditWorkflowView(
-                        sourceURL: packageURL,
-                        libraryBundleIdentifier: entry.bundleIdentifier)
+                    packageIntegritySection(packageURL)
+                }
+                packageLineageSection(for: entry)
+                if let inspection {
+                    inspectionSection(inspection)
+                }
+                compatibilityPassportSection(for: entry)
+                provisioningCoverageSection
+                refreshReadinessSection
+                packageActionsSection(for: entry)
+                availableUpdatesSection(for: entry)
+                removeLibrarySection()
+            })
+        let loading = AnyView(
+            list.task(id: entry.packageURL) {
+                inspection = nil
+                compatibilityPassportReport = nil
+                packageIntegrity = nil
+                await loadInspection()
+            })
+        let replaceDialog = AnyView(
+            loading.confirmationDialog(
+                "Replace the retained package for \(entry.name)?",
+                isPresented: $confirmPackageReplacement,
+                titleVisibility: .visible
+            ) {
+                Button("Choose replacement IPA/TIPA", role: .destructive) {
+                    showingReplacementImporter = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    "The selected package must match \(entry.bundleIdentifier). The old archive is preserved unless validation and index persistence both succeed."
+                )
+            })
+        let replacementImporter = AnyView(
+            replaceDialog.fileImporter(
+                isPresented: $showingReplacementImporter,
+                allowedContentTypes: [.data], allowsMultipleSelection: false
+            ) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                Task {
+                    replacementMessage =
+                        await environment.replaceLibraryPackage(
+                            bundleIdentifier: bundleIdentifier, from: url)
+                        ?? "Replacement completed after validation and index commit. The previous package archive and provenance remain available in Library lineage."
+                }
+            })
+        let replacementAlert = AnyView(
+            replacementImporter.alert(
+                "Package replacement",
+                isPresented: Binding(
+                    get: { replacementMessage != nil },
+                    set: { if !$0 { replacementMessage = nil } })
+            ) {
+                Button("OK", role: .cancel) { replacementMessage = nil }
+            } message: {
+                Text(replacementMessage ?? "")
+            })
+        let inspectorSheet = AnyView(
+            replacementAlert.sheet(isPresented: $showIPAInspector) {
+                NavigationStack {
+                    IPAInspectionView(packageURL: entry.packageURL)
+                }
+                .kagiEnvironment()
+            })
+        let editorSheet = AnyView(
+            inspectorSheet.sheet(isPresented: $showPackageEditor) {
+                Group {
+                    if let packageURL = entry.packageURL {
+                        PackageEditWorkflowView(
+                            sourceURL: packageURL,
+                            libraryBundleIdentifier: entry.bundleIdentifier
+                        )
                         .environmentObject(downloadStore)
                         .environmentObject(libraryStore)
                         .environmentObject(packageOptionsStore)
+                    }
                 }
-            }
-            .kagiEnvironment()
-        })
-        let optionsSheet = AnyView(editorSheet.sheet(isPresented: $showPackageOptions) {
-            PackageOptionsSheet()
-            .kagiEnvironment()
-        })
-        let updateAlert = AnyView(optionsSheet.alert(
-            "Update candidate changed", isPresented: Binding(
-                get: { updateActionMessage != nil },
-                set: { if !$0 { updateActionMessage = nil } })) {
-                    Button("OK", role: .cancel) { updateActionMessage = nil }
-                } message: {
-                    Text(updateActionMessage ?? "")
-                })
-        let expiryObserver = AnyView(updateAlert.onChange(of: scenePhase) { _, phase in
-            guard phase == .active,
-                settingsStore.configuration.expiryRecheckOnActive
-            else { return }
-            recomputeReadiness()
-        })
-        let removeDialog = AnyView(expiryObserver.confirmationDialog(
-            "Remove \(entry.name)?",
-            isPresented: $confirmDelete, titleVisibility: .visible
-        ) {
-            Button("Remove Library record", role: .destructive) {
-                libraryStore.remove(bundleIdentifier: bundleIdentifier)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The Library index record will be removed transactionally. The retained archive and all package-lineage files are preserved for recovery; use Library → Storage, lifecycle & operation history to review unreferenced archives before any confirmed deletion.")
-        })
+                .kagiEnvironment()
+            })
+        let optionsSheet = AnyView(
+            editorSheet.sheet(isPresented: $showPackageOptions) {
+                PackageOptionsSheet()
+                    .kagiEnvironment()
+            })
+        let updateAlert = AnyView(
+            optionsSheet.alert(
+                "Update candidate changed",
+                isPresented: Binding(
+                    get: { updateActionMessage != nil },
+                    set: { if !$0 { updateActionMessage = nil } })
+            ) {
+                Button("OK", role: .cancel) { updateActionMessage = nil }
+            } message: {
+                Text(updateActionMessage ?? "")
+            })
+        let expiryObserver = AnyView(
+            updateAlert.onChange(of: scenePhase) { _, phase in
+                guard phase == .active,
+                    settingsStore.configuration.expiryRecheckOnActive
+                else { return }
+                recomputeReadiness()
+            })
+        let removeDialog = AnyView(
+            expiryObserver.confirmationDialog(
+                "Remove \(entry.name)?",
+                isPresented: $confirmDelete, titleVisibility: .visible
+            ) {
+                Button("Remove Library record", role: .destructive) {
+                    libraryStore.remove(bundleIdentifier: bundleIdentifier)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(
+                    "The Library index record will be removed transactionally. The retained archive and all package-lineage files are preserved for recovery; use Library → Storage, lifecycle & operation history to review unreferenced archives before any confirmed deletion."
+                )
+            })
         return removeDialog
     }
 
@@ -2457,13 +2568,17 @@ private struct LibraryDetailView: View {
                                 .font(.caption2.monospaced()).textSelection(.enabled)
                         }
                         if let source = event.sourceProvenance {
-                            Text("Feed \(source.feedID.absoluteString) · app \(source.appRecordID) · version \(source.version) · link \(source.linkID)")
-                                .font(.caption2).textSelection(.enabled)
+                            Text(
+                                "Feed \(source.feedID.absoluteString) · app \(source.appRecordID) · version \(source.version) · link \(source.linkID)"
+                            )
+                            .font(.caption2).textSelection(.enabled)
                         }
                     }.padding(.vertical, 3)
                 }
-                Text("History is limited to the latest 100 recorded events. Provenance identifies publication metadata; it is not proof of publisher identity or package authenticity.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(
+                    "History is limited to the latest 100 recorded events. Provenance identifies publication metadata; it is not proof of publisher identity or package authenticity."
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
         }
 
@@ -2471,153 +2586,164 @@ private struct LibraryDetailView: View {
 
     @ViewBuilder
     private func packageActionsSection(for entry: LibraryEntry) -> some View {
-                    if entry.packageURL != nil {
-                        Section("Package actions") {
-                            if let packageURL = entry.packageURL {
-                                NavigationLink {
-                                    SigningPreparationSummaryView(
-                                        packageURL: packageURL,
-                                        expectedBundleIdentifier: entry.bundleIdentifier,
-                                        sourceOrigin: entry.origin,
-                                        sourceProvenance: entry.sourceProvenance)
-                                        .kagiEnvironment()
-                                } label: {
-                                    Label("Signing preparation summary", systemImage: "checklist")
-                                }
-                            }
-                            Button {
-                                showIPAInspector = true
-                            } label: {
-                                Label("Inspect or compare package", systemImage: "doc.viewfinder")
-                            }
-                            Text("IPA Inspector can compare this retained package with other retained Library packages or a multi-file selection.")
-                                .font(.caption).foregroundStyle(.secondary)
-                            if let packageURL = entry.packageURL,
-                                ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased()) {
-                                Button(role: .destructive) {
-                                    confirmPackageReplacement = true
-                                } label: {
-                                    Label("Replace retained package…", systemImage: "arrow.triangle.2.circlepath")
-                                }
-                                Text("Replacement requires explicit confirmation, matching bundle identity, full package validation, and a successful Library-index save. The previous retained archive is kept until that transaction succeeds.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Button {
-                                    showPackageEditor = true
-                                } label: {
-                                    Label("Edit package copy", systemImage: "pencil.and.list.clipboard")
-                                }
-                                Text("Edits are made in an isolated copy. The Library archive and its inspection results remain unchanged; each export is revalidated before signing handoff.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Button {
-                                showPackageOptions = true
-                            } label: {
-                                Label("Configure package edits", systemImage: "slider.horizontal.3")
-                            }
-                            Button {
-                                startLibraryPackageDelivery(entry, channel: .export)
-                            } label: {
-                                Label("Sign & Export IPA", systemImage: "square.and.arrow.down")
-                            }
-                            .disabled(!hasSigningInputs)
-                            Button {
-                                startLibraryPackageDelivery(entry, channel: .ota)
-                            } label: {
-                                Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
-                            }
-                            .disabled(!hasSigningInputs)
-                            Button {
-                                startLibraryPackageDelivery(entry, channel: .tunnel)
-                            } label: {
-                                Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
-                            }
-                            .disabled(!hasSigningInputs || InstallTargetResolver.storedDeviceUDID() == nil)
-                            Text("Neither export nor OTA handoff confirms device installation.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            if let signingPrerequisiteText {
-                                Text(signingPrerequisiteText)
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.warning)
-                            }
-                        }
+        if entry.packageURL != nil {
+            Section("Package actions") {
+                if let packageURL = entry.packageURL {
+                    NavigationLink {
+                        SigningPreparationSummaryView(
+                            packageURL: packageURL,
+                            expectedBundleIdentifier: entry.bundleIdentifier,
+                            sourceOrigin: entry.origin,
+                            sourceProvenance: entry.sourceProvenance
+                        )
+                        .kagiEnvironment()
+                    } label: {
+                        Label("Signing preparation summary", systemImage: "checklist")
                     }
+                }
+                Button {
+                    showIPAInspector = true
+                } label: {
+                    Label("Inspect or compare package", systemImage: "doc.viewfinder")
+                }
+                Text("IPA Inspector can compare this retained package with other retained Library packages or a multi-file selection.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let packageURL = entry.packageURL,
+                    ["ipa", "tipa"].contains(packageURL.pathExtension.lowercased())
+                {
+                    Button(role: .destructive) {
+                        confirmPackageReplacement = true
+                    } label: {
+                        Label("Replace retained package…", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    Text(
+                        "Replacement requires explicit confirmation, matching bundle identity, full package validation, and a successful Library-index save. The previous retained archive is kept until that transaction succeeds."
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                    Button {
+                        showPackageEditor = true
+                    } label: {
+                        Label("Edit package copy", systemImage: "pencil.and.list.clipboard")
+                    }
+                    Text(
+                        "Edits are made in an isolated copy. The Library archive and its inspection results remain unchanged; each export is revalidated before signing handoff."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                Button {
+                    showPackageOptions = true
+                } label: {
+                    Label("Configure package edits", systemImage: "slider.horizontal.3")
+                }
+                Button {
+                    startLibraryPackageDelivery(entry, channel: .export)
+                } label: {
+                    Label("Sign & Export IPA", systemImage: "square.and.arrow.down")
+                }
+                .disabled(!hasSigningInputs)
+                Button {
+                    startLibraryPackageDelivery(entry, channel: .ota)
+                } label: {
+                    Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
+                }
+                .disabled(!hasSigningInputs)
+                Button {
+                    startLibraryPackageDelivery(entry, channel: .tunnel)
+                } label: {
+                    Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
+                }
+                .disabled(!hasSigningInputs || InstallTargetResolver.storedDeviceUDID() == nil)
+                Text("Neither export nor OTA handoff confirms device installation.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if let signingPrerequisiteText {
+                    Text(signingPrerequisiteText)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+        }
     }
 
     @ViewBuilder
     private func availableUpdatesSection(for entry: LibraryEntry) -> some View {
-                    if entry.hasUpdate {
-                        Section("Available updates") {
-                            if availableUpdateCandidates.isEmpty {
-                                Text("Source release metadata changed. Refresh sources to recompute update availability.")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.warning)
-                            } else {
-                                ForEach(availableUpdateCandidates) { candidate in
-                                    VStack(alignment: .leading, spacing: 7) {
-                                        HStack {
-                                            Text("\(candidate.version.versionString) · \(candidate.channelLabel)")
-                                                .font(.subheadline.weight(.semibold))
-                                            Spacer()
-                                            if let released = candidate.version.date {
-                                                Text(released.formatted(date: .abbreviated, time: .omitted))
-                                                    .font(.caption2).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        LabeledContent(
-                                            "Source",
-                                            value: "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed") · \(candidate.recordLabel)")
-                                        if let link = candidate.link {
-                                            let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
-                                            LabeledContent(
-                                                "Package metadata",
-                                                value: "\(size) · \(link.checksum == nil ? "no source digest" : "source SHA-256 published")")
-                                        }
-                                        if let notes = candidate.version.localizedDescription {
-                                            Text(notes).font(.footnote).foregroundStyle(.secondary)
-                                        }
-                                        if candidate.link != nil {
-                                            Button {
-                                                startUpdate(candidate)
-                                            } label: {
-                                                Label("Download this update", systemImage: "arrow.down.circle")
-                                            }
-                                            if hasSigningInputs {
-                                                Button {
-                                                    startUpdateDelivery(candidate, channel: .export)
-                                                } label: {
-                                                    Label("Sign & Export Update", systemImage: "square.and.arrow.down")
-                                                }
-                                                Button {
-                                                    startUpdateDelivery(candidate, channel: .ota)
-                                                } label: {
-                                                    Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
-                                                }
-                                                Button {
-                                                    startUpdateDelivery(candidate, channel: .tunnel)
-                                                } label: {
-                                                    Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
-                                                }
-                                                .disabled(InstallTargetResolver.storedDeviceUDID() == nil)
-                                                Text("Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package.")
-                                                    .font(.caption2).foregroundStyle(.secondary)
-                                            } else if let signingPrerequisiteText {
-                                                Text(signingPrerequisiteText)
-                                                    .font(.footnote).foregroundStyle(Theme.warning)
-                                            }
-                                        } else {
-                                            Text("This release has no HTTPS device package link.")
-                                                .font(.footnote).foregroundStyle(Theme.warning)
-                                        }
-                                        Text("Transfer goes to Downloads. The inspected IPA must match this bundle and version before Library publication; no retained package is replaced automatically.")
-                                            .font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                    .padding(.vertical, 4)
+        if entry.hasUpdate {
+            Section("Available updates") {
+                if availableUpdateCandidates.isEmpty {
+                    Text("Source release metadata changed. Refresh sources to recompute update availability.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.warning)
+                } else {
+                    ForEach(availableUpdateCandidates) { candidate in
+                        VStack(alignment: .leading, spacing: 7) {
+                            HStack {
+                                Text("\(candidate.version.versionString) · \(candidate.channelLabel)")
+                                    .font(.subheadline.weight(.semibold))
+                                Spacer()
+                                if let released = candidate.version.date {
+                                    Text(released.formatted(date: .abbreviated, time: .omitted))
+                                        .font(.caption2).foregroundStyle(.secondary)
                                 }
                             }
+                            LabeledContent(
+                                "Source",
+                                value:
+                                    "\(candidate.source.name) · \(candidate.source.id.host ?? "publisher feed") · \(candidate.recordLabel)")
+                            if let link = candidate.link {
+                                let size = link.size.map { Theme.byteCount($0) } ?? "size unavailable"
+                                LabeledContent(
+                                    "Package metadata",
+                                    value: "\(size) · \(link.checksum == nil ? "no source digest" : "source SHA-256 published")")
+                            }
+                            if let notes = candidate.version.localizedDescription {
+                                Text(notes).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            if candidate.link != nil {
+                                Button {
+                                    startUpdate(candidate)
+                                } label: {
+                                    Label("Download this update", systemImage: "arrow.down.circle")
+                                }
+                                if hasSigningInputs {
+                                    Button {
+                                        startUpdateDelivery(candidate, channel: .export)
+                                    } label: {
+                                        Label("Sign & Export Update", systemImage: "square.and.arrow.down")
+                                    }
+                                    Button {
+                                        startUpdateDelivery(candidate, channel: .ota)
+                                    } label: {
+                                        Label("Sign & OTA Handoff", systemImage: "arrow.up.forward.app")
+                                    }
+                                    Button {
+                                        startUpdateDelivery(candidate, channel: .tunnel)
+                                    } label: {
+                                        Label("Sign & Install on Paired Device", systemImage: "iphone.and.arrow.down")
+                                    }
+                                    .disabled(InstallTargetResolver.storedDeviceUDID() == nil)
+                                    Text(
+                                        "Export creates a signed file; OTA opens an iOS handoff. Neither action confirms installation or replaces the retained Library package."
+                                    )
+                                    .font(.caption2).foregroundStyle(.secondary)
+                                } else if let signingPrerequisiteText {
+                                    Text(signingPrerequisiteText)
+                                        .font(.footnote).foregroundStyle(Theme.warning)
+                                }
+                            } else {
+                                Text("This release has no HTTPS device package link.")
+                                    .font(.footnote).foregroundStyle(Theme.warning)
+                            }
+                            Text(
+                                "Transfer goes to Downloads. The inspected IPA must match this bundle and version before Library publication; no retained package is replaced automatically."
+                            )
+                            .font(.caption2).foregroundStyle(.secondary)
                         }
+                        .padding(.vertical, 4)
                     }
+                }
+            }
+        }
     }
 
 }

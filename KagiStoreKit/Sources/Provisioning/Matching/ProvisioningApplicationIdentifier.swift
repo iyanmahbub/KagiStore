@@ -56,12 +56,13 @@ struct ProvisioningApplicationIdentifier: Sendable {
 
     private static func isValidIdentifier(_ components: [Substring]) -> Bool {
         components.allSatisfy { component in
-            !component.isEmpty && component.utf8.allSatisfy { byte in
-                (byte >= 65 && byte <= 90)
-                    || (byte >= 97 && byte <= 122)
-                    || (byte >= 48 && byte <= 57)
-                    || byte == 45
-            }
+            !component.isEmpty
+                && component.utf8.allSatisfy { byte in
+                    (byte >= 65 && byte <= 90)
+                        || (byte >= 97 && byte <= 122)
+                        || (byte >= 48 && byte <= 57)
+                        || byte == 45
+                }
         }
     }
 }

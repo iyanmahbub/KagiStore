@@ -92,8 +92,9 @@ final class DeviceRegistryTests: XCTestCase {
         registry.record(
             attempt: id, at: Date(timeIntervalSince1970: 1_800_000_200), succeeded: false)
         XCTAssertEqual(registry.devices[0].capabilities.installs, true)
-        XCTAssertEqual(registry.devices[0].lastAttempt,
-                       Date(timeIntervalSince1970: 1_800_000_200))
+        XCTAssertEqual(
+            registry.devices[0].lastAttempt,
+            Date(timeIntervalSince1970: 1_800_000_200))
     }
 
     func testASuccessfulAttemptRecordsTheConnectionAndWhatItObserved() {
@@ -118,8 +119,9 @@ final class DeviceRegistryTests: XCTestCase {
         var registry = DeviceRegistry()
         registry.learn(record: record())
         let id = registry.devices[0].id
-        registry.record(attempt: id, at: Date(), succeeded: true,
-                        observed: DeviceRegistry.Capabilities(jit: true))
+        registry.record(
+            attempt: id, at: Date(), succeeded: true,
+            observed: DeviceRegistry.Capabilities(jit: true))
         registry.resetConnectionHistory(id: id)
         XCTAssertEqual(registry.devices.count, 1)
         XCTAssertEqual(registry.devices[0].hasEverConnected, false)
@@ -187,8 +189,9 @@ final class DeviceRegistryTests: XCTestCase {
     func testTheRegistrySurvivesACodableRoundTrip() throws {
         var registry = DeviceRegistry()
         registry.learn(record: record())
-        registry.record(attempt: registry.devices[0].id, at: Date(timeIntervalSince1970: 1_800_000_400),
-                        succeeded: true, observed: DeviceRegistry.Capabilities(installs: true))
+        registry.record(
+            attempt: registry.devices[0].id, at: Date(timeIntervalSince1970: 1_800_000_400),
+            succeeded: true, observed: DeviceRegistry.Capabilities(installs: true))
         let data = try JSONEncoder().encode(registry)
         let restored = try JSONDecoder().decode(DeviceRegistry.self, from: data)
         XCTAssertEqual(restored, registry)
@@ -249,8 +252,9 @@ extension DeviceRegistryTests {
         var registry = DeviceRegistry()
         registry.synchronize(with: vault([record(tag: "a")]))
         let id = registry.devices[0].id
-        registry.record(attempt: id, at: Date(timeIntervalSince1970: 1_800_000_000),
-                        succeeded: true, observed: DeviceRegistry.Capabilities(installs: true))
+        registry.record(
+            attempt: id, at: Date(timeIntervalSince1970: 1_800_000_000),
+            succeeded: true, observed: DeviceRegistry.Capabilities(installs: true))
         registry.synchronize(with: vault([record(tag: "a")]))
         XCTAssertEqual(registry.devices[0].capabilities.installs, true)
         XCTAssertEqual(registry.devices[0].hasEverConnected, true)

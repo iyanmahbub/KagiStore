@@ -195,7 +195,8 @@ public enum AppDataBackupRules {
             collapsed.append(character)
         }
         let trimmed = collapsed.trimmingCharacters(in: CharacterSet(charactersIn: "-. "))
-        let clipped = trimmed.count > namePrefixLimit
+        let clipped =
+            trimmed.count > namePrefixLimit
             ? String(trimmed.prefix(namePrefixLimit)).trimmingCharacters(
                 in: CharacterSet(charactersIn: "-. "))
             : trimmed

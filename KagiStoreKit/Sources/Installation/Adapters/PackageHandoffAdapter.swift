@@ -57,8 +57,10 @@ public struct PackageHandoffAdapter: InstallMethodAdapter {
     ]
 
     public func assess(_ package: InstallMethodPackage, facts: DeviceFacts) -> InstallMethodVerdict {
-        guard package.sha256?.isEmpty == false else { return .refused(
-            "This package has no measured SHA-256, so it is not handed to another app.") }
+        guard package.sha256?.isEmpty == false else {
+            return .refused(
+                "This package has no measured SHA-256, so it is not handed to another app.")
+        }
         guard handoff.isConsistent else {
             return .refused("This route names an interface that cannot carry a package that way.")
         }
@@ -83,8 +85,10 @@ public struct PackageHandoffAdapter: InstallMethodAdapter {
             guard let signer = facts.hasExistingSignerApp else {
                 return .missing(["whether a signing app is already on this device"])
             }
-            return signer ? .ready : .refused(
-                "No signing app is installed, and this route hands the package to one.")
+            return signer
+                ? .ready
+                : .refused(
+                    "No signing app is installed, and this route hands the package to one.")
         }
     }
 

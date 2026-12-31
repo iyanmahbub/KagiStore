@@ -27,11 +27,12 @@ final class RecentSearchesStore: ObservableObject {
         self.limit = max(1, limit)
         let stored = defaults.stringArray(forKey: storageKey) ?? []
         var seen = Set<String>()
-        self.terms = Array(stored.compactMap { raw in
-            let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !term.isEmpty, seen.insert(term.lowercased()).inserted else { return nil }
-            return term
-        }.prefix(self.limit))
+        self.terms = Array(
+            stored.compactMap { raw in
+                let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !term.isEmpty, seen.insert(term.lowercased()).inserted else { return nil }
+                return term
+            }.prefix(self.limit))
         if self.terms != stored {
             defaults.set(self.terms, forKey: storageKey)
         }

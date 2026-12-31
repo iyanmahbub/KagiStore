@@ -89,8 +89,9 @@ public final class RemotePairingEncryptedControlStream: @unchecked Sendable {
             closeLocked()
             throw StreamError.truncatedCiphertext
         }
-        guard ciphertextAndTag.count
-            <= Self.maximumPlaintextByteCount + Self.authenticationTagByteCount
+        guard
+            ciphertextAndTag.count
+                <= Self.maximumPlaintextByteCount + Self.authenticationTagByteCount
         else {
             closeLocked()
             throw StreamError.messageTooLarge
@@ -131,7 +132,8 @@ public final class RemotePairingEncryptedControlStream: @unchecked Sendable {
     /// Raw RPPairing socket nonce: UInt64 little-endian counter + four zero bytes.
     private static func nonce(for counter: UInt64) throws -> ChaChaPoly.Nonce {
         var value = counter.littleEndian
-        let bytes = withUnsafeBytes(of: &value) { Data($0) }
+        let bytes =
+            withUnsafeBytes(of: &value) { Data($0) }
             + Data(repeating: 0, count: 4)
         return try ChaChaPoly.Nonce(data: bytes)
     }

@@ -229,10 +229,11 @@ public struct IPAArchitectureThinner: Sendable {
         retaining architecture: String,
         requireChanged: Bool
     ) throws -> TreeResult {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
         else { throw ThinningError.invalidInput }
         let rootPath = root.standardizedFileURL.path
         var machOCount = 0
@@ -346,10 +347,11 @@ public struct IPAArchitectureThinner: Sendable {
     // MARK: - Invalidated seals
 
     private func removeInvalidatedBundleSeals(in root: URL) throws {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [])
         else { throw ThinningError.invalidInput }
         var seals: [URL] = []
         for case let url as URL in enumerator {

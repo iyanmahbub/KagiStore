@@ -93,7 +93,8 @@ public struct SelfPairingSession: Sendable, Equatable {
             case .timedOut:
                 return "Keep the device awake and on the same network, then retry."
             case .transportUnavailable:
-                return "No live device transport is connected in this build. Importing a record only stores it; wait for transport support before trying device operations."
+                return
+                    "No live device transport is connected in this build. Importing a record only stores it; wait for transport support before trying device operations."
             case .notPersisted:
                 return "Free some space and pair again; the session was not saved."
             }

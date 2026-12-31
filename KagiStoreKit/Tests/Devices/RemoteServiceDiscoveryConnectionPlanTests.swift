@@ -10,36 +10,37 @@ import XCTest
 
 final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
     private func catalogue() throws -> RemoteServiceDiscoveryCatalogue {
-        let payload = Data(#"""
-        {
-          "MessageType": "Handshake",
-          "MessagingProtocolVersion": 3,
-          "Properties": { "ProductType": "iPhone15,3" },
-          "Services": {
-            "com.apple.remote": {
-              "Port": 52286,
-              "Entitlement": "com.apple.remote",
-              "Properties": { "UsesRemoteXPC": true, "ServiceVersion": 2 }
-            },
-            "com.apple.lockdown": {
-              "Port": "52287",
-              "Properties": { "UsesRemoteXPC": false }
-            },
-            "com.apple.afc.shim.remote": {
-              "Port": 52288,
-              "Properties": { "UsesRemoteXPC": false }
-            },
-            "com.apple.mobile.installation_proxy.shim.remote": {
-              "Port": 52289,
-              "Properties": { "UsesRemoteXPC": false }
-            },
-            "com.apple.misagent.shim.remote": {
-              "Port": 52290,
-              "Properties": { "UsesRemoteXPC": false }
+        let payload = Data(
+            #"""
+            {
+              "MessageType": "Handshake",
+              "MessagingProtocolVersion": 3,
+              "Properties": { "ProductType": "iPhone15,3" },
+              "Services": {
+                "com.apple.remote": {
+                  "Port": 52286,
+                  "Entitlement": "com.apple.remote",
+                  "Properties": { "UsesRemoteXPC": true, "ServiceVersion": 2 }
+                },
+                "com.apple.lockdown": {
+                  "Port": "52287",
+                  "Properties": { "UsesRemoteXPC": false }
+                },
+                "com.apple.afc.shim.remote": {
+                  "Port": 52288,
+                  "Properties": { "UsesRemoteXPC": false }
+                },
+                "com.apple.mobile.installation_proxy.shim.remote": {
+                  "Port": 52289,
+                  "Properties": { "UsesRemoteXPC": false }
+                },
+                "com.apple.misagent.shim.remote": {
+                  "Port": 52290,
+                  "Properties": { "UsesRemoteXPC": false }
+                }
+              }
             }
-          }
-        }
-        """#.utf8)
+            """#.utf8)
         return try RemoteServiceDiscoveryCatalogue.decodeHandshakePayload(payload)
     }
 
@@ -71,11 +72,13 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
 
     func testDoesNotGuessUnadvertisedServiceOrPort() throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58783)
-        XCTAssertThrowsError(try RemoteServiceDiscoveryConnectionPlan.resolve(
-            endpoint: endpoint,
-            catalogue: catalogue(),
-            serviceName: "com.apple.not-advertised"
-        )) {
+        XCTAssertThrowsError(
+            try RemoteServiceDiscoveryConnectionPlan.resolve(
+                endpoint: endpoint,
+                catalogue: catalogue(),
+                serviceName: "com.apple.not-advertised"
+            )
+        ) {
             XCTAssertEqual(
                 $0 as? RemoteServiceDiscoveryConnectionPlan.PlanError,
                 .serviceNotAdvertised("com.apple.not-advertised")
@@ -98,14 +101,13 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
         }
     }
 
-
     func testRSDInstallationServiceNamesResolveAsLockdownCheckinServices() throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58_783)
         let catalogue = try catalogue()
         let expected: [(String, UInt16)] = [
             ("com.apple.afc.shim.remote", 52_288),
             ("com.apple.mobile.installation_proxy.shim.remote", 52_289),
-            ("com.apple.misagent.shim.remote", 52_290)
+            ("com.apple.misagent.shim.remote", 52_290),
         ]
         for (name, port) in expected {
             let plan = try RemoteServiceDiscoveryConnectionPlan.resolve(
@@ -114,7 +116,6 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
             XCTAssertEqual(plan.kind, .lockdownCheckin)
         }
     }
-
 
     func testBuildsRSDEndpointFromAuthenticatedCDTunnelNegotiation() throws {
         let info = RemotePairingCDTunnelInfo(
@@ -128,7 +129,6 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
         XCTAssertEqual(endpoint.host, "fd00::1")
         XCTAssertEqual(endpoint.port, 58_783)
     }
-
 
     func testServicePlanWithoutRouteAuthorizationCannotBeUsed() async throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58_783)
@@ -150,11 +150,13 @@ final class RemoteServiceDiscoveryConnectionPlanTests: XCTestCase {
 
     func testRejectsInvalidServiceName() throws {
         let endpoint = try RemoteServiceDiscoveryEndpoint(host: "fd00::1", port: 58783)
-        XCTAssertThrowsError(try RemoteServiceDiscoveryConnectionPlan.resolve(
-            endpoint: endpoint,
-            catalogue: catalogue(),
-            serviceName: "bad\0name"
-        )) {
+        XCTAssertThrowsError(
+            try RemoteServiceDiscoveryConnectionPlan.resolve(
+                endpoint: endpoint,
+                catalogue: catalogue(),
+                serviceName: "bad\0name"
+            )
+        ) {
             XCTAssertEqual(
                 $0 as? RemoteServiceDiscoveryConnectionPlan.PlanError,
                 .invalidServiceName

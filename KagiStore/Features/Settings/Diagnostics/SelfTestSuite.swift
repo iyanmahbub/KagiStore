@@ -36,11 +36,13 @@ enum SelfTestError: LocalizedError, Equatable {
 /// which subsystems are intact on the phone in front of the user.
 enum SelfTestSuite {
     static func checks() -> [SelfTestCheck] {
-        [routeRegistration, deepLinkParsing, zipRoundTrip, feedParsing, feedEnvelope,
+        [
+            routeRegistration, deepLinkParsing, zipRoundTrip, feedParsing, feedEnvelope,
             signingPlan, installGuidance, operatingSystemWindow, afcFraming,
             loopbackCrypto, loopbackReflection, cooldownWindow, gpxParsing,
             backupVault, appDataRules, transferRouter, keychainStorage,
-            deviceCapabilityGates, deviceRegistryEvidence, liveContainerHandoff]
+            deviceCapabilityGates, deviceRegistryEvidence, liveContainerHandoff,
+        ]
     }
 
     // MARK: - Routes and links
@@ -222,8 +224,9 @@ enum SelfTestSuite {
 
     private static var loopbackCrypto: SelfTestCheck {
         SelfTestCheck(id: "loopbackCrypto", name: "Loopback handshake constants") {
-            guard LoopbackTunnelProbe.constructionDigest
-                == "60e26daef327efc02ec335e2a025d2d016eb4206f87277f52d38d1988b78cd36"
+            guard
+                LoopbackTunnelProbe.constructionDigest
+                    == "60e26daef327efc02ec335e2a025d2d016eb4206f87277f52d38d1988b78cd36"
             else { throw SelfTestError.failed("BLAKE2s no longer matches the Noise construction.") }
             guard LoopbackTunnelProbe.handshakeRoundTrips else {
                 throw SelfTestError.failed("The responder refused its own client's handshake.")
@@ -267,7 +270,6 @@ enum SelfTestSuite {
             return "A busy answer pauses for its window, expires on time, and reads Retry-After."
         }
     }
-
 
     // MARK: - Device capability and handoff policy
 
@@ -412,8 +414,9 @@ enum SelfTestSuite {
             guard documents.included == ["Documents/essay.pages"] else {
                 throw SelfTestError.failed("Documents-only access reached into Library.")
             }
-            guard AppDataBackupRules.parents(of: "Library/Preferences/x.plist")
-                == ["Library", "Library/Preferences"]
+            guard
+                AppDataBackupRules.parents(of: "Library/Preferences/x.plist")
+                    == ["Library", "Library/Preferences"]
             else { throw SelfTestError.failed("Parent folders are not outermost-first.") }
             let name = AppDataBackupRules.fileName(
                 appName: "Notes & Ideas: Pro", date: Date(timeIntervalSince1970: 0),

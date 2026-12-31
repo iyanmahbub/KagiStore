@@ -42,7 +42,8 @@ public enum SignerHandoffStage: String, Codable, Sendable, Hashable, CaseIterabl
         switch self {
         case .handoffCompleted, .outcomeUnknown, .failed, .cancelled: true
         case .imported, .inspected, .awaitingSigner, .sentToSigner, .signedReturned,
-            .readyForHandoff: false
+            .readyForHandoff:
+            false
         }
     }
 
@@ -198,7 +199,8 @@ public struct SignerHandoffRecord: Codable, Sendable, Hashable, Identifiable {
             return "No provisioning profile was found in the returned package, so KagiStore has "
                 + "no expiry date to report."
         }
-        let days = Calendar(identifier: .gregorian)
+        let days =
+            Calendar(identifier: .gregorian)
             .dateComponents([.day], from: date, to: expiry).day ?? 0
         if days < 0 {
             return "The profile in this package expired \(abs(days)) day(s) ago. Sign it again "

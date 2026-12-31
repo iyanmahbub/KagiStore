@@ -54,7 +54,8 @@ public struct RemoteXPCFileTransferStreamRegistry: Sendable, Equatable {
             throw RegistryError.maximumConcurrentTransfersReached
         }
         guard !streamIdentifiersExhausted,
-            nextStreamIdentifier <= Self.maximumStreamIdentifier else {
+            nextStreamIdentifier <= Self.maximumStreamIdentifier
+        else {
             throw RegistryError.streamIdentifierExhausted
         }
 

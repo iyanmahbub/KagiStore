@@ -22,9 +22,11 @@ struct SourceDiscoveryView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("Searches GitHub’s public repository index for possible AltStore-compatible sources. Results are community repositories, not a curated or verified catalog. Nothing is added until you review and confirm it.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Searches GitHub’s public repository index for possible AltStore-compatible sources. Results are community repositories, not a curated or verified catalog. Nothing is added until you review and confirm it."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
                 Section("Search GitHub") {
                     HStack {
@@ -50,7 +52,9 @@ struct SourceDiscoveryView: View {
                 if !candidates.isEmpty {
                     Section("Repository candidates") {
                         ForEach(candidates) { candidate in
-                            Button { selectedCandidate = candidate } label: {
+                            Button {
+                                selectedCandidate = candidate
+                            } label: {
                                 candidateRow(candidate)
                             }
                             .buttonStyle(.plain)
@@ -175,9 +179,11 @@ private struct DiscoveredSourceDetailView: View {
                     Link("Open GitHub repository", destination: candidate.repository.webURL)
                 }
                 Section("Feed check") {
-                    Text("KagiStore will fetch this public GitHub Releases feed and check that it parses as a compatible source with an HTTPS IPA or TIPA download. This is a technical compatibility check, not a security endorsement of the publisher or its apps.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "KagiStore will fetch this public GitHub Releases feed and check that it parses as a compatible source with an HTTPS IPA or TIPA download. This is a technical compatibility check, not a security endorsement of the publisher or its apps."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     if let validation {
                         Label("Compatible feed: \(validation.source.apps.count) app(s)", systemImage: "checkmark.seal.fill")
                             .foregroundStyle(.green)

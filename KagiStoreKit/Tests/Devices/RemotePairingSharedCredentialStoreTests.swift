@@ -94,7 +94,6 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         XCTAssertEqual(try store.loadTrustPin(deviceUDID: record.deviceUDID), oldPin)
     }
 
-
     func testFailedTrustPinRemovalRestoresPreviousCredentialPair() throws {
         let vault = FailOnceTrustWriteVault()
         let store = try RemotePairingSharedCredentialStore(vault: vault)

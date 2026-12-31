@@ -89,8 +89,8 @@ struct ActivityView: View {
                     Text("Log entries are redacted before storage. Review any report before sharing it.")
                 }
             }
-                .listStyle(.insetGrouped)
-                .navigationTitle("Activity")
+            .listStyle(.insetGrouped)
+            .navigationTitle("Activity")
         )
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {

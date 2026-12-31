@@ -44,17 +44,19 @@ final class InstallTargetGuidanceTests: XCTestCase {
     // MARK: - The same guidance from the recorded message
 
     func testRecordedTunnelRefusalIsRecognisedWithoutTheTypedError() {
-        let message = InstallTargetError.channelUnavailable(
-            channel: .tunnel,
-            reason: DirectDeviceInstallAvailability.transportNotConfigured.message
-        ).errorDescription ?? ""
+        let message =
+            InstallTargetError.channelUnavailable(
+                channel: .tunnel,
+                reason: DirectDeviceInstallAvailability.transportNotConfigured.message
+            ).errorDescription ?? ""
         let guidance = InstallFailureExplainer.guidance(for: message)
         XCTAssertNotNil(guidance)
         XCTAssertTrue(guidance?.contains("OTA") == true)
     }
 
     func testRecordedPairingRefusalIsRecognisedWithoutTheTypedError() {
-        let message = InstallTargetError.pairingRequired(deviceName: "Unowned iPhone")
+        let message =
+            InstallTargetError.pairingRequired(deviceName: "Unowned iPhone")
             .errorDescription ?? ""
         XCTAssertNotNil(InstallFailureExplainer.guidance(for: message))
     }
@@ -65,9 +67,10 @@ final class InstallTargetGuidanceTests: XCTestCase {
     }
 
     func testRecordedLockdownRefusalIsRecognisedWithoutTheTypedError() {
-        let message = InstallTargetError.unsupportedPairingIdentity(
-            deviceName: "Old iPhone", detail: "a lockdown record cannot authenticate a session"
-        ).errorDescription ?? ""
+        let message =
+            InstallTargetError.unsupportedPairingIdentity(
+                deviceName: "Old iPhone", detail: "a lockdown record cannot authenticate a session"
+            ).errorDescription ?? ""
         XCTAssertNotNil(InstallFailureExplainer.guidance(for: message))
     }
 

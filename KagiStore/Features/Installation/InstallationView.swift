@@ -43,9 +43,11 @@ struct InstallationView: View {
                         metric("Completed", value: completedCount, symbol: "checkmark.circle")
                     }
                     .padding(.vertical, 4)
-                    Text("Completed reflects the package, export, or OTA handoff outcome recorded by KagiStore. It is not confirmation that an app is installed on a device.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Completed reflects the package, export, or OTA handoff outcome recorded by KagiStore. It is not confirmation that an app is installed on a device."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 } header: {
                     Text("Activity overview")
                 }
@@ -109,14 +111,18 @@ struct InstallationView: View {
                         .foregroundStyle(.secondary)
                     Label("OTA handoff", systemImage: "dot.radiowaves.up.forward")
                         .font(.subheadline.weight(.medium))
-                    Text("KagiStore can open an iOS install handoff for the signed package. iOS accepting that handoff does not confirm installation.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "KagiStore can open an iOS install handoff for the signed package. iOS accepting that handoff does not confirm installation."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                     Label("Direct device installation", systemImage: "cable.connector")
                         .font(.subheadline.weight(.medium))
-                    Text("Unavailable in this build: no validated authenticated Apple-device install transport is configured. Pairing records and nearby advertisements alone cannot enable it.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Unavailable in this build: no validated authenticated Apple-device install transport is configured. Pairing records and nearby advertisements alone cannot enable it."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Installation")

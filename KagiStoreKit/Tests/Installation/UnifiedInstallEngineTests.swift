@@ -212,7 +212,8 @@ final class UnifiedInstallEngineTests: XCTestCase {
 
     func testOnlyADeviceReportIsInstalled() {
         let reported = InstallEvidence.deviceReported(
-            bundleIdentifier: "com.example.app", version: "1.0").report
+            bundleIdentifier: "com.example.app", version: "1.0"
+        ).report
         XCTAssertTrue(reported.isInstalled)
         XCTAssertEqual(reported.state, .installed)
     }

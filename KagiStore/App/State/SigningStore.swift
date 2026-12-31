@@ -39,7 +39,6 @@ private struct StoredPendingCertificateRequest: Codable, Sendable {
     let submissionAttempted: Bool?
 }
 
-
 private struct SigningStoreLoadSnapshot: Sendable {
     let identities: [PKCS12Identity]
     let profiles: [ProvisioningProfile]
@@ -213,7 +212,8 @@ final class SigningStore: ObservableObject {
 
     /// The pipelines that declare every required capability, best first.
     func pipelineCandidates(requiring required: SigningCapabilities = .baseline)
-        -> [SigningPipelineIdentifier] {
+        -> [SigningPipelineIdentifier]
+    {
         CodeSignerPipelineAdapter.router(signers: pipelineSigners)
             .candidates(requiring: required)
             .map(\.backend)
@@ -339,14 +339,16 @@ final class SigningStore: ObservableObject {
                         if let p12Text = entry.p12Base64,
                             let p12 = Data(base64Encoded: p12Text),
                             p12.count <= 8 * 1_048_576,
-                            let password = entry.password {
+                            let password = entry.password
+                        {
                             identity = try PKCS12Identity.importFrom(p12, password: password)
                         } else if let certificateText = entry.issuedCertificateDERBase64,
                             let certificateDER = Data(base64Encoded: certificateText),
                             let tagText = entry.issuedKeychainTagBase64,
                             let keychainTag = Data(base64Encoded: tagText),
                             let chainTexts = entry.issuedChainDERBase64,
-                            chainTexts.count <= 8 {
+                            chainTexts.count <= 8
+                        {
                             let chain = chainTexts.compactMap { Data(base64Encoded: $0) }
                             guard chain.count == chainTexts.count else {
                                 throw VaultError.unexpectedData
@@ -359,15 +361,18 @@ final class SigningStore: ObservableObject {
                             warnings.append("A saved signing identity was incomplete and was skipped.")
                             continue
                         }
-                        guard entry.certificateFingerprint == nil
-                            || entry.certificateFingerprint?.lowercased() == identity.stableReference
+                        guard
+                            entry.certificateFingerprint == nil
+                                || entry.certificateFingerprint?.lowercased() == identity.stableReference
                         else {
                             warnings.append("A saved signing identity fingerprint did not match its certificate and was skipped.")
                             continue
                         }
-                        guard !restoredIdentities.contains(where: {
-                            $0.stableReference == identity.stableReference
-                        }) else {
+                        guard
+                            !restoredIdentities.contains(where: {
+                                $0.stableReference == identity.stableReference
+                            })
+                        else {
                             warnings.append("A duplicate signing certificate was skipped during restore.")
                             continue
                         }
@@ -428,9 +433,10 @@ final class SigningStore: ObservableObject {
             let sessionVault = AppleIDSessionVault(vault: vault)
             let nativeSessions = sessionVault.loadAll()
             let storedNativeIdentifier = sessionVault.activeIdentifier()?.adsid
-            let activeNativeIdentifier = nativeSessions.contains(where: {
-                $0.grandSlamCredentials.accountIdentifier.adsid == storedNativeIdentifier
-            }) ? storedNativeIdentifier : nativeSessions.last?.grandSlamCredentials.accountIdentifier.adsid
+            let activeNativeIdentifier =
+                nativeSessions.contains(where: {
+                    $0.grandSlamCredentials.accountIdentifier.adsid == storedNativeIdentifier
+                }) ? storedNativeIdentifier : nativeSessions.last?.grandSlamCredentials.accountIdentifier.adsid
             return SigningStoreLoadSnapshot(
                 identities: restoredIdentities,
                 profiles: restoredProfiles,
@@ -461,7 +467,8 @@ final class SigningStore: ObservableObject {
             let csr = Data(base64Encoded: record.csrDERBase64),
             !csr.isEmpty, csr.count <= 64 * 1_024,
             let tag = Data(base64Encoded: record.keychainApplicationTagBase64),
-            !tag.isEmpty, tag.count <= 256 {
+            !tag.isEmpty, tag.count <= 256
+        {
             pendingCertificateRequest = CertificateIssuer.PendingRequest(
                 csrDER: csr,
                 commonName: record.commonName,
@@ -479,7 +486,8 @@ final class SigningStore: ObservableObject {
             let csr = Data(base64Encoded: record.csrDERBase64),
             !csr.isEmpty, csr.count <= 64 * 1_024,
             let tag = Data(base64Encoded: record.keychainApplicationTagBase64),
-            !tag.isEmpty, tag.count <= 256 {
+            !tag.isEmpty, tag.count <= 256
+        {
             pendingDistributionCertificateRequest = CertificateIssuer.PendingRequest(
                 csrDER: csr,
                 commonName: record.commonName,
@@ -529,10 +537,12 @@ final class SigningStore: ObservableObject {
             let p12 = Data(base64Encoded: p12Text),
             p12.count <= PKCS12Identity.maximumImportSize,
             let password = entry.password,
-            let imported = try? PKCS12Identity.importFrom(p12, password: password) {
+            let imported = try? PKCS12Identity.importFrom(p12, password: password)
+        {
             identity = imported
         } else if let certificateText = entry.issuedCertificateDERBase64,
-            let certificateDER = Data(base64Encoded: certificateText) {
+            let certificateDER = Data(base64Encoded: certificateText)
+        {
             // The fingerprint is certificate-derived; Keychain availability is
             // checked during restore before the identity can enter memory.
             return entry.certificateFingerprint?.lowercased()
@@ -542,8 +552,9 @@ final class SigningStore: ObservableObject {
             return nil
         }
         let actualFingerprint = identity.stableReference
-        guard entry.certificateFingerprint == nil
-            || entry.certificateFingerprint?.lowercased() == actualFingerprint
+        guard
+            entry.certificateFingerprint == nil
+                || entry.certificateFingerprint?.lowercased() == actualFingerprint
         else { return nil }
         return actualFingerprint
     }
@@ -586,10 +597,9 @@ final class SigningStore: ObservableObject {
                     label: identity.label,
                     p12Base64: p12Base64,
                     password: password,
-                    profileBase64: (
-                        profileData?.base64EncodedString()
-                            ?? matchingEntry?.profileBase64
-                            ?? Data().base64EncodedString()),
+                    profileBase64: (profileData?.base64EncodedString()
+                        ?? matchingEntry?.profileBase64
+                        ?? Data().base64EncodedString()),
                     certificateFingerprint: identity.stableReference,
                     issuedCertificateDERBase64: nil,
                     issuedChainDERBase64: nil,
@@ -737,15 +747,16 @@ final class SigningStore: ObservableObject {
             entries.removeAll {
                 certificateFingerprint(for: $0) == identity.stableReference
             }
-            entries.append(StoredSigningIdentity(
-                label: identity.label,
-                p12Base64: nil,
-                password: nil,
-                profileBase64: (profileData ?? Data()).base64EncodedString(),
-                certificateFingerprint: identity.stableReference,
-                issuedCertificateDERBase64: issuedCertificate.certificateDER.base64EncodedString(),
-                issuedChainDERBase64: issuedCertificate.chainDER.map { $0.base64EncodedString() },
-                issuedKeychainTagBase64: request.keychainApplicationTag.base64EncodedString()))
+            entries.append(
+                StoredSigningIdentity(
+                    label: identity.label,
+                    p12Base64: nil,
+                    password: nil,
+                    profileBase64: (profileData ?? Data()).base64EncodedString(),
+                    certificateFingerprint: identity.stableReference,
+                    issuedCertificateDERBase64: issuedCertificate.certificateDER.base64EncodedString(),
+                    issuedChainDERBase64: issuedCertificate.chainDER.map { $0.base64EncodedString() },
+                    issuedKeychainTagBase64: request.keychainApplicationTag.base64EncodedString()))
             guard entries.count <= 64 else { throw VaultError.unexpectedData }
             let encoded = try JSONEncoder().encode(entries)
             guard encoded.count <= 16 * 1_048_576,
@@ -776,8 +787,9 @@ final class SigningStore: ObservableObject {
             lastError = "Sign in with an Apple Account before requesting a development certificate."
             return false
         }
-        guard let team = nativeAppleTeamIdentifiers[
-            session.grandSlamCredentials.accountIdentifier.adsid],
+        guard
+            let team = nativeAppleTeamIdentifiers[
+                session.grandSlamCredentials.accountIdentifier.adsid],
             !team.isEmpty
         else {
             lastError = "Select and verify a Developer Portal Team before requesting a certificate."
@@ -785,7 +797,8 @@ final class SigningStore: ObservableObject {
         }
         guard !isIssuingDevelopmentCertificate else { return false }
         if let pendingCertificateRequest,
-            pendingCertificateRequest.teamIdentifier != team {
+            pendingCertificateRequest.teamIdentifier != team
+        {
             lastError = "A certificate request for another team is still pending. Finish or discard it before switching teams."
             return false
         }
@@ -851,9 +864,10 @@ final class SigningStore: ObservableObject {
                     anisette: anisette,
                     teamIdentifier: team)
             }
-            guard importIssuedCertificate(
-                request: request,
-                issuedCertificate: issued)
+            guard
+                importIssuedCertificate(
+                    request: request,
+                    issuedCertificate: issued)
             else {
                 throw StoreError.preconditionFailed(
                     lastError ?? "The Apple-issued certificate could not be registered.")
@@ -1083,8 +1097,9 @@ final class SigningStore: ObservableObject {
     /// potentially duplicated display name.
     func exportableCertificate(for stableReference: String) -> BackupBundle.SavedCertificate? {
         exportableCertificates().first { saved in
-            guard let identity = try? PKCS12Identity.importFrom(
-                saved.p12, password: saved.password)
+            guard
+                let identity = try? PKCS12Identity.importFrom(
+                    saved.p12, password: saved.password)
             else { return false }
             return identity.stableReference == stableReference
         }
@@ -1126,7 +1141,8 @@ final class SigningStore: ObservableObject {
                 certificateFingerprint(for: $0) == stableReference
                     && $0.issuedKeychainTagBase64 != nil
             }), let tagText = issuedEntry.issuedKeychainTagBase64,
-                let tag = Data(base64Encoded: tagText) {
+                let tag = Data(base64Encoded: tagText)
+            {
                 try? KeychainPrivateKeyStore.deleteGeneratedKey(applicationTag: tag)
             } else {
                 try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER)
@@ -1174,8 +1190,7 @@ final class SigningStore: ObservableObject {
             let existingProfile = profiles.first {
                 $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
             }
-            if let existing = existingProfile, existing.rawData != data
-            {
+            if let existing = existingProfile, existing.rawData != data {
                 throw StoreError.preconditionFailed(
                     "A different profile already uses UUID \(profile.uuid). The existing profile was kept unchanged.")
             }
@@ -1189,7 +1204,8 @@ final class SigningStore: ObservableObject {
             else {
                 throw StoreError.preconditionFailed("The provisioning profile directory is not safe to write.")
             }
-            let destination = profilesDirectory
+            let destination =
+                profilesDirectory
                 .appendingPathComponent("\(existingProfile?.uuid ?? profile.uuid).mobileprovision")
             if FileManager.default.fileExists(atPath: destination.path) {
                 let values = try destination.resourceValues(
@@ -1219,9 +1235,11 @@ final class SigningStore: ObservableObject {
     /// whose bytes still match the inspected profile. Matching backup copies
     /// are removed from the identity index as part of the same operation.
     func removeProfile(uuid: String) throws {
-        guard let profile = profiles.first(where: {
-            $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame
-        }) else {
+        guard
+            let profile = profiles.first(where: {
+                $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame
+            })
+        else {
             throw StoreError.preconditionFailed("The selected provisioning profile is no longer available.")
         }
         let url = profilesDirectory.appendingPathComponent("\(profile.uuid).mobileprovision")
@@ -1307,11 +1325,15 @@ final class SigningStore: ObservableObject {
     /// candidates, not proof of membership. The user still has to verify one
     /// against the selected native Apple session before it is persisted.
     var nativeAppleTeamCandidates: [String] {
-        let candidates = identities.compactMap(\.teamIdentifier)
+        let candidates =
+            identities.compactMap(\.teamIdentifier)
             + profiles.filter(\.signatureVerified).flatMap(\.teamIdentifiers)
-        return Array(Set(candidates.compactMap {
-            try? AppleDeveloperTeamIdentifier($0).rawValue
-        })).sorted()
+        return Array(
+            Set(
+                candidates.compactMap {
+                    try? AppleDeveloperTeamIdentifier($0).rawValue
+                })
+        ).sorted()
     }
 
     func nativeAppleTeamIdentifier(for session: AppleIDNativeSession) -> String? {
@@ -1352,9 +1374,11 @@ final class SigningStore: ObservableObject {
     @discardableResult
     func refreshNativeAppleTeams(for requestedSession: AppleIDNativeSession) async -> Bool {
         let accountID = requestedSession.grandSlamCredentials.accountIdentifier.adsid
-        guard nativeAppleSessions.contains(where: {
-            $0.grandSlamCredentials.accountIdentifier.adsid == accountID
-        }) else {
+        guard
+            nativeAppleSessions.contains(where: {
+                $0.grandSlamCredentials.accountIdentifier.adsid == accountID
+            })
+        else {
             nativeAppleTeamErrors[accountID] = "That Apple Account session is no longer available."
             return false
         }
@@ -1385,9 +1409,11 @@ final class SigningStore: ObservableObject {
         for requestedSession: AppleIDNativeSession
     ) async -> Bool {
         let accountIdentifier = requestedSession.grandSlamCredentials.accountIdentifier
-        guard nativeAppleSessions.contains(where: {
-            $0.grandSlamCredentials.accountIdentifier == accountIdentifier
-        }) else {
+        guard
+            nativeAppleSessions.contains(where: {
+                $0.grandSlamCredentials.accountIdentifier == accountIdentifier
+            })
+        else {
             nativeAppleTeamErrors[accountIdentifier.adsid] = "That Apple Account session is no longer available."
             return false
         }
@@ -1427,7 +1453,8 @@ final class SigningStore: ObservableObject {
             if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
             return false
         } catch {
-            nativeAppleTeamErrors[accountIdentifier.adsid] = (error as? LocalizedError)?.errorDescription
+            nativeAppleTeamErrors[accountIdentifier.adsid] =
+                (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
             return false
         }
@@ -1478,7 +1505,8 @@ final class SigningStore: ObservableObject {
             portalUsageError = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(session) }
         } catch {
-            portalUsageError = (error as? LocalizedError)?.errorDescription
+            portalUsageError =
+                (error as? LocalizedError)?.errorDescription
                 ?? error.localizedDescription
         }
     }
@@ -1542,7 +1570,8 @@ final class SigningStore: ObservableObject {
         guard let session = nativeAppleSession,
             let team = nativeAppleTeamIdentifier(for: session)
         else {
-            lastError = "Sign in with an Apple Account and select a verified Developer Program team before issuing a distribution certificate."
+            lastError =
+                "Sign in with an Apple Account and select a verified Developer Program team before issuing a distribution certificate."
             return false
         }
         isIssuingDistributionCertificate = true
@@ -1599,7 +1628,8 @@ final class SigningStore: ObservableObject {
                 }
             }
             throw StoreError.preconditionFailed(
-                "Apple has not returned a distribution certificate matching the saved CSR key yet. KagiStore will inspect inventory again and will not submit a duplicate request.")
+                "Apple has not returned a distribution certificate matching the saved CSR key yet. KagiStore will inspect inventory again and will not submit a duplicate request."
+            )
         } catch {
             lastError = error.localizedDescription
             return false
@@ -1799,9 +1829,11 @@ final class SigningStore: ObservableObject {
             portalUsageError = "Select this Developer Program team for the active Apple Account before deleting an App ID."
             return false
         }
-        guard portalAppIDs.contains(where: {
-            $0.appIDID == appID.appIDID && $0.identifier == appID.identifier
-        }) else {
+        guard
+            portalAppIDs.contains(where: {
+                $0.appIDID == appID.appIDID && $0.identifier == appID.identifier
+            })
+        else {
             portalUsageError = "That App ID is no longer in the latest portal inventory. Refresh and try again."
             return false
         }
@@ -2057,9 +2089,11 @@ final class SigningStore: ObservableObject {
     ) async -> Bool {
         guard !isRefreshingPortalUsage else { return false }
         let accountIdentifier = requestedSession.grandSlamCredentials.accountIdentifier
-        guard nativeAppleSessions.contains(where: {
-            $0.grandSlamCredentials.accountIdentifier == accountIdentifier
-        }) else {
+        guard
+            nativeAppleSessions.contains(where: {
+                $0.grandSlamCredentials.accountIdentifier == accountIdentifier
+            })
+        else {
             nativeAppleTeamErrors[accountIdentifier.adsid] = "That Apple Account session is no longer available."
             return false
         }
@@ -2093,9 +2127,11 @@ final class SigningStore: ObservableObject {
             nativeAppleTeamHasInventoryEvidence[accountIdentifier.adsid] = inventory.hasInventoryEvidence
             nativeAppleTeamErrors[accountIdentifier.adsid] = nil
             lastError = nil
-            log.info("signing", didRegister
-                ? "registered device in the Apple Developer Portal"
-                : "device was already registered in the Apple Developer Portal")
+            log.info(
+                "signing",
+                didRegister
+                    ? "registered device in the Apple Developer Portal"
+                    : "device was already registered in the Apple Developer Portal")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
             nativeAppleTeamErrors[accountIdentifier.adsid] = failure.errorDescription
@@ -2143,7 +2179,8 @@ final class SigningStore: ObservableObject {
                     portalUsageUpdatedAt = Date()
                     portalUsageError = nil
                 } catch {
-                    portalUsageError = "Certificate was revoked, but the portal inventory could not be refreshed: \(error.localizedDescription)"
+                    portalUsageError =
+                        "Certificate was revoked, but the portal inventory could not be refreshed: \(error.localizedDescription)"
                 }
                 log.notice(
                     "signing",
@@ -2300,9 +2337,11 @@ final class SigningStore: ObservableObject {
     /// actions. This changes no signing identity or pinned certificate.
     func selectNativeAppleSession(_ session: AppleIDNativeSession) {
         let identifier = session.grandSlamCredentials.accountIdentifier
-        guard nativeAppleSessions.contains(where: {
-            $0.grandSlamCredentials.accountIdentifier == identifier
-        }) else {
+        guard
+            nativeAppleSessions.contains(where: {
+                $0.grandSlamCredentials.accountIdentifier == identifier
+            })
+        else {
             lastError = "That Apple Account session is no longer available."
             return
         }
@@ -2350,7 +2389,8 @@ final class SigningStore: ObservableObject {
             nativeAppleTeamIdentifiers[identifier.adsid] = nil
             nativeAppleTeamHasInventoryEvidence[identifier.adsid] = nil
             nativeAppleTeamErrors[identifier.adsid] = nil
-            activeNativeAppleAccountIdentifier = AppleIDSessionVault(vault: vault)
+            activeNativeAppleAccountIdentifier =
+                AppleIDSessionVault(vault: vault)
                 .activeIdentifier()?.adsid
                 ?? nativeAppleSessions.last?.grandSlamCredentials.accountIdentifier.adsid
             pendingNativeChallenge = nil
@@ -2525,7 +2565,8 @@ final class SigningStore: ObservableObject {
         if let reference {
             // New requests use the certificate's stable fingerprint. Keep
             // label lookup for previously-created requests and test callers.
-            let match = identities.first(where: { $0.stableReference == reference })
+            let match =
+                identities.first(where: { $0.stableReference == reference })
                 ?? identities.first(where: { $0.label == reference })
             guard let match else {
                 throw InstallFailure.identityUnavailable(

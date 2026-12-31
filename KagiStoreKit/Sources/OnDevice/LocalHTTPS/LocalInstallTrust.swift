@@ -41,7 +41,8 @@ public enum LocalInstallTrust {
             case .trusted:
                 return "This device trusts the local install certificate."
             case .untrusted(let detail):
-                return "This device does not trust the local install certificate yet (\(detail)). Export the trust profile in Settings, install it, then enable full trust for it in Settings › General › About › Certificate Trust Settings."
+                return
+                    "This device does not trust the local install certificate yet (\(detail)). Export the trust profile in Settings, install it, then enable full trust for it in Settings › General › About › Certificate Trust Settings."
             case .unavailable(let detail):
                 return "The local install certificate could not be checked: \(detail)"
             }

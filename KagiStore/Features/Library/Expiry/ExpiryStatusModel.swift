@@ -160,7 +160,8 @@ final class ExpiryStatusModel: ObservableObject {
             }
         }
         if refused.isEmpty {
-            lastRefreshSummary = renewed == 0
+            lastRefreshSummary =
+                renewed == 0
                 ? "Nothing needed renewing." : "Renewed \(renewed) profile(s)."
         } else {
             lastRefreshSummary =

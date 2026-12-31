@@ -98,7 +98,8 @@ final class RemotePairingPacketTunnelController {
         }) {
             switch existing.connection.status {
             case .connected:
-                let activeUDID = (existing.protocolConfiguration as? NETunnelProviderProtocol)?
+                let activeUDID =
+                    (existing.protocolConfiguration as? NETunnelProviderProtocol)?
                     .providerConfiguration?["deviceUDID"] as? String
                 if activeUDID?.caseInsensitiveCompare(pairingRecord.deviceUDID) == .orderedSame,
                     let activeSession = existing.connection as? NETunnelProviderSession,
@@ -132,10 +133,11 @@ final class RemotePairingPacketTunnelController {
 
         do {
             let managers = try await Self.loadManagers()
-            let manager = managers.first {
-                ($0.protocolConfiguration as? NETunnelProviderProtocol)?
-                    .providerBundleIdentifier == providerID
-            } ?? NETunnelProviderManager()
+            let manager =
+                managers.first {
+                    ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                        .providerBundleIdentifier == providerID
+                } ?? NETunnelProviderManager()
 
             let tunnelProtocol = NETunnelProviderProtocol()
             tunnelProtocol.providerBundleIdentifier = providerID
@@ -144,7 +146,7 @@ final class RemotePairingPacketTunnelController {
                 "deviceUDID": pairingRecord.deviceUDID,
                 "serviceName": device.serviceName,
                 "serviceType": device.serviceType,
-                "serviceDomain": device.domain
+                "serviceDomain": device.domain,
             ]
             manager.protocolConfiguration = tunnelProtocol
             manager.localizedDescription = "KagiStore RemotePairing"
@@ -196,9 +198,10 @@ final class RemotePairingPacketTunnelController {
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
 
-        guard let group = Bundle.main.object(
-            forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
-        ) as? String, !group.isEmpty,
+        guard
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
+            ) as? String, !group.isEmpty,
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group
             )
@@ -211,7 +214,7 @@ final class RemotePairingPacketTunnelController {
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
         )
         let directoryValues = try directory.resourceValues(forKeys: [
-            .isDirectoryKey, .isSymbolicLinkKey
+            .isDirectoryKey, .isSymbolicLinkKey,
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
@@ -228,7 +231,7 @@ final class RemotePairingPacketTunnelController {
             }
         }
         let sourceValues = try sourceURL.resourceValues(forKeys: [
-            .isRegularFileKey, .isSymbolicLinkKey
+            .isRegularFileKey, .isSymbolicLinkKey,
         ])
         let sourceAttributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
         guard sourceValues.isRegularFile == true, sourceValues.isSymbolicLink != true,
@@ -243,7 +246,7 @@ final class RemotePairingPacketTunnelController {
         }
         try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
         let stagedValues = try stagedURL.resourceValues(forKeys: [
-            .isRegularFileKey, .isSymbolicLinkKey
+            .isRegularFileKey, .isSymbolicLinkKey,
         ])
         guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true else {
             throw NSError(
@@ -433,7 +436,7 @@ final class RemotePairingPacketTunnelController {
                 let manager = try await activeManager(for: deviceUDID)
                 let connectionStatus = manager.connection.status
                 providerMayBeRecovering = [
-                    .connecting, .connected, .reasserting, .disconnecting
+                    .connecting, .connected, .reasserting, .disconnecting,
                 ].contains(connectionStatus)
                 guard connectionStatus == .connected,
                     let session = manager.connection as? NETunnelProviderSession
@@ -514,7 +517,8 @@ final class RemotePairingPacketTunnelController {
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
         {
-            let transferURL = container
+            let transferURL =
+                container
                 .appendingPathComponent("Transfers", isDirectory: true)
                 .appendingPathComponent(entry.stagedFileName)
             if FileManager.default.fileExists(atPath: transferURL.path) {
@@ -547,8 +551,9 @@ final class RemotePairingPacketTunnelController {
 
     func activeDeviceUDID() async throws -> String {
         let manager = try await activeManager()
-        guard let configuration = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration,
+        guard
+            let configuration = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+                .providerConfiguration,
             let identifier = configuration["deviceUDID"] as? String,
             !identifier.isEmpty, identifier.utf8.count <= 160
         else { throw ControllerError.providerUnavailable }
@@ -672,8 +677,10 @@ final class RemotePairingPacketTunnelController {
         else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 31,
-                userInfo: [NSLocalizedDescriptionKey:
-                    response.message ?? "The device did not return a valid provisioning-profile list."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The device did not return a valid provisioning-profile list."
+                ])
         }
         return profiles
     }
@@ -692,8 +699,9 @@ final class RemotePairingPacketTunnelController {
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
-        guard let group = Bundle.main.object(
-            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+        guard
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
             !group.isEmpty,
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
@@ -705,7 +713,7 @@ final class RemotePairingPacketTunnelController {
             at: directory, withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         let directoryValues = try directory.resourceValues(forKeys: [
-            .isDirectoryKey, .isSymbolicLinkKey
+            .isDirectoryKey, .isSymbolicLinkKey,
         ])
         guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
             throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
@@ -714,15 +722,19 @@ final class RemotePairingPacketTunnelController {
         defer { try? FileManager.default.removeItem(at: stagedURL) }
         try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
         try FileManager.default.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
-             .posixPermissions: NSNumber(value: 0o400)],
+            [
+                .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+                .posixPermissions: NSNumber(value: 0o400),
+            ],
             ofItemAtPath: stagedURL.path)
         let digest = try Self.sha256(of: stagedURL)
         guard digest == Self.sha256Hex(profile.rawData) else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 32,
-                userInfo: [NSLocalizedDescriptionKey:
-                    "The staged provisioning profile changed before transfer."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "The staged provisioning profile changed before transfer."
+                ])
         }
         let response = try await Self.send(
             RemotePairingProviderRequest(
@@ -735,8 +747,10 @@ final class RemotePairingPacketTunnelController {
         else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 33,
-                userInfo: [NSLocalizedDescriptionKey:
-                    response.message ?? "The device rejected the provisioning profile."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The device rejected the provisioning profile."
+                ])
         }
     }
 
@@ -763,15 +777,18 @@ final class RemotePairingPacketTunnelController {
         else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 35,
-                userInfo: [NSLocalizedDescriptionKey:
-                    response.message ?? "The device rejected provisioning-profile removal."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The device rejected provisioning-profile removal."
+                ])
         }
     }
 
     private func activeManager(for deviceUDID: String) async throws -> NETunnelProviderManager {
         let manager = try await activeManager()
-        guard let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
-            .providerConfiguration?["deviceUDID"] as? String,
+        guard
+            let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+                .providerConfiguration?["deviceUDID"] as? String,
             configuredUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
         else { throw ControllerError.deviceMismatch }
         return manager
@@ -783,10 +800,12 @@ final class RemotePairingPacketTunnelController {
         }
         let providerID = hostBundleID + providerSuffix
         let managers = try await Self.loadManagers()
-        guard let manager = managers.first(where: {
-            ($0.protocolConfiguration as? NETunnelProviderProtocol)?
-                .providerBundleIdentifier == providerID
-        }) else { throw ControllerError.providerUnavailable }
+        guard
+            let manager = managers.first(where: {
+                ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                    .providerBundleIdentifier == providerID
+            })
+        else { throw ControllerError.providerUnavailable }
         return manager
     }
 
@@ -800,10 +819,15 @@ final class RemotePairingPacketTunnelController {
             DispatchQueue.global(qos: .userInitiated).asyncAfter(
                 deadline: .now() + 20
             ) {
-                gate.finish(.failure(NSError(
-                    domain: "KagiStore.RemotePairingProvider",
-                    code: 20,
-                    userInfo: [NSLocalizedDescriptionKey: "The Packet Tunnel Provider did not answer the control request before the timeout."])))
+                gate.finish(
+                    .failure(
+                        NSError(
+                            domain: "KagiStore.RemotePairingProvider",
+                            code: 20,
+                            userInfo: [
+                                NSLocalizedDescriptionKey:
+                                    "The Packet Tunnel Provider did not answer the control request before the timeout."
+                            ])))
             }
             do {
                 try session.sendProviderMessage(payload) { data in
@@ -814,10 +838,14 @@ final class RemotePairingPacketTunnelController {
                         response.version == 1,
                         response.requestID == request.requestID
                     else {
-                        gate.finish(.failure(NSError(
-                            domain: "KagiStore.RemotePairingProvider",
-                            code: 21,
-                            userInfo: [NSLocalizedDescriptionKey: "The provider returned an invalid or mismatched control response."])))
+                        gate.finish(
+                            .failure(
+                                NSError(
+                                    domain: "KagiStore.RemotePairingProvider",
+                                    code: 21,
+                                    userInfo: [
+                                        NSLocalizedDescriptionKey: "The provider returned an invalid or mismatched control response."
+                                    ])))
                         return
                     }
                     gate.finish(.success(response))
@@ -827,7 +855,6 @@ final class RemotePairingPacketTunnelController {
             }
         }
     }
-
 
     /// Removes only UUID-named IPA files older than one day. This recovers
     /// host-crash leftovers without touching recent or non-package App Group data.
@@ -843,16 +870,17 @@ final class RemotePairingPacketTunnelController {
         else { return }
 
         let cutoff = now.addingTimeInterval(-86_400)
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles])
+        guard
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles])
         else { return }
         for file in files where file.pathExtension.lowercased() == "ipa" {
             guard !protectedNames.contains(file.lastPathComponent),
                 UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil,
                 let values = try? file.resourceValues(forKeys: [
-                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey
+                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey,
                 ]),
                 values.isRegularFile == true, values.isSymbolicLink != true,
                 let modified = values.contentModificationDate, modified < cutoff
@@ -881,15 +909,18 @@ final class RemotePairingPacketTunnelController {
         }
         let providerID = hostBundleID + providerSuffix
         let managers = try await Self.loadManagers()
-        guard let manager = managers.first(where: {
-            ($0.protocolConfiguration as? NETunnelProviderProtocol)?
-                .providerBundleIdentifier == providerID
-        }) else { return }
+        guard
+            let manager = managers.first(where: {
+                ($0.protocolConfiguration as? NETunnelProviderProtocol)?
+                    .providerBundleIdentifier == providerID
+            })
+        else { return }
         if manager.connection.status == .disconnected || manager.connection.status == .invalid {
             return
         }
         if let deviceUDID {
-            let configuredUDID = (manager.protocolConfiguration as? NETunnelProviderProtocol)?
+            let configuredUDID =
+                (manager.protocolConfiguration as? NETunnelProviderProtocol)?
                 .providerConfiguration?["deviceUDID"] as? String
             guard configuredUDID?.caseInsensitiveCompare(deviceUDID) == .orderedSame else {
                 throw ControllerError.deviceMismatch
@@ -933,8 +964,7 @@ final class RemotePairingPacketTunnelController {
     private static func loadManagers() async throws -> [NETunnelProviderManager] {
         try await withCheckedThrowingContinuation { continuation in
             NETunnelProviderManager.loadAllFromPreferences { managers, error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: managers ?? []) }
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: managers ?? []) }
             }
         }
     }
@@ -942,8 +972,7 @@ final class RemotePairingPacketTunnelController {
     private static func save(_ manager: NETunnelProviderManager) async throws {
         try await withCheckedThrowingContinuation { continuation in
             manager.saveToPreferences { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: ()) }
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             }
         }
     }
@@ -951,8 +980,7 @@ final class RemotePairingPacketTunnelController {
     private static func reload(_ manager: NETunnelProviderManager) async throws {
         try await withCheckedThrowingContinuation { continuation in
             manager.loadFromPreferences { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume(returning: ()) }
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             }
         }
     }

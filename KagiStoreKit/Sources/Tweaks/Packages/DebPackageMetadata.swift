@@ -88,9 +88,11 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
             maximumOutputBytes: maximumControlBytes)
         let entries = try DebArchive.tarEntries(
             tar, maximumEntryCount: 10_000, maximumOutputBytes: maximumControlBytes)
-        guard let control = entries.first(where: {
-            !$0.isDirectory && !$0.isSymlink && ($0.path == "./control" || $0.path == "control")
-        }) else {
+        guard
+            let control = entries.first(where: {
+                !$0.isDirectory && !$0.isSymlink && ($0.path == "./control" || $0.path == "control")
+            })
+        else {
             throw MetadataError.missingControl
         }
         guard control.data.count <= maximumControlBytes,
@@ -138,11 +140,12 @@ public struct DebPackageMetadata: Sendable, Equatable, Identifiable {
 
     private static func parseProvides(_ raw: String?) throws -> Set<String> {
         guard let raw, !raw.isEmpty else { return [] }
-        return Set(try splitTopLevel(raw, separator: ",").map { item in
-            let name = item.trimmingCharacters(in: .whitespaces)
-            guard isValidPackageName(name) else { throw MetadataError.malformedDependency(item) }
-            return name
-        })
+        return Set(
+            try splitTopLevel(raw, separator: ",").map { item in
+                let name = item.trimmingCharacters(in: .whitespaces)
+                guard isValidPackageName(name) else { throw MetadataError.malformedDependency(item) }
+                return name
+            })
     }
 
     private static func parseClauses(_ raw: String?) throws -> [Clause] {
@@ -247,18 +250,21 @@ public enum DebDependencyResolver {
         var findings: [Finding] = []
         for package in packages.sorted(by: { $0.package < $1.package }) {
             if byName[package.package] != nil {
-                findings.append(Finding(
-                    id: "duplicate:\(package.package)", kind: .duplicatePackage,
-                    message: "More than one selected package provides \(package.package)."))
+                findings.append(
+                    Finding(
+                        id: "duplicate:\(package.package)", kind: .duplicatePackage,
+                        message: "More than one selected package provides \(package.package)."))
             } else {
                 byName[package.package] = package
             }
         }
 
         let selected = Array(byName.values)
-        let providedBy = Dictionary(grouping: selected.flatMap { package in
-            package.provides.map { ($0, package) }
-        }, by: { $0.0 }).mapValues { $0.map { $0.1 } }
+        let providedBy = Dictionary(
+            grouping: selected.flatMap { package in
+                package.provides.map { ($0, package) }
+            }, by: { $0.0 }
+        ).mapValues { $0.map { $0.1 } }
 
         var dependencies: [String: Set<String>] = [:]
         for package in selected {
@@ -278,9 +284,10 @@ public enum DebDependencyResolver {
                 } else {
                     let names = clause.alternatives.map(\.package).joined(separator: " | ")
                     let id = "missing:\(package.package):\(names)"
-                    findings.append(Finding(
-                        id: id, kind: .missingDependency,
-                        message: "\(package.package) requires \(names), but no compatible selected package provides it."))
+                    findings.append(
+                        Finding(
+                            id: id, kind: .missingDependency,
+                            message: "\(package.package) requires \(names), but no compatible selected package provides it."))
                 }
             }
             for clause in package.conflicts {
@@ -288,10 +295,11 @@ public enum DebDependencyResolver {
                     if let other = byName[alternative.package],
                         alternative.constraint.map({ $0.accepts(other.version) }) ?? true
                     {
-                        findings.append(Finding(
-                            id: "conflict:\(package.package):\(other.package)",
-                            kind: .conflict,
-                            message: "\(package.package) conflicts with selected package \(other.package)."))
+                        findings.append(
+                            Finding(
+                                id: "conflict:\(package.package):\(other.package)",
+                                kind: .conflict,
+                                message: "\(package.package) conflicts with selected package \(other.package)."))
                     }
                 }
             }
@@ -319,10 +327,11 @@ public enum DebDependencyResolver {
         for name in byName.keys.sorted() { visit(name, stack: []) }
         if !cycleNodes.isEmpty {
             let names = cycleNodes.sorted()
-            findings.append(Finding(
-                id: "cycle:" + names.joined(separator: ","),
-                kind: .dependencyCycle,
-                message: "Selected tweak packages contain a dependency cycle: \(names.joined(separator: ", "))."))
+            findings.append(
+                Finding(
+                    id: "cycle:" + names.joined(separator: ","),
+                    kind: .dependencyCycle,
+                    message: "Selected tweak packages contain a dependency cycle: \(names.joined(separator: ", "))."))
         }
         return Result(
             installationOrder: order,

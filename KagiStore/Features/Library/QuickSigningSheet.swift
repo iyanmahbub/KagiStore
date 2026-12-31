@@ -56,7 +56,8 @@ struct QuickSigningSheet: View {
         return AutoSigningPlan.plan(
             for: .init(
                 hasPayloads: !payloads.isEmpty,
-                hasNestedTargets: targetIdentifiers.count > 1)).summary
+                hasNestedTargets: targetIdentifiers.count > 1)
+        ).summary
     }
 
     private var selectedIdentity: PKCS12Identity? {
@@ -64,9 +65,10 @@ struct QuickSigningSheet: View {
             SigningPreparationDiagnostics.identityInputs(signingStore.identities))
         let pinned = settingsStore.pinnedSigningIdentityReference(for: mainBundleIdentifier)
         if let pinned {
-            guard let identity = signingStore.identities.first(where: {
-                $0.stableReference == pinned
-            }), assessments.first(where: { $0.id == pinned })?.isUsable == true
+            guard
+                let identity = signingStore.identities.first(where: {
+                    $0.stableReference == pinned
+                }), assessments.first(where: { $0.id == pinned })?.isUsable == true
             else { return nil }
             return identity
         }
@@ -83,8 +85,9 @@ struct QuickSigningSheet: View {
     private var selectedIdentityAssessment: SigningIdentityAssessment? {
         guard let selectedIdentity else { return nil }
         return SigningPreparationDiagnostics.assessIdentities(
-            SigningPreparationDiagnostics.identityInputs(signingStore.identities))
-            .first { $0.id == selectedIdentity.stableReference }
+            SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+        )
+        .first { $0.id == selectedIdentity.stableReference }
     }
 
     /// Auto-selects only profiles already assessed as eligible for the exact
@@ -96,13 +99,15 @@ struct QuickSigningSheet: View {
             Set(targetIdentifiers).count == targetIdentifiers.count
         else { return nil }
 
-        let orderedTargets = [mainBundleIdentifier]
+        let orderedTargets =
+            [mainBundleIdentifier]
             + targetIdentifiers.filter { $0 != mainBundleIdentifier }
         var assignments: [String: String] = [:]
         var mainProfileUUID: String?
 
         for bundleIdentifier in orderedTargets {
-            let excluded = bundleIdentifier == mainBundleIdentifier
+            let excluded =
+                bundleIdentifier == mainBundleIdentifier
                 ? Set<String>()
                 : Set(mainProfileUUID.map { [$0] } ?? [])
             let candidates = SigningPreparationDiagnostics.selectableProfiles(
@@ -204,8 +209,7 @@ struct QuickSigningSheet: View {
                             } else {
                                 Image(systemName: "signature")
                             }
-                            Text(isVerifyingPackage ? "Verifying package…" :
-                                isQueueing ? "Queueing signing…" : "Quick Sign")
+                            Text(isVerifyingPackage ? "Verifying package…" : isQueueing ? "Queueing signing…" : "Quick Sign")
                                 .font(.headline)
                         }
                         .frame(maxWidth: .infinity, minHeight: 50)
@@ -260,11 +264,12 @@ struct QuickSigningSheet: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Label(
-                    packageVerified ? "Package integrity verified" :
-                        isVerifyingPackage ? "Verifying retained package" : "Package not verified",
-                    systemImage: packageVerified ? "checkmark.shield.fill" : "clock")
-                    .font(.caption2)
-                    .foregroundStyle(packageVerified ? Theme.success : Theme.warning)
+                    packageVerified
+                        ? "Package integrity verified" : isVerifyingPackage ? "Verifying retained package" : "Package not verified",
+                    systemImage: packageVerified ? "checkmark.shield.fill" : "clock"
+                )
+                .font(.caption2)
+                .foregroundStyle(packageVerified ? Theme.success : Theme.warning)
             }
         }
     }
@@ -324,9 +329,11 @@ struct QuickSigningSheet: View {
                 channel = nil
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: channel == nil
-                        ? "largecircle.fill.circle" : "circle")
-                        .foregroundStyle(channel == nil ? Color.accentColor : .secondary)
+                    Image(
+                        systemName: channel == nil
+                            ? "largecircle.fill.circle" : "circle"
+                    )
+                    .foregroundStyle(channel == nil ? Color.accentColor : .secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Automatic (recommended)")
                             .font(.subheadline)
@@ -349,9 +356,11 @@ struct QuickSigningSheet: View {
                     channel = option.channel
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: channel == option.channel
-                            ? "largecircle.fill.circle" : "circle")
-                            .foregroundStyle(channel == option.channel ? Color.accentColor : .secondary)
+                        Image(
+                            systemName: channel == option.channel
+                                ? "largecircle.fill.circle" : "circle"
+                        )
+                        .foregroundStyle(channel == option.channel ? Color.accentColor : .secondary)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(InstallTargetSelector.name(for: option.channel))
                                 .font(.subheadline)
@@ -375,9 +384,11 @@ struct QuickSigningSheet: View {
                 .buttonStyle(.plain)
                 .disabled(isQueueing || isVerifyingPackage || !option.isAvailable)
             }
-            Text("Automatic chooses the first currently available route. Direct install and OTA are shown only when their prerequisites are met.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            Text(
+                "Automatic chooses the first currently available route. Direct install and OTA are shown only when their prerequisites are met."
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -390,10 +401,11 @@ struct QuickSigningSheet: View {
         let actualDigest = await Task.detached(priority: .userInitiated) {
             try? InstallPipeline.artifactSHA256(at: url)
         }.value
-        packageVerified = actualDigest.map {
-            SigningPreparationDiagnostics.matchesInspectedBytes(
-                expectedSHA256: expectedDigest, actualSHA256: $0)
-        } ?? false
+        packageVerified =
+            actualDigest.map {
+                SigningPreparationDiagnostics.matchesInspectedBytes(
+                    expectedSHA256: expectedDigest, actualSHA256: $0)
+            } ?? false
         if !packageVerified {
             statusMessage = "The retained package changed or could not be verified. Reopen package diagnostics before signing."
         }

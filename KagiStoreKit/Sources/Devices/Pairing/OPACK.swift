@@ -141,10 +141,15 @@ public enum OPACK {
                 return
             }
             let width: Int
-            if count <= 0xFF { width = 1 }
-            else if count <= 0xFFFF { width = 2 }
-            else if UInt64(count) <= 0xFFFF_FFFF { width = 4 }
-            else { width = 8 }
+            if count <= 0xFF {
+                width = 1
+            } else if count <= 0xFFFF {
+                width = 2
+            } else if UInt64(count) <= 0xFFFF_FFFF {
+                width = 4
+            } else {
+                width = 8
+            }
             bytes.append(extendedBase + UInt8([1, 2, 4, 8].firstIndex(of: width) ?? 3))
             writeLittleEndian(UInt64(count), width: width)
         }

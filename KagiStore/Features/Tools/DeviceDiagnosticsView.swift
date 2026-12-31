@@ -70,7 +70,9 @@ struct DeviceDiagnosticsView: View {
             } header: {
                 Text("Developer support")
             } footer: {
-                Text("The JSON report includes public device/runtime facts and up to 200 redacted diagnostic lines. It excludes UDID, serial number, pairing credentials and Apple account details. Review the file before sharing.")
+                Text(
+                    "The JSON report includes public device/runtime facts and up to 200 redacted diagnostic lines. It excludes UDID, serial number, pairing credentials and Apple account details. Review the file before sharing."
+                )
             }
 
             Section {

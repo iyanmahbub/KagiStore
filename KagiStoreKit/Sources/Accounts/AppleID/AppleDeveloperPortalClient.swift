@@ -238,8 +238,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             if ["Company/Organization", "In-House"].contains(type) {
                 membership = .paid
             } else if !memberships.isEmpty {
-                membership = memberships.count == 1
-                    && memberships[0].localizedCaseInsensitiveContains("free")
+                membership =
+                    memberships.count == 1
+                        && memberships[0].localizedCaseInsensitiveContains("free")
                     ? .free : .paid
             } else if type.localizedCaseInsensitiveContains("Individual") {
                 // The inspected portal classification treats an Individual team
@@ -258,7 +259,6 @@ public struct AppleDeveloperPortalClient: Sendable {
                 membership: membership)
         }
     }
-
 
     /// Reads both App IDs and devices for a selected team ID. Team discovery
     /// is handled separately by the account-level listTeams action; inventory
@@ -403,9 +403,11 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
         let registered = try await devices(
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
-        guard !registered.contains(where: {
-            Self.normalizedUDID($0.udid) == normalizedUDID
-        }) else { return false }
+        guard
+            !registered.contains(where: {
+                Self.normalizedUDID($0.udid) == normalizedUDID
+            })
+        else { return false }
 
         let safeName = Self.portalSafeName(name, fallback: "iPhone")
         _ = try await perform(
@@ -438,7 +440,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
         if let match = existing.first(where: {
             $0.identifier.caseInsensitiveCompare(normalized) == .orderedSame
-        }) { return match }
+        }) {
+            return match
+        }
 
         // The local ledger is only a lower-bound estimate: it cannot see App
         // IDs created on another device, and this session does not expose a
@@ -531,7 +535,9 @@ public struct AppleDeveloperPortalClient: Sendable {
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
         if let match = existing.first(where: {
             $0.identifier.caseInsensitiveCompare(normalized) == .orderedSame
-        }) { return match }
+        }) {
+            return match
+        }
         let response = try await perform(
             action: "addApplicationGroup.action",
             body: [
@@ -561,9 +567,11 @@ public struct AppleDeveloperPortalClient: Sendable {
         else { throw Failure.invalidInput("The selected App Group is invalid.") }
         let current = try await appGroups(
             session: session, anisette: anisette, teamIdentifier: teamIdentifier)
-        guard current.contains(where: {
-            $0.applicationGroup == group.applicationGroup && $0.identifier == group.identifier
-        }) else {
+        guard
+            current.contains(where: {
+                $0.applicationGroup == group.applicationGroup && $0.identifier == group.identifier
+            })
+        else {
             throw Failure.invalidInput("That App Group is no longer registered to the selected team.")
         }
         _ = try await perform(
@@ -604,7 +612,8 @@ public struct AppleDeveloperPortalClient: Sendable {
         teamIdentifier: String
     ) async throws {
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
-        guard Self.isPortalResourceIdentifier(appID.appIDID)
+        guard
+            Self.isPortalResourceIdentifier(appID.appIDID)
                 || appID.appIDID.caseInsensitiveCompare(appID.identifier) == .orderedSame,
             BundleIdentifierPolicy.isValid(appID.identifier)
         else { throw Failure.invalidInput("The selected App ID is invalid.") }
@@ -732,7 +741,8 @@ public struct AppleDeveloperPortalClient: Sendable {
         }
         let reference = requestID.map { "Apple request \($0)" } ?? "the pending CSR"
         throw Failure.malformed(
-            "\(reference) was not yet present as a certificate matching the Keychain key. KagiStore will keep the request pending and will not submit it again.")
+            "\(reference) was not yet present as a certificate matching the Keychain key. KagiStore will keep the request pending and will not submit it again."
+        )
     }
 
     /// Convenience operation for callers that do not persist intermediate state.
@@ -837,7 +847,8 @@ public struct AppleDeveloperPortalClient: Sendable {
         teamIdentifier: String
     ) async throws -> Data {
         let team = try AppleDeveloperTeamIdentifier(teamIdentifier).rawValue
-        guard (Self.isPortalResourceIdentifier(appID.appIDID)
+        guard
+            (Self.isPortalResourceIdentifier(appID.appIDID)
                 || appID.appIDID.caseInsensitiveCompare(appID.identifier) == .orderedSame),
             BundleIdentifierPolicy.isValid(appID.identifier)
         else { throw Failure.invalidInput("The selected App ID is invalid.") }
@@ -912,9 +923,10 @@ public struct AppleDeveloperPortalClient: Sendable {
             throw Failure.sessionExpired
         }
         let servicePath = isIOSAction ? "ios/\(action)" : action
-        guard let url = URL(
-            string: "/services/QH65B2/\(servicePath)?clientId=\(Self.clientIdentifier)",
-            relativeTo: Self.baseURL)
+        guard
+            let url = URL(
+                string: "/services/QH65B2/\(servicePath)?clientId=\(Self.clientIdentifier)",
+                relativeTo: Self.baseURL)
         else {
             throw Failure.invalidInput("Invalid Apple Developer Portal endpoint.")
         }

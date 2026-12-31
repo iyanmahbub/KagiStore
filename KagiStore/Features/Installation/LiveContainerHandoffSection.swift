@@ -50,7 +50,9 @@ struct LiveContainerHandoffSection: View {
         } header: {
             Text("LiveContainer")
         } footer: {
-            Text("KagiStore serves the selected IPA over its local HTTPS endpoint and opens the installed LiveContainer variant. The endpoint uses the KagiStore local CA; install and fully trust that CA first. A successful handoff does not prove that LiveContainer installed or launched the guest app.")
+            Text(
+                "KagiStore serves the selected IPA over its local HTTPS endpoint and opens the installed LiveContainer variant. The endpoint uses the KagiStore local CA; install and fully trust that CA first. A successful handoff does not prove that LiveContainer installed or launched the guest app."
+            )
         }
         .fileImporter(
             isPresented: $isChoosingPackage,
@@ -130,11 +132,12 @@ struct LiveContainerHandoffSection: View {
                 "\(UUID().uuidString)-\(safeStem).ipa")
             try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
             let stagedValues = try stagedURL.resourceValues(forKeys: [
-                .isRegularFileKey, .isSymbolicLinkKey
+                .isRegularFileKey, .isSymbolicLinkKey,
             ])
             guard stagedValues.isRegularFile == true, stagedValues.isSymbolicLink != true,
-                Data(SHA256.hash(
-                    data: try Data(contentsOf: stagedURL, options: [.mappedIfSafe])))
+                Data(
+                    SHA256.hash(
+                        data: try Data(contentsOf: stagedURL, options: [.mappedIfSafe])))
                     == Data(sourceDigest)
             else {
                 try? FileManager.default.removeItem(at: stagedURL)
@@ -165,7 +168,8 @@ struct LiveContainerHandoffSection: View {
                 throw LiveContainerHandoffFailure.containerDidNotOpen
             }
 
-            message = "Opened \(request.variant.name) for \(packageInfo.displayName). Check its guest-app list; KagiStore cannot confirm installation."
+            message =
+                "Opened \(request.variant.name) for \(packageInfo.displayName). Check its guest-app list; KagiStore cannot confirm installation."
         } catch {
             failed = true
             message = error.localizedDescription

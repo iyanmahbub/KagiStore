@@ -89,7 +89,8 @@ public struct SigningPipelineRouter: Sendable {
                 return try await adapter.sign(request)
             } catch {
                 if Task.isCancelled || error is CancellationError
-                    || (error as? StoreError) == .cancelled {
+                    || (error as? StoreError) == .cancelled
+                {
                     throw CancellationError()
                 }
                 // A second backend may only start when the first explicitly

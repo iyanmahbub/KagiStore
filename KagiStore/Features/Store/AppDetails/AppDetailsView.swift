@@ -135,7 +135,8 @@ struct AppDetailsView: View {
     private func publicationLabel(_ publication: SourceCatalog.Publication) -> String {
         let size = publication.link.size.map { Theme.byteCount($0) } ?? "size unavailable"
         let channel = publication.version.channel.map { " · \($0.capitalized)" } ?? ""
-        return "\(publication.source.name) · \(publication.app.name) · \(publication.recordLabel) · \(publication.link.platform.rawValue.capitalized) · \(size)\(channel)"
+        return
+            "\(publication.source.name) · \(publication.app.name) · \(publication.recordLabel) · \(publication.link.platform.rawValue.capitalized) · \(size)\(channel)"
     }
 
     private var linkAvailabilityMessage: String {
@@ -165,9 +166,10 @@ struct AppDetailsView: View {
     }
 
     private var isSelectedVersionUpdate: Bool {
-        guard let existing = libraryStore.entries.first(where: {
-            $0.bundleIdentifier == app.bundleIdentifier
-        }), chosenVersion.parsedVersion.isValid
+        guard
+            let existing = libraryStore.entries.first(where: {
+                $0.bundleIdentifier == app.bundleIdentifier
+            }), chosenVersion.parsedVersion.isValid
         else { return false }
         return chosenVersion.parsedVersion > existing.updateComparisonVersion
     }
@@ -229,32 +231,38 @@ struct AppDetailsView: View {
             default: return nil
             }
         }()
-        let confirmedInstalled = libraryEntry?.status == .installed
+        let confirmedInstalled =
+            libraryEntry?.status == .installed
             && libraryEntry?.installedVersionString != nil
             || history?.deliveryStatus == .deviceInstallConfirmed
-        let hasUpdate = libraryEntry.map { entry in
-            VersionNumber(app.latestVersion?.versionString ?? chosenVersion.versionString)
-                > VersionNumber(entry.packageURL == nil
-                    ? (entry.installedVersionString ?? entry.versionString)
-                    : entry.versionString)
-        } ?? false
-        let localPackageAvailable = libraryEntry?.packageURL.map {
-            FileManager.default.fileExists(atPath: $0.path)
-                && ["ipa", "tipa"].contains($0.pathExtension.lowercased())
-        } ?? false
+        let hasUpdate =
+            libraryEntry.map { entry in
+                VersionNumber(app.latestVersion?.versionString ?? chosenVersion.versionString)
+                    > VersionNumber(
+                        entry.packageURL == nil
+                            ? (entry.installedVersionString ?? entry.versionString)
+                            : entry.versionString)
+            } ?? false
+        let localPackageAvailable =
+            libraryEntry?.packageURL.map {
+                FileManager.default.fileExists(atPath: $0.path)
+                    && ["ipa", "tipa"].contains($0.pathExtension.lowercased())
+            } ?? false
         let activityID = latestDownload?.id.uuidString ?? history?.id.uuidString
         let isExactPackageAvailable = sourceCandidates.contains { candidate in
             candidate.link.platform == .device
                 && candidate.link.url.scheme?.lowercased() == "https"
         }
-        let sourceURL = selectedSourceCandidate?.source.id
+        let sourceURL =
+            selectedSourceCandidate?.source.id
             ?? (selectedSourceFeedURL.flatMap { selected in
                 sources.first(where: { $0.id == selected })?.id
             })
             ?? sources.first?.id
         let canAddToLibrary: Bool
         if let latestDownload, case .finished(let url) = latestDownload.state {
-            canAddToLibrary = ["ipa", "tipa"].contains(url.pathExtension.lowercased())
+            canAddToLibrary =
+                ["ipa", "tipa"].contains(url.pathExtension.lowercased())
                 && FileManager.default.fileExists(atPath: url.path)
         } else {
             canAddToLibrary = false
@@ -358,7 +366,7 @@ struct AppDetailsView: View {
         }
         .sheet(isPresented: $showPackageOptions) {
             PackageOptionsSheet()
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
         .safeAreaInset(edge: .bottom) {
             installBar
@@ -380,7 +388,7 @@ struct AppDetailsView: View {
         .onChange(of: selectedVersion?.versionString) { _, _ in
             selectedPublicationID = nil
         }
-}
+    }
 
     // MARK: - Sections
 
@@ -653,10 +661,12 @@ struct AppDetailsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let provenance = record.sourceProvenance {
-                    Text("Source \(provenance.feedID.host ?? provenance.feedID.absoluteString) · \(provenance.appRecordID) · \(provenance.version)")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .textSelection(.enabled)
+                    Text(
+                        "Source \(provenance.feedID.host ?? provenance.feedID.absoluteString) · \(provenance.appRecordID) · \(provenance.version)"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
                 }
                 if let failure = record.failureReason {
                     Text(failure)
@@ -777,8 +787,10 @@ struct AppDetailsView: View {
                 HStack(spacing: 12) {
                     ForEach(developerApps, id: \.app.bundleIdentifier) { entry in
                         NavigationLink {
-                            AppDetailsView(app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false)
-                                .kagiEnvironment()
+                            AppDetailsView(
+                                app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false
+                            )
+                            .kagiEnvironment()
                         } label: {
                             VStack(alignment: .leading, spacing: 7) {
                                 AppIconView(url: entry.app.iconURL, size: 62)
@@ -820,8 +832,10 @@ struct AppDetailsView: View {
                 HStack(spacing: 12) {
                     ForEach(recommendations, id: \.app.bundleIdentifier) { entry in
                         NavigationLink {
-                            AppDetailsView(app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false)
-                                .kagiEnvironment()
+                            AppDetailsView(
+                                app: entry.app, initialSourceFeedURL: preferredSourceFeedURL(for: entry), embedsNavigationStack: false
+                            )
+                            .kagiEnvironment()
                         } label: {
                             VStack(alignment: .leading, spacing: 8) {
                                 AppIconView(url: entry.app.iconURL, size: 64)
@@ -837,7 +851,8 @@ struct AppDetailsView: View {
                             .padding(10)
                             .background(
                                 Theme.cardBackground,
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            )
                             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
                         .buttonStyle(.plain)
@@ -943,19 +958,23 @@ struct AppDetailsView: View {
     private var installBar: some View {
         VStack(spacing: 8) {
             if shouldShowPublicationPicker {
-                Picker("Source and download link", selection: Binding(
-                    get: { selectedSourceCandidate?.id ?? "" },
-                    set: { publicationID in
-                        guard !publicationID.isEmpty else {
-                            selectedPublicationID = nil
-                            selectedSourceFeedURL = nil
-                            return
-                        }
-                        selectedPublicationID = publicationID
-                        selectedSourceFeedURL = sourceCandidates.first {
-                            $0.id == publicationID
-                        }?.source.id
-                    })) {
+                Picker(
+                    "Source and download link",
+                    selection: Binding(
+                        get: { selectedSourceCandidate?.id ?? "" },
+                        set: { publicationID in
+                            guard !publicationID.isEmpty else {
+                                selectedPublicationID = nil
+                                selectedSourceFeedURL = nil
+                                return
+                            }
+                            selectedPublicationID = publicationID
+                            selectedSourceFeedURL =
+                                sourceCandidates.first {
+                                    $0.id == publicationID
+                                }?.source.id
+                        })
+                ) {
                     Text("Choose a source and link").tag("")
                     ForEach(sourceCandidates) { candidate in
                         Text(publicationLabel(candidate)).tag(candidate.id)
@@ -1015,13 +1034,15 @@ struct AppDetailsView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.warning)
             }
-            Text(deliveryChannel == .export
-                ? "Downloads, signs and exports the IPA to Files. It is not installed on a device."
-                : (deliveryChannel == .ota
-                    ? "Downloads and signs, then opens iOS's OTA handoff. KagiStore cannot confirm installation."
-                    : "Downloads and signs, then installs through the authenticated RemotePairing device session. A saved device record and confirmed peer fingerprint are required."))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            Text(
+                deliveryChannel == .export
+                    ? "Downloads, signs and exports the IPA to Files. It is not installed on a device."
+                    : (deliveryChannel == .ota
+                        ? "Downloads and signs, then opens iOS's OTA handoff. KagiStore cannot confirm installation."
+                        : "Downloads and signs, then installs through the authenticated RemotePairing device session. A saved device record and confirmed peer fingerprint are required.")
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
             if let link = installableLink {
                 Text(Theme.byteCount(link.size))
                     .font(.caption2)
@@ -1033,7 +1054,8 @@ struct AppDetailsView: View {
     }
 
     private var installTitle: String {
-        let action = isSelectedVersionUpdate
+        let action =
+            isSelectedVersionUpdate
             ? "Update"
             : (managementSnapshot.contains(.inLibrary) ? "Re-download" : "Get")
         return deliveryChannel == .export

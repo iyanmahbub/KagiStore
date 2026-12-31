@@ -48,12 +48,11 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         var malformed = false
-        do { id = try container.decode(UUID.self, forKey: .id) }
-        catch { id = UUID(); malformed = true }
-        do { name = try container.decode(String.self, forKey: .name) }
-        catch { name = ""; malformed = true }
-        do { options = try container.decode(PackageEditOptions.self, forKey: .options) }
-        catch { options = PackageEditOptions(); malformed = true }
+        do { id = try container.decode(UUID.self, forKey: .id) } catch { id = UUID(); malformed = true }
+        do { name = try container.decode(String.self, forKey: .name) } catch { name = ""; malformed = true }
+        do { options = try container.decode(PackageEditOptions.self, forKey: .options) } catch {
+            options = PackageEditOptions(); malformed = true
+        }
         if container.contains(.injectionOptions) {
             do {
                 injectionOptions = try container.decode(InjectionOptions.self, forKey: .injectionOptions)
@@ -65,8 +64,7 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
             // Presets saved before tweak-link settings were added remain readable.
             injectionOptions = InjectionOptions()
         }
-        do { appGroups = try container.decode(Set<String>.self, forKey: .appGroups) }
-        catch { appGroups = []; malformed = true }
+        do { appGroups = try container.decode(Set<String>.self, forKey: .appGroups) } catch { appGroups = []; malformed = true }
         do {
             entitlementOverrides = try container.decodeIfPresent(Data.self, forKey: .entitlementOverrides)
         } catch {

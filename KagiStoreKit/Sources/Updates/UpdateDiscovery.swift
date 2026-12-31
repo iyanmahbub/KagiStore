@@ -22,7 +22,8 @@ public enum UpdateDiscovery {
         }
         public var channelLabel: String {
             let published = version.channel?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let channel = published.flatMap { $0.isEmpty ? nil : $0 }
+            let channel =
+                published.flatMap { $0.isEmpty ? nil : $0 }
                 ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
             return version.parsedVersion.isPreRelease && channel.caseInsensitiveCompare("stable") == .orderedSame
                 ? "stable · prerelease" : channel
@@ -130,9 +131,10 @@ public enum UpdateDiscovery {
                     guard current.isValid, version.parsedVersion > current else { continue }
                     let publishedChannel = version.channel?.trimmingCharacters(
                         in: .whitespacesAndNewlines)
-                    let normalizedChannel = publishedChannel.flatMap {
-                        $0.isEmpty ? nil : $0.lowercased()
-                    } ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
+                    let normalizedChannel =
+                        publishedChannel.flatMap {
+                            $0.isEmpty ? nil : $0.lowercased()
+                        } ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
                     if let channel {
                         let requestedChannel = channel.lowercased()
                         guard normalizedChannel == requestedChannel,
@@ -152,20 +154,22 @@ public enum UpdateDiscovery {
                             && link.url.password == nil
                     }
                     if packageLinks.isEmpty {
-                        candidates.append(Candidate(
-                            version: version, source: source, app: app, link: nil,
-                            publication: nil,
-                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).metadata"))
+                        candidates.append(
+                            Candidate(
+                                version: version, source: source, app: app, link: nil,
+                                publication: nil,
+                                recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).metadata"))
                     } else {
-                        candidates.append(contentsOf: packageLinks.map { pair in
-                            let (linkIndex, link) = pair
-                            return Candidate(
-                                version: version, source: source, app: app, link: link,
-                                publication: .init(
-                                    source: source, app: app, version: version, link: link,
-                                    recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"),
-                                recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
-                        })
+                        candidates.append(
+                            contentsOf: packageLinks.map { pair in
+                                let (linkIndex, link) = pair
+                                return Candidate(
+                                    version: version, source: source, app: app, link: link,
+                                    publication: .init(
+                                        source: source, app: app, version: version, link: link,
+                                        recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"),
+                                    recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
+                            })
                     }
                 }
             }

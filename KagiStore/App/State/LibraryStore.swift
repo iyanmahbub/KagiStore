@@ -177,7 +177,8 @@ final class LibraryStore: ObservableObject {
                 workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath().path + "/"),
             packageTransactions.insert(bundleIdentifier).inserted
         else {
-            operationHistory?.record(.validatePackage, outcome: .skipped,
+            operationHistory?.record(
+                .validatePackage, outcome: .skipped,
                 packageIdentifier: bundleIdentifier,
                 detail: "No safe retained package is available, or another transaction is active.")
             return nil
@@ -186,7 +187,8 @@ final class LibraryStore: ObservableObject {
         let digestBefore = await digest(of: url)
         let result = await IPAPackageIntegrityValidator().validateInBackground(url)
         guard !Task.isCancelled else {
-            operationHistory?.record(.validatePackage, outcome: .cancelled,
+            operationHistory?.record(
+                .validatePackage, outcome: .cancelled,
                 packageIdentifier: bundleIdentifier, packageSHA256: digestBefore,
                 sourceName: url.lastPathComponent,
                 detail: "Retained-package validation was cancelled; no validation state was inferred.", retryEligible: true)
@@ -196,7 +198,8 @@ final class LibraryStore: ObservableObject {
         guard digestBefore != nil, digestBefore == digestAfter,
             entries.first(where: { $0.bundleIdentifier == bundleIdentifier }) == entry
         else {
-            operationHistory?.record(.validatePackage, outcome: .failed,
+            operationHistory?.record(
+                .validatePackage, outcome: .failed,
                 packageIdentifier: bundleIdentifier, packageSHA256: digestBefore,
                 sourceName: url.lastPathComponent,
                 detail: "The package bytes or Library pointer changed during validation; no result was associated with the current entry.",
@@ -261,19 +264,23 @@ final class LibraryStore: ObservableObject {
         expectedExistingSHA256: String? = nil
     ) async -> URL? {
         importError = nil
-        var historyOperation: LibraryManagementStore.Operation = replaceExisting
+        var historyOperation: LibraryManagementStore.Operation =
+            replaceExisting
             ? .replacePackage : .importPackage
         var historyOutcome: LibraryManagementStore.Outcome = .failed
         var historyIdentifier = expectedBundleIdentifier
         var historyDigest: String?
         var historyDestination: String?
         defer {
-            let detail = importError ?? (historyOutcome == .succeeded
-                ? "Package validated, adopted, and persisted in the Library index."
-                : historyOutcome == .skipped
-                    ? "The exact package bytes were already retained; no replacement was performed."
-                    : "Package import or replacement did not complete; inspect the Library error and retry only after review.")
-            operationHistory?.record(historyOperation, outcome: historyOutcome,
+            let detail =
+                importError
+                ?? (historyOutcome == .succeeded
+                    ? "Package validated, adopted, and persisted in the Library index."
+                    : historyOutcome == .skipped
+                        ? "The exact package bytes were already retained; no replacement was performed."
+                        : "Package import or replacement did not complete; inspect the Library error and retry only after review.")
+            operationHistory?.record(
+                historyOperation, outcome: historyOutcome,
                 packageIdentifier: historyIdentifier, packageSHA256: historyDigest,
                 sourceName: url.lastPathComponent, destinationName: historyDestination,
                 detail: detail, retryEligible: historyOutcome == .failed)
@@ -319,9 +326,10 @@ final class LibraryStore: ObservableObject {
                 return ExpectedPackageIdentity(
                     bundleIdentifier: expectedBundleIdentifier, version: expectedVersion)
             }()
-            guard (expectedBundleIdentifier == nil && expectedVersion == nil)
-                || expectedIdentity?.matches(
-                    bundleIdentifier: info.bundleIdentifier, version: info.versionString) == true
+            guard
+                (expectedBundleIdentifier == nil && expectedVersion == nil)
+                    || expectedIdentity?.matches(
+                        bundleIdentifier: info.bundleIdentifier, version: info.versionString) == true
             else {
                 importError = "The downloaded package does not match the selected bundle/version. Nothing was replaced."
                 return nil
@@ -349,7 +357,8 @@ final class LibraryStore: ObservableObject {
                 return existingURL
             }
             if existing != nil, !replaceExisting {
-                importError = "A different package for this bundle is already in your Library. Explicitly confirm replacement first; the existing package remains unchanged."
+                importError =
+                    "A different package for this bundle is already in your Library. Explicitly confirm replacement first; the existing package remains unchanged."
                 return nil
             }
             let destination = uniqueDestination(for: url)
@@ -374,14 +383,17 @@ final class LibraryStore: ObservableObject {
                     try await Task.detached(priority: .utility) {
                         try FileManager.default.moveItem(at: destination, to: url)
                     }.value
-                    importError = "The package failed post-move revalidation. The staged candidate was restored; the current Library entry remains unchanged."
+                    importError =
+                        "The package failed post-move revalidation. The staged candidate was restored; the current Library entry remains unchanged."
                 } catch {
-                    importError = "The package failed post-move revalidation and could not be restored. It remains in Library storage for recovery."
+                    importError =
+                        "The package failed post-move revalidation and could not be restored. It remains in Library storage for recovery."
                 }
                 return nil
             }
             let latestExistingDigest = await digest(of: existing?.packageURL)
-            guard entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier })?.packageURL
+            guard
+                entries.first(where: { $0.bundleIdentifier == info.bundleIdentifier })?.packageURL
                     == existing?.packageURL,
                 latestExistingDigest == existingDigest
             else {
@@ -389,21 +401,28 @@ final class LibraryStore: ObservableObject {
                     try await Task.detached(priority: .utility) {
                         try FileManager.default.moveItem(at: destination, to: url)
                     }.value
-                    importError = "The retained package changed during replacement. The validated staged package was restored; retry after reviewing the Library."
+                    importError =
+                        "The retained package changed during replacement. The validated staged package was restored; retry after reviewing the Library."
                 } catch {
-                    importError = "The retained package changed during replacement and the staged archive could not be restored. It remains in Library storage at \(destination.lastPathComponent)."
+                    importError =
+                        "The retained package changed during replacement and the staged archive could not be restored. It remains in Library storage at \(destination.lastPathComponent)."
                 }
                 return nil
             }
             let operation: LibraryEntry.PackageLineage.Operation
-            if existing != nil { operation = .replaced }
-            else if case .source = origin { operation = .downloaded }
-            else { operation = .imported }
-            guard adopt(
-                info: info, packageURL: destination, origin: origin,
-                sourceProvenance: sourceProvenance,
-                packageSHA256: packageDigest, parentSHA256: existingDigest,
-                operation: operation, removePackageOnFailure: false)
+            if existing != nil {
+                operation = .replaced
+            } else if case .source = origin {
+                operation = .downloaded
+            } else {
+                operation = .imported
+            }
+            guard
+                adopt(
+                    info: info, packageURL: destination, origin: origin,
+                    sourceProvenance: sourceProvenance,
+                    packageSHA256: packageDigest, parentSHA256: existingDigest,
+                    operation: operation, removePackageOnFailure: false)
             else {
                 let reason = persistenceError ?? "The Library index could not be saved."
                 do {
@@ -433,12 +452,14 @@ final class LibraryStore: ObservableObject {
         var operationOutcome: LibraryManagementStore.Outcome = .failed
         var editedDigest: String?
         defer {
-            operationHistory?.record(.editPackage, outcome: operationOutcome,
+            operationHistory?.record(
+                .editPackage, outcome: operationOutcome,
                 packageIdentifier: bundleIdentifier, packageSHA256: editedDigest,
                 sourceName: url.lastPathComponent, destinationName: url.lastPathComponent,
-                detail: importError ?? (operationOutcome == .succeeded
-                    ? "Edited package validated and recorded in package lineage."
-                    : "Edited package validation or lineage persistence failed."),
+                detail: importError
+                    ?? (operationOutcome == .succeeded
+                        ? "Edited package validated and recorded in package lineage."
+                        : "Edited package validation or lineage persistence failed."),
                 retryEligible: operationOutcome == .failed)
         }
         guard let original = entries.first(where: { $0.bundleIdentifier == bundleIdentifier }),
@@ -525,10 +546,12 @@ final class LibraryStore: ObservableObject {
             entries = previous
             return false
         }
-        operationHistory?.record(.updatePackage, outcome: .succeeded,
+        operationHistory?.record(
+            .updatePackage, outcome: .succeeded,
             packageIdentifier: bundleIdentifier, packageSHA256: downloadedDigest,
             sourceName: downloadedURL.lastPathComponent, destinationName: retainedURL.lastPathComponent,
-            provenanceSummary: "\(sourceProvenance.feedID.host ?? "source") · \(sourceProvenance.appRecordID) · \(sourceProvenance.version) · \(sourceProvenance.linkID)",
+            provenanceSummary:
+                "\(sourceProvenance.feedID.host ?? "source") · \(sourceProvenance.appRecordID) · \(sourceProvenance.version) · \(sourceProvenance.linkID)",
             detail: "A byte-identical publication was observed; existing package bytes and original attribution were preserved.")
         return true
     }
@@ -546,10 +569,11 @@ final class LibraryStore: ObservableObject {
         removePackageOnFailure: Bool = true
     ) -> Bool {
         let oldEntries = entries
-        guard let lineage = LibraryEntry.PackageLineage(
-            operation: operation, packageSHA256: packageSHA256,
-            parentSHA256: parentSHA256, packageURL: packageURL,
-            sourceProvenance: sourceProvenance)
+        guard
+            let lineage = LibraryEntry.PackageLineage(
+                operation: operation, packageSHA256: packageSHA256,
+                parentSHA256: parentSHA256, packageURL: packageURL,
+                sourceProvenance: sourceProvenance)
         else { return false }
         if let index = entries.firstIndex(where: { $0.bundleIdentifier == info.bundleIdentifier }) {
             var priorLineage = entries[index].packageLineage
@@ -646,7 +670,8 @@ final class LibraryStore: ObservableObject {
         let sanitizedStem = safeScalars.prefix(80).map { String($0) }.joined()
         let stem = sanitizedStem.isEmpty ? "Imported App" : sanitizedStem
         let incomingExtension = incoming.pathExtension.lowercased()
-        let fileExtension = ["ipa", "tipa"].contains(incomingExtension)
+        let fileExtension =
+            ["ipa", "tipa"].contains(incomingExtension)
             ? incomingExtension : "ipa"
         var candidate = directory.appendingPathComponent("\(stem).\(fileExtension)")
         while FileManager.default.fileExists(atPath: candidate.path) {
@@ -670,8 +695,10 @@ final class LibraryStore: ObservableObject {
         let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
         guard originalValues?.isRegularFile == true,
             originalValues?.isSymbolicLink != true,
-            managedDirectories.contains(where: { $0.path.hasPrefix(workspace.path + "/")
-                && resolved.path.hasPrefix($0.path + "/") }),
+            managedDirectories.contains(where: {
+                $0.path.hasPrefix(workspace.path + "/")
+                    && resolved.path.hasPrefix($0.path + "/")
+            }),
             resolved.isFileURL,
             ["ipa", "tipa"].contains(resolved.pathExtension.lowercased()),
             let values = try? resolved.resourceValues(
@@ -977,41 +1004,49 @@ final class LibraryStore: ObservableObject {
     func remove(bundleIdentifier: String, deleteManagedPackage: Bool = false) {
         guard let removed = entries.first(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
         guard !packageTransactions.contains(bundleIdentifier) else {
-            operationHistory?.record(.removePackage, outcome: .skipped,
+            operationHistory?.record(
+                .removePackage, outcome: .skipped,
                 packageIdentifier: bundleIdentifier,
                 detail: "A package transaction is active; removal was not attempted.", retryEligible: true)
             return
         }
         let previous = entries
-        _ = deleteManagedPackage // Package bytes are preserved; archive cleanup is a separate confirmed action.
+        _ = deleteManagedPackage  // Package bytes are preserved; archive cleanup is a separate confirmed action.
         let events = removalHistoryRecords(for: removed)
-        let interruptedEvents = removalEvents(events, outcome: .interrupted,
+        let interruptedEvents = removalEvents(
+            events, outcome: .interrupted,
             detail: "Library removal started; inspect the index and retained archives before retrying.")
         guard operationHistory?.recordBatch(interruptedEvents) != false else {
-            persistenceError = operationHistory?.persistenceError
+            persistenceError =
+                operationHistory?.persistenceError
                 ?? "Removal intent could not be persisted; the Library record and package files were left unchanged."
             return
         }
         entries.removeAll { $0.bundleIdentifier == bundleIdentifier }
         guard save() else {
             entries = previous
-            let failed = removalEvents(events, outcome: .failed,
+            let failed = removalEvents(
+                events, outcome: .failed,
                 detail: "The Library index save failed; the record was restored in memory and package files were preserved.")
             _ = operationHistory?.recordBatch(failed)
             return
         }
-        let completed = removalEvents(events, outcome: .succeeded,
+        let completed = removalEvents(
+            events, outcome: .succeeded,
             detail: "Library record removed transactionally; package artifacts and lineage were preserved.")
         guard operationHistory?.recordBatch(completed) != false else {
             entries = previous
             let rollbackSucceeded = save()
-            let failed = removalEvents(events, outcome: rollbackSucceeded ? .failed : .interrupted,
+            let failed = removalEvents(
+                events, outcome: rollbackSucceeded ? .failed : .interrupted,
                 detail: rollbackSucceeded
                     ? "Removal history finalization failed; the Library index was rolled back and package files were preserved."
-                    : "Removal history finalization and Library rollback failed; inspect the Library index and preserved package archives before retrying.")
+                    : "Removal history finalization and Library rollback failed; inspect the Library index and preserved package archives before retrying."
+            )
             _ = operationHistory?.recordBatch(failed)
             if !rollbackSucceeded {
-                persistenceError = "Removal journal and index are not in agreement. Package files remain untouched; reconcile before retrying."
+                persistenceError =
+                    "Removal journal and index are not in agreement. Package files remain untouched; reconcile before retrying."
             }
             return
         }
@@ -1028,64 +1063,86 @@ final class LibraryStore: ObservableObject {
         let present = Set(entries.map(\.bundleIdentifier))
         let eligible = bounded.filter { present.contains($0) && !busy.contains($0) }
         var results = bounded.filter { !present.contains($0) || busy.contains($0) }.map { identifier in
-            BatchRemovalResult(bundleIdentifier: identifier, status: .skipped,
-                detail: busy.contains(identifier) ? "A package transaction is active; retry after it finishes." : "The Library entry no longer exists.")
+            BatchRemovalResult(
+                bundleIdentifier: identifier, status: .skipped,
+                detail: busy.contains(identifier)
+                    ? "A package transaction is active; retry after it finishes." : "The Library entry no longer exists.")
         }
         if requested.count > bounded.count {
-            results.append(BatchRemovalResult(bundleIdentifier: "batch-limit", status: .skipped,
-                detail: "\(requested.count - bounded.count) additional records were not processed; the batch limit is 64."))
+            results.append(
+                BatchRemovalResult(
+                    bundleIdentifier: "batch-limit", status: .skipped,
+                    detail: "\(requested.count - bounded.count) additional records were not processed; the batch limit is 64."))
         }
         guard !eligible.isEmpty else {
-            operationHistory?.record(.batchOperation, outcome: .skipped,
-                detail: "Batch Library removal did not change any records: \(results.count) request(s) were skipped or outside the supported bound.")
+            operationHistory?.record(
+                .batchOperation, outcome: .skipped,
+                detail:
+                    "Batch Library removal did not change any records: \(results.count) request(s) were skipped or outside the supported bound."
+            )
             return results
         }
         let removed = entries.filter { eligible.contains($0.bundleIdentifier) }
         let previous = entries
         let removing = Set(eligible)
-        var historyEvents = [LibraryManagementStore.Record(
-            id: UUID(), operation: .batchOperation, outcome: .succeeded,
-            packageIdentifier: nil, packageSHA256: nil, timestamp: Date(),
-            sourceName: nil, destinationName: nil, provenanceSummary: nil, packagePaths: nil,
-            detail: "Batch removal request: \(eligible.count) eligible and \(results.filter { $0.status == .skipped }.count) skipped; \(requested.count - bounded.count) beyond the supported batch bound.", retryEligible: true)]
+        var historyEvents = [
+            LibraryManagementStore.Record(
+                id: UUID(), operation: .batchOperation, outcome: .succeeded,
+                packageIdentifier: nil, packageSHA256: nil, timestamp: Date(),
+                sourceName: nil, destinationName: nil, provenanceSummary: nil, packagePaths: nil,
+                detail:
+                    "Batch removal request: \(eligible.count) eligible and \(results.filter { $0.status == .skipped }.count) skipped; \(requested.count - bounded.count) beyond the supported batch bound.",
+                retryEligible: true)
+        ]
         historyEvents += removed.flatMap(removalHistoryRecords(for:))
-        let interruptedEvents = removalEvents(historyEvents, outcome: .interrupted,
+        let interruptedEvents = removalEvents(
+            historyEvents, outcome: .interrupted,
             detail: "Batch removal started; inspect the Library index and preserved package archives before retrying.")
         guard operationHistory?.recordBatch(interruptedEvents) != false else {
-            let reason = operationHistory?.persistenceError
+            let reason =
+                operationHistory?.persistenceError
                 ?? "The removal journal could not be saved; no Library records or package files were changed."
-            return results + eligible.map {
-                BatchRemovalResult(bundleIdentifier: $0, status: .failed, detail: reason)
-            }
+            return results
+                + eligible.map {
+                    BatchRemovalResult(bundleIdentifier: $0, status: .failed, detail: reason)
+                }
         }
         entries.removeAll { removing.contains($0.bundleIdentifier) }
         guard save() else {
             entries = previous
-            let failedEvents = removalEvents(historyEvents, outcome: .failed,
+            let failedEvents = removalEvents(
+                historyEvents, outcome: .failed,
                 detail: "The Library index save failed; all selected records remain and package files were preserved.")
             _ = operationHistory?.recordBatch(failedEvents)
-            return results + eligible.map {
-                BatchRemovalResult(bundleIdentifier: $0, status: .failed,
-                    detail: persistenceError ?? "The Library index save failed; no selected records were removed.")
-            }
+            return results
+                + eligible.map {
+                    BatchRemovalResult(
+                        bundleIdentifier: $0, status: .failed,
+                        detail: persistenceError ?? "The Library index save failed; no selected records were removed.")
+                }
         }
-        let completedEvents = removalEvents(historyEvents, outcome: .succeeded,
+        let completedEvents = removalEvents(
+            historyEvents, outcome: .succeeded,
             detail: "Batch removal committed in the Library index; all package files and lineage were preserved.")
         if operationHistory?.recordBatch(completedEvents) == false {
             entries = previous
             let rollbackSucceeded = save()
-            let reason = rollbackSucceeded
+            let reason =
+                rollbackSucceeded
                 ? "Operation history finalization failed; the Library index was rolled back and package files were preserved."
                 : "Operation history finalization and index rollback both failed. Package files were preserved; reconcile the Library before retrying."
-            let failedEvents = removalEvents(historyEvents,
+            let failedEvents = removalEvents(
+                historyEvents,
                 outcome: rollbackSucceeded ? .failed : .interrupted, detail: reason)
             _ = operationHistory?.recordBatch(failedEvents)
-            return results + eligible.map {
-                BatchRemovalResult(bundleIdentifier: $0, status: .failed, detail: reason)
-            }
+            return results
+                + eligible.map {
+                    BatchRemovalResult(bundleIdentifier: $0, status: .failed, detail: reason)
+                }
         }
         results += eligible.map {
-            BatchRemovalResult(bundleIdentifier: $0, status: .succeeded,
+            BatchRemovalResult(
+                bundleIdentifier: $0, status: .succeeded,
                 detail: "Removed from the Library index. Package files and historical artifacts were preserved.")
         }
         return results
@@ -1122,7 +1179,8 @@ final class LibraryStore: ObservableObject {
                 timestamp: now, sourceName: lineage.packageURL?.lastPathComponent,
                 destinationName: nil, provenanceSummary: provenance,
                 packagePaths: path.map { [$0] },
-                detail: "Library record removed; package artifact and lineage digest retained for recovery. Original operation: \(lineage.operation.rawValue).",
+                detail:
+                    "Library record removed; package artifact and lineage digest retained for recovery. Original operation: \(lineage.operation.rawValue).",
                 retryEligible: false)
         }
         if let currentURL = entry.packageURL {
@@ -1132,27 +1190,30 @@ final class LibraryStore: ObservableObject {
             let digest = matching?.packageSHA256
             let key = "\(digest ?? "")|\(currentURL.standardizedFileURL.path)"
             if seen.insert(key).inserted {
-                records.append(LibraryManagementStore.Record(
-                    id: UUID(), operation: .removePackage, outcome: .succeeded,
-                    packageIdentifier: entry.bundleIdentifier, packageSHA256: digest,
-                    timestamp: now, sourceName: currentURL.lastPathComponent,
-                    destinationName: nil, provenanceSummary: entry.sourceProvenance.map {
-                        "\($0.feedID.host ?? "source") · \($0.appRecordID) · \($0.version) · \($0.linkID)"
-                    }, packagePaths: [currentURL.standardizedFileURL.path],
-                    detail: "Current retained package reference removed; archive bytes were preserved.",
-                    retryEligible: false))
+                records.append(
+                    LibraryManagementStore.Record(
+                        id: UUID(), operation: .removePackage, outcome: .succeeded,
+                        packageIdentifier: entry.bundleIdentifier, packageSHA256: digest,
+                        timestamp: now, sourceName: currentURL.lastPathComponent,
+                        destinationName: nil,
+                        provenanceSummary: entry.sourceProvenance.map {
+                            "\($0.feedID.host ?? "source") · \($0.appRecordID) · \($0.version) · \($0.linkID)"
+                        }, packagePaths: [currentURL.standardizedFileURL.path],
+                        detail: "Current retained package reference removed; archive bytes were preserved.",
+                        retryEligible: false))
             }
         }
         if records.isEmpty {
-            records.append(LibraryManagementStore.Record(
-                id: UUID(), operation: .removePackage, outcome: .succeeded,
-                packageIdentifier: entry.bundleIdentifier, packageSHA256: nil,
-                timestamp: now, sourceName: nil, destinationName: nil,
-                provenanceSummary: entry.sourceProvenance.map {
-                    "\($0.feedID.host ?? "source") · \($0.appRecordID) · \($0.version) · \($0.linkID)"
-                }, packagePaths: nil,
-                detail: "Library record removed; no retained package archive was present.",
-                retryEligible: false))
+            records.append(
+                LibraryManagementStore.Record(
+                    id: UUID(), operation: .removePackage, outcome: .succeeded,
+                    packageIdentifier: entry.bundleIdentifier, packageSHA256: nil,
+                    timestamp: now, sourceName: nil, destinationName: nil,
+                    provenanceSummary: entry.sourceProvenance.map {
+                        "\($0.feedID.host ?? "source") · \($0.appRecordID) · \($0.version) · \($0.linkID)"
+                    }, packagePaths: nil,
+                    detail: "Library record removed; no retained package archive was present.",
+                    retryEligible: false))
         }
         return records
     }

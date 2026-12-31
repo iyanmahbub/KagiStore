@@ -56,7 +56,8 @@ public actor AppNoteStore {
     public func setNote(_ text: String, for bundleIdentifier: String) throws -> String {
         guard !bundleIdentifier.isEmpty else { return "" }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stored = trimmed.count > Self.maximumLength
+        let stored =
+            trimmed.count > Self.maximumLength
             ? String(trimmed.prefix(Self.maximumLength)) : trimmed
         var current = load()
         if stored.isEmpty {

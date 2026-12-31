@@ -202,7 +202,8 @@ public actor AppDiagnosticLogger {
     /// drops lines is the bug report that cannot be reproduced.
     public func exportText(matching filter: DiagnosticCategory = .all) -> String {
         let header = "KagiStore diagnostics — \(records.count) line(s), filter: \(filter.title)"
-        let body = records
+        let body =
+            records
             .filter { $0.matches(filter) }
             .map(\.line)
             .joined(separator: "\n")
@@ -270,7 +271,8 @@ public actor AppDiagnosticLogger {
 
     private func flush() {
         guard let storageURL else { return }
-        let data = records
+        let data =
+            records
             .map { (try? JSONEncoder().encode($0)).flatMap { String(data: $0, encoding: .utf8) } }
             .compactMap { $0 }
             .joined(separator: "\n")

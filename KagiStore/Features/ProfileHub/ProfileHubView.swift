@@ -131,7 +131,8 @@ struct ProfileHubView: View {
             !CertificateProfileLifecycle.certificateStatus(
                 CertificateProfileLifecycle.IdentityEvidence(identity: identity),
                 revocation: signingStore.revocation[identity.stableReference],
-                certificateDER: identity.certificateDER).isUsable
+                certificateDER: identity.certificateDER
+            ).isUsable
         }.count
         let profiles = signingStore.profiles.filter {
             !CertificateProfileLifecycle.profileStatus($0).isUsable
@@ -236,7 +237,8 @@ struct ProfileHubView: View {
             Text("Apple ID & Signing Profile")
         } footer: {
             Text(
-                "Stored identities decide installs; the account decides whether certificates can be requested. Neither is uploaded anywhere.")
+                "Stored identities decide installs; the account decides whether certificates can be requested. Neither is uploaded anywhere."
+            )
         }
     }
 
@@ -273,7 +275,8 @@ struct ProfileHubView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
-                "Active signing certificate: \(identity.label). \(certificateSubtitle(identity)). \(isUsable(identity) ? "Valid" : "Needs review").")
+                "Active signing certificate: \(identity.label). \(certificateSubtitle(identity)). \(isUsable(identity) ? "Valid" : "Needs review")."
+            )
             .accessibilityHint("Opens Certificates and Profiles.")
             .accessibilityIdentifier("profile.activeCertificate")
         } else {
@@ -367,7 +370,8 @@ struct ProfileHubView: View {
                     .frame(width: 38, height: 38)
                     .background(
                         Theme.cardBackground,
-                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
                     .accessibilityHidden(true)
 
                 Text(title)

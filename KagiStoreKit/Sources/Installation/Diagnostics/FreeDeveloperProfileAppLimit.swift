@@ -59,8 +59,9 @@ public struct FreeDeveloperProfileAppLimit: Equatable, Sendable {
     /// Recognises the free-profile limit in `message`, or returns `nil` when the
     /// text is some other failure.
     public static func parse(from message: String) -> FreeDeveloperProfileAppLimit? {
-        guard let markerRange = message.range(
-            of: marker, options: [.caseInsensitive])
+        guard
+            let markerRange = message.range(
+                of: marker, options: [.caseInsensitive])
         else { return nil }
         let rest = message[markerRange.upperBound...]
 
@@ -87,7 +88,8 @@ public struct FreeDeveloperProfileAppLimit: Equatable, Sendable {
         }
 
         var seen = Set<String>()
-        let bundleIdentifiers = identifiers
+        let bundleIdentifiers =
+            identifiers
             .map(bundleIdentifier(fromApplicationIdentifier:))
             .filter { seen.insert($0).inserted }
         return FreeDeveloperProfileAppLimit(
@@ -103,9 +105,11 @@ public struct FreeDeveloperProfileAppLimit: Equatable, Sendable {
     static func bundleIdentifier(fromApplicationIdentifier identifier: String) -> String {
         guard let dot = identifier.firstIndex(of: ".") else { return identifier }
         let prefix = identifier[..<dot]
-        guard prefix.count == teamIdentifierLength, prefix.allSatisfy({
-            ($0.isASCII && $0.isUppercase) || ($0.isASCII && $0.isNumber)
-        }) else { return identifier }
+        guard prefix.count == teamIdentifierLength,
+            prefix.allSatisfy({
+                ($0.isASCII && $0.isUppercase) || ($0.isASCII && $0.isNumber)
+            })
+        else { return identifier }
         let remainder = identifier[identifier.index(after: dot)...]
         return remainder.isEmpty ? identifier : String(remainder)
     }

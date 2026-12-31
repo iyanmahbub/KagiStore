@@ -74,7 +74,8 @@ public struct RemoteXPCHTTP2FrameCodec: Sendable {
             throw CodecError.frameTooLarge
         }
         guard buffer.count >= Self.headerByteCount + length else { return nil }
-        let rawStream = (UInt32(bytes[5]) << 24)
+        let rawStream =
+            (UInt32(bytes[5]) << 24)
             | (UInt32(bytes[6]) << 16)
             | (UInt32(bytes[7]) << 8)
             | UInt32(bytes[8])
@@ -102,7 +103,7 @@ public struct RemoteXPCHTTP2FrameCodec: Sendable {
             UInt8((length >> 8) & 0xff),
             UInt8(length & 0xff),
             frame.type,
-            frame.flags
+            frame.flags,
         ])
         let stream = frame.streamIdentifier & 0x7fff_ffff
         result.append(UInt8((stream >> 24) & 0xff))

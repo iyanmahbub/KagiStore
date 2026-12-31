@@ -39,30 +39,40 @@ struct SigningPreparationSummaryView: View {
             Section {
                 Label("Advisory only", systemImage: "info.shield")
                     .font(.subheadline.weight(.semibold))
-                Text("These inspection and local-profile comparisons do not authorize signing. Signing Studio and the strict signing pipeline revalidate the selected identity, every bundle profile, entitlements, and output signatures.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "These inspection and local-profile comparisons do not authorize signing. Signing Studio and the strict signing pipeline revalidate the selected identity, every bundle profile, entitlements, and output signatures."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 LabeledContent("Final signing verification", value: SigningDiagnosticState.notChecked.title)
             }
 
             if let integrity {
                 Section("Package Integrity") {
-                    Label("\(integrity.status.rawValue.capitalized) · full archive members \(integrity.archiveMembersVerified ? "verified" : "not verified")",
-                        systemImage: integrity.status == .valid ? "checkmark.shield" : "exclamationmark.shield")
-                        .foregroundStyle(integrity.status == .valid ? Theme.success : Theme.warning)
+                    Label(
+                        "\(integrity.status.rawValue.capitalized) · full archive members \(integrity.archiveMembersVerified ? "verified" : "not verified")",
+                        systemImage: integrity.status == .valid ? "checkmark.shield" : "exclamationmark.shield"
+                    )
+                    .foregroundStyle(integrity.status == .valid ? Theme.success : Theme.warning)
                     ForEach(integrity.findings) { finding in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(finding.message).font(.footnote)
                             Text(finding.remediation).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text("This integrity result is diagnostic; it does not authorize signing. Strict eligibility and CMS/trust checks still run at signing time.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(
+                        "This integrity result is diagnostic; it does not authorize signing. Strict eligibility and CMS/trust checks still run at signing time."
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
 
             if isInspecting {
-                Section { HStack { ProgressView(); Text("Inspecting retained package…") } }
+                Section {
+                    HStack {
+                        ProgressView(); Text("Inspecting retained package…")
+                    }
+                }
             } else if let errorMessage {
                 Section("Inspection unavailable") {
                     Text(errorMessage).font(.footnote).foregroundStyle(Theme.warning)
@@ -87,9 +97,11 @@ struct SigningPreparationSummaryView: View {
                     }
                     LabeledContent("SHA-256", value: report.packageSHA256)
                         .textSelection(.enabled)
-                    Text("Signing Studio passes this digest with the original Library URL. If the bytes change before signing, the pipeline rejects the stale inspection context.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Signing Studio passes this digest with the original Library URL. If the bytes change before signing, the pipeline rejects the stale inspection context."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
                 Section {
                     if let context {
@@ -110,9 +122,11 @@ struct SigningPreparationSummaryView: View {
                             .font(.footnote)
                             .foregroundStyle(Theme.warning)
                     }
-                    Text("Review the identity, per-bundle profile assignments, delivery, and package edits before you explicitly queue signing.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Review the identity, per-bundle profile assignments, delivery, and package edits before you explicitly queue signing."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -132,14 +146,18 @@ struct SigningPreparationSummaryView: View {
             LabeledContent("Bundle identifier", value: report.bundleIdentifier)
             LabeledContent("Version / build", value: "\(report.version) / \(report.build)")
             LabeledContent("Minimum iOS", value: report.minimumOSVersion ?? "Unknown")
-            LabeledContent("Architecture", value: report.architectures.joined(separator: ", ").isEmpty
-                ? "Unknown" : report.architectures.joined(separator: ", "))
+            LabeledContent(
+                "Architecture",
+                value: report.architectures.joined(separator: ", ").isEmpty
+                    ? "Unknown" : report.architectures.joined(separator: ", "))
             if let profile = report.embeddedProfile {
                 LabeledContent("Embedded profile", value: profile.name)
                 LabeledContent("Embedded profile CMS", value: profile.signatureVerified ? "Verified" : "Unverified")
                 LabeledContent("Embedded profile coverage", value: profile.coversMainBundle ? "Covers main app" : "Does not cover main app")
-                LabeledContent("Profile Team IDs", value: profile.teamIdentifiers.joined(separator: ", ").isEmpty
-                    ? "Missing" : profile.teamIdentifiers.joined(separator: ", "))
+                LabeledContent(
+                    "Profile Team IDs",
+                    value: profile.teamIdentifiers.joined(separator: ", ").isEmpty
+                        ? "Missing" : profile.teamIdentifiers.joined(separator: ", "))
                 LabeledContent("Profile expires", value: profile.expirationDate.formatted(date: .abbreviated, time: .omitted))
                 LabeledContent("Local certificate candidates", value: "\(authorizedIdentityCount(in: profile))")
             } else {
@@ -219,8 +237,9 @@ struct SigningPreparationSummaryView: View {
         let identity = signingStore.preferredIdentity
         let identityAssessment = identity.flatMap { selected in
             SigningPreparationDiagnostics.assessIdentities(
-                SigningPreparationDiagnostics.identityInputs(signingStore.identities))
-                .first { $0.id == selected.stableReference }
+                SigningPreparationDiagnostics.identityInputs(signingStore.identities)
+            )
+            .first { $0.id == selected.stableReference }
         }
         let assessments = SigningPreparationDiagnostics.assessProfiles(
             for: bundleIdentifier,
@@ -239,18 +258,22 @@ struct SigningPreparationSummaryView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("\(assessment.name) · \(assessment.bundleIdentifier)")
                             .font(.subheadline.weight(.medium))
-                        Label(assessment.state.title, systemImage: assessment.state == .blocked
-                            ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(assessment.state == .blocked ? Theme.danger : Theme.warning)
+                        Label(
+                            assessment.state.title,
+                            systemImage: assessment.state == .blocked
+                                ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(assessment.state == .blocked ? Theme.danger : Theme.warning)
                         ForEach(assessment.blockers + assessment.warnings) { finding in
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(
                                     finding.message,
                                     systemImage: finding.severity == .blocking
-                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
+                                        ? "xmark.octagon.fill" : "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(finding.severity == .blocking ? Theme.danger : Theme.warning)
                                 Text(finding.recovery)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
@@ -264,9 +287,11 @@ struct SigningPreparationSummaryView: View {
                     }
                     .padding(.vertical, 3)
                 }
-                Text("All profile claims are advisory here. Signing still authenticates and revalidates the selected profile, device, certificate, every extension assignment and final signed entitlements.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "All profile claims are advisory here. Signing still authenticates and revalidates the selected profile, device, certificate, every extension assignment and final signed entitlements."
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
     }
@@ -281,7 +306,7 @@ struct SigningPreparationSummaryView: View {
             LabeledContent("Page hashes", value: evidenceText(image.pageHashesVerified))
             LabeledContent("CMS signature", value: evidenceText(image.cmsSignatureVerified))
             LabeledContent("CMS-to-CodeDirectory binding", value: evidenceText(image.cmsToCodeDirectoryBindingVerified))
-                LabeledContent("Certificate chain trust", value: evidenceText(image.certificateChainTrusted))
+            LabeledContent("Certificate chain trust", value: evidenceText(image.certificateChainTrusted))
             LabeledContent("Provisioning-profile authentication", value: evidenceText(image.provisioningProfileAuthenticated))
             LabeledContent("Signer identity match", value: evidenceText(image.signerIdentityMatched))
             LabeledContent("Revocation established", value: evidenceText(image.revocationStatusEstablished))
@@ -313,11 +338,15 @@ struct SigningPreparationSummaryView: View {
         if image.structureDetected == false { return "Missing signature structure" }
         if image.pageHashesVerified == false || image.cmsSignatureVerified == false
             || image.cmsToCodeDirectoryBindingVerified == false
-        { return "Failed integrity check" }
+        {
+            return "Failed integrity check"
+        }
         if image.structureDetected == true && image.pageHashesVerified == true
             && image.cmsSignatureVerified == true
             && image.cmsToCodeDirectoryBindingVerified == true
-        { return "Supported checks passed; Apple-wide trust not implied" }
+        {
+            return "Supported checks passed; Apple-wide trust not implied"
+        }
         return "Partial / unverified"
     }
 
@@ -334,9 +363,12 @@ struct SigningPreparationSummaryView: View {
             DisclosureGroup("Package compatibility findings · \(findings.count)") {
                 ForEach(findings) { finding in
                     VStack(alignment: .leading, spacing: 3) {
-                        Label(finding.message, systemImage: finding.severity == .actionRequired
-                            ? "exclamationmark.triangle.fill" : "info.circle")
-                            .font(.footnote.weight(.medium))
+                        Label(
+                            finding.message,
+                            systemImage: finding.severity == .actionRequired
+                                ? "exclamationmark.triangle.fill" : "info.circle"
+                        )
+                        .font(.footnote.weight(.medium))
                         Text("\(finding.component): \(finding.evidence)")
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)

@@ -19,10 +19,11 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         }
         XCTAssertTrue(summary.contains("neither a signing app nor a computer"))
         XCTAssertFalse(routes.contains(where: \.isAvailable))
-        XCTAssertTrue(routes.contains { route in
-            if case .missingPrerequisites = route.availability { return true }
-            return false
-        })
+        XCTAssertTrue(
+            routes.contains { route in
+                if case .missingPrerequisites = route.availability { return true }
+                return false
+            })
     }
 
     func testUnknownFactsAskRatherThanRefuse() {
@@ -36,10 +37,12 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         guard case let .undetermined(labels)? = handoff?.availability else {
             return XCTFail("the handoff route needs answers, not guesses")
         }
-        XCTAssertEqual(labels, [
-            "a signing app already on this device with your Apple ID configured",
-            "a trusted KagiStore IPA file ready to open in that app",
-        ])
+        XCTAssertEqual(
+            labels,
+            [
+                "a signing app already on this device with your Apple ID configured",
+                "a trusted KagiStore IPA file ready to open in that app",
+            ])
     }
 
     func testAnExistingSignerMakesTheHandoffRouteAvailable() {
@@ -95,9 +98,10 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
             hasAppleID: true, hasDeveloperMode: true, account: .free)
         let assessment = FirstInstallationEvaluator.assess(.developmentBuild, facts)
         XCTAssertTrue(assessment.isAvailable)
-        XCTAssertFalse(assessment.prerequisites.contains {
-            $0.localizedCaseInsensitiveContains("paid")
-        })
+        XCTAssertFalse(
+            assessment.prerequisites.contains {
+                $0.localizedCaseInsensitiveContains("paid")
+            })
     }
 
     func testXcodeRouteNeedsDeveloperModeButAdHocDoesNot() {
@@ -177,8 +181,9 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
             iosMajorVersion: 17, hasComputer: true, account: .paid,
             hasMatchingProfile: true, hasMatchingAdHocIdentity: false,
             hasAdHocDeliveryReady: true)
-        guard case let .missingPrerequisites(labels) =
-            FirstInstallationEvaluator.assess(.adHocOTA, missingIdentity).availability
+        guard
+            case let .missingPrerequisites(labels) =
+                FirstInstallationEvaluator.assess(.adHocOTA, missingIdentity).availability
         else { return XCTFail("a profile without its matching usable distribution identity must be refused") }
         XCTAssertTrue(labels.contains { $0.localizedCaseInsensitiveContains("distribution identity") })
 
@@ -186,8 +191,9 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
             iosMajorVersion: 17, hasComputer: true, account: .paid,
             hasMatchingProfile: true, hasMatchingAdHocIdentity: true,
             hasAdHocDeliveryReady: false)
-        guard case let .missingPrerequisites(deliveryLabels) =
-            FirstInstallationEvaluator.assess(.adHocOTA, missingDelivery).availability
+        guard
+            case let .missingPrerequisites(deliveryLabels) =
+                FirstInstallationEvaluator.assess(.adHocOTA, missingDelivery).availability
         else { return XCTFail("Ad Hoc OTA must not be offered without HTTPS package and manifest delivery") }
         XCTAssertTrue(deliveryLabels.contains { $0.localizedCaseInsensitiveContains("HTTPS") })
     }
@@ -196,8 +202,9 @@ final class FirstInstallationEvaluatorTests: XCTestCase {
         let facts = DeviceFacts(
             iosMajorVersion: 17, hasComputer: true, account: .paid,
             hasMatchingProfile: true)
-        guard case let .undetermined(labels) =
-            FirstInstallationEvaluator.assess(.adHocOTA, facts).availability
+        guard
+            case let .undetermined(labels) =
+                FirstInstallationEvaluator.assess(.adHocOTA, facts).availability
         else { return XCTFail("unverified identity and delivery readiness must remain unknown") }
         XCTAssertEqual(labels.count, 2)
     }

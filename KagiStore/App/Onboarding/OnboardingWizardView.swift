@@ -10,10 +10,11 @@ import UniformTypeIdentifiers
 
 private extension UTType {
     /// Pairing records are binary/XML property lists with a dedicated extension.
-    static let mobileDevicePairing = UTType(
-        filenameExtension: "mobiledevicepairing",
-        conformingTo: .propertyList
-    ) ?? .propertyList
+    static let mobileDevicePairing =
+        UTType(
+            filenameExtension: "mobiledevicepairing",
+            conformingTo: .propertyList
+        ) ?? .propertyList
 }
 
 /// First launch: the path, the transport copy, the loopback files and the
@@ -114,7 +115,8 @@ struct OnboardingWizardView: View {
             ) {
                 Button("Replace Stored Record", role: .destructive) {
                     pairingStore.confirmReplacement()
-                    pairingImportMessage = pairingStore.errorMessage
+                    pairingImportMessage =
+                        pairingStore.errorMessage
                         ?? "The pairing record was replaced. No live device session was created."
                 }
                 Button("Keep Existing Record", role: .cancel) {
@@ -203,14 +205,17 @@ struct OnboardingWizardView: View {
 
     private var welcomeSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("KagiStore brings your app sources and library together, can sign packages "
-                + "with an identity you control, and offers the installation handoffs supported by this build.")
-                .font(.body)
+            Text(
+                "KagiStore brings your app sources and library together, can sign packages "
+                    + "with an identity you control, and offers the installation handoffs supported by this build."
+            )
+            .font(.body)
             Label(
                 "Nothing is uploaded: signing happens on the device.",
-                systemImage: "shield")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                systemImage: "shield"
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -269,11 +274,13 @@ struct OnboardingWizardView: View {
             .font(.callout)
             .foregroundStyle(.secondary)
 
-            Text("You can import a pairing record created by a supported desktop utility, "
-                + "but this build only validates and stores it. Direct device operations are not available. "
-                + "You can also import a developer certificate you already own.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            Text(
+                "You can import a pairing record created by a supported desktop utility, "
+                    + "but this build only validates and stores it. Direct device operations are not available. "
+                    + "You can also import a developer certificate you already own."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
 
             Button("Import a pairing record") {
                 step = .pairingFile
@@ -289,13 +296,17 @@ struct OnboardingWizardView: View {
 
     private var pairingFileSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Choose the pairing record created for this device by a supported desktop utility. "
-                + "KagiStore validates the record and stores its credential in the device-only Keychain.")
-                .font(.callout)
-            Text("Importing a record does not authenticate a live session, enable app listing or installation, "
-                + "or make certificate renewal available in this build.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "Choose the pairing record created for this device by a supported desktop utility. "
+                    + "KagiStore validates the record and stores its credential in the device-only Keychain."
+            )
+            .font(.callout)
+            Text(
+                "Importing a record does not authenticate a live session, enable app listing or installation, "
+                    + "or make certificate renewal available in this build."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
             Button {
                 showingPairingImporter = true
             } label: {
@@ -304,11 +315,13 @@ struct OnboardingWizardView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("onboarding.pairing-import")
             if !pairingStore.records.isEmpty {
-                Label("\(pairingStore.records.count) pairing record(s) stored; none is an active connection.",
-                    systemImage: "checkmark.shield")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("onboarding.pairing-stored")
+                Label(
+                    "\(pairingStore.records.count) pairing record(s) stored; none is an active connection.",
+                    systemImage: "checkmark.shield"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("onboarding.pairing-stored")
             }
             if let message = pairingImportMessage ?? pairingStore.errorMessage {
                 Text(message)
@@ -321,16 +334,19 @@ struct OnboardingWizardView: View {
 
     private var certificateOnlySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Certificate-only setup is available after KagiStore is already installed. "
-                + "It lets you import and validate a provisioning profile and signing identity you already own; "
-                + "it does not bootstrap the app or create a device connection.")
-                .font(.callout)
+            Text(
+                "Certificate-only setup is available after KagiStore is already installed. "
+                    + "It lets you import and validate a provisioning profile and signing identity you already own; "
+                    + "it does not bootstrap the app or create a device connection."
+            )
+            .font(.callout)
             Label(
                 "The local HTTPS server is an optional post-install handoff. It is not a first-install route, "
                     + "and this mode does not issue certificates or profiles.",
-                systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                systemImage: "info.circle"
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -356,9 +372,11 @@ struct OnboardingWizardView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Local diagnostic profile templates")
                     .font(.caption.weight(.semibold))
-                Text("These files do not connect to another device or enable app installation. Live device transport is not connected in this build.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "These files do not connect to another device or enable app installation. Live device transport is not connected in this build."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 ForEach(OnboardingPathPlan.loopbackFiles(), id: \.name) { file in
                     Button {
                         exportedFile = ExportedTextDocument(text: file.text, title: file.name)
@@ -391,14 +409,18 @@ struct OnboardingWizardView: View {
 
     private var transferServerSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("After KagiStore is installed, upload a package from a computer's browser "
-                + "to this iPhone. The server listens on this phone's network and asks for the "
-                + "password you set here.")
-                .font(.callout)
-            Text("Port \(LocalFileTransferServer().port) — HTTP upload and WebDAV, so Finder "
-                + "can mount the same folder.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(
+                "After KagiStore is installed, upload a package from a computer's browser "
+                    + "to this iPhone. The server listens on this phone's network and asks for the "
+                    + "password you set here."
+            )
+            .font(.callout)
+            Text(
+                "Port \(LocalFileTransferServer().port) — HTTP upload and WebDAV, so Finder "
+                    + "can mount the same folder."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -406,11 +428,13 @@ struct OnboardingWizardView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("KagiStore is ready to use", systemImage: "checkmark.circle")
                 .font(.headline)
-            Text("Add a source or browse the bundled feed. Apps installed through a supported "
-                + "handoff appear in Library with their available lifecycle information. Direct device "
-                + "installation remains unavailable until a live transport is integrated.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+            Text(
+                "Add a source or browse the bundled feed. Apps installed through a supported "
+                    + "handoff appear in Library with their available lifecycle information. Direct device "
+                    + "installation remains unavailable until a live transport is integrated."
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
         }
     }
 

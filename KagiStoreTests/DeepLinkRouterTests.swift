@@ -24,9 +24,11 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(
             RootTab.allCases,
             [.today, .games, .apps, .library, .search])
-        XCTAssertEqual(RootTab.allCases.map(\.title), [
-            "Today", "Games", "Apps", "Library", "Search",
-        ])
+        XCTAssertEqual(
+            RootTab.allCases.map(\.title),
+            [
+                "Today", "Games", "Apps", "Library", "Search",
+            ])
     }
 
     // MARK: - Actions

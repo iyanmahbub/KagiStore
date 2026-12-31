@@ -93,8 +93,9 @@ final class InstallTests: XCTestCase {
             .otaHandoffOpened(handoff, sha256: digest))
         XCTAssertEqual(
             result.withDeliveryResult(
-                .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted"))
-                .deliveryResult,
+                .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted")
+            )
+            .deliveryResult,
             .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted"))
         XCTAssertNil(result.deliveryResult)
     }

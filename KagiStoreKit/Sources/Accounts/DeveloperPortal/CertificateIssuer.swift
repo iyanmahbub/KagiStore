@@ -88,7 +88,8 @@ public enum CertificateIssuer {
     public static func pemEncodedRequest(_ request: PendingRequest) -> Data {
         let base64 = request.csrDER.base64EncodedString(
             options: [.lineLength64Characters, .endLineWithLineFeed])
-        let pem = "-----BEGIN CERTIFICATE REQUEST-----\n"
+        let pem =
+            "-----BEGIN CERTIFICATE REQUEST-----\n"
             + base64
             + "-----END CERTIFICATE REQUEST-----\n"
         return Data(pem.utf8)
@@ -162,44 +163,45 @@ public enum CertificateIssuer {
     }
 
     #if canImport(Security)
-    /// Resolves the generated RSA key only after the returned certificate has
-    /// been proven to contain the same public key. The private key never leaves
-    /// Keychain and a mismatched/foreign certificate is rejected.
-    public static func matchingPrivateKey(
-        for request: PendingRequest,
-        certificateDER: Data
-    ) throws -> SecKey {
-        if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
-            applicationTag: request.keychainApplicationTag,
-            certificateDER: certificateDER) {
-            return rsaKey
+        /// Resolves the generated RSA key only after the returned certificate has
+        /// been proven to contain the same public key. The private key never leaves
+        /// Keychain and a mismatched/foreign certificate is rejected.
+        public static func matchingPrivateKey(
+            for request: PendingRequest,
+            certificateDER: Data
+        ) throws -> SecKey {
+            if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
+                applicationTag: request.keychainApplicationTag,
+                certificateDER: certificateDER)
+            {
+                return rsaKey
+            }
+            // Compatibility for pending requests created by earlier KagiStore
+            // builds, which used a device-only EC key before the RSA CSR switch.
+            return try KeychainPrivateKeyStore.copyECKey(
+                applicationTag: request.keychainApplicationTag,
+                certificateDER: certificateDER)
         }
-        // Compatibility for pending requests created by earlier KagiStore
-        // builds, which used a device-only EC key before the RSA CSR switch.
-        return try KeychainPrivateKeyStore.copyECKey(
-            applicationTag: request.keychainApplicationTag,
-            certificateDER: certificateDER)
-    }
 
-    /// Converts a portal-issued certificate into the signing identity
-    /// consumed by the existing signing pipeline. The CSR's private key is
-    /// resolved from Keychain and matched against the certificate first.
-    public static func makeSigningIdentity(
-        for request: PendingRequest,
-        issuedCertificate: IssuedCertificate
-    ) throws -> PKCS12Identity {
-        let privateKey = try matchingPrivateKey(
-            for: request,
-            certificateDER: issuedCertificate.certificateDER)
-        let identity = try PKCS12Identity.fromIssuedCertificate(
-            certificateDER: issuedCertificate.certificateDER,
-            chainDER: issuedCertificate.chainDER,
-            privateKey: privateKey)
-        guard identity.teamIdentifier == request.teamIdentifier else {
-            throw IssuerError.badResponse
+        /// Converts a portal-issued certificate into the signing identity
+        /// consumed by the existing signing pipeline. The CSR's private key is
+        /// resolved from Keychain and matched against the certificate first.
+        public static func makeSigningIdentity(
+            for request: PendingRequest,
+            issuedCertificate: IssuedCertificate
+        ) throws -> PKCS12Identity {
+            let privateKey = try matchingPrivateKey(
+                for: request,
+                certificateDER: issuedCertificate.certificateDER)
+            let identity = try PKCS12Identity.fromIssuedCertificate(
+                certificateDER: issuedCertificate.certificateDER,
+                chainDER: issuedCertificate.chainDER,
+                privateKey: privateKey)
+            guard identity.teamIdentifier == request.teamIdentifier else {
+                throw IssuerError.badResponse
+            }
+            return identity
         }
-        return identity
-    }
 
     #endif
 
@@ -227,8 +229,8 @@ public enum CertificateIssuer {
     /// the SubjectPublicKeyInfo structure required by PKCS#10.
     static func subjectPublicKeyInfo(publicKeyBytes: Data) -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.113549.1.1.1") // rsaEncryption
-        algorithm.appendTLV(tag: 0x05, content: Data()) // NULL parameters
+        algorithm.appendOID("1.2.840.113549.1.1.1")  // rsaEncryption
+        algorithm.appendTLV(tag: 0x05, content: Data())  // NULL parameters
         var algorithmSequence = DERBuilder()
         algorithmSequence.appendTLV(tag: 0x30, content: algorithm.data)
 
@@ -288,8 +290,8 @@ public enum CertificateIssuer {
     /// Wraps the signed request body into a full `CertificationRequest`.
     static func assembleCSR(info: Data, signature: Data) -> Data {
         var algorithm = DERBuilder()
-        algorithm.appendOID("1.2.840.113549.1.1.11") // sha256WithRSAEncryption
-        algorithm.appendTLV(tag: 0x05, content: Data()) // NULL parameters
+        algorithm.appendOID("1.2.840.113549.1.1.11")  // sha256WithRSAEncryption
+        algorithm.appendTLV(tag: 0x05, content: Data())  // NULL parameters
 
         var request = DERBuilder()
         request.appendTLV(tag: 0x30, content: info)

@@ -605,8 +605,7 @@ final class SourceStore: ObservableObject {
                 }
                 do {
                     let validation = try await validateSource(url: rawURL)
-                    if await addValidatedSource(validation, origin: .imported) { added += 1 }
-                    else { duplicates += 1 }
+                    if await addValidatedSource(validation, origin: .imported) { added += 1 } else { duplicates += 1 }
                 } catch {
                     invalid += 1
                 }

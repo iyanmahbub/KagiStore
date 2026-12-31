@@ -57,9 +57,11 @@ public struct RemoteXPCHTTP2ResponseHeaders: Sendable, Equatable {
             guard (name.first == ":" ? name == ":status" : name.utf8.allSatisfy(Self.isValidNameByte)) else {
                 throw HeaderError.invalidName
             }
-            guard !value.unicodeScalars.contains(where: {
-                $0.value == 0 || $0.value == 10 || $0.value == 13
-            }) else {
+            guard
+                !value.unicodeScalars.contains(where: {
+                    $0.value == 0 || $0.value == 10 || $0.value == 13
+                })
+            else {
                 throw HeaderError.invalidValue
             }
 
@@ -110,7 +112,7 @@ public struct RemoteXPCHTTP2ResponseHeaders: Sendable, Equatable {
     }
 
     private static func isValidNameByte(_ byte: UInt8) -> Bool {
-        if byte == 58 { return true } // colon, validated by pseudo-header handling
+        if byte == 58 { return true }  // colon, validated by pseudo-header handling
         if (97...122).contains(byte) || (48...57).contains(byte) { return true }
         return [33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126].contains(byte)
     }

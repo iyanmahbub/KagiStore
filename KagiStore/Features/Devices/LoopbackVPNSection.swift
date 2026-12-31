@@ -59,7 +59,9 @@ struct LoopbackVPNSection: View {
         } header: {
             Text("Local loopback VPN")
         } footer: {
-            Text("The profile contains a private client key. Import it only into a VPN client on this same iPhone. This responder reflects the configured loopback IPv4 route only; it is not an internet VPN, does not connect to another device, and does not enable app installation.")
+            Text(
+                "The profile contains a private client key. Import it only into a VPN client on this same iPhone. This responder reflects the configured loopback IPv4 route only; it is not an internet VPN, does not connect to another device, and does not enable app installation."
+            )
         }
         .task {
             status = await server.status()

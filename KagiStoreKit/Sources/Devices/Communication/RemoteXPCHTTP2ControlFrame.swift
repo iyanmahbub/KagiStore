@@ -50,9 +50,11 @@ public struct RemoteXPCHTTP2Settings: Sendable, Equatable {
         var settings = Self()
         var offset = 0
         while offset < frame.payload.count {
-            let identifier = (UInt16(frame.payload[offset]) << 8)
+            let identifier =
+                (UInt16(frame.payload[offset]) << 8)
                 | UInt16(frame.payload[offset + 1])
-            let value = (UInt32(frame.payload[offset + 2]) << 24)
+            let value =
+                (UInt32(frame.payload[offset + 2]) << 24)
                 | (UInt32(frame.payload[offset + 3]) << 16)
                 | (UInt32(frame.payload[offset + 4]) << 8)
                 | UInt32(frame.payload[offset + 5])
@@ -102,7 +104,8 @@ public struct RemoteXPCHTTP2WindowUpdate: Sendable, Equatable {
         guard frame.type == 0x8 else { throw UpdateError.wrongFrameType }
         guard frame.flags == 0 else { throw UpdateError.invalidFlags }
         guard frame.payload.count == 4 else { throw UpdateError.invalidPayloadLength }
-        let raw = (UInt32(frame.payload[0]) << 24)
+        let raw =
+            (UInt32(frame.payload[0]) << 24)
             | (UInt32(frame.payload[1]) << 16)
             | (UInt32(frame.payload[2]) << 8)
             | UInt32(frame.payload[3])

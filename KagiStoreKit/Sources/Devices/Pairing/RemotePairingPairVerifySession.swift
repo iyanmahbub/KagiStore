@@ -111,10 +111,11 @@ public final class RemotePairingPairVerifySession {
         let key = Curve25519.KeyAgreement.PrivateKey()
         ephemeralKey = key
         storedState = .awaitingDeviceM2
-        return Data(TLV8.encode([
-            TLV8.Item(type: TLV.state, value: [0x01]),
-            TLV8.Item(type: TLV.publicKey, value: Array(key.publicKey.rawRepresentation)),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.state, value: [0x01]),
+                TLV8.Item(type: TLV.publicKey, value: Array(key.publicKey.rawRepresentation)),
+            ]))
     }
 
     /// Consumes device state 2 or state 4. Returns the host state-3 TLV when
@@ -170,8 +171,7 @@ public final class RemotePairingPairVerifySession {
 
         let peerProof = try Self.open(encryptedPeerProof, key: key, nonceLabel: "PV-Msg02")
         let proofItems: [TLV8.Item]
-        do { proofItems = try TLV8.decode([UInt8](peerProof)) }
-        catch { throw RemotePairingPairVerifyError.malformedMessage }
+        do { proofItems = try TLV8.decode([UInt8](peerProof)) } catch { throw RemotePairingPairVerifyError.malformedMessage }
 
         guard let identifierBytes = TLV8.value(of: TLV.identifier, in: proofItems),
             let identifier = String(bytes: identifierBytes, encoding: .utf8),
@@ -183,30 +183,35 @@ public final class RemotePairingPairVerifySession {
 
         let hostEphemeralPublic = Data(ephemeralKey.publicKey.rawRepresentation)
         let peerEphemeralPublic = Data(rawPeerEphemeral)
-        let peerTranscript = peerEphemeralPublic
+        let peerTranscript =
+            peerEphemeralPublic
             + Data(credential.peerIdentifier.utf8)
             + hostEphemeralPublic
         guard credential.peerSigningKey.isValidSignature(Data(signature), for: peerTranscript)
         else { throw RemotePairingPairVerifyError.invalidPeerSignature }
 
-        let hostTranscript = hostEphemeralPublic
+        let hostTranscript =
+            hostEphemeralPublic
             + Data(credential.hostIdentifier.utf8)
             + peerEphemeralPublic
         let hostSignature: Data
-        do { hostSignature = try credential.hostSigningKey.signature(for: hostTranscript) }
-        catch { throw RemotePairingPairVerifyError.cryptographicFailure }
+        do { hostSignature = try credential.hostSigningKey.signature(for: hostTranscript) } catch {
+            throw RemotePairingPairVerifyError.cryptographicFailure
+        }
 
-        let hostProof = Data(TLV8.encode([
-            TLV8.Item(type: TLV.identifier, string: credential.hostIdentifier),
-            TLV8.Item(type: TLV.signature, value: Array(hostSignature)),
-        ]))
+        let hostProof = Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.identifier, string: credential.hostIdentifier),
+                TLV8.Item(type: TLV.signature, value: Array(hostSignature)),
+            ]))
         let encryptedHostProof = try Self.seal(hostProof, key: key, nonceLabel: "PV-Msg03")
         sharedSecret = secret
         storedState = .awaitingDeviceM4
-        return Data(TLV8.encode([
-            TLV8.Item(type: TLV.state, value: [0x03]),
-            TLV8.Item(type: TLV.encryptedData, value: Array(encryptedHostProof)),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.state, value: [0x03]),
+                TLV8.Item(type: TLV.encryptedData, value: Array(encryptedHostProof)),
+            ]))
     }
 
     private func invalidate() {

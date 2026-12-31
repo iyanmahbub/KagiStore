@@ -178,8 +178,9 @@ public enum CertificateSelfHeal {
         // purpose. It is reported first, with the responder's own detail,
         // because that is the useful answer: nothing was learned.
         if case .couldntCheck = revocation.state {
-            return .blocked(.unverified(
-                detail: revocation.detail ?? "the responder could not be reached"))
+            return .blocked(
+                .unverified(
+                    detail: revocation.detail ?? "the responder could not be reached"))
         }
         // A response only speaks for the certificate it names. Without a
         // fingerprint the answer is unauthenticated and cannot revoke anything.
@@ -212,8 +213,9 @@ public enum CertificateSelfHeal {
             // That is not a revocation and must not trigger a new signature.
             return .blocked(.unknown(detail: revocation.detail))
         case .couldntCheck:
-            return .blocked(.unverified(
-                detail: revocation.detail ?? "the responder could not be reached"))
+            return .blocked(
+                .unverified(
+                    detail: revocation.detail ?? "the responder could not be reached"))
         }
     }
 
@@ -231,7 +233,8 @@ public enum CertificateSelfHeal {
         guard !backups.isEmpty else {
             return .blocked(.revokedWithoutBackup)
         }
-        let rejected: [String] = backups
+        let rejected: [String] =
+            backups
             .filter { $0.certificateFingerprint == fingerprint }
             .map(\.identifier)
         let candidates = backups.filter { $0.certificateFingerprint != fingerprint }

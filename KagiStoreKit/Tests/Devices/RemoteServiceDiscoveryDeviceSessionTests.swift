@@ -14,36 +14,41 @@ final class RemoteServiceDiscoveryDeviceSessionTests: XCTestCase {
             [
                 "CFBundleIdentifier": "com.example.zeta",
                 "CFBundleDisplayName": "Zeta",
-                "CFBundleShortVersionString": "2.1"
+                "CFBundleShortVersionString": "2.1",
             ],
             [
                 "CFBundleIdentifier": "com.example.alpha",
                 "CFBundleName": "Alpha",
-                "CFBundleVersion": "7"
+                "CFBundleVersion": "7",
             ],
             [
                 "CFBundleIdentifier": "com.example.zeta",
-                "CFBundleDisplayName": "Duplicate"
-            ]
+                "CFBundleDisplayName": "Duplicate",
+            ],
         ]
         let apps = try RemoteServiceDiscoveryDeviceSession.mapBrowseResults(entries)
-        XCTAssertEqual(apps.map(\.bundleIdentifier), [
-            "com.example.alpha", "com.example.zeta"
-        ])
+        XCTAssertEqual(
+            apps.map(\.bundleIdentifier),
+            [
+                "com.example.alpha", "com.example.zeta",
+            ])
         XCTAssertEqual(apps[0].name, "Alpha")
         XCTAssertEqual(apps[0].versionString, "7")
         XCTAssertEqual(apps[1].versionString, "2.1")
-        XCTAssertFalse(apps[0].isSideloaded,
+        XCTAssertFalse(
+            apps[0].isSideloaded,
             "InstallationProxy does not prove which distribution channel installed an app")
     }
 
     func testBrowseResultsRejectMissingOrUnsafeBundleIdentity() {
-        XCTAssertThrowsError(try RemoteServiceDiscoveryDeviceSession.mapBrowseResults([
-            ["CFBundleDisplayName": "Missing identifier"]
-        ]))
-        XCTAssertThrowsError(try RemoteServiceDiscoveryDeviceSession.mapBrowseResults([
-            ["CFBundleIdentifier": "com.example.bad\0id"]
-        ]))
+        XCTAssertThrowsError(
+            try RemoteServiceDiscoveryDeviceSession.mapBrowseResults([
+                ["CFBundleDisplayName": "Missing identifier"]
+            ]))
+        XCTAssertThrowsError(
+            try RemoteServiceDiscoveryDeviceSession.mapBrowseResults([
+                ["CFBundleIdentifier": "com.example.bad\0id"]
+            ]))
     }
 
     func testBrowseResultsEnforceResultLimit() {

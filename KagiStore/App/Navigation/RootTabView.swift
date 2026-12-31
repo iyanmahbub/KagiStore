@@ -801,8 +801,9 @@ enum AppNavigation {
             // not a second one for links.
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("DeepLinkPairing-\(UUID().uuidString)", isDirectory: true)
-            guard (try? FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true)) != nil
+            guard
+                (try? FileManager.default.createDirectory(
+                    at: directory, withIntermediateDirectories: true)) != nil
             else { return }
             defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appendingPathComponent("link.mobiledevicepairing")

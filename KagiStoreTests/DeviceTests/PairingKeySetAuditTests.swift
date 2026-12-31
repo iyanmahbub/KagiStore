@@ -36,11 +36,11 @@ final class PairingKeySetAuditTests: XCTestCase {
         let certificateData = certificate ?? "<data>\(validDER)</data>"
         let keyData = privateKey ?? "<data>\(validDER)</data>"
         var text = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
-        "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0"><dict>
-        """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
+            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0"><dict>
+            """
         text += field("DeviceID", "<string>00008110-000000000000001E</string>")
         text += field("DeviceName", "<string>Test iPhone</string>")
         text += field("HostID", "<string>6F1C1A2B-0000-4000-8000-000000000001</string>")
@@ -86,8 +86,8 @@ final class PairingKeySetAuditTests: XCTestCase {
         // Both faults at once: the text is not a plist, but the duplication is the
         // useful thing to report, so the caller learns what to fix.
         let text = """
-        <plist><dict><key>HostID</key><string>a</string><key>HostID</key>
-        """
+            <plist><dict><key>HostID</key><string>a</string><key>HostID</key>
+            """
         let report = try PairingKeySetAudit.audit(Data(text.utf8))
         XCTAssertFalse(report.isUsable)
         XCTAssertEqual(report.issues, [.duplicateKey("HostID")])
@@ -97,9 +97,13 @@ final class PairingKeySetAuditTests: XCTestCase {
         let pem = "<string>-----BEGIN CERTIFICATE-----\\nMIIB\\n-----END CERTIFICATE-----</string>"
         let report = try PairingKeySetAudit.audit(lockdownPlist(certificate: pem))
         XCTAssertFalse(report.isUsable)
-        XCTAssertEqual(report.issues, [.textEncodedMaterial("DeviceCertificate"),
-                                       .textEncodedMaterial("HostCertificate"),
-                                       .textEncodedMaterial("RootCertificate")])
+        XCTAssertEqual(
+            report.issues,
+            [
+                .textEncodedMaterial("DeviceCertificate"),
+                .textEncodedMaterial("HostCertificate"),
+                .textEncodedMaterial("RootCertificate"),
+            ])
     }
 
     func testDERThatIsNotASequenceIsRefused() throws {
@@ -137,8 +141,9 @@ final class PairingKeySetAuditTests: XCTestCase {
         let base64 = oversized.base64EncodedString()
         let report = try PairingKeySetAudit.audit(
             lockdownPlist(certificate: "<data>\(base64)</data>"))
-        XCTAssertTrue(report.issues.contains(
-            .fieldTooLarge("HostCertificate", limit: PairingKeySetAudit.maximumFieldBytes)))
+        XCTAssertTrue(
+            report.issues.contains(
+                .fieldTooLarge("HostCertificate", limit: PairingKeySetAudit.maximumFieldBytes)))
         XCTAssertFalse(report.isUsable)
     }
 
@@ -161,20 +166,21 @@ final class PairingKeySetAuditTests: XCTestCase {
 
     private func remotePairingPlist(publicKey: String, privateKey: String) -> Data {
         let text = """
-        <plist version="1.0"><dict>
-        <key>identifier</key><string>HOST-IDENTITY-1</string>
-        <key>public_key</key>\(publicKey)
-        <key>private_key</key>\(privateKey)
-        </dict></plist>
-        """
+            <plist version="1.0"><dict>
+            <key>identifier</key><string>HOST-IDENTITY-1</string>
+            <key>public_key</key>\(publicKey)
+            <key>private_key</key>\(privateKey)
+            </dict></plist>
+            """
         return Data(text.utf8)
     }
 
     func testARemotePairingRecordIsAuditedAsOne() throws {
         let key = Data(repeating: 0x11, count: 32).base64EncodedString()
         let report = try PairingKeySetAudit.audit(
-            remotePairingPlist(publicKey: "<data>\(key)</data>",
-                               privateKey: "<data>\(key)</data>"))
+            remotePairingPlist(
+                publicKey: "<data>\(key)</data>",
+                privateKey: "<data>\(key)</data>"))
         XCTAssertEqual(report.format, .remotePairing)
         // Equal halves cannot be a key pair, so this is unusable even though every
         // field is present and every type is right.
@@ -184,11 +190,11 @@ final class PairingKeySetAuditTests: XCTestCase {
 
     func testAMissingRemotePairingKeyIsNamed() throws {
         let text = """
-        <plist version="1.0"><dict>
-        <key>identifier</key><string>HOST-IDENTITY-1</string>
-        <key>public_key</key><data>ERERERERERERERERERERERERERERERERERERERERERE=</data>
-        </dict></plist>
-        """
+            <plist version="1.0"><dict>
+            <key>identifier</key><string>HOST-IDENTITY-1</string>
+            <key>public_key</key><data>ERERERERERERERERERERERERERERERERERERERERERE=</data>
+            </dict></plist>
+            """
         let report = try PairingKeySetAudit.audit(Data(text.utf8))
         XCTAssertTrue(report.issues.contains(.missingRequiredKey("private_key")))
         XCTAssertFalse(report.isUsable)

@@ -44,8 +44,9 @@ struct CollectionsView: View {
                         NavigationLink {
                             StoreCollectionDetailView(
                                 collection: $collection,
-                                onChange: persistCollections)
-                                .kagiEnvironment()
+                                onChange: persistCollections
+                            )
+                            .kagiEnvironment()
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "rectangle.stack.fill")
@@ -218,7 +219,7 @@ private struct StoreCollectionDetailView: View {
         }
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
         .onChange(of: collection) { _, _ in onChange() }
         .sensoryFeedback(.success, trigger: collection.bundleIdentifiers.count)

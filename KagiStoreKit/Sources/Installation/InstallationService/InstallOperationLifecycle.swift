@@ -369,7 +369,8 @@ public struct InstallOperation: Identifiable, Equatable, Sendable {
         else { return nil }
         if let device = deviceUDID?.trimmingCharacters(in: .whitespacesAndNewlines),
             !device.isEmpty,
-            device.lowercased() != page.deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
+            device.lowercased()
+                != page.deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
                 .lowercased()
         {
             return nil

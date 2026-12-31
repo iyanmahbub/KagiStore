@@ -102,7 +102,8 @@ public actor InstallPipeline {
         _ request: InstallRequest,
         operationID: UUID = UUID()
     ) async throws -> SigningResult {
-        let policySnapshot = request.signingPolicy
+        let policySnapshot =
+            request.signingPolicy
             ?? signingPolicyStore?.snapshot()
             ?? SigningPolicySnapshot(configuration: signingConfiguration)
         try Task.checkCancellation()
@@ -236,7 +237,8 @@ public actor InstallPipeline {
                 selected.matches(teamIdentifier: signing.identity.teamIdentifier ?? "")
             else {
                 throw InstallFailure.profileRejected(
-                    "The selected profile is expired, untrusted, mismatched, or does not cover \(expectedIdentifier). Choose a current profile authorized for this identity.")
+                    "The selected profile is expired, untrusted, mismatched, or does not cover \(expectedIdentifier). Choose a current profile authorized for this identity."
+                )
             }
             selectedProfile = selected
         } else if let selected = ProfileProvisioner.bestMatch(
@@ -248,7 +250,8 @@ public actor InstallPipeline {
             selectedProfile = selected
         } else {
             throw InstallFailure.profileRejected(
-                "No unique verified profile for this certificate covers \(expectedIdentifier). Select a matching profile in Signing Studio or import one in Certificates.")
+                "No unique verified profile for this certificate covers \(expectedIdentifier). Select a matching profile in Signing Studio or import one in Certificates."
+            )
         }
         guard candidateProfiles.filter({ $0.uuid == selectedProfile.uuid }).count == 1 else {
             throw InstallFailure.profileRejected(
@@ -328,11 +331,12 @@ public actor InstallPipeline {
         do {
             let deliveryProgressHandler = progressHandler
             deliveryResult = try await deliver(signedURL, request, operationID) { fraction, stage in
-                deliveryProgressHandler?(InstallProgress(
-                    stage: .delivering,
-                    fraction: InstallProgress.fraction(
-                        for: .delivering, stageProgress: fraction),
-                    detail: stage ?? "Installing on device"))
+                deliveryProgressHandler?(
+                    InstallProgress(
+                        stage: .delivering,
+                        fraction: InstallProgress.fraction(
+                            for: .delivering, stageProgress: fraction),
+                        detail: stage ?? "Installing on device"))
             }
         } catch is CancellationError {
             throw InstallFailure.cancelled
@@ -340,9 +344,10 @@ public actor InstallPipeline {
             throw InstallFailure.deliveryFailed(error.localizedDescription)
         }
         try Task.checkCancellation()
-        guard Self.hasValidDeliveryReceipt(
-            deliveryResult, for: request.channel, signedArtifactURL: signedURL,
-            expectedDeviceUDID: request.deviceUDID)
+        guard
+            Self.hasValidDeliveryReceipt(
+                deliveryResult, for: request.channel, signedArtifactURL: signedURL,
+                expectedDeviceUDID: request.deviceUDID)
         else {
             throw InstallFailure.channelUnavailable(
                 "The selected delivery channel did not provide a valid completion receipt. No installation success was recorded.")

@@ -72,18 +72,24 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("Team API key")
             } footer: {
-                Text("Create a Team API key in App Store Connect → Users and Access → Integrations with Certificates, Identifiers & Profiles access. The .p8 file is private and will be stored in this device's Keychain only after verification. It is separate from Apple ID sign-in.")
+                Text(
+                    "Create a Team API key in App Store Connect → Users and Access → Integrations with Certificates, Identifiers & Profiles access. The .p8 file is private and will be stored in this device's Keychain only after verification. It is separate from Apple ID sign-in."
+                )
             }
 
             Section {
                 Button {
                     Task { await verifyAndSave() }
                 } label: {
-                    if isChecking { ProgressView("Verifying…") }
-                    else { Text(hasSavedKey && privateKeyPEM.isEmpty ? "Verify saved API key" : "Verify and save key") }
+                    if isChecking {
+                        ProgressView("Verifying…")
+                    } else {
+                        Text(hasSavedKey && privateKeyPEM.isEmpty ? "Verify saved API key" : "Verify and save key")
+                    }
                 }
-                .disabled(isChecking || issuerID.isEmpty || keyID.isEmpty
-                    || (!hasSavedKey && privateKeyPEM.isEmpty))
+                .disabled(
+                    isChecking || issuerID.isEmpty || keyID.isEmpty
+                        || (!hasSavedKey && privateKeyPEM.isEmpty))
 
                 if let status {
                     Text(status)
@@ -98,7 +104,9 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("Connection")
             } footer: {
-                Text("Verification performs GET /v1/devices?limit=1 over HTTPS using a short-lived ES256 JWT. Apple ID GrandSlam credentials are not used.")
+                Text(
+                    "Verification performs GET /v1/devices?limit=1 over HTTPS using a short-lived ES256 JWT. Apple ID GrandSlam credentials are not used."
+                )
             }
 
             Section {
@@ -110,8 +118,7 @@ struct AppStoreConnectAPIKeyView: View {
                 Button {
                     Task { await registerBundleID() }
                 } label: {
-                    if isRegisteringBundleID { ProgressView("Registering App ID…") }
-                    else { Text("Register or find App ID") }
+                    if isRegisteringBundleID { ProgressView("Registering App ID…") } else { Text("Register or find App ID") }
                 }
                 .disabled(!canUseSavedAPIKey || isRegisteringBundleID || bundleIdentifier.isEmpty || bundleDisplayName.isEmpty)
 
@@ -123,9 +130,10 @@ struct AppStoreConnectAPIKeyView: View {
                         }
                     }
                     .onChange(of: registeredBundleResourceID) { _, resourceID in
-                        registeredBundleIdentifier = remoteBundleIDs.first {
-                            $0.resourceID == resourceID
-                        }?.identifier
+                        registeredBundleIdentifier =
+                            remoteBundleIDs.first {
+                                $0.resourceID == resourceID
+                            }?.identifier
                     }
                 }
                 if let registeredBundleResourceID {
@@ -135,8 +143,11 @@ struct AppStoreConnectAPIKeyView: View {
                     Button {
                         Task { await enableAppGroups() }
                     } label: {
-                        if isEnablingAppGroups { ProgressView("Enabling…") }
-                        else { Text(appGroupsEnabled ? "App Groups capability enabled" : "Enable App Groups capability") }
+                        if isEnablingAppGroups {
+                            ProgressView("Enabling…")
+                        } else {
+                            Text(appGroupsEnabled ? "App Groups capability enabled" : "Enable App Groups capability")
+                        }
                     }
                     .disabled(!canUseSavedAPIKey || isEnablingAppGroups || appGroupsEnabled)
                 }
@@ -148,22 +159,29 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("App ID and capability")
             } footer: {
-                Text("App ID registration and enabling the App Groups capability use Apple's documented API. Individual App Group identifiers and assignments are managed separately through the native Developer Portal session in Certificates. Enabling the capability alone does not authorize an entitlement.")
+                Text(
+                    "App ID registration and enabling the App Groups capability use Apple's documented API. Individual App Group identifiers and assignments are managed separately through the native Developer Portal session in Certificates. Enabling the capability alone does not authorize an entitlement."
+                )
             }
             Section {
                 Button {
                     Task { await loadProfileResources() }
                 } label: {
-                    if isLoadingProfileResources { ProgressView("Loading Apple resources…") }
-                    else { Text("Load certificates, devices and profiles") }
+                    if isLoadingProfileResources {
+                        ProgressView("Loading Apple resources…")
+                    } else {
+                        Text("Load certificates, devices and profiles")
+                    }
                 }
                 .disabled(!canUseSavedAPIKey || isLoadingProfileResources || isCreatingProfile)
 
                 Picker("Profile type", selection: $selectedProfileType) {
                     ForEach(AppStoreConnectProfileType.allCases, id: \.self) { type in
-                        Text(type.rawValue.replacingOccurrences(of: "IOS_", with: "")
-                            .replacingOccurrences(of: "_", with: " ").capitalized)
-                            .tag(type)
+                        Text(
+                            type.rawValue.replacingOccurrences(of: "IOS_", with: "")
+                                .replacingOccurrences(of: "_", with: " ").capitalized
+                        )
+                        .tag(type)
                     }
                 }
                 .disabled(isCreatingProfile)
@@ -206,18 +224,25 @@ struct AppStoreConnectAPIKeyView: View {
                         }
                     }
                     Section("Certificates") {
-                        ForEach(remoteCertificates.filter { certificate in
-                            selectedProfileType == .iOSDevelopment
-                                ? [.development, .iOSDevelopment].contains(certificate.certificateType)
-                                : [.distribution, .iOSDistribution].contains(certificate.certificateType)
-                        }) { certificate in
-                            Toggle(isOn: Binding(
-                                get: { selectedProfileCertificateIDs.contains(certificate.resourceID) },
-                                set: { selected in
-                                    if selected { selectedProfileCertificateIDs.insert(certificate.resourceID) }
-                                    else { selectedProfileCertificateIDs.remove(certificate.resourceID) }
-                                }
-                            )) {
+                        ForEach(
+                            remoteCertificates.filter { certificate in
+                                selectedProfileType == .iOSDevelopment
+                                    ? [.development, .iOSDevelopment].contains(certificate.certificateType)
+                                    : [.distribution, .iOSDistribution].contains(certificate.certificateType)
+                            }
+                        ) { certificate in
+                            Toggle(
+                                isOn: Binding(
+                                    get: { selectedProfileCertificateIDs.contains(certificate.resourceID) },
+                                    set: { selected in
+                                        if selected {
+                                            selectedProfileCertificateIDs.insert(certificate.resourceID)
+                                        } else {
+                                            selectedProfileCertificateIDs.remove(certificate.resourceID)
+                                        }
+                                    }
+                                )
+                            ) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(certificate.displayName)
                                     Text(certificate.serialNumber ?? certificate.resourceID)
@@ -237,13 +262,18 @@ struct AppStoreConnectAPIKeyView: View {
                     } else {
                         Section("Devices included in this profile") {
                             ForEach(remoteDevices) { device in
-                                Toggle(isOn: Binding(
-                                    get: { selectedProfileDeviceIDs.contains(device.id) },
-                                    set: { selected in
-                                        if selected { selectedProfileDeviceIDs.insert(device.id) }
-                                        else { selectedProfileDeviceIDs.remove(device.id) }
-                                    }
-                                )) {
+                                Toggle(
+                                    isOn: Binding(
+                                        get: { selectedProfileDeviceIDs.contains(device.id) },
+                                        set: { selected in
+                                            if selected {
+                                                selectedProfileDeviceIDs.insert(device.id)
+                                            } else {
+                                                selectedProfileDeviceIDs.remove(device.id)
+                                            }
+                                        }
+                                    )
+                                ) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(device.name)
                                         Text(device.udid)
@@ -259,14 +289,14 @@ struct AppStoreConnectAPIKeyView: View {
                 Button {
                     Task { await createRemoteProfile() }
                 } label: {
-                    if isCreatingProfile { ProgressView("Creating profile…") }
-                    else { Text("Create and import provisioning profile") }
+                    if isCreatingProfile { ProgressView("Creating profile…") } else { Text("Create and import provisioning profile") }
                 }
-                .disabled(!canUseSavedAPIKey || registeredBundleResourceID == nil
-                    || isCreatingProfile || isLoadingProfileResources
-                    || selectedProfileCertificateIDs.isEmpty
-                    || (selectedProfileType.requiresDevices && selectedProfileDeviceIDs.isEmpty)
-                    || profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    !canUseSavedAPIKey || registeredBundleResourceID == nil
+                        || isCreatingProfile || isLoadingProfileResources
+                        || selectedProfileCertificateIDs.isEmpty
+                        || (selectedProfileType.requiresDevices && selectedProfileDeviceIDs.isEmpty)
+                        || profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 if let profileStatus {
                     Text(profileStatus)
@@ -317,19 +347,23 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("Provisioning profiles")
             } footer: {
-                Text("Development and Ad Hoc profiles require an explicit certificate and device set. App Store and In-House profiles do not include devices. Created CMS profiles are verified before being imported into KagiStore.")
+                Text(
+                    "Development and Ad Hoc profiles require an explicit certificate and device set. App Store and In-House profiles do not include devices. Created CMS profiles are verified before being imported into KagiStore."
+                )
             }
 
             Section {
                 if let session = signingStore.nativeAppleSession,
-                    let team = signingStore.nativeAppleTeamIdentifier(for: session) {
+                    let team = signingStore.nativeAppleTeamIdentifier(for: session)
+                {
                     Text("Selected Developer Program team: \(team)")
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                     Button {
                         Task {
                             let issued = await signingStore.issueDistributionCertificateWithAppStoreConnect()
-                            distributionStatus = issued
+                            distributionStatus =
+                                issued
                                 ? "Ready: Apple issued and KagiStore imported the distribution certificate."
                                 : (signingStore.lastError ?? "The distribution certificate could not be issued.")
                         }
@@ -337,18 +371,21 @@ struct AppStoreConnectAPIKeyView: View {
                         if signingStore.isIssuingDistributionCertificate {
                             ProgressView("Issuing distribution certificate…")
                         } else {
-                            Text(signingStore.pendingDistributionCertificateRequest?.submissionAttempted == true
-                                ? "Check distribution certificate status"
-                                : "Issue Apple Distribution certificate")
+                            Text(
+                                signingStore.pendingDistributionCertificateRequest?.submissionAttempted == true
+                                    ? "Check distribution certificate status"
+                                    : "Issue Apple Distribution certificate")
                         }
                     }
                     .disabled(!canUseSavedAPIKey || signingStore.isIssuingDistributionCertificate)
                     if let pending = signingStore.pendingDistributionCertificateRequest {
-                        Text(pending.submissionAttempted
-                            ? "The CSR may already have reached Apple. Retry checks certificate inventory only; it will not submit a duplicate request."
-                            : "A distribution CSR is saved locally.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            pending.submissionAttempted
+                                ? "The CSR may already have reached Apple. Retry checks certificate inventory only; it will not submit a duplicate request."
+                                : "A distribution CSR is saved locally."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         Button("Discard pending distribution request", role: .destructive) {
                             showingDiscardDistributionRequest = true
                         }
@@ -366,7 +403,9 @@ struct AppStoreConnectAPIKeyView: View {
             } header: {
                 Text("Distribution certificate")
             } footer: {
-                Text("Uses a device-only RSA private key and Apple's App Store Connect certificate endpoint. A free Personal Team cannot issue an Apple Distribution certificate. Ambiguous submissions are reconciled from Apple's certificate inventory without duplicate CSR submission.")
+                Text(
+                    "Uses a device-only RSA private key and Apple's App Store Connect certificate endpoint. A free Personal Team cannot issue an Apple Distribution certificate. Ambiguous submissions are reconciled from Apple's certificate inventory without duplicate CSR submission."
+                )
             }
         }
         .navigationTitle("App Store Connect API")
@@ -392,7 +431,9 @@ struct AppStoreConnectAPIKeyView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Apps and provisioning profiles that depend on this certificate may no longer be refreshable. This action cannot be undone.")
+            Text(
+                "Apps and provisioning profiles that depend on this certificate may no longer be refreshable. This action cannot be undone."
+            )
         }
         .confirmationDialog(
             "Delete this provisioning profile from Apple?",
@@ -408,7 +449,9 @@ struct AppStoreConnectAPIKeyView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Apps using this profile may no longer be refreshable. The local imported profile is retained until you remove it separately.")
+            Text(
+                "Apps using this profile may no longer be refreshable. The local imported profile is retained until you remove it separately."
+            )
         }
         .confirmationDialog(
             "Discard the pending distribution certificate request?",
@@ -420,7 +463,9 @@ struct AppStoreConnectAPIKeyView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The pending CSR metadata and its device-only Keychain private key will be deleted. Do this only after confirming Apple did not issue a certificate for it.")
+            Text(
+                "The pending CSR metadata and its device-only Keychain private key will be deleted. Do this only after confirming Apple did not issue a certificate for it."
+            )
         }
         .confirmationDialog(
             "Remove the App Store Connect API key from this device?",
@@ -548,14 +593,17 @@ struct AppStoreConnectAPIKeyView: View {
             async let profiles = api.profiles(profileType: selectedProfileType, limit: 200)
             async let bundleIDs = api.bundleIdentifiers(limit: 200)
             let (appleDev, iosDev, appleDist, iosDist, loadedDevices, loadedProfiles, loadedBundleIDs) =
-                try await (appleDevelopment, iOSDevelopment, appleDistribution, iOSDistribution,
-                    devices, profiles, bundleIDs)
+                try await (
+                    appleDevelopment, iOSDevelopment, appleDistribution, iOSDistribution,
+                    devices, profiles, bundleIDs
+                )
             remoteCertificates = appleDev + iosDev + appleDist + iosDist
             remoteDevices = loadedDevices
             remoteProfiles = loadedProfiles
             remoteBundleIDs = loadedBundleIDs
             if let selected = registeredBundleResourceID,
-                let matching = loadedBundleIDs.first(where: { $0.resourceID == selected }) {
+                let matching = loadedBundleIDs.first(where: { $0.resourceID == selected })
+            {
                 registeredBundleIdentifier = matching.identifier
             }
             selectedProfileCertificateIDs = Set(
@@ -588,7 +636,8 @@ struct AppStoreConnectAPIKeyView: View {
             let api = AppStoreConnectAPI(apiKey: try configuredSavedAPIKey())
             let developmentTypes: Set<AppStoreConnectCertificateType> = [.development, .iOSDevelopment]
             let distributionTypes: Set<AppStoreConnectCertificateType> = [.distribution, .iOSDistribution]
-            let allowedCertificateTypes = selectedProfileType == .iOSDevelopment
+            let allowedCertificateTypes =
+                selectedProfileType == .iOSDevelopment
                 ? developmentTypes : distributionTypes
             let selectedCertificates = remoteCertificates.filter {
                 selectedProfileCertificateIDs.contains($0.resourceID)

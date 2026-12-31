@@ -78,7 +78,8 @@ public struct CoreSigner: CodeSigner {
                     name: SigningBackendSelection.core.displayName)
             } catch {
                 if isCancellation(error) { throw CancellationError() }
-                let causes = (error as? SigningRunFailure)?.failures
+                let causes =
+                    (error as? SigningRunFailure)?.failures
                     ?? [error.localizedDescription]
                 throw SigningRunFailure(
                     attemptedBackends: [.core],
@@ -115,7 +116,8 @@ public struct CoreSigner: CodeSigner {
                 name: SigningBackendSelection.standard.displayName)
         } catch {
             if isCancellation(error) { throw CancellationError() }
-            let causes = (error as? SigningRunFailure)?.failures
+            let causes =
+                (error as? SigningRunFailure)?.failures
                 ?? [error.localizedDescription]
             throw SigningRunFailure(
                 attemptedBackends: [.core, .standard],

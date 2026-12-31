@@ -54,7 +54,8 @@ public struct DeviceServiceRequest: Equatable, Sendable {
     /// before a request can reach a device channel.
     public func validate() throws {
         if let timeout,
-            (!timeout.isFinite || timeout < 0.1 || timeout > 120) {
+            (!timeout.isFinite || timeout < 0.1 || timeout > 120)
+        {
             throw DeviceServiceError.invalidRequest("timeout must be between 0.1 and 120 seconds")
         }
 

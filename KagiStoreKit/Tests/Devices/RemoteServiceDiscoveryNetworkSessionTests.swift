@@ -71,7 +71,7 @@ final class RemoteServiceDiscoveryNetworkSessionTests: XCTestCase {
             "MessageType": "Handshake",
             "MessagingProtocolVersion": 7,
             "Properties": properties,
-            "Services": [:]
+            "Services": [:],
         ]
         return try RemoteServiceDiscoveryCatalogue.decodeHandshakePayload(
             JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
@@ -80,50 +80,50 @@ final class RemoteServiceDiscoveryNetworkSessionTests: XCTestCase {
 }
 
 #if canImport(Network)
-@preconcurrency import Network
+    @preconcurrency import Network
 
-extension RemoteServiceDiscoveryNetworkSessionTests {
-    func testNetworkRemoteXPCStreamRejectsInvalidEndpoint() {
-        XCTAssertThrowsError(
-            try NetworkRemoteXPCByteStream(host: "", port: 58_783)
-        )
-        XCTAssertThrowsError(
-            try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 0)
-        )
-    }
-
-    func testNetworkRemoteXPCStreamRefusesIOBeforeConnect() async throws {
-        let stream = try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 1)
-        do {
-            try await stream.send(Data([0x01]))
-            XCTFail("send before connect must fail")
-        } catch {
-            XCTAssertEqual(
-                error as? NetworkRemoteXPCByteStream.StreamError, .notConnected
+    extension RemoteServiceDiscoveryNetworkSessionTests {
+        func testNetworkRemoteXPCStreamRejectsInvalidEndpoint() {
+            XCTAssertThrowsError(
+                try NetworkRemoteXPCByteStream(host: "", port: 58_783)
+            )
+            XCTAssertThrowsError(
+                try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 0)
             )
         }
-        do {
-            _ = try await stream.receiveExactly(1)
-            XCTFail("receive before connect must fail")
-        } catch {
-            XCTAssertEqual(
-                error as? NetworkRemoteXPCByteStream.StreamError, .notConnected
-            )
-        }
-        stream.close()
-    }
 
-    func testNetworkRemoteXPCStreamRejectsInvalidReadLength() async throws {
-        let stream = try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 1)
-        do {
-            _ = try await stream.receiveExactly(0)
-            XCTFail("zero-byte read must fail")
-        } catch {
-            XCTAssertEqual(
-                error as? NetworkRemoteXPCByteStream.StreamError, .invalidReadCount
-            )
+        func testNetworkRemoteXPCStreamRefusesIOBeforeConnect() async throws {
+            let stream = try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 1)
+            do {
+                try await stream.send(Data([0x01]))
+                XCTFail("send before connect must fail")
+            } catch {
+                XCTAssertEqual(
+                    error as? NetworkRemoteXPCByteStream.StreamError, .notConnected
+                )
+            }
+            do {
+                _ = try await stream.receiveExactly(1)
+                XCTFail("receive before connect must fail")
+            } catch {
+                XCTAssertEqual(
+                    error as? NetworkRemoteXPCByteStream.StreamError, .notConnected
+                )
+            }
+            stream.close()
         }
-        stream.close()
+
+        func testNetworkRemoteXPCStreamRejectsInvalidReadLength() async throws {
+            let stream = try NetworkRemoteXPCByteStream(host: "127.0.0.1", port: 1)
+            do {
+                _ = try await stream.receiveExactly(0)
+                XCTFail("zero-byte read must fail")
+            } catch {
+                XCTAssertEqual(
+                    error as? NetworkRemoteXPCByteStream.StreamError, .invalidReadCount
+                )
+            }
+            stream.close()
+        }
     }
-}
 #endif

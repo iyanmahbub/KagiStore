@@ -51,10 +51,11 @@ public struct DeviceServiceCoordinator: Sendable {
         try request.validate()
         try authorization.checkAuthorization(for: request)
 
-        let stage: InstallStage = switch request.operation {
-        case .installPackage, .removeApplication, .installProfile, .copyFile: .delivering
-        case .listApplications: .inspecting
-        }
+        let stage: InstallStage =
+            switch request.operation {
+            case .installPackage, .removeApplication, .installProfile, .copyFile: .delivering
+            case .listApplications: .inspecting
+            }
         onProgress(
             InstallProgress(stage: stage, fraction: InstallProgress.fraction(for: stage)))
 

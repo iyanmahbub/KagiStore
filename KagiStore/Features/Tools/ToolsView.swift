@@ -26,7 +26,7 @@ struct ToolsView: View {
         }
         .sheet(isPresented: $showCertificates) {
             CertificatesView()
-            .kagiEnvironment()
+                .kagiEnvironment()
         }
     }
 

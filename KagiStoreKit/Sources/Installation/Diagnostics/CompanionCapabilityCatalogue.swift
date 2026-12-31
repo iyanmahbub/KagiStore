@@ -184,7 +184,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-pair", group: "Devices",
             title: "Pair a device from the phone",
-            detail: "The authenticated pairing transport is not implemented in this build; importing a pairing record only stores a credential.",
+            detail:
+                "The authenticated pairing transport is not implemented in this build; importing a pairing record only stores a credential.",
             availability: .companion),
         Workflow(
             id: "device-pairing-file", group: "Devices",
@@ -194,7 +195,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-install-direct", group: "Devices",
             title: "Install straight to a paired device",
-            detail: "Direct installation is not implemented in this build: no authenticated Apple-device transport is available or device-verified.",
+            detail:
+                "Direct installation is not implemented in this build: no authenticated Apple-device transport is available or device-verified.",
             availability: .companion),
         Workflow(
             id: "device-loopback", group: "Devices",

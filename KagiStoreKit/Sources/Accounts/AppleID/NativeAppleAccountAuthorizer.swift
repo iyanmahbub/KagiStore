@@ -27,7 +27,6 @@ public struct AppleIDAccountIdentifier: Codable, Equatable, Hashable, Sendable, 
     }
 }
 
-
 /// A Developer Program team identifier supplied by the account owner or
 /// recovered from an imported signing artifact. Apple team IDs are ten
 /// uppercase ASCII letters/digits; this type rejects anything else before it

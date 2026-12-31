@@ -71,7 +71,8 @@ struct OnboardingHandoff: Equatable, Sendable {
         else { return .none }
 
         func newest(withExtension suffix: String) -> String? {
-            let matches = entries
+            let matches =
+                entries
                 .filter { $0.pathExtension.lowercased() == suffix }
                 .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
                 .map { url -> (URL, Date) in

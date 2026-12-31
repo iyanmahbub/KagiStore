@@ -53,7 +53,8 @@ final class OnboardingHandoffTests: XCTestCase {
             .appendingPathComponent("missing-handoff-\(UUID().uuidString)", isDirectory: true)
         let handoff = OnboardingHandoff.scan(directory: missing)
         XCTAssertNil(handoff.banner)
-        XCTAssertEqual(handoff.suggestedStep(
-            for: OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)), .welcome)
+        XCTAssertEqual(
+            handoff.suggestedStep(
+                for: OnboardingPathPlan(iOSVersionMajor: 27, minor: 0)), .welcome)
     }
 }

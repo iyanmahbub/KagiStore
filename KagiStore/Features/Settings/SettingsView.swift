@@ -764,7 +764,8 @@ struct SettingsView: View {
             statusMessage = "Finished download history cleared. Downloaded package files were kept."
         case .unusedPackages:
             let removed = removeUnusedPackages()
-            statusMessage = removed == 0
+            statusMessage =
+                removed == 0
                 ? "No unused packages found."
                 : "Removed \(removed) unused package(s)."
         }

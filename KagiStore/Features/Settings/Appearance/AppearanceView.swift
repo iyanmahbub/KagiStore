@@ -65,7 +65,8 @@ struct AppearanceView: View {
                         Circle()
                             .strokeBorder(
                                 selected ? Color.primary.opacity(0.7) : Color.clear,
-                                lineWidth: 2)
+                                lineWidth: 2
+                            )
                             .padding(-3))
                 Text(palette.title)
                     .font(.caption2)

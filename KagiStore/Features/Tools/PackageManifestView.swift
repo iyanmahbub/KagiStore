@@ -41,9 +41,10 @@ struct PackageManifestView: View {
                                 \(overview.bundleIssueCount) bundle(s) carry missing or unusable \
                                 metadata. Each one is listed with the reason below.
                                 """,
-                                systemImage: "exclamationmark.triangle")
-                                .font(.footnote)
-                                .foregroundStyle(Theme.warning)
+                                systemImage: "exclamationmark.triangle"
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(Theme.warning)
                         }
                     }
                     bundleSections(overview: overview)
@@ -231,8 +232,9 @@ struct PackageManifestView: View {
                     Label(
                         finding.message,
                         systemImage: finding.severity == .warning
-                            ? "exclamationmark.triangle" : "questionmark.circle")
-                        .font(.footnote)
+                            ? "exclamationmark.triangle" : "questionmark.circle"
+                    )
+                    .font(.footnote)
                     Text(finding.recommendation)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -254,7 +256,8 @@ struct PackageManifestView: View {
                     The application metadata above comes from the completed inspection. \
                     Bundle, run-path and dependency detail needs a finished analysis, so \
                     nothing is inferred without one.
-                    """))
+                    """)
+            )
             .listRowInsets(EdgeInsets())
         }
     }
@@ -263,8 +266,10 @@ struct PackageManifestView: View {
 
     private var sourceSection: some View {
         Section("Evidence") {
-            LabeledContent("Inspected", value: report.generatedAt.formatted(
-                date: .abbreviated, time: .shortened))
+            LabeledContent(
+                "Inspected",
+                value: report.generatedAt.formatted(
+                    date: .abbreviated, time: .shortened))
             LabeledContent("Integrity scope", value: report.integrityScope)
             Text(
                 """

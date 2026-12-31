@@ -195,7 +195,8 @@ public enum AppStoreLicenseParser {
         if let songList = root["songList"] as? [Any] {
             let urls = songList.compactMap { item -> URL? in
                 guard let dictionary = item as? [String: Any] else { return nil }
-                let text = (dictionary["URL"] ?? dictionary["url"] ?? dictionary["downloadURL"])
+                let text =
+                    (dictionary["URL"] ?? dictionary["url"] ?? dictionary["downloadURL"])
                     as? String
                 guard let text, let url = URL(string: text), url.scheme?.hasPrefix("http") == true
                 else { return nil }
@@ -334,8 +335,10 @@ public actor AppStoreDownloaderService {
     private let transport: any AppStoreTransport
     private let storefront: AppStoreStorefront
 
-    public init(transport: any AppStoreTransport = NullAppStoreTransport(),
-                storefront: AppStoreStorefront) {
+    public init(
+        transport: any AppStoreTransport = NullAppStoreTransport(),
+        storefront: AppStoreStorefront
+    ) {
         self.transport = transport
         self.storefront = storefront
     }
@@ -369,8 +372,9 @@ public actor AppStoreDownloaderService {
             let items = root["results"] as? [[String: Any]]
         else { throw AppStoreLicenseParser.Failure.notJSON("no results array") }
         return items.compactMap { item in
-            guard let trackID = (item["trackId"] as? NSNumber)?.intValue
-                ?? (item["trackId"] as? Int),
+            guard
+                let trackID = (item["trackId"] as? NSNumber)?.intValue
+                    ?? (item["trackId"] as? Int),
                 let bundleIdentifier = item["bundleId"] as? String,
                 let name = (item["trackName"] ?? item["trackCensoredName"]) as? String,
                 let version = item["version"] as? String

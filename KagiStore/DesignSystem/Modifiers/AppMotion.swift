@@ -97,18 +97,20 @@ private struct AppAnimationModifier<V: Equatable>: ViewModifier {
 enum AppHaptics {
     @MainActor
     static func selection() {
-        let enabled = UserDefaults.standard.object(
-            forKey: AppPreferences.hapticsKey
-        ) as? Bool ?? true
+        let enabled =
+            UserDefaults.standard.object(
+                forKey: AppPreferences.hapticsKey
+            ) as? Bool ?? true
         guard enabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
     @MainActor
     static func success() {
-        let enabled = UserDefaults.standard.object(
-            forKey: AppPreferences.hapticsKey
-        ) as? Bool ?? true
+        let enabled =
+            UserDefaults.standard.object(
+                forKey: AppPreferences.hapticsKey
+            ) as? Bool ?? true
         guard enabled else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }

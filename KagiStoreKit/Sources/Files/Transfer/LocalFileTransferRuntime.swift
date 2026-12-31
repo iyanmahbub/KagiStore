@@ -144,14 +144,16 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                 self.receive(connection, buffer: next)
             } catch {
                 let refusal = error as? LocalFileTransferServer.Refusal
-                let headers = refusal.map { refusal -> [String: String] in
-                    if case .methodNotAllowed(let allowed) = refusal {
-                        return ["Allow": allowed.joined(separator: ", ")]
-                    }
-                    return [:]
-                } ?? [:]
-                self.send(connection, status: refusal?.statusCode ?? 500,
-                          headers: headers, body: Data(error.localizedDescription.utf8))
+                let headers =
+                    refusal.map { refusal -> [String: String] in
+                        if case .methodNotAllowed(let allowed) = refusal {
+                            return ["Allow": allowed.joined(separator: ", ")]
+                        }
+                        return [:]
+                    } ?? [:]
+                self.send(
+                    connection, status: refusal?.statusCode ?? 500,
+                    headers: headers, body: Data(error.localizedDescription.utf8))
             }
         }
     }
@@ -229,10 +231,11 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
     }
 
     private func respond(_ request: ParsedRequest) throws -> Response {
-        let decision = policy.route(.init(
-            method: request.method, path: request.path,
-            authorizationHeader: request.authorization,
-            contentLength: request.contentLength))
+        let decision = policy.route(
+            .init(
+                method: request.method, path: request.path,
+                authorizationHeader: request.authorization,
+                contentLength: request.contentLength))
         guard case .serve(let route, let relativePath) = decision else {
             if case .refuse(let refusal) = decision { throw refusal }
             throw LocalFileTransferServer.Refusal.rejected(status: 400, detail: "Invalid route.")
@@ -246,11 +249,13 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
         case .dropPage:
             throw LocalFileTransferServer.Refusal.rejected(status: 400, detail: "Invalid route.")
         case .davOptions:
-            return Response(status: 200, headers: [
-                "Allow": LocalFileTransferServer.webDAVAllowHeader,
-                "DAV": "1",
-                "MS-Author-Via": "DAV"
-            ], body: Data())
+            return Response(
+                status: 200,
+                headers: [
+                    "Allow": LocalFileTransferServer.webDAVAllowHeader,
+                    "DAV": "1",
+                    "MS-Author-Via": "DAV",
+                ], body: Data())
         case .upload, .davPut:
             guard !FileManager.default.fileExists(atPath: target.path) else {
                 throw LocalFileTransferServer.Refusal.rejected(status: 409, detail: "The destination already exists.")
@@ -274,10 +279,12 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                 let size = values.fileSize, size <= maximumDownloadBytes
             else { throw LocalFileTransferServer.Refusal.rejected(status: 404, detail: "File not found or too large.") }
             let body = try Data(contentsOf: target, options: [.mappedIfSafe])
-            return Response(status: 200, headers: [
-                "Content-Type": "application/octet-stream",
-                "Content-Disposition": "attachment; filename=\"\(target.lastPathComponent)\""
-            ], body: body)
+            return Response(
+                status: 200,
+                headers: [
+                    "Content-Type": "application/octet-stream",
+                    "Content-Disposition": "attachment; filename=\"\(target.lastPathComponent)\"",
+                ], body: body)
         case .davDelete:
             guard target != rootDirectory else {
                 throw LocalFileTransferServer.Refusal.rejected(status: 403, detail: "The workspace root cannot be deleted.")
@@ -307,7 +314,9 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                     throw LocalFileTransferServer.Refusal.tooLarge(limit: 512)
                 }
                 for child in children {
-                    let childValues = try child.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                    let childValues = try child.resourceValues(forKeys: [
+                        .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                    ])
                     if childValues.isSymbolicLink != true { entries.append((child, childValues)) }
                 }
             }
@@ -393,21 +402,22 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                 .replacingOccurrences(of: "'", with: "&apos;")
         }
         let responses = entries.map { url, values -> String in
-            let path = url.standardizedFileURL.path == root.path ? "/" :
-                "/" + String(url.standardizedFileURL.path.dropFirst(root.path.count + 1))
+            let path =
+                url.standardizedFileURL.path == root.path ? "/" : "/" + String(url.standardizedFileURL.path.dropFirst(root.path.count + 1))
             let href = path.split(separator: "/").map { escape(String($0)) }.joined(separator: "/")
             let resourceType = values.isDirectory == true ? "<d:collection/>" : ""
             let length = values.fileSize ?? 0
-            return "<d:response><d:href>\(href)</d:href><d:propstat><d:prop><d:resourcetype>\(resourceType)</d:resourcetype><d:getcontentlength>\(length)</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+            return
+                "<d:response><d:href>\(href)</d:href><d:propstat><d:prop><d:resourcetype>\(resourceType)</d:resourcetype><d:getcontentlength>\(length)</d:getcontentlength></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
         }.joined()
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:multistatus xmlns:d=\"DAV:\">\(responses)</d:multistatus>"
     }
 
     private static let dropPage = """
-    <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>KagiStore Web Manager</title></head>
-    <body style="font:16px -apple-system,system-ui;margin:2rem;max-width:42rem"><h1>KagiStore</h1><p>Upload an IPA or other file into the shared workspace.</p>
-    <label>Username <input id="user" value="kagi" autocomplete="username"></label><br><label>Password <input id="pass" type="password" autocomplete="current-password"></label><br>
-    <input id="file" type="file"><button id="send">Upload</button><p id="status"></p>
-    <script>document.getElementById('send').onclick=async()=>{const f=document.getElementById('file').files[0];if(!f)return;const s=document.getElementById('status');const u=document.getElementById('user').value;const p=document.getElementById('pass').value;s.textContent='Uploading…';try{const auth='Basic '+btoa(unescape(encodeURIComponent(u+':'+p)));const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',headers:{Authorization:auth},body:f});s.textContent=r.ok?'Uploaded. Return to KagiStore to import it.':'Upload failed: '+r.status}catch(e){s.textContent='Upload failed: '+e}}</script></body></html>
-    """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>KagiStore Web Manager</title></head>
+        <body style="font:16px -apple-system,system-ui;margin:2rem;max-width:42rem"><h1>KagiStore</h1><p>Upload an IPA or other file into the shared workspace.</p>
+        <label>Username <input id="user" value="kagi" autocomplete="username"></label><br><label>Password <input id="pass" type="password" autocomplete="current-password"></label><br>
+        <input id="file" type="file"><button id="send">Upload</button><p id="status"></p>
+        <script>document.getElementById('send').onclick=async()=>{const f=document.getElementById('file').files[0];if(!f)return;const s=document.getElementById('status');const u=document.getElementById('user').value;const p=document.getElementById('pass').value;s.textContent='Uploading…';try{const auth='Basic '+btoa(unescape(encodeURIComponent(u+':'+p)));const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',headers:{Authorization:auth},body:f});s.textContent=r.ok?'Uploaded. Return to KagiStore to import it.':'Upload failed: '+r.status}catch(e){s.textContent='Upload failed: '+e}}</script></body></html>
+        """
 }

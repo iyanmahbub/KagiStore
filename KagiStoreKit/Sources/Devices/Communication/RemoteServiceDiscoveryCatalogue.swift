@@ -121,8 +121,8 @@ public struct RemoteServiceDiscoveryCatalogue: Sendable, Equatable {
             case .string(let text):
                 portValue = Int(text)
             case .number(let number)
-                where number.isFinite && number.rounded() == number
-                    && number >= 1 && number <= Double(UInt16.max):
+            where number.isFinite && number.rounded() == number
+                && number >= 1 && number <= Double(UInt16.max):
                 portValue = Int(number)
             default:
                 portValue = nil

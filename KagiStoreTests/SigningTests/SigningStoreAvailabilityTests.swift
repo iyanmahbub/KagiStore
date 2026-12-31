@@ -242,8 +242,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         let identity = store.identities[0]
         store.recordRevocation(verifiedGoodStatus(for: identity), for: identity)
 
-        guard case .profileRejected = await materialError(
-            store, reference: identity.stableReference)
+        guard
+            case .profileRejected = await materialError(
+                store, reference: identity.stableReference)
         else {
             return XCTFail("exact certificate reference should pass identity checks")
         }
@@ -254,8 +255,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         importFixture(into: store)
         let missingReference = String(repeating: "0", count: 64)
 
-        guard case .identityUnavailable = await materialError(
-            store, reference: missingReference)
+        guard
+            case .identityUnavailable = await materialError(
+                store, reference: missingReference)
         else {
             return XCTFail("a missing exact reference must fail closed")
         }

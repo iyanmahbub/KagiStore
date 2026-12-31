@@ -364,7 +364,8 @@ final class AppEnvironment: ObservableObject {
         var bootstrapCheckpoint: BootstrapState? = nil
         do {
             let current = try bootstrapProgressStore.startIfNeeded(initialState: .initialize)
-            bootstrapCheckpoint = current == .install
+            bootstrapCheckpoint =
+                current == .install
                 ? try bootstrapProgressStore.advance(to: .initialize)
                 : current
         } catch {
@@ -870,7 +871,6 @@ final class AppEnvironment: ObservableObject {
             log: StoreLog.shared
         )
     }
-
 
     /// Authenticates the selected RemotePairing target before signing begins.
     /// Discovery metadata is used only as a locator; Pair-Verify remains the

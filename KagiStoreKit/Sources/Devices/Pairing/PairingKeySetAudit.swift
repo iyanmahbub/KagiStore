@@ -47,7 +47,7 @@ public enum PairingKeySetAudit {
         public var isFatal: Bool {
             switch self {
             case .duplicateKey, .textEncodedMaterial, .notDERSequence, .truncatedDER,
-                 .fieldTooLarge, .emptyField, .missingRequiredKey, .identicalKeyPair:
+                .fieldTooLarge, .emptyField, .missingRequiredKey, .identicalKeyPair:
                 return true
             }
         }
@@ -184,7 +184,8 @@ public enum PairingKeySetAudit {
         if format == .remotePairing,
             let publicKey = root["public_key"] as? Data,
             let privateKey = root["private_key"] as? Data,
-            publicKey == privateKey {
+            publicKey == privateKey
+        {
             issues.append(.identicalKeyPair("public_key/private_key"))
         }
 
@@ -214,7 +215,8 @@ public enum PairingKeySetAudit {
         var counts: [String: Int] = [:]
         var searchRange = text.startIndex..<text.endIndex
         while let open = text.range(of: "<key>", range: searchRange),
-            let close = text.range(of: "</key>", range: open.upperBound..<text.endIndex) {
+            let close = text.range(of: "</key>", range: open.upperBound..<text.endIndex)
+        {
             let name = String(text[open.upperBound..<close.lowerBound])
             counts[name, default: 0] += 1
             searchRange = close.upperBound..<text.endIndex
@@ -228,7 +230,8 @@ public enum PairingKeySetAudit {
     /// SEQUENCE, and its length field describes bytes that are actually present.
     static func derIssues(key: String, bytes: Data) -> [Issue] {
         if let text = String(data: bytes.prefix(32), encoding: .utf8),
-            text.contains("-----BEGIN") {
+            text.contains("-----BEGIN")
+        {
             return [.textEncodedMaterial(key)]
         }
         let raw = [UInt8](bytes)

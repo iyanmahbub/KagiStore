@@ -153,9 +153,10 @@ enum Theme {
     }
 
     private static func dynamicStatusColor(light: Color, dark: Color) -> Color {
-        Color(uiColor: UIColor { traits in
-            UIColor(traits.userInterfaceStyle == .dark ? dark : light)
-        })
+        Color(
+            uiColor: UIColor { traits in
+                UIColor(traits.userInterfaceStyle == .dark ? dark : light)
+            })
     }
 
     // MARK: - Website-inspired palette (Flare)

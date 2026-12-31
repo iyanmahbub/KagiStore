@@ -17,7 +17,8 @@ public enum AnisetteRecordVault {
         vault: CredentialVault,
         allowLegacyHostFallback: Bool = true
     ) -> AnisetteProvisioningRecord? {
-        let keys = allowLegacyHostFallback
+        let keys =
+            allowLegacyHostFallback
             ? [
                 CertificateVaultKeys.anisetteRecord(serverURL),
                 CertificateVaultKeys.legacyAnisetteRecord(serverURL),

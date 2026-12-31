@@ -280,7 +280,7 @@ public enum DeviceFamilyLabels {
         case "6": "Apple Watch"
         case "7": "Apple Vision"
         case "9": "Mac"
-        case "" : "Unnamed family"
+        case "": "Unnamed family"
         case let other: "Family \(other)"
         }
     }
@@ -288,7 +288,8 @@ public enum DeviceFamilyLabels {
     /// Names for a recorded list, de-duplicated and in the recorded order.
     public static func names(for families: [String]) -> [String] {
         var seen = Set<String>()
-        return families
+        return
+            families
             .map { name(for: $0) }
             .filter { seen.insert($0).inserted }
     }

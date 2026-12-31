@@ -230,7 +230,8 @@ final class InterruptedOperationRecoveryTests: XCTestCase {
 
         let contents = try FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil)
-        let text = try contents
+        let text =
+            try contents
             .filter { $0.pathExtension == "json" }
             .map { try String(contentsOf: $0, encoding: .utf8) }
             .joined()

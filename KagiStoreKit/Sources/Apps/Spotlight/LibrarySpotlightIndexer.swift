@@ -7,7 +7,7 @@
 import Foundation
 
 #if canImport(CoreSpotlight)
-import CoreSpotlight
+    import CoreSpotlight
 #endif
 
 /// Mirrors the library into Spotlight so an installed app can be found from the
@@ -56,52 +56,52 @@ public enum LibrarySpotlightIndexer {
     @discardableResult
     public static func sync(_ items: [Item], enabled: Bool) async -> Summary {
         #if canImport(CoreSpotlight)
-        let index = CSSearchableIndex.default()
-        guard enabled else {
-            await deleteAll()
-            return Summary(indexed: 0, skippedReason: "Spotlight indexing is off.")
-        }
-        guard !items.isEmpty else {
-            await deleteAll()
-            return Summary(indexed: 0)
-        }
-        let searchable = items.prefix(2_000).map { item in
-            let attributes = CSSearchableItemAttributeSet(contentType: .application)
-            attributes.title = item.name
-            attributes.contentDescription =
-                item.version.map { "\(item.name) \($0)" } ?? item.name
-            attributes.identifier = item.bundleIdentifier
-            attributes.keywords =
-                [item.bundleIdentifier, "KagiStore"] + (item.version.map { [$0] } ?? [])
-                + item.keywords
-            attributes.relatedUniqueIdentifier = item.bundleIdentifier
-            return CSSearchableItem(
-                uniqueIdentifier: "\(domainIdentifier).\(item.bundleIdentifier)",
-                domainIdentifier: domainIdentifier,
-                attributeSet: attributes)
-        }
-        do {
-            try await index.indexSearchableItems(searchable)
-            return Summary(indexed: searchable.count)
-        } catch {
-            return Summary(indexed: 0, skippedReason: error.localizedDescription)
-        }
+            let index = CSSearchableIndex.default()
+            guard enabled else {
+                await deleteAll()
+                return Summary(indexed: 0, skippedReason: "Spotlight indexing is off.")
+            }
+            guard !items.isEmpty else {
+                await deleteAll()
+                return Summary(indexed: 0)
+            }
+            let searchable = items.prefix(2_000).map { item in
+                let attributes = CSSearchableItemAttributeSet(contentType: .application)
+                attributes.title = item.name
+                attributes.contentDescription =
+                    item.version.map { "\(item.name) \($0)" } ?? item.name
+                attributes.identifier = item.bundleIdentifier
+                attributes.keywords =
+                    [item.bundleIdentifier, "KagiStore"] + (item.version.map { [$0] } ?? [])
+                    + item.keywords
+                attributes.relatedUniqueIdentifier = item.bundleIdentifier
+                return CSSearchableItem(
+                    uniqueIdentifier: "\(domainIdentifier).\(item.bundleIdentifier)",
+                    domainIdentifier: domainIdentifier,
+                    attributeSet: attributes)
+            }
+            do {
+                try await index.indexSearchableItems(searchable)
+                return Summary(indexed: searchable.count)
+            } catch {
+                return Summary(indexed: 0, skippedReason: error.localizedDescription)
+            }
         #else
-        _ = items
-        _ = enabled
-        return Summary(indexed: 0, skippedReason: "Spotlight is not available on this platform.")
+            _ = items
+            _ = enabled
+            return Summary(indexed: 0, skippedReason: "Spotlight is not available on this platform.")
         #endif
     }
 
     /// Removes every item this app indexed.
     public static func deleteAll() async {
         #if canImport(CoreSpotlight)
-        let index = CSSearchableIndex.default()
-        await withCheckedContinuation { continuation in
-            index.deleteSearchableItems(withDomainIdentifiers: [domainIdentifier]) { _ in
-                continuation.resume()
+            let index = CSSearchableIndex.default()
+            await withCheckedContinuation { continuation in
+                index.deleteSearchableItems(withDomainIdentifiers: [domainIdentifier]) { _ in
+                    continuation.resume()
+                }
             }
-        }
         #endif
     }
 
@@ -110,13 +110,13 @@ public enum LibrarySpotlightIndexer {
     /// cannot be mistaken for a library app.
     public static func bundleIdentifier(fromActivityUserInfo userInfo: [AnyHashable: Any]?) -> String? {
         #if canImport(CoreSpotlight)
-        guard let identifier = userInfo?[CSSearchableItemActivityIdentifier] as? String,
-            identifier.hasPrefix(domainIdentifier + ".")
-        else { return nil }
-        return String(identifier.dropFirst(domainIdentifier.count + 1))
+            guard let identifier = userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                identifier.hasPrefix(domainIdentifier + ".")
+            else { return nil }
+            return String(identifier.dropFirst(domainIdentifier.count + 1))
         #else
-        _ = userInfo
-        return nil
+            _ = userInfo
+            return nil
         #endif
     }
 }

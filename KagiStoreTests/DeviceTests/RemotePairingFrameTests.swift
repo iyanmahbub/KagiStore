@@ -191,8 +191,9 @@ final class RemotePairingFrameTests: XCTestCase {
 
     func testExplicitResetAllowsACompleteFrameAfterOverflow() throws {
         var decoder = RemotePairingFrameDecoder()
-        decoder.append(Data(
-            repeating: 0x41, count: RemotePairingFrameDecoder.maximumBufferedByteCount + 1))
+        decoder.append(
+            Data(
+                repeating: 0x41, count: RemotePairingFrameDecoder.maximumBufferedByteCount + 1))
         XCTAssertThrowsError(try decoder.next())
         decoder.reset()
         XCTAssertFalse(decoder.hasFailed)

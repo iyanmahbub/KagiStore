@@ -85,7 +85,8 @@ public struct ExpiryReminderPlan: Sendable, Equatable {
         // Longest lead first so identifiers and the queue read chronologically
         // per app, and duplicates from a caller cannot double a lead time.
         var seen = Set<LeadTime>()
-        self.leadTimes = leadTimes
+        self.leadTimes =
+            leadTimes
             .sorted { $0.interval > $1.interval }
             .filter { seen.insert($0).inserted }
         self.maximumReminders = max(0, maximumReminders)
@@ -123,8 +124,11 @@ public struct ExpiryReminderPlan: Sendable, Equatable {
                         body: Self.body(name: entry.name, leadTime: leadTime)))
             }
         }
-        return Array(reminders.sorted { $0.fireAt == $1.fireAt
-            ? $0.id < $1.id : $0.fireAt < $1.fireAt }
+        return Array(
+            reminders.sorted {
+                $0.fireAt == $1.fireAt
+                    ? $0.id < $1.id : $0.fireAt < $1.fireAt
+            }
             .prefix(maximumReminders))
     }
 

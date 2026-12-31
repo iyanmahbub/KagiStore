@@ -22,8 +22,9 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
     func testFirstPeerFrameMustBeSettings() {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         XCTAssertThrowsError(
-            try machine.receive(RemoteXPCHTTP2Frame(
-                type: 0x6, flags: 0, streamIdentifier: 0, payload: Data(repeating: 0, count: 8))))
+            try machine.receive(
+                RemoteXPCHTTP2Frame(
+                    type: 0x6, flags: 0, streamIdentifier: 0, payload: Data(repeating: 0, count: 8))))
     }
 
     func testPeerSettingsActivatesConnectionAndAckConsumesOutstandingSettings() throws {
@@ -100,15 +101,18 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x82, 0x86])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x82, 0x86])))
         var decoder = RemoteXPCHPACKDecoder()
         let decoded = try XCTUnwrap(machine.decodeNextHeaderBlock(using: &decoder))
         XCTAssertEqual(decoded.streamIdentifier, 1)
-        XCTAssertEqual(decoded.fields, [
-            .init(name: ":method", value: "GET"),
-            .init(name: ":scheme", value: "http")
-        ])
+        XCTAssertEqual(
+            decoded.fields,
+            [
+                .init(name: ":method", value: "GET"),
+                .init(name: ":scheme", value: "http"),
+            ])
         XCTAssertFalse(decoded.endsStream)
         XCTAssertNil(try machine.decodeNextHeaderBlock(using: &decoder))
     }
@@ -117,8 +121,9 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x00, 0x81, 0xff])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x00, 0x81, 0xff])))
         var decoder = RemoteXPCHPACKDecoder()
         XCTAssertThrowsError(try machine.decodeNextHeaderBlock(using: &decoder))
         XCTAssertEqual(machine.state, .closed)
@@ -141,24 +146,26 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
         let payload = Data(repeating: 0x41, count: 10)
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x0, flags: 0, streamIdentifier: 1, payload: payload))
         XCTAssertEqual(machine.flowControl.connectionReceiveWindow, 65_525)
         XCTAssertEqual(machine.flowControl.receiveWindow(for: 1), 1_048_566)
     }
 
-
     func testDataPayloadIsQueuedWithoutPaddingAndDrainedInOrder() throws {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
         let bytes = Data([0x41, 0x42, 0x43])
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x0, flags: 0x1, streamIdentifier: 1, payload: bytes))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x0, flags: 0x1, streamIdentifier: 1, payload: bytes))
         XCTAssertEqual(machine.queuedDataByteCount, 3)
         let queued = try XCTUnwrap(machine.takeCompletedDataFrame())
         XCTAssertEqual(queued.streamIdentifier, 1)
@@ -171,10 +178,12 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x0, flags: 0x8, streamIdentifier: 1, payload: Data([2, 0x41, 0x42, 0, 0])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x0, flags: 0x8, streamIdentifier: 1, payload: Data([2, 0x41, 0x42, 0, 0])))
         let queued = try XCTUnwrap(machine.takeCompletedDataFrame())
         XCTAssertEqual(queued.payload, Data([0x41, 0x42]))
     }
@@ -183,12 +192,15 @@ final class RemoteXPCHTTP2ConnectionMachineTests: XCTestCase {
         var machine = RemoteXPCHTTP2ConnectionMachine()
         try machine.receive(RemoteXPCHTTP2Frame(type: 0x4, flags: 0, streamIdentifier: 0, payload: Data()))
         try machine.openClientStream(1)
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x0, flags: 0, streamIdentifier: 1, payload: Data([1, 2, 3])))
-        try machine.receive(RemoteXPCHTTP2Frame(
-            type: 0x3, flags: 0, streamIdentifier: 1, payload: Data([0, 0, 0, 8])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x1, flags: 0x4, streamIdentifier: 1, payload: Data([0x88])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x0, flags: 0, streamIdentifier: 1, payload: Data([1, 2, 3])))
+        try machine.receive(
+            RemoteXPCHTTP2Frame(
+                type: 0x3, flags: 0, streamIdentifier: 1, payload: Data([0, 0, 0, 8])))
         XCTAssertTrue(machine.completedDataFrames.isEmpty)
         XCTAssertEqual(machine.queuedDataByteCount, 0)
     }

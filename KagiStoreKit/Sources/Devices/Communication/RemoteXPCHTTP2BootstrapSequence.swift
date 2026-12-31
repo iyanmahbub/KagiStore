@@ -54,49 +54,55 @@ public enum RemoteXPCHTTP2BootstrapSequence {
         bytes.append(try RemoteXPCHTTP2FrameCodec.encode(settings))
 
         if increment > 0 {
-            bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-                RemoteXPCHTTP2Frame(
-                    type: 0x8,
-                    flags: 0,
-                    streamIdentifier: 0,
-                    payload: bigEndianUInt32(increment)
-                )
-            ))
+            bytes.append(
+                try RemoteXPCHTTP2FrameCodec.encode(
+                    RemoteXPCHTTP2Frame(
+                        type: 0x8,
+                        flags: 0,
+                        streamIdentifier: 0,
+                        payload: bigEndianUInt32(increment)
+                    )
+                ))
         }
 
-        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-            RemoteXPCHTTP2Frame(
-                type: 0x1, flags: 0x4,
-                streamIdentifier: rootChannel, payload: Data()
-            )
-        ))
-        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-            RemoteXPCHTTP2Frame(
-                type: 0x0, flags: 0,
-                streamIdentifier: rootChannel,
-                payload: emptyRemoteXPCWrapper(flags: 0x0000_0001, messageIdentifier: 0)
-            )
-        ))
-        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-            RemoteXPCHTTP2Frame(
-                type: 0x1, flags: 0x4,
-                streamIdentifier: replyChannel, payload: Data()
-            )
-        ))
-        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-            RemoteXPCHTTP2Frame(
-                type: 0x0, flags: 0,
-                streamIdentifier: rootChannel,
-                payload: emptyRemoteXPCWrapper(flags: 0x0000_0201, messageIdentifier: 0)
-            )
-        ))
-        bytes.append(try RemoteXPCHTTP2FrameCodec.encode(
-            RemoteXPCHTTP2Frame(
-                type: 0x0, flags: 0,
-                streamIdentifier: replyChannel,
-                payload: emptyRemoteXPCWrapper(flags: 0x0040_0001, messageIdentifier: 0)
-            )
-        ))
+        bytes.append(
+            try RemoteXPCHTTP2FrameCodec.encode(
+                RemoteXPCHTTP2Frame(
+                    type: 0x1, flags: 0x4,
+                    streamIdentifier: rootChannel, payload: Data()
+                )
+            ))
+        bytes.append(
+            try RemoteXPCHTTP2FrameCodec.encode(
+                RemoteXPCHTTP2Frame(
+                    type: 0x0, flags: 0,
+                    streamIdentifier: rootChannel,
+                    payload: emptyRemoteXPCWrapper(flags: 0x0000_0001, messageIdentifier: 0)
+                )
+            ))
+        bytes.append(
+            try RemoteXPCHTTP2FrameCodec.encode(
+                RemoteXPCHTTP2Frame(
+                    type: 0x1, flags: 0x4,
+                    streamIdentifier: replyChannel, payload: Data()
+                )
+            ))
+        bytes.append(
+            try RemoteXPCHTTP2FrameCodec.encode(
+                RemoteXPCHTTP2Frame(
+                    type: 0x0, flags: 0,
+                    streamIdentifier: rootChannel,
+                    payload: emptyRemoteXPCWrapper(flags: 0x0000_0201, messageIdentifier: 0)
+                )
+            ))
+        bytes.append(
+            try RemoteXPCHTTP2FrameCodec.encode(
+                RemoteXPCHTTP2Frame(
+                    type: 0x0, flags: 0,
+                    streamIdentifier: replyChannel,
+                    payload: emptyRemoteXPCWrapper(flags: 0x0040_0001, messageIdentifier: 0)
+                )
+            ))
         return bytes
     }
 
@@ -138,7 +144,7 @@ public enum RemoteXPCHTTP2BootstrapSequence {
             UInt8((value >> 24) & 0xff),
             UInt8((value >> 16) & 0xff),
             UInt8((value >> 8) & 0xff),
-            UInt8(value & 0xff)
+            UInt8(value & 0xff),
         ])
     }
 

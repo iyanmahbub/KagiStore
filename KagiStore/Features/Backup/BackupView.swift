@@ -421,7 +421,8 @@ struct BackupView: View {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         for record in records {
-            let name = record.label.hasSuffix(".mobiledevicepairing")
+            let name =
+                record.label.hasSuffix(".mobiledevicepairing")
                 ? record.label : record.label + ".mobiledevicepairing"
             let url = directory.appendingPathComponent(name)
             guard (try? record.data.write(to: url, options: [.atomic, .completeFileProtection])) != nil

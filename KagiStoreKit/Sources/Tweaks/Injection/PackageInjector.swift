@@ -89,15 +89,19 @@ public struct PackageInjector: Sendable {
             case .missingExecutable: "The target app or one selected extension has no readable executable."
             case .noRoomForLoadCommand(let name): "The executable has no safe load-command padding for \(name)."
             case .unsafeSymlinkTarget(let path): "The tweak archive contains an unsafe symbolic link: \(path)."
-            case .unsupportedPayload(let name): "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, resource .bundle, or supported .deb."
+            case .unsupportedPayload(let name):
+                "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, resource .bundle, or supported .deb."
             case .unsafePayload(let name): "The injection payload is not a bounded regular file or safe framework: \(name)."
-            case .destinationCollision(let path): "Injection would overwrite an existing app file: \(path). Remove or rename the conflict explicitly first."
-            case .incompatibleArchitecture(let payload, let target): "Payload architecture \(payload) does not match target architecture \(target)."
+            case .destinationCollision(let path):
+                "Injection would overwrite an existing app file: \(path). Remove or rename the conflict explicitly first."
+            case .incompatibleArchitecture(let payload, let target):
+                "Payload architecture \(payload) does not match target architecture \(target)."
             case .malformedMachO(let path): "A valid thin 64-bit Mach-O could not be inspected: \(path)."
             case .noDylibPayload: "No supported dylib executable was found in the selected payloads."
             case .preflightFailed(let findings): findings.joined(separator: " ")
             case .transactionFailed(let reason): "The staged injection could not be published safely: \(reason)"
-            case .missingRunPath(let path): "The executable has no LC_RPATH entry that resolves \(path); choose @executable_path or use an app with a matching run path."
+            case .missingRunPath(let path):
+                "The executable has no LC_RPATH entry that resolves \(path); choose @executable_path or use an app with a matching run path."
             }
         }
     }
@@ -212,12 +216,15 @@ public struct PackageInjector: Sendable {
                     blockers.append("Selected extension executable \(extensionExecutable.lastPathComponent) is not MH_EXECUTE.")
                 }
                 if extensionImage.architectureName != targetArchitecture {
-                    blockers.append("Selected extension \(extensionExecutable.lastPathComponent) is \(extensionImage.architectureName), not \(targetArchitecture).")
+                    blockers.append(
+                        "Selected extension \(extensionExecutable.lastPathComponent) is \(extensionImage.architectureName), not \(targetArchitecture)."
+                    )
                 }
                 for payload in batch.payloads where !payload.isResourceBundle {
                     let image = try readImage(at: payloadExecutable(payload))
                     if image.architectureName != extensionImage.architectureName {
-                        blockers.append("\(payload.url.lastPathComponent) cannot be linked into extension \(extensionExecutable.lastPathComponent).")
+                        blockers.append(
+                            "\(payload.url.lastPathComponent) cannot be linked into extension \(extensionExecutable.lastPathComponent).")
                     }
                 }
             }
@@ -281,7 +288,8 @@ public struct PackageInjector: Sendable {
                 } catch let restoreError {
                     preserveRecoveryCopy = true
                     throw InjectionError.transactionFailed(
-                        "publication failed (\(error.localizedDescription)); original bundle preserved at \(backupApp.path) because rollback failed (\(restoreError.localizedDescription))")
+                        "publication failed (\(error.localizedDescription)); original bundle preserved at \(backupApp.path) because rollback failed (\(restoreError.localizedDescription))"
+                    )
                 }
                 throw error
             }
@@ -476,9 +484,10 @@ public struct PackageInjector: Sendable {
     }
 
     private func extensionExecutables(in appDirectory: URL, main: URL) throws -> [URL] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: appDirectory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: appDirectory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles])
         else { throw InjectionError.notAnAppBundle }
         var results: [URL] = []
         for case let url as URL in enumerator {
@@ -573,7 +582,8 @@ public struct PackageInjector: Sendable {
             return "@rpath/" + String(relativeDylib.dropFirst("Frameworks/".count))
         }
 
-        let relativeExecutableDirectory = executableDirectory == appPath
+        let relativeExecutableDirectory =
+            executableDirectory == appPath
             ? ""
             : String(executableDirectory.dropFirst(appPath.count + 1))
         let baseComponents = relativeExecutableDirectory.split(separator: "/")

@@ -9,28 +9,31 @@ import XCTest
 @testable import KagiStoreKit
 
 final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
-    private func payload(_ services: String = #"""
-    {
-      "com.apple.example.remote": {
-        "Entitlement": "com.apple.example",
-        "Port": "52286",
-        "Properties": { "ServiceVersion": 2, "UsesRemoteXPC": true }
-      },
-      "com.apple.example.lockdown": {
-        "Port": 52287,
-        "Properties": { "UsesRemoteXPC": false }
-      }
-    }
-    """#) -> Data {
-        Data("""
+    private func payload(
+        _ services: String = #"""
         {
-          "MessageType": "Handshake",
-          "MessagingProtocolVersion": 3,
-          "UUID": "1d701c76-cf8e-45c7-a6c9-d794ee85411c",
-          "Properties": { "ProductType": "iPhone15,3", "OSVersion": "17.0" },
-          "Services": \(services)
+          "com.apple.example.remote": {
+            "Entitlement": "com.apple.example",
+            "Port": "52286",
+            "Properties": { "ServiceVersion": 2, "UsesRemoteXPC": true }
+          },
+          "com.apple.example.lockdown": {
+            "Port": 52287,
+            "Properties": { "UsesRemoteXPC": false }
+          }
         }
-        """.utf8)
+        """#
+    ) -> Data {
+        Data(
+            """
+            {
+              "MessageType": "Handshake",
+              "MessagingProtocolVersion": 3,
+              "UUID": "1d701c76-cf8e-45c7-a6c9-d794ee85411c",
+              "Properties": { "ProductType": "iPhone15,3", "OSVersion": "17.0" },
+              "Services": \(services)
+            }
+            """.utf8)
     }
 
     func testDecodesNativeRemoteXPCHandshakeObject() throws {
@@ -40,7 +43,7 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
             "UUID": .string("1d701c76-cf8e-45c7-a6c9-d794ee85411c"),
             "Properties": .dictionary([
                 "ProductType": .string("iPhone15,3"),
-                "OSVersion": .string("17.0")
+                "OSVersion": .string("17.0"),
             ]),
             "Services": .dictionary([
                 "com.apple.example.remote": .dictionary([
@@ -48,10 +51,10 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
                     "Port": .string("52286"),
                     "Properties": .dictionary([
                         "ServiceVersion": .uint64(2),
-                        "UsesRemoteXPC": .bool(true)
-                    ])
+                        "UsesRemoteXPC": .bool(true),
+                    ]),
                 ])
-            ])
+            ]),
         ])
         let bytes = try RemoteXPCObjectCodec.encode(handshake)
         let catalogue = try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(bytes)
@@ -66,7 +69,7 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
             "MessageType": .string("Handshake"),
             "MessagingProtocolVersion": .uint64(3),
             "Properties": .dictionary(["opaque": .data(Data([1, 2, 3]))]),
-            "Services": .dictionary([:])
+            "Services": .dictionary([:]),
         ])
         let bytes = try RemoteXPCObjectCodec.encode(handshake)
         XCTAssertThrowsError(try RemoteServiceDiscoveryCatalogue.decodeHandshakeObject(bytes))
@@ -75,8 +78,9 @@ final class RemoteServiceDiscoveryCatalogueTests: XCTestCase {
     func testDecodesDevicePropertiesAndBothAdvertisedServiceTransports() throws {
         let catalogue = try RemoteServiceDiscoveryCatalogue.decodeHandshakePayload(payload())
         XCTAssertEqual(catalogue.messagingProtocolVersion, 3)
-        XCTAssertEqual(catalogue.peerUUID?.uuidString.lowercased(),
-                       "1d701c76-cf8e-45c7-a6c9-d794ee85411c")
+        XCTAssertEqual(
+            catalogue.peerUUID?.uuidString.lowercased(),
+            "1d701c76-cf8e-45c7-a6c9-d794ee85411c")
         XCTAssertEqual(catalogue.property(named: "ProductType")?.stringValue, "iPhone15,3")
         XCTAssertEqual(catalogue.service(named: "com.apple.example.remote")?.port, 52286)
         XCTAssertEqual(catalogue.service(named: "com.apple.example.remote")?.transport, .remoteXPC)

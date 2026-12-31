@@ -146,8 +146,8 @@ struct SearchView: View {
     private var isSearching: Bool { completedSearchTaskID != searchTaskID }
 
     private var hasActiveCatalogFilters: Bool {
-        scope.supportsCatalogFilters && (
-            categoryFilter != nil || developerFilter != nil || releaseTrackFilter != nil
+        scope.supportsCatalogFilters
+            && (categoryFilter != nil || developerFilter != nil || releaseTrackFilter != nil
                 || sourceFilter != nil || installedOnly || compatibilityFilter != .all)
     }
 
@@ -197,7 +197,8 @@ struct SearchView: View {
         .searchable(
             text: $searchText,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text("Apps, games, sources, certificates"))
+            prompt: Text("Apps, games, sources, certificates")
+        )
         .searchSuggestions {
             if !searchText.trimmed.isEmpty {
                 ForEach(matchingSuggestions.prefix(6), id: \.self) { term in
@@ -289,9 +290,10 @@ struct SearchView: View {
             if !sourceStore.lastRefreshErrors.isEmpty {
                 Label(
                     "Some repositories could not refresh; search uses their last saved catalog data where available.",
-                    systemImage: "wifi.exclamationmark")
-                    .font(.caption)
-                    .foregroundStyle(Theme.warning)
+                    systemImage: "wifi.exclamationmark"
+                )
+                .font(.caption)
+                .foregroundStyle(Theme.warning)
             }
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -308,7 +310,8 @@ struct SearchView: View {
                                     .frame(minHeight: Theme.Control.minimumHitTarget)
                                     .background(
                                         isSelected ? Theme.tintSoft : Theme.card,
-                                        in: Capsule())
+                                        in: Capsule()
+                                    )
                                     .overlay {
                                         Capsule().strokeBorder(
                                             isSelected ? Theme.accent.opacity(0.34) : Theme.separator.opacity(0.55),

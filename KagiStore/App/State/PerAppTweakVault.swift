@@ -64,8 +64,10 @@ final class PerAppTweakVault {
 
     init(root: URL? = nil, fileManager: FileManager = .default) {
         self.fileManager = fileManager
-        let base = root ?? (fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("KagiStore/TweakVault", isDirectory: true))
+        let base =
+            root
+            ?? (fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+                .appendingPathComponent("KagiStore/TweakVault", isDirectory: true))
         self.root = base.standardizedFileURL
         self.manifestURL = self.root.appendingPathComponent("manifest.json")
         if let data = try? Data(contentsOf: manifestURL),
@@ -152,7 +154,8 @@ final class PerAppTweakVault {
         } else if let fileData {
             try fileData.write(to: destination, options: [.atomic, .completeFileProtection])
         }
-        let entry = Entry(id: UUID(), name: source.lastPathComponent, kind: kind,
+        let entry = Entry(
+            id: UUID(), name: source.lastPathComponent, kind: kind,
             relativePath: relative, sha256: digest, byteCount: byteCount,
             assignedBundleIdentifiers: [bundleIdentifier], enabledBundleIdentifiers: [bundleIdentifier])
         updated.entries.append(entry)
@@ -166,8 +169,11 @@ final class PerAppTweakVault {
             let index = manifest.entries.firstIndex(where: { $0.id == entryID && $0.assignedBundleIdentifiers.contains(bundleIdentifier) })
         else { return }
         var updated = manifest
-        if enabled { updated.entries[index].enabledBundleIdentifiers.insert(bundleIdentifier) }
-        else { updated.entries[index].enabledBundleIdentifiers.remove(bundleIdentifier) }
+        if enabled {
+            updated.entries[index].enabledBundleIdentifiers.insert(bundleIdentifier)
+        } else {
+            updated.entries[index].enabledBundleIdentifiers.remove(bundleIdentifier)
+        }
         try persist(updated)
         manifest = updated
     }
@@ -227,13 +233,16 @@ final class PerAppTweakVault {
         else { throw VaultError.unsafePayload }
 
         var enumerationError: Error?
-        guard let enumerator = FileManager.default.enumerator(
-            at: url, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey],
-            options: [], errorHandler: { _, error in
-                enumerationError = error
-                return false
-            }
-        ) else { throw VaultError.unsafePayload }
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey],
+                options: [],
+                errorHandler: { _, error in
+                    enumerationError = error
+                    return false
+                }
+            )
+        else { throw VaultError.unsafePayload }
 
         var files: [FrameworkFile] = []
         var totalBytes: Int64 = 0
@@ -315,9 +324,10 @@ final class PerAppTweakVault {
 
     private static func isValidBundleIdentifier(_ value: String) -> Bool {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count >= 2 && parts.allSatisfy { part in
-            !part.isEmpty && part.first!.isLetter
-                && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
-        } && value.utf8.count <= 255
+        return parts.count >= 2
+            && parts.allSatisfy { part in
+                !part.isEmpty && part.first!.isLetter
+                    && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+            } && value.utf8.count <= 255
     }
 }

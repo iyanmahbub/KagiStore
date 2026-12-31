@@ -235,8 +235,9 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(certificates[0].certificateType, .iOSDistribution)
         XCTAssertEqual(certificates[0].serialNumber, "00AABB")
         XCTAssertEqual(certificates[0].certificateContent, der)
-        XCTAssertTrue(transport.requests[0].url?.absoluteString.contains("filter%5BcertificateType%5D=IOS_DISTRIBUTION") == true
-            || transport.requests[0].url?.absoluteString.contains("filter[certificateType]=IOS_DISTRIBUTION") == true)
+        XCTAssertTrue(
+            transport.requests[0].url?.absoluteString.contains("filter%5BcertificateType%5D=IOS_DISTRIBUTION") == true
+                || transport.requests[0].url?.absoluteString.contains("filter[certificateType]=IOS_DISTRIBUTION") == true)
     }
 
     func testCertificateCreationSendsBase64CSRAndDecodesIssuedCertificate() async throws {
@@ -285,7 +286,8 @@ final class AppStoreConnectAPITests: XCTestCase {
 
     func testProfileReadRequestsCMSPayloadForExactResource() async throws {
         let response = Data(
-            #"{"data":{"id":"profile-99","type":"profiles","attributes":{"name":"Release","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":"MDA="}}}"#.utf8)
+            #"{"data":{"id":"profile-99","type":"profiles","attributes":{"name":"Release","profileType":"IOS_APP_STORE","profileState":"ACTIVE","profileContent":"MDA="}}}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, response)])
         let api = try makeAPI(transport: transport)
         let profile = try await api.profile(resourceID: "profile-99")
@@ -293,8 +295,9 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(profile.profileContent, Data("00".utf8))
         XCTAssertEqual(transport.requests.first?.httpMethod, "GET")
         XCTAssertEqual(transport.requests.first?.url?.path, "/v1/profiles/profile-99")
-        XCTAssertTrue(transport.requests.first?.url?.absoluteString.contains("fields%5Bprofiles%5D=") == true
-            || transport.requests.first?.url?.absoluteString.contains("fields[profiles]=") == true)
+        XCTAssertTrue(
+            transport.requests.first?.url?.absoluteString.contains("fields%5Bprofiles%5D=") == true
+                || transport.requests.first?.url?.absoluteString.contains("fields[profiles]=") == true)
     }
 
     func testProfileProvisionerRequiresExplicitDeviceIDsForDeviceScopedTypes() async throws {
@@ -335,13 +338,15 @@ final class AppStoreConnectAPITests: XCTestCase {
         XCTAssertEqual(profiles[0].profileType, .iOSDevelopment)
         XCTAssertEqual(profiles[0].profileState, "ACTIVE")
         XCTAssertEqual(profiles[0].profileContent, payload)
-        XCTAssertTrue(transport.requests[0].url?.absoluteString.contains("filter%5BprofileType%5D=IOS_APP_DEVELOPMENT") == true
-            || transport.requests[0].url?.absoluteString.contains("filter[profileType]=IOS_APP_DEVELOPMENT") == true)
+        XCTAssertTrue(
+            transport.requests[0].url?.absoluteString.contains("filter%5BprofileType%5D=IOS_APP_DEVELOPMENT") == true
+                || transport.requests[0].url?.absoluteString.contains("filter[profileType]=IOS_APP_DEVELOPMENT") == true)
     }
 
     func testDevelopmentProfileCreationRequiresExplicitDeviceSetAndSendsRelationships() async throws {
         let response = Data(
-            #"{"data":{"id":"profile-2","type":"profiles","attributes":{"name":"QA Development","profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE"}}}"#.utf8)
+            #"{"data":{"id":"profile-2","type":"profiles","attributes":{"name":"QA Development","profileType":"IOS_APP_DEVELOPMENT","profileState":"ACTIVE"}}}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(201, response)])
         let api = try makeAPI(transport: transport)
         let profile = try await api.createProfile(
@@ -400,7 +405,8 @@ final class AppStoreConnectAPITests: XCTestCase {
 
     func testProfileResourceAndPayloadValidationFailClosed() async throws {
         let malformed = Data(
-            #"{"data":[{"id":"profile-1","type":"profiles","attributes":{"name":"Bad","profileType":"UNKNOWN","profileState":"ACTIVE"}}]}"#.utf8)
+            #"{"data":[{"id":"profile-1","type":"profiles","attributes":{"name":"Bad","profileType":"UNKNOWN","profileState":"ACTIVE"}}]}"#
+                .utf8)
         let transport = StubASCTransport(responses: [(200, malformed)])
         let api = try makeAPI(transport: transport)
         do {

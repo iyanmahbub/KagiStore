@@ -90,8 +90,9 @@ final class InstallTargetSelectorTests: XCTestCase {
         let export = plannedChannel(plan, .export)
         XCTAssertEqual(export?.isAvailable, true)
         XCTAssertTrue(export?.note?.contains("verified") == true)
-        guard case .success(let target) = InstallTargetSelector.validate(
-            channel: .export, deviceID: nil, devices: plan.devices, facts: closedBuild)
+        guard
+            case .success(let target) = InstallTargetSelector.validate(
+                channel: .export, deviceID: nil, devices: plan.devices, facts: closedBuild)
         else { return XCTFail("export must validate without a device") }
         XCTAssertNil(target.deviceUDID)
         XCTAssertEqual(target.channel, .export)
@@ -158,8 +159,9 @@ final class InstallTargetSelectorTests: XCTestCase {
             facts: openBuild)
         XCTAssertEqual(plannedChannel(plan, .tunnel)?.isAvailable, true)
 
-        guard case .success(let target) = InstallTargetSelector.validate(
-            channel: .tunnel, deviceID: stored.id, devices: plan.devices, facts: openBuild)
+        guard
+            case .success(let target) = InstallTargetSelector.validate(
+                channel: .tunnel, deviceID: stored.id, devices: plan.devices, facts: openBuild)
         else { return XCTFail("a paired RemotePairing device must validate") }
         XCTAssertEqual(target.deviceUDID, udid)
         XCTAssertEqual(target.deviceName, "Test iPhone")
@@ -184,9 +186,10 @@ final class InstallTargetSelectorTests: XCTestCase {
             devices: [stored], selectedDeviceID: stored.id, legacyIdentifier: nil,
             facts: closedBuild)
         for channel in [InstallRequest.Channel.ota, .export] {
-            guard case .success(let target) = InstallTargetSelector.validate(
-                channel: channel, deviceID: stored.id, devices: plan.devices,
-                facts: closedBuild)
+            guard
+                case .success(let target) = InstallTargetSelector.validate(
+                    channel: channel, deviceID: stored.id, devices: plan.devices,
+                    facts: closedBuild)
             else { return XCTFail("\(channel) must validate without a transport") }
             XCTAssertEqual(target.deviceUDID, udid)
             XCTAssertTrue(target.usesPairingCredential)
@@ -229,7 +232,8 @@ final class InstallTargetSelectorTests: XCTestCase {
     }
 
     func testMigrationIsIdempotentAndCaseInsensitive() {
-        let existing = InstallDeviceTarget.identifierOnly(udid: udid.uppercased())
+        let existing =
+            InstallDeviceTarget.identifierOnly(udid: udid.uppercased())
             .map { [$0] } ?? []
         let result = LegacyDeviceIdentifierMigration.migrate(
             legacyIdentifier: udid, existing: existing)

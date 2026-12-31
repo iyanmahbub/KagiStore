@@ -28,14 +28,16 @@ public enum RemotePairingIPv6PacketValidator {
     public static let headerByteCount = 40
 
     public static func validate(_ packet: Data, maximumTransmissionUnit mtu: Int) throws
-        -> RemotePairingIPv6PacketMetadata {
+        -> RemotePairingIPv6PacketMetadata
+    {
         guard mtu >= 1_280 else { throw PacketError.packetExceedsMTU }
         guard packet.count >= headerByteCount else { throw PacketError.packetTooShort }
         guard packet[packet.startIndex] >> 4 == 6 else {
             throw PacketError.unsupportedIPVersion
         }
 
-        let payloadLength = (Int(packet[packet.startIndex + 4]) << 8)
+        let payloadLength =
+            (Int(packet[packet.startIndex + 4]) << 8)
             | Int(packet[packet.startIndex + 5])
         guard payloadLength != 0 else { throw PacketError.unsupportedJumbogram }
         guard payloadLength == packet.count - headerByteCount else {
@@ -187,7 +189,6 @@ public actor RemotePairingCDTunnelPacketBridge {
         await packetInterface.close()
     }
 }
-
 
 /// Activation boundary for a complete host packet route. Implementations must
 /// configure the host interface from the negotiated CDTunnel parameters and

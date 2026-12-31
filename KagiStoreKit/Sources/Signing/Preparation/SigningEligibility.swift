@@ -153,9 +153,10 @@ enum SigningEligibility {
         (edits ?? PackageEditOptions()).signingTargetIdentifiers(
             mainBundleIdentifier: appInfo.bundleIdentifier,
             nestedBundleIdentifiers: appInfo.extensions.map(\.bundleIdentifier),
-            nestedBundlePaths: Dictionary(appInfo.extensions.compactMap { item in
-                item.relativePath.map { (item.bundleIdentifier, $0) }
-            }, uniquingKeysWith: { first, _ in first }))
+            nestedBundlePaths: Dictionary(
+                appInfo.extensions.compactMap { item in
+                    item.relativePath.map { (item.bundleIdentifier, $0) }
+                }, uniquingKeysWith: { first, _ in first }))
     }
 
     static func validateEditedTargets(

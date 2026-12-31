@@ -68,8 +68,10 @@ struct SearchCategoryGrid: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 42, height: 42)
-                .background(Theme.tintSoft, in: RoundedRectangle(
-                    cornerRadius: Theme.Radius.control, style: .continuous))
+                .background(
+                    Theme.tintSoft,
+                    in: RoundedRectangle(
+                        cornerRadius: Theme.Radius.control, style: .continuous))
 
             VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
                 Text(LocalizedStringKey(tile.title))
@@ -90,8 +92,11 @@ struct SearchCategoryGrid: View {
         }
         .padding(Theme.Spacing.medium)
         .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(
-            cornerRadius: Theme.Radius.compactCard, style: .continuous))
+        .background(
+            Theme.card,
+            in: RoundedRectangle(
+                cornerRadius: Theme.Radius.compactCard, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous)
                 .strokeBorder(Theme.separator.opacity(0.55), lineWidth: 1)

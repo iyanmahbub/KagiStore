@@ -101,11 +101,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let transport = PortalStubTransport(
             resultCode: 0, message: nil,
             payload: [
-                "applicationGroupList": [[
-                    "applicationGroup": "group-resource-1",
-                    "identifier": "group.com.example.shared",
-                    "name": "Shared Container",
-                ]],
+                "applicationGroupList": [
+                    [
+                        "applicationGroup": "group-resource-1",
+                        "identifier": "group.com.example.shared",
+                        "name": "Shared Container",
+                    ]
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let groups = try await client.appGroups(
@@ -121,11 +123,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let transport = PortalStubTransport(
             resultCode: 0, message: nil,
             payload: [
-                "applicationGroupList": [[
-                    "applicationGroup": "group-resource-2",
-                    "identifier": "group.com.example.shared",
-                    "name": "Existing",
-                ]],
+                "applicationGroupList": [
+                    [
+                        "applicationGroup": "group-resource-2",
+                        "identifier": "group.com.example.shared",
+                        "name": "Existing",
+                    ]
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let group = try await client.createAppGroup(
@@ -139,11 +143,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
     func testAppGroupCreationPostsTheAppleApplicationGroupContract() async throws {
         let transport = PortalSequenceStubTransport(responses: [
             ["applicationGroupList": []],
-            ["applicationGroup": [
-                "applicationGroup": "group-resource-3",
-                "identifier": "group.com.example.shared",
-                "name": "Shared",
-            ]],
+            [
+                "applicationGroup": [
+                    "applicationGroup": "group-resource-3",
+                    "identifier": "group.com.example.shared",
+                    "name": "Shared",
+                ]
+            ],
         ])
         let client = AppleDeveloperPortalClient(client: transport)
         let group = try await client.createAppGroup(
@@ -151,13 +157,16 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             session: try Self.session(), anisette: Self.anisette(),
             teamIdentifier: "TEAM123456")
         XCTAssertEqual(group.applicationGroup, "group-resource-3")
-        XCTAssertEqual(transport.requests.map { $0.url?.path ?? "" }, [
-            "/services/QH65B2/ios/listApplicationGroups.action",
-            "/services/QH65B2/ios/addApplicationGroup.action",
-        ])
+        XCTAssertEqual(
+            transport.requests.map { $0.url?.path ?? "" },
+            [
+                "/services/QH65B2/ios/listApplicationGroups.action",
+                "/services/QH65B2/ios/addApplicationGroup.action",
+            ])
         let body = try XCTUnwrap(transport.requests.last?.httpBody)
-        let request = try XCTUnwrap(PropertyListSerialization.propertyList(
-            from: body, options: [], format: nil) as? [String: Any])
+        let request = try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: body, options: [], format: nil) as? [String: Any])
         XCTAssertEqual(request["identifier"] as? String, "group.com.example.shared")
         XCTAssertEqual(request["teamId"] as? String, "TEAM123456")
     }
@@ -168,11 +177,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             identifier: "group.com.example.shared",
             name: "Shared")
         let inventory: [String: Any] = [
-            "applicationGroupList": [[
-                "applicationGroup": "group-resource-4",
-                "identifier": "group.com.example.shared",
-                "name": "Shared",
-            ]],
+            "applicationGroupList": [
+                [
+                    "applicationGroup": "group-resource-4",
+                    "identifier": "group.com.example.shared",
+                    "name": "Shared",
+                ]
+            ]
         ]
         let renameTransport = PortalSequenceStubTransport(responses: [inventory, [:]])
         let renameClient = AppleDeveloperPortalClient(client: renameTransport)
@@ -194,16 +205,24 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
 
     func testAppGroupAssignmentUsesOnlyGroupsRegisteredToTheSelectedTeam() async throws {
         let transport = PortalSequenceStubTransport(responses: [
-            ["appIds": [[
-                "appIdId": "app-resource-1",
-                "identifier": "com.example.app",
-                "name": "Example",
-            ]]],
-            ["applicationGroupList": [[
-                "applicationGroup": "group-resource-1",
-                "identifier": "group.com.example.shared",
-                "name": "Shared",
-            ]]],
+            [
+                "appIds": [
+                    [
+                        "appIdId": "app-resource-1",
+                        "identifier": "com.example.app",
+                        "name": "Example",
+                    ]
+                ]
+            ],
+            [
+                "applicationGroupList": [
+                    [
+                        "applicationGroup": "group-resource-1",
+                        "identifier": "group.com.example.shared",
+                        "name": "Shared",
+                    ]
+                ]
+            ],
             [:],
         ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -219,19 +238,24 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 3)
         XCTAssertTrue(transport.requests.last?.url?.path.contains("assignApplicationGroupToAppId.action") == true)
         let body = try XCTUnwrap(transport.requests.last?.httpBody)
-        let request = try XCTUnwrap(PropertyListSerialization.propertyList(
-            from: body, options: [], format: nil) as? [String: Any])
+        let request = try XCTUnwrap(
+            PropertyListSerialization.propertyList(
+                from: body, options: [], format: nil) as? [String: Any])
         XCTAssertEqual(request["appIdId"] as? String, "app-resource-1")
         XCTAssertEqual(request["applicationGroups"] as? [String], ["group-resource-1"])
     }
 
     func testAppGroupAssignmentRejectsForeignGroupBeforeWrite() async throws {
         let transport = PortalSequenceStubTransport(responses: [
-            ["appIds": [[
-                "appIdId": "app-resource-1",
-                "identifier": "com.example.app",
-                "name": "Example",
-            ]]],
+            [
+                "appIds": [
+                    [
+                        "appIdId": "app-resource-1",
+                        "identifier": "com.example.app",
+                        "name": "Example",
+                    ]
+                ]
+            ],
             ["applicationGroupList": []],
         ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -298,16 +322,18 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
                         "name": "Personal Team without membership array",
                         "type": "Individual",
                     ],
-                ],
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let teams = try await client.teams(
             session: try Self.session(),
             anisette: Self.anisette())
 
-        XCTAssertEqual(teams.map(\.teamIdentifier), [
-            "FREE123456", "PAID123456", "UNKNOWN123", "FREEEMPTY1",
-        ])
+        XCTAssertEqual(
+            teams.map(\.teamIdentifier),
+            [
+                "FREE123456", "PAID123456", "UNKNOWN123", "FREEEMPTY1",
+            ])
         XCTAssertEqual(teams[0].membership, .free)
         XCTAssertEqual(teams[1].membership, .paid)
         XCTAssertEqual(teams[2].membership, .unknown)
@@ -467,11 +493,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "appIds": [[
-                    "identifier": "COM.EXAMPLE.APP",
-                    "appIdId": "existing-app-id",
-                    "name": "Example",
-                ]],
+                "appIds": [
+                    [
+                        "identifier": "COM.EXAMPLE.APP",
+                        "appIdId": "existing-app-id",
+                        "name": "Example",
+                    ]
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let appID = try await client.registerAppID(
@@ -515,13 +543,15 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         let body = try XCTUnwrap(submit.httpBody)
         let payload = try XCTUnwrap(
             PropertyListSerialization.propertyList(from: body, options: [], format: nil) as? [String: Any])
-        XCTAssertTrue((payload["csrContent"] as? String)?.hasPrefix(
-            "-----BEGIN CERTIFICATE REQUEST-----") == true)
+        XCTAssertTrue(
+            (payload["csrContent"] as? String)?.hasPrefix(
+                "-----BEGIN CERTIFICATE REQUEST-----") == true)
         XCTAssertEqual(payload["machineName"] as? String, "KagiStore")
         XCTAssertNotNil(payload["machineId"] as? String)
         XCTAssertEqual(payload["teamId"] as? String, "TEAM123456")
-        XCTAssertTrue(transport.requests[1].url?.absoluteString.contains(
-            "listAllDevelopmentCerts.action") == true)
+        XCTAssertTrue(
+            transport.requests[1].url?.absoluteString.contains(
+                "listAllDevelopmentCerts.action") == true)
     }
 
     func testResolvingPendingCertificateOnlyReadsInventory() async throws {
@@ -564,14 +594,16 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "certificates": [[
-                    "certificateId": "certificate-42",
-                    "serialNumber": "00A1B2",
-                    "name": "KagiStore Development",
-                    "status": "Active",
-                    "certificatePlatform": "iOS",
-                    "expirationDate": expiry,
-                ]],
+                "certificates": [
+                    [
+                        "certificateId": "certificate-42",
+                        "serialNumber": "00A1B2",
+                        "name": "KagiStore Development",
+                        "status": "Active",
+                        "certificatePlatform": "iOS",
+                        "expirationDate": expiry,
+                    ]
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let certificates = try await client.developmentCertificates(
@@ -585,8 +617,9 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
         XCTAssertEqual(certificates[0].status, "Active")
         XCTAssertEqual(certificates[0].platform, "iOS")
         XCTAssertEqual(certificates[0].expirationDate, expiry)
-        XCTAssertTrue(transport.requests.first?.url?.absoluteString.contains(
-            "listAllDevelopmentCerts.action") == true)
+        XCTAssertTrue(
+            transport.requests.first?.url?.absoluteString.contains(
+                "listAllDevelopmentCerts.action") == true)
     }
 
     func testDevelopmentCertificateInventoryRejectsRowsWithoutStableIdentity() async throws {
@@ -634,11 +667,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "appIds": [[
-                    "identifier": "com.example.app",
-                    "appIdId": "app-1",
-                    "name": "Example",
-                ]],
+                "appIds": [
+                    [
+                        "identifier": "com.example.app",
+                        "appIdId": "app-1",
+                        "name": "Example",
+                    ]
+                ],
                 "provisioningProfile": ["encodedProfile": expected],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -650,8 +685,9 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             teamIdentifier: "TEAM123456")
         XCTAssertEqual(profile, expected)
         XCTAssertEqual(transport.requests.count, 2)
-        XCTAssertTrue(transport.requests.last?.url?.absoluteString.contains(
-            "downloadTeamProvisioningProfile.action") == true)
+        XCTAssertTrue(
+            transport.requests.last?.url?.absoluteString.contains(
+                "downloadTeamProvisioningProfile.action") == true)
     }
 
     func testDevelopmentProfileAcceptsBase64StringPayload() async throws {
@@ -660,11 +696,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "appIds": [[
-                    "identifier": "com.example.app",
-                    "appIdId": "app-1",
-                    "name": "Example",
-                ]],
+                "appIds": [
+                    [
+                        "identifier": "com.example.app",
+                        "appIdId": "app-1",
+                        "name": "Example",
+                    ]
+                ],
                 "provisioningProfile": ["encodedProfile": expected.base64EncodedString()],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -683,11 +721,13 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "appIds": [[
-                    "identifier": "com.example.app",
-                    "appIdId": "app-1",
-                    "name": "Example",
-                ]],
+                "appIds": [
+                    [
+                        "identifier": "com.example.app",
+                        "appIdId": "app-1",
+                        "name": "Example",
+                    ]
+                ],
                 "provisioningProfile": ["encodedProfile": "AQID%%%BA=="],
             ])
         let client = AppleDeveloperPortalClient(client: transport)
@@ -822,10 +862,12 @@ final class AppleDeveloperPortalSessionTests: XCTestCase {
             resultCode: 0,
             message: nil,
             payload: [
-                "devices": [[
-                    "deviceNumber": "00112233445566778899AABBCCDDEEFF",
-                    "deviceName": "Already registered",
-                ]],
+                "devices": [
+                    [
+                        "deviceNumber": "00112233445566778899AABBCCDDEEFF",
+                        "deviceName": "Already registered",
+                    ]
+                ]
             ])
         let client = AppleDeveloperPortalClient(client: transport)
         let registered = try await client.registerDevice(
@@ -878,8 +920,9 @@ private final class PortalSequenceStubTransport: HTTPClient, @unchecked Sendable
         queuedBodies = responses.map { payload in
             var body = payload
             body["resultCode"] = 0
-            return (try? PropertyListSerialization.data(
-                fromPropertyList: body, format: .xml, options: 0)) ?? Data()
+            return
+                (try? PropertyListSerialization.data(
+                    fromPropertyList: body, format: .xml, options: 0)) ?? Data()
         }
     }
 

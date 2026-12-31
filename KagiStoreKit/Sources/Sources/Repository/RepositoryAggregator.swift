@@ -154,8 +154,9 @@ public struct RepositoryFeedNormalizer: Sendable {
         var apps: [RepositoryApp] = []
         for item in items {
             guard let dictionary = item as? [String: Any] else { continue }
-            if let app = app(from: dictionary, feedURL: feedURL, sourceName: sourceName,
-                             dialect: dialect)
+            if let app = app(
+                from: dictionary, feedURL: feedURL, sourceName: sourceName,
+                dialect: dialect)
             {
                 apps.append(app)
             }
@@ -202,12 +203,12 @@ public struct RepositoryFeedNormalizer: Sendable {
         guard
             let urlText =
                 (versionObject["downloadURL"] ?? versionObject["downloadUrl"]
-                    ?? versionObject["url"] ?? dictionary["downloadURL"]) as? String,
+                ?? versionObject["url"] ?? dictionary["downloadURL"]) as? String,
             let downloadURL = URL(string: urlText), downloadURL.scheme?.hasPrefix("http") == true
         else { return nil }
         let declaredHash =
             ((versionObject["sha256"] ?? versionObject["sha256Hash"] ?? dictionary["sha256"])
-                as? String)?.lowercased()
+            as? String)?.lowercased()
         let screenshots =
             ((versionObject["screenshotURLs"] ?? dictionary["screenshotURLs"]) as? [String] ?? [])
             .compactMap(URL.init(string:))

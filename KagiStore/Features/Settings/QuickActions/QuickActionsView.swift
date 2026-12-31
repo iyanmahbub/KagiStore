@@ -68,7 +68,9 @@ struct QuickActionsView: View {
 
     var body: some View {
         let state = summary
-        NavigationLink { ImportView().kagiEnvironment() } label: {
+        NavigationLink {
+            ImportView().kagiEnvironment()
+        } label: {
             quickRow(
                 title: "Import a package", symbol: "square.and.arrow.down",
                 subtitle: state.activeImports > 0
@@ -76,7 +78,9 @@ struct QuickActionsView: View {
                     : NSLocalizedString("Choose an IPA or TIPA from Files", comment: ""))
         }
         .accessibilityIdentifier("quick.import")
-        NavigationLink { SigningModeView().kagiEnvironment() } label: {
+        NavigationLink {
+            SigningModeView().kagiEnvironment()
+        } label: {
             quickRow(
                 title: "Signing Mode", symbol: "signature",
                 subtitle: state.hasUsableIdentity
@@ -85,13 +89,17 @@ struct QuickActionsView: View {
                 warning: !state.hasUsableIdentity)
         }
         .accessibilityIdentifier("quick.signing")
-        NavigationLink { OnDeviceView().kagiEnvironment() } label: {
+        NavigationLink {
+            OnDeviceView().kagiEnvironment()
+        } label: {
             quickRow(
                 title: "On-device install", symbol: "iphone",
                 subtitle: NSLocalizedString("OTA handoff and signed export; direct install unavailable", comment: ""))
         }
         .accessibilityIdentifier("quick.on-device")
-        NavigationLink { DownloadsView(showsDoneButton: false).kagiEnvironment() } label: {
+        NavigationLink {
+            DownloadsView(showsDoneButton: false).kagiEnvironment()
+        } label: {
             quickRow(
                 title: "Downloads & activity", symbol: activitySymbol(state.activity),
                 subtitle: activitySubtitle(state.activity),

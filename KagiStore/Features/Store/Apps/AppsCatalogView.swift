@@ -140,9 +140,13 @@ struct AppsCatalogView: View {
                     if !editorial.recent.isEmpty {
                         SectionHeader(title: "Recently Updated", actionTitle: "See All") { selectedShelf = .charts }
                         ForEach(editorial.recent.prefix(3), id: \.app.bundleIdentifier) { entry in
-                            Button { present(entry.app) } label: { StoreAppRow(entry: entry) }
-                                .buttonStyle(.plain)
-                                .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
+                            Button {
+                                present(entry.app)
+                            } label: {
+                                StoreAppRow(entry: entry)
+                            }
+                            .buttonStyle(.plain)
+                            .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
                         }
                     }
                 }
@@ -157,10 +161,14 @@ struct AppsCatalogView: View {
                 } else if !results.isEmpty {
                     SectionHeader(title: isBrowsing ? "All Apps" : (selectedCategory?.displayName ?? "Search Results"))
                     ForEach(results, id: \.app.bundleIdentifier) { entry in
-                        Button { present(entry.app) } label: { StoreAppRow(entry: entry) }
-                            .buttonStyle(.plain)
-                            .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
-                            .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
+                        Button {
+                            present(entry.app)
+                        } label: {
+                            StoreAppRow(entry: entry)
+                        }
+                        .buttonStyle(.plain)
+                        .storeAppActions(for: entry.app, sourceURL: entry.sources.first) { present(entry.app) }
+                        .accessibilityLabel("\(entry.app.name), \(entry.app.developerName ?? "App")")
                     }
                 }
             }
@@ -170,12 +178,14 @@ struct AppsCatalogView: View {
         .scrollDismissesKeyboard(.immediately)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(
-            top: Theme.Spacing.xSmall,
-            leading: Theme.Layout.horizontalScreenInset,
-            bottom: Theme.Spacing.xSmall,
-            trailing: Theme.Layout.horizontalScreenInset
-        ))
+        .listRowInsets(
+            EdgeInsets(
+                top: Theme.Spacing.xSmall,
+                leading: Theme.Layout.horizontalScreenInset,
+                bottom: Theme.Spacing.xSmall,
+                trailing: Theme.Layout.horizontalScreenInset
+            )
+        )
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)

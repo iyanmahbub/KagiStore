@@ -372,7 +372,8 @@ final class PairingStore: ObservableObject {
         }
         deviceChanges = changes
         let lost = changes.devicesWithoutCredentials.compactMap { registry.device(id: $0)?.name }
-        deviceNotice = lost.isEmpty
+        deviceNotice =
+            lost.isEmpty
             ? nil
             : "No pairing credential is held for \(lost.joined(separator: ", ")). Import a record to use the device again."
     }

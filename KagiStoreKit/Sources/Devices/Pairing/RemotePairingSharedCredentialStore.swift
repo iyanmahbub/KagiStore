@@ -28,9 +28,11 @@ public final class RemotePairingSharedCredentialStore: Sendable {
         if let vault {
             self.vault = vault
         } else {
-            guard let group = Bundle.main.object(
-                forInfoDictionaryKey: Self.accessGroupInfoKey
-            ) as? String, !group.isEmpty else {
+            guard
+                let group = Bundle.main.object(
+                    forInfoDictionaryKey: Self.accessGroupInfoKey
+                ) as? String, !group.isEmpty
+            else {
                 throw StoreError.sharedAccessGroupUnavailable
             }
             self.vault = KeychainVault(service: Self.service, accessGroup: group)

@@ -268,10 +268,11 @@ final class DownloadStore: ObservableObject {
     }
 
     static func makeBatchSummaries(items: [Item], order: [UUID]) -> [SigningBatchSummary] {
-        let grouped = Dictionary(grouping: items.compactMap { item -> (UUID, Item)? in
-            guard let batchID = item.signingBatchID else { return nil }
-            return (batchID, item)
-        }, by: { $0.0 })
+        let grouped = Dictionary(
+            grouping: items.compactMap { item -> (UUID, Item)? in
+                guard let batchID = item.signingBatchID else { return nil }
+                return (batchID, item)
+            }, by: { $0.0 })
         return order.reversed().compactMap { batchID in
             guard let attempts = grouped[batchID]?.map(\.1), !attempts.isEmpty else { return nil }
             let byLogicalItem = Dictionary(grouping: attempts) {
@@ -335,7 +336,8 @@ final class DownloadStore: ObservableObject {
             signingHistory = try await signingHistoryStore.load()
             signingHistoryNotice = await signingHistoryStore.statusMessage()
         } catch {
-            signingHistoryNotice = await signingHistoryStore.statusMessage()
+            signingHistoryNotice =
+                await signingHistoryStore.statusMessage()
                 ?? "Signing history could not be loaded safely."
         }
         isSigningHistoryLoaded = true
@@ -453,8 +455,9 @@ final class DownloadStore: ObservableObject {
             deviceUDID: deviceUDID,
             route: InstallRequest.Channel.tunnel.rawValue,
             state: .awaitingDeviceEvidence)
-        guard recoveredOperation.recordDeviceReport(
-            bundleIdentifier: bundleIdentifier, version: version)
+        guard
+            recoveredOperation.recordDeviceReport(
+                bundleIdentifier: bundleIdentifier, version: version)
         else { return false }
 
         do {
@@ -482,19 +485,19 @@ final class DownloadStore: ObservableObject {
         }
     }
 
-
     /// Rebuilds visible rows for queue entries accepted by safe startup recovery.
     func restorePersistentDownloads() async {
         for (request, state) in await manager.snapshot() where !items.contains(where: { $0.id == request.id }) {
             let title = request.displayTitle ?? request.suggestedName
-            items.append(Item(
-                id: request.id, title: title, state: state, installProgress: nil,
-                isInstall: false, speed: nil, eta: nil,
-                libraryOrigin: request.libraryOrigin,
-                librarySourceProvenance: request.sourceProvenance,
-                expectedBundleIdentifier: request.expectedBundleIdentifier,
-                expectedVersion: request.expectedVersion,
-                releaseChannel: request.releaseChannel))
+            items.append(
+                Item(
+                    id: request.id, title: title, state: state, installProgress: nil,
+                    isInstall: false, speed: nil, eta: nil,
+                    libraryOrigin: request.libraryOrigin,
+                    librarySourceProvenance: request.sourceProvenance,
+                    expectedBundleIdentifier: request.expectedBundleIdentifier,
+                    expectedVersion: request.expectedVersion,
+                    releaseChannel: request.releaseChannel))
             await observe(id: request.id, title: title)
         }
     }
@@ -630,7 +633,8 @@ final class DownloadStore: ObservableObject {
             guard planErrors.isEmpty,
                 packageConfigurations.map(\.sourceURL) == urls
             else {
-                signingBatchNotice = planErrors.isEmpty
+                signingBatchNotice =
+                    planErrors.isEmpty
                     ? "The batch package review no longer matches the selected files. "
                         + "Review it again before signing."
                     : planErrors.joined(separator: "\n")
@@ -741,10 +745,11 @@ final class DownloadStore: ObservableObject {
                     try InstallPipeline.artifactSHA256(at: sourceURL)
                 }.value
                 try Task.checkCancellation()
-                let digestChecksPassed = package?.matchesStagedSource(
-                    sourceDigestBefore: sourceDigest,
-                    sourceDigestAfter: sourceDigestAfterStaging,
-                    stagedDigest: stagedDigest)
+                let digestChecksPassed =
+                    package?.matchesStagedSource(
+                        sourceDigestBefore: sourceDigest,
+                        sourceDigestAfter: sourceDigestAfterStaging,
+                        stagedDigest: stagedDigest)
                     ?? (sourceDigestAfterStaging.caseInsensitiveCompare(sourceDigest) == .orderedSame
                         && stagedDigest.caseInsensitiveCompare(sourceDigest) == .orderedSame)
                 guard stagedValues.isRegularFile == true,
@@ -858,12 +863,13 @@ final class DownloadStore: ObservableObject {
 
     private static func copyDirectoryCancellably(from source: URL, to destination: URL) async throws {
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
-        guard let enumerator = FileManager.default.enumerator(
-            at: source,
-            includingPropertiesForKeys: [
-                .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
-            ],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: source,
+                includingPropertiesForKeys: [
+                    .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey,
+                ],
+                options: [])
         else {
             throw StoreError.preconditionFailed("The injection directory could not be enumerated safely.")
         }
@@ -1161,7 +1167,8 @@ final class DownloadStore: ObservableObject {
     func expectedPackageIdentity(for id: UUID) -> (bundleIdentifier: String, version: String)? {
         guard let item = items.first(where: { $0.id == id }),
             let bundleIdentifier = item.expectedBundleIdentifier,
-            let version = item.expectedVersion else { return nil }
+            let version = item.expectedVersion
+        else { return nil }
         return (bundleIdentifier, version)
     }
 
@@ -1491,7 +1498,8 @@ final class DownloadStore: ObservableObject {
         case .some(.otaHandoffOpened(_, _)):
             return "The iOS OTA handoff was opened. KagiStore cannot confirm that the device installed the app."
         case .some(.otaFallbackExported(_, _, let reason)):
-            return "The OTA handoff could not be completed (\(reason)). A verified signed IPA was exported to Files > On My iPhone > KagiStore > Exports instead; it has not been installed."
+            return
+                "The OTA handoff could not be completed (\(reason)). A verified signed IPA was exported to Files > On My iPhone > KagiStore > Exports instead; it has not been installed."
         case .some(.deviceInstalled(let deviceUDID, _)):
             return "InstallationProxy confirmed installation on the paired device (\(deviceUDID))."
         case .none:
@@ -1501,7 +1509,8 @@ final class DownloadStore: ObservableObject {
             case .ota:
                 return "The signed output is available, but iOS did not return an OTA handoff receipt. Installation is not confirmed."
             case .tunnel:
-                return "A prior device-delivery record has no device-authoritative installation receipt. Verify the app on the device; this build cannot confirm installation."
+                return
+                    "A prior device-delivery record has no device-authoritative installation receipt. Verify the app on the device; this build cannot confirm installation."
             }
         }
     }
@@ -1516,9 +1525,11 @@ final class DownloadStore: ObservableObject {
         let outcome: SigningHistoryRecord.Outcome =
             result != nil ? .succeeded : (cancelled ? .cancelled : .failed)
         let effectiveFailure = cancelled ? nil : failureReason
-        let historyFailure = effectiveFailure
+        let historyFailure =
+            effectiveFailure
             ?? (diagnostic?.retryDisposition == .verifyBeforeRetry ? diagnostic?.summary : nil)
-        let recoverySuggestion = diagnostic?.recovery
+        let recoverySuggestion =
+            diagnostic?.recovery
             ?? (effectiveFailure == nil
                 ? nil
                 : "Review the diagnostic, confirm the package and signing profile, then retry this item if appropriate.")
@@ -1543,7 +1554,8 @@ final class DownloadStore: ObservableObject {
         }
         let failedBackend = signingFailure?.attemptedBackends.last
         let sourceProvenance = items.first(where: { $0.id == id })?.librarySourceProvenance
-        let backendNote = result?.warnings.isEmpty == false
+        let backendNote =
+            result?.warnings.isEmpty == false
             ? result?.warnings.joined(separator: " · ")
             : signingFailure.map { failure in
                 "Attempted: "
@@ -1581,7 +1593,7 @@ final class DownloadStore: ObservableObject {
         }
         let stagedArtifactRecovery: SigningHistoryRecord.StagedArtifactRecoveryStatus? =
             failureText.localizedCaseInsensitiveContains("recoverable staged artifact remains")
-                ? .retainedForRecovery : nil
+            ? .retainedForRecovery : nil
         let record = SigningHistoryRecord(
             id: id,
             packageName: request?.displayName ?? title,

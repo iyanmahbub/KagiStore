@@ -72,18 +72,21 @@ final class AnisetteGeneratorTests: XCTestCase {
         let second = try XCTUnwrap(URL(string: "https://two.example.test"))
         XCTAssertTrue(AnisetteServerCatalog.canReuseIdentity(from: first, to: first))
         XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(from: first, to: second))
-        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
-            from: first, to: second,
-            sourceCompatibilityGroup: "mac-adi",
-            targetCompatibilityGroup: nil))
-        XCTAssertTrue(AnisetteServerCatalog.canReuseIdentity(
-            from: first, to: second,
-            sourceCompatibilityGroup: "mac-adi",
-            targetCompatibilityGroup: " MAC-ADI "))
-        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(
-            from: first, to: second,
-            sourceCompatibilityGroup: "mac-adi",
-            targetCompatibilityGroup: "windows-adi"))
+        XCTAssertFalse(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: nil))
+        XCTAssertTrue(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: " MAC-ADI "))
+        XCTAssertFalse(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: "windows-adi"))
     }
 
     func testSnapshotCacheRequiresMatchingProvisioningStateAndExpires() async throws {

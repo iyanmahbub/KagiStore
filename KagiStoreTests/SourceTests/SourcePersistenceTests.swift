@@ -35,8 +35,8 @@ final class SourcePersistenceTests: XCTestCase {
 
     func testLegacySourceRecordDefaultsToFeedManagedName() throws {
         let legacy = """
-        {"feedURL":"https://feeds.example/test.json","displayName":"feeds.example"}
-        """
+            {"feedURL":"https://feeds.example/test.json","displayName":"feeds.example"}
+            """
         let record = try JSONDecoder().decode(SourceRecord.self, from: Data(legacy.utf8))
         XCTAssertEqual(record.displayName, "feeds.example")
         XCTAssertFalse(record.hasCustomDisplayName)
@@ -182,7 +182,8 @@ private actor ValidSourceHTTPClient: HTTPClient {
             httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": "application/json"]
         )!
-        let body = Data("""
+        let body = Data(
+            """
             {"name":"Feed","apps":[{"name":"Tool","bundleIdentifier":"org.example.tool","version":"1.0","downloadURL":"https://downloads.example/tool.ipa"}]}
             """.utf8)
         return (body, response)

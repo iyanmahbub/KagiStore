@@ -143,7 +143,6 @@ public struct SourceCatalog: Sendable {
         let path: String
     }
 
-
     public init(sources: [AppSource]) {
         self.init(sources: sources, referenceDate: Date())
     }
@@ -287,11 +286,13 @@ public struct SourceCatalog: Sendable {
                     for (linkIndex, link) in version.links.enumerated() {
                         let fallback = Self.packageFallbackKey(link)
                         let normalizedChecksum = link.checksum?.lowercased()
-                        let checksum = normalizedChecksum?.isEmpty == false
+                        let checksum =
+                            normalizedChecksum?.isEmpty == false
                             ? normalizedChecksum : nil
                         let isDuplicate: Bool
                         if let checksum {
-                            isDuplicate = seenChecksums.contains(PackageChecksumKey(platform: link.platform, checksum: checksum))
+                            isDuplicate =
+                                seenChecksums.contains(PackageChecksumKey(platform: link.platform, checksum: checksum))
                                 || seenFallbacksWithoutChecksum.contains(fallback)
                         } else {
                             isDuplicate = seenFallbacks.contains(fallback)
@@ -303,9 +304,10 @@ public struct SourceCatalog: Sendable {
                             seenFallbacksWithoutChecksum.insert(fallback)
                         }
                         seenFallbacks.insert(fallback)
-                        publicationsByKey[key, default: []].append(Publication(
-                            source: source, app: app, version: version, link: link,
-                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"))
+                        publicationsByKey[key, default: []].append(
+                            Publication(
+                                source: source, app: app, version: version, link: link,
+                                recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"))
                     }
                 }
             }
@@ -351,8 +353,7 @@ public struct SourceCatalog: Sendable {
         let normalizedPrefix = needle.folding(options: [.caseInsensitive], locale: searchLocale)
         var results: [String] = []
         for document in searchSuggestionDocuments
-            where document.normalizedValue.hasPrefix(normalizedPrefix)
-        {
+        where document.normalizedValue.hasPrefix(normalizedPrefix) {
             let identity = document.value.lowercased()
             guard document.normalizedValue != normalizedPrefix, !identities.contains(identity) else {
                 continue
@@ -468,8 +469,9 @@ public struct SourceCatalog: Sendable {
     /// Every distinct download publication for one exact source version.
     /// Source order and then feed link order are stable and deterministic.
     public func publications(bundleIdentifier: String, versionString: String) -> [Publication] {
-        publicationIndex[PublicationLookupKey(
-            bundleIdentifier: bundleIdentifier, versionString: versionString)] ?? []
+        publicationIndex[
+            PublicationLookupKey(
+                bundleIdentifier: bundleIdentifier, versionString: versionString)] ?? []
     }
 
     /// Publications for one selected release track. This prevents a stable

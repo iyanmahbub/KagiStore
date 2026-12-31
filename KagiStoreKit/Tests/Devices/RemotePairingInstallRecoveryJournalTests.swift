@@ -175,26 +175,30 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
         let terminalName = UUID().uuidString + ".ipa"
         let abandonedName = UUID().uuidString + ".ipa"
 
-        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
-            operationID: UUID(), deviceUDID: "active-device",
-            stagedFileName: installingName,
-            artifactSHA256: String(repeating: "a", count: 64),
-            state: "installing"))
-        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
-            operationID: UUID(), deviceUDID: "interrupted-device",
-            stagedFileName: interruptedName,
-            artifactSHA256: String(repeating: "b", count: 64),
-            state: "interrupted"))
-        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
-            operationID: UUID(), deviceUDID: "finished-device",
-            stagedFileName: terminalName,
-            artifactSHA256: String(repeating: "c", count: 64),
-            state: "installed"))
-        try journal.save(RemotePairingInstallRecoveryJournal.Entry(
-            operationID: UUID(), deviceUDID: "abandoned-device",
-            stagedFileName: abandonedName,
-            artifactSHA256: String(repeating: "d", count: 64),
-            state: "abandoned"))
+        try journal.save(
+            RemotePairingInstallRecoveryJournal.Entry(
+                operationID: UUID(), deviceUDID: "active-device",
+                stagedFileName: installingName,
+                artifactSHA256: String(repeating: "a", count: 64),
+                state: "installing"))
+        try journal.save(
+            RemotePairingInstallRecoveryJournal.Entry(
+                operationID: UUID(), deviceUDID: "interrupted-device",
+                stagedFileName: interruptedName,
+                artifactSHA256: String(repeating: "b", count: 64),
+                state: "interrupted"))
+        try journal.save(
+            RemotePairingInstallRecoveryJournal.Entry(
+                operationID: UUID(), deviceUDID: "finished-device",
+                stagedFileName: terminalName,
+                artifactSHA256: String(repeating: "c", count: 64),
+                state: "installed"))
+        try journal.save(
+            RemotePairingInstallRecoveryJournal.Entry(
+                operationID: UUID(), deviceUDID: "abandoned-device",
+                stagedFileName: abandonedName,
+                artifactSHA256: String(repeating: "d", count: 64),
+                state: "abandoned"))
 
         let protected = try journal.protectedStagedFileNames()
         XCTAssertEqual(protected, Set([installingName, interruptedName]))
@@ -219,12 +223,15 @@ final class RemotePairingInstallRecoveryJournalTests: XCTestCase {
     }
 
     func testRemoteStagingPathValidatorAllowsOnlyKagiStoreUUIDFiles() {
-        XCTAssertTrue(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
-            "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"))
-        XCTAssertFalse(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
-            "/PublicStaging/OtherApp.ipa"))
-        XCTAssertFalse(RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
-            "/PublicStaging/KagiStore-../../other.ipa"))
+        XCTAssertTrue(
+            RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+                "/PublicStaging/KagiStore-\(UUID().uuidString).ipa"))
+        XCTAssertFalse(
+            RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+                "/PublicStaging/OtherApp.ipa"))
+        XCTAssertFalse(
+            RemotePairingInstallRecoveryJournal.isSafeRemoteStagingPath(
+                "/PublicStaging/KagiStore-../../other.ipa"))
     }
 
     func testJournalRejectsOutOfRangeProgressAndUnknownState() throws {

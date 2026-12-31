@@ -167,9 +167,10 @@ public enum BatchCloner {
     /// The `Payload/*.app` directory of an extracted package.
     static func appBundleDirectory(in extracted: URL) throws -> URL? {
         let payload = extracted.appendingPathComponent("Payload", isDirectory: true)
-        guard let children = try? FileManager.default.contentsOfDirectory(
-            at: payload, includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles])
+        guard
+            let children = try? FileManager.default.contentsOfDirectory(
+                at: payload, includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles])
         else { return nil }
         return children.first { $0.pathExtension.lowercased() == "app" }
     }

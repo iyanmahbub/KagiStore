@@ -59,7 +59,8 @@ struct CoreSigningExecutor: Sendable {
                 journal.complete(.inspect, detail: appInfo.bundleIdentifier)
                 journal.begin(.validateIdentity)
                 guard request.identity.isValid() else {
-                    throw StoreError.signingFailed("The signing certificate is outside its validity period or has incomplete validity dates.")
+                    throw StoreError.signingFailed(
+                        "The signing certificate is outside its validity period or has incomplete validity dates.")
                 }
                 guard request.profile.isValid() else {
                     throw StoreError.profileExpired
@@ -88,7 +89,8 @@ struct CoreSigningExecutor: Sendable {
                 journal.updateArtifact(
                     workspace, role: "Core temporary workspace", state: .created)
                 let digestAfterExtraction = try ArtifactDigest.sha256(
-                    at: request.inputURL).lowercased()
+                    at: request.inputURL
+                ).lowercased()
                 guard digestAfterExtraction == plan.inputSHA256 else {
                     throw StoreError.signingFailed(
                         "The input package changed while Core was staging its archive.")
@@ -126,7 +128,8 @@ struct CoreSigningExecutor: Sendable {
                         } else {
                             let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
                             let omittedCount = max(0, review.dependencyWarnings.count - 20)
-                            warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
+                            warningDetail =
+                                "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
                                 + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
                         }
                         request.report(.injecting, 0.25, detail: warningDetail)
@@ -263,9 +266,11 @@ struct CoreSigningExecutor: Sendable {
                             detail: error.localizedDescription)
                         Self.log.error(
                             "signing",
-                            "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription); \(journal.summary)")
+                            "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription); \(journal.summary)"
+                        )
                         throw StoreError.signingFailed(
-                            "Core signing failed (\(operationError.localizedDescription)); workspace cleanup also failed (\(error.localizedDescription)). Recoverable workspace remains at \(workspace.path). Journal: \(journal.summary)")
+                            "Core signing failed (\(operationError.localizedDescription)); workspace cleanup also failed (\(error.localizedDescription)). Recoverable workspace remains at \(workspace.path). Journal: \(journal.summary)"
+                        )
                     }
                 } else {
                     journal.updateArtifact(

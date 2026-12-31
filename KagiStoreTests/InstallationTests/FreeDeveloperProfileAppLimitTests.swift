@@ -46,7 +46,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testMarkerMatchIgnoresCase() {
-        let message = "THIS DEVICE HAS REACHED THE MAXIMUM NUMBER OF INSTALLED APPS "
+        let message =
+            "THIS DEVICE HAS REACHED THE MAXIMUM NUMBER OF INSTALLED APPS "
             + "USING A FREE DEVELOPER PROFILE: {(\"\(teamA).com.example.only\")}"
         XCTAssertEqual(
             FreeDeveloperProfileAppLimit.parse(from: message)?.occupiedBundleIdentifiers,
@@ -65,7 +66,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testLimitWithoutANamedSetIsStillRecognised() {
-        let message = "Install failed: this device has reached the maximum number of "
+        let message =
+            "Install failed: this device has reached the maximum number of "
             + "installed apps using a free developer profile."
         let limit = FreeDeveloperProfileAppLimit.parse(from: message)
         XCTAssertNotNil(limit)
@@ -75,7 +77,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testAnEmptySetNamesNoApps() {
-        let message = "maximum number of installed apps using a free developer "
+        let message =
+            "maximum number of installed apps using a free developer "
             + "profile: {()}"
         let limit = FreeDeveloperProfileAppLimit.parse(from: message)
         XCTAssertEqual(limit?.occupiedBundleIdentifiers, [])
@@ -122,7 +125,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testDuplicateAppsAreReportedOnceInDeviceOrder() {
-        let message = "maximum number of installed apps using a free developer "
+        let message =
+            "maximum number of installed apps using a free developer "
             + "profile: {(\"\(teamA).com.example.app\", \"\(teamB).com.example.app\", "
             + "\"\(teamA).com.example.app\")}"
         let limit = FreeDeveloperProfileAppLimit.parse(from: message)
@@ -131,7 +135,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testQuotesWhitespaceAndNewlinesAreTrimmed() {
-        let message = "maximum number of installed apps using a free developer "
+        let message =
+            "maximum number of installed apps using a free developer "
             + "profile: {( \n  \"\(teamA).com.example.one\",\n\t\"\(teamB).com.example.two\"\n )}"
         let limit = FreeDeveloperProfileAppLimit.parse(from: message)
         XCTAssertEqual(
@@ -140,7 +145,8 @@ final class FreeDeveloperProfileAppLimitTests: XCTestCase {
     }
 
     func testSuffixAfterTheClosingDelimiterIsIgnored() {
-        let message = "maximum number of installed apps using a free developer "
+        let message =
+            "maximum number of installed apps using a free developer "
             + "profile: {(\"\(teamA).com.example.app\")}\nUnderlying error: (null)"
         XCTAssertEqual(
             FreeDeveloperProfileAppLimit.parse(from: message)?.occupiedBundleIdentifiers,

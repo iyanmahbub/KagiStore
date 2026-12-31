@@ -74,10 +74,12 @@ public struct SignerSelector: Sendable {
             throw StoreError.noCompatibleSigner(
                 "\(requested.displayName) does not satisfy \(Self.describe(required))")
         }
-        guard let selected = Self.preferenceOrder.first(where: {
-            SigningCompatibility.supports(
-                $0, required: required, allowFallback: configuration.allowFallback)
-        }) else {
+        guard
+            let selected = Self.preferenceOrder.first(where: {
+                SigningCompatibility.supports(
+                    $0, required: required, allowFallback: configuration.allowFallback)
+            })
+        else {
             throw StoreError.noCompatibleSigner(Self.describe(required))
         }
         return [selected]

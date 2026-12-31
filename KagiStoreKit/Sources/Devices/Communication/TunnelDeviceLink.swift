@@ -123,12 +123,14 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         } catch {
             let mapped = Self.mapOperationError(error)
             if mapped == .stalePairing {
-                setFailure("authenticated route lost", diagnostic: DeviceLinkDiagnostics(
-                    stage: .recovery,
-                    summary: "The authenticated packet route is no longer active.",
-                    recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
-                    occurredAt: Date()
-                ))
+                setFailure(
+                    "authenticated route lost",
+                    diagnostic: DeviceLinkDiagnostics(
+                        stage: .recovery,
+                        summary: "The authenticated packet route is no longer active.",
+                        recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
+                        occurredAt: Date()
+                    ))
             }
             throw mapped
         }
@@ -141,12 +143,14 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             } catch {
                 let reason = Self.mapListingError(error)
                 if reason == .staleSession {
-                    setFailure("authenticated route lost", diagnostic: DeviceLinkDiagnostics(
-                        stage: .recovery,
-                        summary: "The authenticated packet route is no longer active.",
-                        recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
-                        occurredAt: Date()
-                    ))
+                    setFailure(
+                        "authenticated route lost",
+                        diagnostic: DeviceLinkDiagnostics(
+                            stage: .recovery,
+                            summary: "The authenticated packet route is no longer active.",
+                            recovery: "Reconnect and repeat the peer trust and Pair-Verify flow.",
+                            occurredAt: Date()
+                        ))
                 }
                 return .unavailable(reason, deviceUDID: session.deviceUDID, at: Date())
             }
@@ -224,7 +228,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     private static func mapOperationError(_ error: Error) -> DeviceLinkError {
         if error is CancellationError { return .cancelled }
         if let lifecycle = error as? RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError,
-            lifecycle == .packetRouteNotActive {
+            lifecycle == .packetRouteNotActive
+        {
             return .stalePairing
         }
         return .deviceRejected(error.localizedDescription)
@@ -233,7 +238,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     private static func mapListingError(_ error: Error) -> DeviceListingUnavailability {
         if error is CancellationError { return .cancelled }
         if let lifecycle = error as? RemotePairingAuthenticatedCDTunnelLifecycle.LifecycleError,
-            lifecycle == .packetRouteNotActive {
+            lifecycle == .packetRouteNotActive
+        {
             return .staleSession
         }
         return .deviceRejected
@@ -242,11 +248,11 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) throws {
         lock.lock()
         let authenticated = storedState.isReady && activeSession != nil
-        let supported = activeSession != nil && (
-            capability == .installPackage
+        let supported =
+            activeSession != nil
+            && (capability == .installPackage
                 || capability == .listInstalledApps
-                || capability == .removeApplication
-        )
+                || capability == .removeApplication)
         lock.unlock()
         guard authenticated else { throw DeviceLinkError.unauthenticated }
         guard supported else { throw DeviceLinkError.unsupportedCapability(name) }
