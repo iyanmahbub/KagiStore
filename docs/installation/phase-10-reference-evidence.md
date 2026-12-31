@@ -51,14 +51,15 @@ Date: 2026-12-31
 - Added source-level regression guards for wrapping and the spoken summary.
 
 ### Settings storage cleanup confirmation
-- All four storage cleanup actions now require an explicit destructive confirmation before any file removal begins.
-- Each confirmation explains the scope: exports, source cache, completed downloads, or only unreferenced packages. Active downloads and Library-referenced package files are explicitly protected by the copy.
+- All four storage cleanup actions now require an explicit destructive confirmation before mutation.
+- Each confirmation explains the scope: exports, source cache, finished download history, or only unreferenced packages.
+- The finished-download action clears terminal queue/history records through DownloadStore; it does not delete completed package files, and it preserves active transfers. The UI label and confirmation text state that accurately.
 - Cancellation leaves storage untouched; confirmed actions retain the existing cleanup implementation and refresh the displayed storage totals afterwards.
 - Added source-level regression guards for all four confirmation paths.
 
 ### Finished-download cleanup safety
 - Corrected the confirmed cleanup path: the Downloads workspace also contains destinations reserved by active transfers, so deleting that directory wholesale could interrupt active work.
-- Settings now delegates finished-download cleanup to `DownloadStore.clearFinished()`, which removes terminal queue rows/files while preserving active transfers. The confirmation copy and completion notice make that boundary explicit.
+- Settings now delegates finished-download cleanup to `DownloadStore.clearFinished()`, which removes terminal queue/history rows and their partial files while preserving active transfers and completed package files. The confirmation copy and completion notice make that boundary explicit.
 - Added a regression guard ensuring the Settings action calls the queue-owned cleanup API and does not recursively clear the Downloads directory.
 
 ### Search action touch targets
