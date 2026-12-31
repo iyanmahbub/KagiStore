@@ -315,7 +315,7 @@ class CodecAndSourceContractTests(unittest.TestCase):
             "testAnExpiredCodeCannotBeAccepted",
             "testTheHappyPath",
             "testEventsAfterTheEndAreIgnoredUntilCancel",
-            "testTheLoopbackBridgeIsTheFallbackNotTheFirstChoice",
+            "testLocalLoopbackResponderIsNeverOfferedAsDeviceTransport",
             "testTheWireGuardShapedFileDoesNotPretendToBeATunnel",
         ):
             if name == "testTheHappyPath":
