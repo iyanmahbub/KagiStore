@@ -319,7 +319,7 @@ struct RootTabView: View {
             Button {
                 environment.profileRequest = ProfileSheetRequest(target: .tools, tool: .jit)
             } label: {
-                Label("Enable JIT", systemImage: "bolt.horizontal.circle")
+                Label("Review JIT readiness", systemImage: "bolt.horizontal.circle")
             }
         } label: {
             Image(systemName: "plus")
