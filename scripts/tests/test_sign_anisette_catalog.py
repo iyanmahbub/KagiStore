@@ -26,7 +26,7 @@ class SignAnisetteCatalogTests(unittest.TestCase):
         Ed25519PublicKey.from_public_bytes(private.public_key().public_bytes_raw()).verify(
             signature, signer.canonical_payload_bytes(body))
         self.assertEqual(body["generated_at_utc"], "2026-12-30T12:00:00Z")
-        self.assertEqual(body["expires_at_utc"], "2027-01-02T00:00:00Z")
+        self.assertEqual(body["expires_at_utc"], "2027-01-01T00:00:00Z")
 
     def test_rejects_missing_owner_pinned_public_key(self):
         other = Ed25519PrivateKey.generate()
