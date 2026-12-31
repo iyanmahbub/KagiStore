@@ -104,7 +104,7 @@ jobs:
           python3 scripts/audit_pages.py --write
           python3 scripts/capability_catalogue.py
           python3 scripts/generate_feed.py
-          if git diff --quiet; then
+          if git diff --quiet && git ls-files --error-unmatch docs/engineering/page-audit.md >/dev/null 2>&1; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "Deterministic branding, website and feed outputs are already current."
           else
