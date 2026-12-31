@@ -1,5 +1,5 @@
 //
-//  CoreHybridExecutionTests.swift
+//  CorePipelineExecutionTests.swift
 //  KagiStoreKitTests
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
@@ -34,16 +34,16 @@ final class CoreHybridExecutionTests: XCTestCase {
         func count() -> Int { value }
     }
 
-    func testNativeIsPreferredAndRuntimeFailureNeverStartsStandard() async {
+    func testCoreRuntimeFailureNeverStartsStandard() async {
         let nativeCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
         do {
-            _ = try await CoreSigner.runHybrid(
+            _ = try await CoreSigner.runCorePipeline(
                 required: .baseline,
-                nativeCapabilities: .baseline,
+                coreCapabilities: .baseline,
                 standardCapabilities: .baseline,
                 allowStandardFallback: true,
-                nativeOperation: {
+                coreOperation: {
                     await nativeCalls.increment()
                     throw StoreError.signingFailed("native authorization failed")
                 },
@@ -51,10 +51,10 @@ final class CoreHybridExecutionTests: XCTestCase {
                     await standardCalls.increment()
                     return hybridContractResult
                 })
-            XCTFail("Native runtime failure must be terminal")
+            XCTFail("Core runtime failure must be terminal")
         } catch let failure as SigningRunFailure {
             XCTAssertEqual(failure.attemptedBackends, [.core])
-            XCTAssertEqual(failure.executedBackend, .native)
+            XCTAssertEqual(failure.executedBackend, .core)
             XCTAssertEqual(failure.failures.count, 1)
             XCTAssertTrue(failure.failures[0].contains("native authorization failed"))
         } catch {
@@ -143,7 +143,7 @@ final class CoreHybridExecutionTests: XCTestCase {
         } catch let failure as SigningRunFailure {
             XCTAssertNil(failure.executedBackend)
             XCTAssertEqual(failure.failures.count, 2)
-            XCTAssertTrue(failure.failures[0].contains("Native capability negotiation"))
+            XCTAssertTrue(failure.failures[0].contains("Core capability negotiation"))
             XCTAssertTrue(failure.failures[1].contains("Standard capability negotiation"))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -170,7 +170,7 @@ final class CoreHybridExecutionTests: XCTestCase {
             XCTAssertEqual(failure.attemptedBackends, [.core, .standard])
             XCTAssertEqual(failure.executedBackend, .standard)
             XCTAssertEqual(failure.failures.count, 2)
-            XCTAssertTrue(failure.failures[0].contains("Native capability negotiation"))
+            XCTAssertTrue(failure.failures[0].contains("Core capability negotiation"))
             XCTAssertTrue(failure.failures[1].contains("profile rejected the bundle"))
         } catch {
             XCTFail("Unexpected error: \(error)")
