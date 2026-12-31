@@ -51,46 +51,83 @@ class ReleaseNotesParserTests(unittest.TestCase):
         )
 
     def test_rejects_missing_unreleased_section(self) -> None:
-        with self.assertRaisesRegex(ValueError, "no ## \[Unreleased\]"):
+        with self.assertRaisesRegex(ValueError, r"no ## \[Unreleased\]"):
             renderer.parse_unreleased("# Changelog\n\n## [1.0.0]\n")
 
-    def test_rejects_unknown_category_instead_of_silently_dropping_it(self) -> None:
+    def test_rejects_unknown_technical_changelog_category(self) -> None:
         with self.assertRaisesRegex(ValueError, "unsupported changelog category"):
             renderer.parse_unreleased(
                 "## [Unreleased]\n\n### Miscellaneous\n\n- Change\n")
 
     def test_rendered_notes_have_clear_user_facing_sections(self) -> None:
         sections = [
-            ("Added", ["A new source manager."]),
-            ("Changed", ["Faster app navigation."]),
-            ("Fixed", ["A launch issue."]),
+            {"id": "new", "title": "What's New",
+             "items": [{"title": "A new source manager.",
+                        "description": "Manage trusted sources more clearly."}]},
+            {"id": "improved", "title": "Improvements",
+             "items": [{"title": "Faster navigation.",
+                        "description": "Move between app areas more smoothly."}]},
+            {"id": "fixed", "title": "Bug Fixes",
+             "items": [{"title": "A launch issue.",
+                        "description": "Corrected a reported startup problem."}]},
         ]
-        output = renderer.render_markdown("1.4.0", sections)
+        output = renderer.render_markdown(
+            "1.4.0", "A clearer and more dependable experience.", sections)
         self.assertIn("# KagiStore 1.4.0", output)
         self.assertIn("## What's New", output)
         self.assertIn("## Improvements", output)
         self.assertIn("## Bug Fixes", output)
+        self.assertIn("### A new source manager.", output)
 
-    def test_flattened_notes_preserve_category_for_release_metadata(self) -> None:
-        sections = [("Added", ["New source manager."]), ("Fixed", ["Launch issue."])]
+    def test_flattened_notes_preserve_category_title_and_description(self) -> None:
+        sections = [
+            {"title": "What's New", "items": [
+                {"title": "New source manager.", "description": "Manage sources clearly."}]},
+            {"title": "Bug Fixes", "items": [
+                {"title": "Launch issue.", "description": "Corrected startup behavior."}]},
+        ]
         self.assertEqual(
             renderer.flattened_notes(sections),
-            ["Added: New source manager.", "Fixed: Launch issue."],
+            [
+                "What's New: New source manager. — Manage sources clearly.",
+                "Bug Fixes: Launch issue. — Corrected startup behavior.",
+            ],
         )
+
+    def test_structured_source_rejects_duplicate_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "notes.json"
+            source.write_text(json.dumps({
+                "schema": 1,
+                "summary": "A summary.",
+                "sections": [
+                    {"id": "new", "title": "What's New",
+                     "items": [{"title": "A.", "description": "B."}]},
+                    {"id": "new", "title": "What's New",
+                     "items": [{"title": "C.", "description": "D."}]},
+                ],
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate release-note section"):
+                renderer.load_source(source)
 
     def test_cli_writes_markdown_and_metadata_from_the_same_source(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            changelog = root / "CHANGELOG.md"
+            source = root / "unreleased.json"
             markdown = root / "release-notes.md"
             notes_json = root / "notes.json"
-            changelog.write_text(
-                "## [Unreleased]\n\n### Added\n\n- New capability.\n",
-                encoding="utf-8",
-            )
+            source.write_text(json.dumps({
+                "schema": 1,
+                "summary": "A clearer app experience.",
+                "sections": [
+                    {"id": "new", "title": "What's New",
+                     "items": [{"title": "New capability.",
+                                "description": "A useful improvement."}]}
+                ],
+            }), encoding="utf-8")
             result = renderer.main([
                 "--version", "1.4.0",
-                "--changelog", str(changelog),
+                "--source-json", str(source),
                 "--output", str(markdown),
                 "--notes-json", str(notes_json),
             ])
@@ -98,20 +135,25 @@ class ReleaseNotesParserTests(unittest.TestCase):
             self.assertIn("# KagiStore 1.4.0", markdown.read_text(encoding="utf-8"))
             self.assertEqual(
                 json.loads(notes_json.read_text(encoding="utf-8"))["notes"],
-                ["Added: New capability."],
+                ["What's New: New capability. — A useful improvement."],
             )
 
     def test_cli_rejects_non_semantic_version(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            changelog = root / "CHANGELOG.md"
-            changelog.write_text(
-                "## [Unreleased]\n\n### Added\n\n- New capability.\n",
-                encoding="utf-8",
-            )
+            source = root / "unreleased.json"
+            source.write_text(json.dumps({
+                "schema": 1,
+                "summary": "A summary.",
+                "sections": [
+                    {"id": "new", "title": "What's New",
+                     "items": [{"title": "New capability.",
+                                "description": "A useful improvement."}]}
+                ],
+            }), encoding="utf-8")
             result = renderer.main([
                 "--version", "latest",
-                "--changelog", str(changelog),
+                "--source-json", str(source),
                 "--output", str(root / "notes.md"),
                 "--notes-json", str(root / "notes.json"),
             ])
