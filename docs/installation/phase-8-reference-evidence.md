@@ -13,7 +13,7 @@ The Phase 8 audit found substantial device and developer tooling already present
 - **Device app inventory:** listing results preserve device identity, timestamp and completeness; unavailable listings are not converted into an empty installed-app list. Reconciliation consumes only accepted complete evidence.
 - **Pairing and transport diagnostics:** existing pairing-record audit, peer trust pin, session bootstrap, route authorization, install recovery journal, and fail-closed device operations remain the authoritative device-security boundaries.
 - **Developer tooling:** IPA inspection, signing and certificate diagnostics, package/manifest inspection, URL Scheme Lab, App Intents review, local GPX preview, JIT state model and LiveContainer handoff inventory are exposed through the Tools hub.
-- **JIT boundary:** the session engine and script registry model attach, timeout, keep-alive and cancellation states. The JIT destination does not claim that KagiStore can grant JIT or that a debugger attach has succeeded without a real transport event.
+- **JIT boundary:** the session engine and script registry model attach, timeout, keep-alive and cancellation states. The JIT app screen now marks attachment as unavailable and no longer offers a nonfunctional Enable action while no debugger-attach transport is connected. It does not claim that pairing alone grants JIT or that a debugger attach succeeded without a verified transport event.
 
 ## New implementation — privacy-safe developer support report
 
