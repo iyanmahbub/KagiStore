@@ -35,7 +35,8 @@ struct SearchFiltersView: View {
     var showsCatalogFilters = true
 
     private var activeFilterCount: Int {
-        [
+        guard showsCatalogFilters else { return 0 }
+        return [
             installedOnly,
             sourceFilter != nil,
             categoryFilter != nil,
