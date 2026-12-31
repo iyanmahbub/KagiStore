@@ -74,11 +74,10 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertTrue(any("retired nested content directory" in problem for problem in problems))
 
-    def test_engineering_docs_directory_is_rejected(self) -> None:
+    def test_engineering_provenance_docs_are_allowed(self) -> None:
         (self.root / "docs/engineering").mkdir(parents=True)
         problems = check_repo.check_layout()
-        self.assertTrue(any("docs/engineering is not part of the product repository"
-                            in problem for problem in problems))
+        self.assertFalse(any("docs/engineering" in problem for problem in problems))
 
     def test_local_hook_folder_is_rejected(self) -> None:
         (self.root / check_repo.LOCAL_HOOK_DIR).mkdir()
@@ -116,6 +115,12 @@ class LayoutTests(FixtureTree):
         (self.root / ".github/workflows/extra.yml").write_text("name: x")
         problems = check_repo.check_layout()
         self.assertTrue(any("only ci.yml" in problem for problem in problems))
+
+    def test_signed_anisette_catalog_workflow_is_allowed(self) -> None:
+        (self.root / ".github/workflows").mkdir(parents=True)
+        (self.root / ".github/workflows/sign-anisette-catalog.yml").write_text("name: x")
+        problems = check_repo.check_layout()
+        self.assertFalse(any("may hold only" in problem for problem in problems))
 
     def test_loose_file_under_sources_is_rejected(self) -> None:
         (self.root / "KagiStoreKit/Sources").mkdir(parents=True)
@@ -163,6 +168,23 @@ class TokenTests(FixtureTree):
         }
         try:
             self.write("NOTICE", f"Required attribution: {token}")
+            self.assertEqual(check_repo.check_tokens(), [])
+            self.write("KagiStore/source.swift", f"let value = {token}")
+            self.assertEqual(len(check_repo.check_tokens()), 1)
+        finally:
+            check_repo.FORBIDDEN_TOKEN_HASHES = original
+
+    def test_provenance_documents_can_record_retired_identifiers(self) -> None:
+        original = check_repo.FORBIDDEN_TOKEN_HASHES
+        token = "neutral-marker"
+        check_repo.FORBIDDEN_TOKEN_HASHES = {
+            (len(token), hashlib.sha256(token.encode("utf-8")).hexdigest())
+        }
+        try:
+            self.write("docs/engineering/phase-2-reference-evidence.md", token)
+            self.write("docs/installation/phase-4-reference-evidence.md", token)
+            self.write("docs/research/apple-account-anisette-lifecycle.md", token)
+            self.write("docs/signing/phase-3-reference-evidence.md", token)
             self.assertEqual(check_repo.check_tokens(), [])
             self.write("KagiStore/source.swift", f"let value = {token}")
             self.assertEqual(len(check_repo.check_tokens()), 1)
