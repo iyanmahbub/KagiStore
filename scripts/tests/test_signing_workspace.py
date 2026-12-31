@@ -123,7 +123,7 @@ class CoreSigningPlanTests(unittest.TestCase):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift")
         for stage in (
-            ".inspect", ".validateIdentity", ".reconcileProfiles",
+            ".inspect", ".validateIdentity", ".reconcileProfiles", ".stageArchive",
             ".preparePackageEdits", ".prepareInjections",
             ".executeSigning", ".verifyOutput",
         ):
