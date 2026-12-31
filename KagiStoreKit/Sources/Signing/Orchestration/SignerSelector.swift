@@ -8,13 +8,13 @@ import Foundation
 
 /// Resolves a signing configuration to one concrete signer before execution.
 ///
-/// Core is the default. An unsupported explicit choice may use the
+/// Auto is the default. An unsupported explicit choice may use the
 /// Core, Standard, Native preference order only when capability fallback
 /// is explicitly enabled. Runtime fallback is disabled: once signing starts,
 /// every failure is terminal so authorization and verification errors cannot
 /// be masked by a second backend.
 public struct SignerSelector: Sendable {
-    /// Preference order used by the automatic walk.
+    /// Preference order used only for opt-in fallback from an explicit engine.
     public static let preferenceOrder: [SigningBackendSelection] = [.core, .standard, .native]
 
     public init() {}
