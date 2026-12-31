@@ -62,16 +62,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--latest", required=True)
     args = parser.parse_args(argv)
 
-    try:
-        if not git_output("merge-base", "--is-ancestor", args.base, args.latest):
-            print("STALE: workflow revision is not an ancestor of the branch head")
-            return 10
-    except subprocess.CalledProcessError as error:
-        # git merge-base --is-ancestor returns 1 for a non-ancestor.
-        if error.returncode == 1:
-            print("STALE: workflow revision is not an ancestor of the branch head")
-            return 10
-        print(f"check_latest_build_revision: git ancestry check failed: {error}",
+    ancestry = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", args.base, args.latest],
+        capture_output=True,
+    )
+    if ancestry.returncode == 1:
+        print("STALE: workflow revision is not an ancestor of the branch head")
+        return 10
+    if ancestry.returncode != 0:
+        print("check_latest_build_revision: git ancestry check failed",
               file=sys.stderr)
         return 2
 
