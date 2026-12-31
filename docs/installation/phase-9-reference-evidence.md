@@ -31,6 +31,10 @@ Added `scripts/tests/test_phase9_website_ecosystem.py` and wired it into the Pag
 
 This closes the integration-test discoverability gap: the Pages workflow now runs the Phase 9 cross-artifact test alongside the focused installation/release tests.
 
+## Pages regression-test discovery hardening
+
+The Pages workflow previously named `test_check_pages_artifacts.py`, but the actual artifact-gate test module is `test_pages_artifacts.py`. The workflow now invokes the real module. `test_pages_workflow.py` also checks that every explicit filename pattern in the workflow's regression-test loop matches at least one committed test file, preventing another silent unittest discovery skip.
+
 ## Artifact-boundary hardening
 
 The Pages artifact checker now rejects symbolic links anywhere in the published tree and rejects local links whose resolved targets escape the website root or pass through a symlink. Dedicated negative regression cases cover parent-directory traversal, direct symlink publication and an internal symlink pointing outside the site. The new artifact-check test module is included in the Pages workflow test sequence.
