@@ -94,6 +94,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("group: kagistore-release-publication", self.text)
         self.assertIn("cancel-in-progress: false", self.text)
 
+    def test_tagged_release_uses_a_protected_environment(self):
+        self.assertIn("github.ref_type == 'tag' && 'release' || 'validation'", self.text)
+
     def test_the_manifest_asset_is_uploaded_with_the_package(self):
         upload = self.text[self.text.index("gh release upload"):]
         self.assertIn("build/manifest.plist", upload)
