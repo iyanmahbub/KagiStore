@@ -232,7 +232,7 @@ public enum RemoteXPCObjectCodec {
             throw CodecError.objectCountLimitExceeded
         }
         let rawType = try reader.readUInt32()
-        guard let type = Type(rawValue: rawType) else {
+        guard let type = ObjectType(rawValue: rawType) else {
             throw CodecError.unsupportedType(rawType)
         }
         switch type {
@@ -326,7 +326,7 @@ public enum RemoteXPCObjectCodec {
     }
 
     private static func appendContainer(
-        _ type: Type, payload: Data, to output: inout Data
+        _ type: ObjectType, payload: Data, to output: inout Data
     ) {
         appendLE(type.rawValue, to: &output)
         appendLE(UInt32(payload.count), to: &output)
