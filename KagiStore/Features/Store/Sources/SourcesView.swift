@@ -405,8 +405,15 @@ private struct SourceRow: View {
                 } label: {
                     Image(systemName: record.isFavorite ? "star.fill" : "star")
                         .foregroundStyle(record.isFavorite ? Theme.accent : .secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(
+                    record.isFavorite
+                        ? "Remove \(record.displayName) from favorites"
+                        : "Add \(record.displayName) to favorites")
+                .accessibilityHint("Controls whether this source appears in the favorites filter.")
                 Menu {
                     Button {
                         editingSource = record
@@ -425,6 +432,8 @@ private struct SourceRow: View {
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .accessibilityLabel("Actions for \(record.displayName)")
                 if sourceStore.refreshingSourceIDs.contains(record.feedURL) {
