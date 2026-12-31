@@ -187,7 +187,7 @@ public actor RemotePairingAuthenticatedCDTunnelLifecycle {
             activePacketRoute = nil
             await route.close()
             tunnelSession.cancel()
-            storedInfo = nil
+            self.storedInfo = nil
             throw error
         }
     }
