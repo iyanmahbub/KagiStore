@@ -1,10 +1,9 @@
 //
 //  RemoteXPCHTTP2ResponseHeaders.swift
-//  KagiStore
+//  KagiStoreKit
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
-
 import Foundation
 
 /// Validates HTTP/2 response header semantics after HPACK decoding.
