@@ -83,6 +83,14 @@ public struct CoreSigningPlan: Sendable, Equatable {
         guard BundleIdentifierPolicy.isValid(inspected.bundleIdentifier) else {
             throw StoreError.signingFailed("The inspected package has an invalid bundle identifier.")
         }
+        let signingTargets = SigningEligibility.targets(appInfo: inspected, edits: request.edits)
+        guard let mainBundleIdentifier = signingTargets.first,
+            BundleIdentifierPolicy.isValid(mainBundleIdentifier),
+            Set(signingTargets).count == signingTargets.count
+        else {
+            throw StoreError.signingFailed(
+                "The edited signing targets are missing, invalid, or duplicated.")
+        }
 
         try Task.checkCancellation()
         guard request.identity.isValid(),
@@ -96,7 +104,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         }
         guard let teamIdentifier = request.identity.teamIdentifier,
             !teamIdentifier.isEmpty,
-            request.profile.covers(bundleIdentifier: inspected.bundleIdentifier),
+            request.profile.covers(bundleIdentifier: mainBundleIdentifier),
             request.profile.matches(teamIdentifier: teamIdentifier)
         else {
             throw StoreError.profileUnavailable(
@@ -115,7 +123,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         if request.profileAssignments.isEmpty {
             plannedAssignments.append(
                 ProfileAssignment(
-                    bundleIdentifier: inspected.bundleIdentifier,
+                    bundleIdentifier: mainBundleIdentifier,
                     profileUUID: request.profile.uuid,
                     isMainBundle: true))
         } else {
@@ -145,10 +153,11 @@ public struct CoreSigningPlan: Sendable, Equatable {
                     ProfileAssignment(
                         bundleIdentifier: bundleIdentifier,
                         profileUUID: selected.uuid,
-                        isMainBundle: bundleIdentifier == inspected.bundleIdentifier))
+                        isMainBundle: bundleIdentifier == mainBundleIdentifier))
             }
             guard plannedAssignments.contains(where: {
-                $0.isMainBundle && $0.profileUUID == request.profile.uuid
+                $0.isMainBundle && $0.bundleIdentifier == mainBundleIdentifier
+                    && $0.profileUUID == request.profile.uuid
             }) else {
                 throw StoreError.profileUnavailable(
                     "The main app must be explicitly assigned its selected provisioning profile.")
@@ -178,7 +187,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         stages.append(contentsOf: [.executeSigning, .verifyOutput])
 
         return CoreSigningPlan(
-            bundleIdentifier: inspected.bundleIdentifier,
+            bundleIdentifier: mainBundleIdentifier,
             inputByteCount: byteCount.int64Value,
             inputSHA256: inputSHA256,
             requiredCapabilities: SigningCompatibility.required(for: request),
