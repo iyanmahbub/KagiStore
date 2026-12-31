@@ -131,8 +131,8 @@ class DocumentationTests(unittest.TestCase):
         ):
             with self.subTest(repo=name):
                 self.assertIn(name.lower(), text)
-        self.assertIn("maxOSVersion", text)
-        self.assertIn("submitDevelopmentCSR", text)
+        self.assertIn("maxosversion", text)
+        self.assertIn("submitdevelopmentcsr", text)
 
 
 if __name__ == "__main__":
