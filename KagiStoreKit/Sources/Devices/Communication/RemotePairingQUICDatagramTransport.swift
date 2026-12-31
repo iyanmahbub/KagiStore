@@ -133,9 +133,7 @@ public final class RemotePairingQUICDatagramTransport:
     }
 
     public func receivePacket() async throws -> Data? {
-        lock.lock()
-        let isReady = state == .ready
-        lock.unlock()
+        let isReady = lock.withLock { state == .ready }
         guard isReady else { throw TransportError.notReady }
 
         return try await withTaskCancellationHandler {
