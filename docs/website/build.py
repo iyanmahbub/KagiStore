@@ -747,7 +747,7 @@ HERO = """
         </li>
         <li>
           <strong>Your Apple ID stays with Apple</strong>
-          <span>Your Apple ID password is sent to Apple; KagiStore does not receive it.</span>
+          <span>Apple ID authentication is verified directly with Apple using SRP; the password is not sent in plaintext.</span>
         </li>
       </ul>
       <div class="hero-qr" data-hero-qr hidden>
@@ -7131,8 +7131,8 @@ SECURITY = """
   <h1>What leaves this device, and what never does</h1>
   <p class="lead">
     Sideloading involves credentials, so the honest version of this page is short:
-    your Apple ID password goes to Apple, the certificate stays in the keychain, and
-    this website has no server that could accept either.
+    your Apple ID authentication is verified directly with Apple, the certificate stays
+    in the device-only keychain, and this static site is hosted by GitHub Pages.
   </p>
 </section>
 
