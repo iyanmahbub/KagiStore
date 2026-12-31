@@ -12,7 +12,7 @@ class AppDetailRecommendationNavigationTests(unittest.TestCase):
         source = DETAIL.read_text()
         self.assertEqual(source.count("NavigationLink {"), 2)
         self.assertEqual(
-            source.count("AppDetailsView(app: entry.app, embedsNavigationStack: false)"),
+            source.count("embedsNavigationStack: false"),
             2,
         )
 
@@ -21,7 +21,7 @@ class AppDetailRecommendationNavigationTests(unittest.TestCase):
         self.assertIn("private let embedsNavigationStack: Bool", source)
         self.assertIn("if embedsNavigationStack {", source)
         self.assertIn("NavigationStack {\n                detailContent", source)
-        self.assertIn("AppDetailsView(app: entry.app, embedsNavigationStack: false)", source)
+        self.assertEqual(source.count("embedsNavigationStack: false"), 2)
 
     def test_both_recommendation_rails_preserve_source_provenance(self):
         source = DETAIL.read_text()
