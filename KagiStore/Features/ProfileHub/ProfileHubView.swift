@@ -324,7 +324,7 @@ struct ProfileHubView: View {
     private var destinationsSection: some View {
         Section {
             LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                columns: [GridItem(.adaptive(minimum: 132, maximum: 240), spacing: 12)],
                 spacing: 12
             ) {
                 destinationCard(.accounts, title: "Accounts", icon: "person.2.badge.key")
@@ -363,11 +363,10 @@ struct ProfileHubView: View {
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Theme.accent)
                 Text(title)
-                    .font(.footnote.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
