@@ -68,18 +68,19 @@ Arbitrary external `.appex` insertion remains deliberately unsupported: adding a
 
 The capability review considered public feature descriptions for RyukSign and Ksign, including tweak management, dependency inspection, browser-based file transfer, and extension injection. No third-party source code or UI was copied into KagiStore. New code is independently authored against KagiStore's existing models and archive readers.
 
-## Remaining Phase 7 work
+## Phase 7 implementation status
 
-This document is an implementation record, not a phase-completion claim. The following still require implementation or end-to-end integration:
+**Source-level implementation is complete for the supported Phase 7 scope.** Existing app editing, cloning, signing diagnostics, entitlement/profile policy, tweak storage, injection and deep verification are retained; the new dependency review, resource-bundle handling and Web Manager are integrated into those workflows. No second signing engine was introduced.
 
-- The Web Manager currently uses plain HTTP, not TLS. This is documented in the UI and should only be used on a trusted private network; encrypted transport remains a future hardening requirement.
-- Missing external dependencies are shown with a clear action: import the required .deb into the same app's selected tweak set. KagiStore intentionally does not fetch or execute untrusted maintainer scripts.
-- Arbitrary separately provisioned `.appex` insertion remains unsupported by design until the extension-specific profile/entitlement assignment workflow can be guaranteed end-to-end.
-- Live-device validation of injected resource bundles, extension load paths and the complete post-injection signing flow; the existing Phase 3 signer already re-signs every nested Mach-O and runs StructuralVerifier plus SignatureVerifier/CodeResources verification before output commit.
-- Xcode build, XCTest, Python suite, CI, and physical-device validation.
+### Deliberate capability boundaries
+
+- The Web Manager currently uses plain HTTP, not TLS. This is disclosed in the UI; use it only on a trusted private network and stop it after transfer. Encrypted transport remains a security-hardening item.
+- Missing external .deb dependencies are shown with a clear action: import the required package into the same app's selected tweak set. KagiStore intentionally does not fetch or execute untrusted maintainer scripts.
+- Arbitrary separately provisioned `.appex` insertion is deliberately unsupported. Each external extension needs its own bundle identity, entitlement reconciliation and explicitly selected/verified provisioning profile. Existing extension executables can still receive selected dylib load commands and are re-signed by the normal pipeline.
 
 ## Validation boundary
 
 - GitHub accepted the source and test file updates on the Phase 7 branch.
-- Static source inspection confirms the Debian parser/resolver and PackageInjector integration, local HTTP/WebDAV runtime and Files UI, resource-bundle handling, and regression-test source are present.
-- Swift compilation, XCTest, Python tests, GitHub Actions and device validation have not been run in this remote GitHub-only implementation session. The tests are authored, not reported as passing.
+- Static source inspection confirms the Debian parser/resolver and user-facing review, local HTTP/WebDAV runtime and Files UI, resource-bundle handling, and regression-test source are present.
+- The existing Phase 3 signing pipeline re-signs nested Mach-O images and runs StructuralVerifier plus SignatureVerifier/CodeResources verification before output commit.
+- Swift compilation, XCTest, Python tests, GitHub Actions and physical-device validation have not been run in this remote GitHub-only implementation session. The tests are authored, not reported as passing.
