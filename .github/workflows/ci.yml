@@ -117,54 +117,64 @@ jobs:
           done
 
   swift-format:
-    # The formatting gate must not depend on macOS runner capacity: the same
-    # scripts/format-check.sh decision runs here on Linux, and the findings are
-    # published as annotations so a failure is actionable without the job log.
     name: Swift format (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      formatted: \${{ steps.format_repair.outputs.formatted }}
     env:
-      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
+      SWIFT_BASE: \${{ github.event.inputs.swift_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref || github.ref_name }}
+          ref: \${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
-      - name: Lint the changed Swift sources
+      - uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
+        with:
+          path: build/.format-tool
+          key: swift-format-linux-swift6.0-v1
+      - name: Check and safely format changed Swift sources
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: \${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -uo pipefail
-          base="${SWIFT_BASE:-$BASE_SHA}"
-          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+          base="\${SWIFT_BASE:-$BASE_SHA}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "\${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^)"
           fi
           changed=()
           while IFS= read -r -d '' file; do changed+=("$file"); done < <(git diff --name-only -z "$base" HEAD -- '*.swift')
-          if [[ ${#changed[@]} -eq 0 ]]; then
+          if [[ \${#changed[@]} -eq 0 ]]; then
             echo "No changed Swift sources."
             exit 0
           fi
           rm -rf .format-out
-          mkdir -p .format-out
-          set +e
-          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
-          set -uo pipefail
+          mkdir -p .format-out build/.format-tool
+          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "\${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
+          set -euo pipefail
           command -v git >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq git >/dev/null; }
           git config --global --add safe.directory /w
-          if ! command -v swift-format >/dev/null 2>&1; then
-            echo "swift-format is not in the image; building it from source" >&2
+          if [[ -x /w/build/.format-tool/swift-format ]]; then
+            export PATH="/w/build/.format-tool:$PATH"
+          elif ! command -v swift-format >/dev/null 2>&1; then
+            echo "swift-format cache miss; building the Swift 6 formatter" >&2
             git clone --depth 1 https://github.com/swiftlang/swift-format /tmp/swift-format >&2
             swift build -c release --package-path /tmp/swift-format >&2
-            export PATH="/tmp/swift-format/.build/release:$PATH"
+            cp /tmp/swift-format/.build/release/swift-format /w/build/.format-tool/swift-format
+            export PATH="/w/build/.format-tool:$PATH"
           fi
           files=("$@")
-          scripts/format-check.sh "${files[@]}" > .format-out/lint.log 2>&1
+          printf '%s\0' "\${files[@]}" > .format-out/changed-files
+          scripts/format-check.sh "\${files[@]}" > .format-out/initial-lint.log 2>&1 || true
+          swift-format format --in-place --configuration .swift-format "\${files[@]}"
+          set +e
+          scripts/format-check.sh "\${files[@]}" > .format-out/lint.log 2>&1
           status=$?
-          cp -a "${files[@]}" .format-out/ 2>/dev/null || true
-          swift-format format --in-place --configuration .swift-format "${files[@]}" >/dev/null 2>&1
-          git diff -- "${files[@]}" > .format-out/canonical.diff 2>/dev/null
-          git checkout -- "${files[@]}" >/dev/null 2>&1 || true
+          set -e
+          git diff -- "\${files[@]}" > .format-out/canonical.diff
           printf '%s\n' "$status" > .format-out/status
           exit 0
           CONTAINER
@@ -182,20 +192,17 @@ jobs:
           import urllib.parse
 
           out = pathlib.Path(sys.argv[1])
-          # GitHub keeps about ten annotations per step, so the canonical diff is
-          # published first and the individual findings only fill what is left.
           diff = (out / "canonical.diff").read_text(encoding="utf-8", errors="replace")
           chunks = [diff[i:i + 20000] for i in range(0, len(diff), 20000)][:8]
           for index, chunk in enumerate(chunks, start=1):
               body = urllib.parse.quote(chunk, safe="")
               print(
-                  "::error file=.github/workflows/ci.yml,line=1,"
-                  f"title=swift-format-canonical-diff-{index}::{body}"
+                  "::notice file=.github/workflows/ci.yml,line=1,"
+                  f"title=swift-format-repair-diff-{index}::{body}"
               )
-          remaining = 9 - len(chunks)
           findings = (out / "findings.log").read_text(
               encoding="utf-8", errors="replace").splitlines()
-          for line in findings[: max(0, remaining)]:
+          for line in findings[: max(0, 9 - len(chunks))]:
               parts = line.split(":", 3)
               if len(parts) < 4:
                   continue
@@ -209,10 +216,42 @@ jobs:
               print(f"::error file={rel},line={lineno},col={column},title={title}::{body}")
           PYTHON
           if [[ "$status" -ne 0 ]]; then
-            echo '::error::swift-format failed for the selected Swift sources'
+            echo '::error::swift-format could not produce a clean result; manual source correction is required.'
             exit 1
           fi
-          echo "swift-format: clean"
+          echo "swift-format: changed sources are clean after formatting"
+
+      - name: Commit and redispatch after safe formatting
+        id: format_repair
+        env:
+          GH_TOKEN: \${{ github.token }}
+          EVENT_NAME: \${{ github.event_name }}
+          SOURCE_BRANCH: \${{ github.head_ref || github.ref_name }}
+          HEAD_REPOSITORY: \${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: \${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "formatted=false" >> "$GITHUB_OUTPUT"
+          if [[ ! -s .format-out/changed-files ]]; then
+            exit 0
+          fi
+          mapfile -d '' -t changed < .format-out/changed-files
+          if git diff --quiet -- "\${changed[@]}"; then
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
+            echo "::error::Automatic formatting repair cannot push to a fork. Apply the formatter locally."
+            exit 1
+          fi
+          git config user.name "KagiStore Automation"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "\${changed[@]}"
+          git commit -m "style(swift): format changed source files" \\
+            -m "Apply the repository Swift formatting configuration to the affected sources."
+          git push origin "HEAD:$SOURCE_BRANCH"
+          echo "formatted=true" >> "$GITHUB_OUTPUT"
+          gh workflow run ci.yml --ref "$SOURCE_BRANCH"
+          gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
 
   kit-tests:
     name: KagiStoreKit tests
