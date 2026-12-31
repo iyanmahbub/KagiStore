@@ -102,6 +102,8 @@ struct StoreAvatarButton: View {
             // a filled avatar, not an outlined glyph.
             StoreAvatarGlyph(tint: Theme.accent)
                 .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Profile")
@@ -111,7 +113,7 @@ struct StoreAvatarButton: View {
 }
 
 /// A header icon button: the corner actions and the per-tab controls are the
-/// same 34-point control with the same hit target.
+/// same 44-point control with the same accessible hit target.
 struct StoreHeaderButton: View {
     let systemImage: String
     let accessibilityLabel: String
@@ -124,7 +126,7 @@ struct StoreHeaderButton: View {
             Image(systemName: systemImage)
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(isEnabled ? Theme.accent : Color.secondary)
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
