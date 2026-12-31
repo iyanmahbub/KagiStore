@@ -70,13 +70,13 @@ final class JITSessionEngineTests: XCTestCase {
 
     func testRetryableAttachFailureCanStartAnotherMode() {
         var engine = JITSessionEngine()
-        engine.reduce(.prepare(mode: .universal, device: .txm), now: origin)
+        engine.reduce(.prepare(mode: .legacy, device: .arm64e), now: origin)
         engine.reduce(.attachStarted, now: origin)
         engine.reduce(.debuggerRefused("unsupported attach path"), now: at(1))
         XCTAssertTrue(engine.canRetryWithAnotherMode)
 
-        engine.reduce(.prepare(mode: .legacy, device: .arm64e), now: at(2))
-        XCTAssertEqual(engine.phase, .preparing(mode: .legacy, device: .arm64e))
+        engine.reduce(.prepare(mode: .maciOS, device: .arm64e), now: at(2))
+        XCTAssertEqual(engine.phase, .preparing(mode: .maciOS, device: .arm64e))
         engine.reduce(.attachStarted, now: at(2))
         engine.reduce(.attached(pid: 77), now: at(3))
         engine.reduce(.running(pid: 77), now: at(4))
