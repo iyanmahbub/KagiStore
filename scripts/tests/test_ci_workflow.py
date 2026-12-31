@@ -88,7 +88,7 @@ class CIWorkflowTests(unittest.TestCase):
 
     def test_macos_jobs_wait_for_formatter_repair_to_finish(self) -> None:
         for job in ("kit-tests", "app-build"):
-            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            block = job_block(CI, job)
             self.assertIn("needs.swift-format.outputs.formatted != 'true'", block)
 
     def test_test_only_package_changes_do_not_trigger_unsigned_ipa_builds(self) -> None:
