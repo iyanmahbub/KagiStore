@@ -54,8 +54,9 @@ struct StoreTabHeader<Leading: View, Trailing: View>: View {
 
             Text(LocalizedStringKey(title))
                 .font(isCondensed ? .title3.weight(.semibold) : .largeTitle.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("store.root.\(title.lowercased())")
