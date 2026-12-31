@@ -136,7 +136,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         while result.count < count {
             let remaining = count - result.count
             let chunk: Data = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
                     connection.receive(
                         minimumIncompleteLength: 1,
                         maximumLength: remaining
