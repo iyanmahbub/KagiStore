@@ -18,22 +18,37 @@ on:
       - ".github/workflows/unsigned-ipa.yml"
       - ".github/workflows/ci.yml"
 
-# One build per ref, queued rather than cancelled. A dispatch that arrives while
-# another build of this ref is running used to cancel it, and repeated dispatches
-# of the same commit therefore took turns cancelling each other and never uploaded
-# an artifact. Waiting costs runner minutes; cancelling costs the build.
+# New pushes supersede stale push builds. Manual dispatches never cancel an
+# already-running build, so an operator cannot accidentally cancel their own run.
 concurrency:
   group: unsigned-ipa-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
 
 jobs:
+  preflight:
+    name: Pre-build quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install pinned preflight dependency
+        run: python -m pip install --disable-pip-version-check cryptography==46.0.3
+      - name: Run repository preflight
+        run: scripts/preflight.sh
+
   build:
     name: Build unsigned IPA
+    needs: preflight
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -70,11 +85,16 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      - name: Cache compatible Xcode DerivedData
+        uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
+        with:
+          path: build/DerivedData
+          key: xcode-deriveddata-macos15-xcode26.3-${{ hashFiles('project.yml', 'KagiStoreKit/Package.swift', 'Package.resolved', 'KagiStore.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
       - name: Build without signing
         run: |
-          rm -rf build/DerivedData
           set +e
-          xcodebuild clean build \
+          xcodebuild build \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Release \
