@@ -71,6 +71,14 @@ class Phase8DeviceToolsTests(unittest.TestCase):
         self.assertIn("privacy-safe developer support report", source.lower())
         self.assertIn("have not been run", source)
 
+    def test_developer_tools_exposes_self_test_and_truthful_jit_status(self) -> None:
+        source = self.read("KagiStore/Features/Tools/ToolsView.swift")
+        self.assertIn('title: "Self-Test"', source)
+        self.assertIn('destination: .selfTest', source)
+        self.assertIn('case .selfTest: AnyView(SelfTestRunnerView())', source)
+        self.assertIn('subtitle: "Review JIT readiness and diagnostics"', source)
+        self.assertNotIn('subtitle: "Enable JIT for a paired app"', source)
+
 
 if __name__ == "__main__":
     unittest.main()
