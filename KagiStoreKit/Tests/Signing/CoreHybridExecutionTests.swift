@@ -35,7 +35,7 @@ final class CorePipelineExecutionTests: XCTestCase {
     }
 
     func testCoreRuntimeFailureNeverStartsStandard() async {
-        let nativeCalls = InvocationCounter()
+        let coreCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
         do {
             _ = try await CoreSigner.runCorePipeline(
@@ -44,8 +44,8 @@ final class CorePipelineExecutionTests: XCTestCase {
                 standardCapabilities: .baseline,
                 allowStandardFallback: true,
                 coreOperation: {
-                    await nativeCalls.increment()
-                    throw StoreError.signingFailed("native authorization failed")
+                    await coreCalls.increment()
+                    throw StoreError.signingFailed("core authorization failed")
                 },
                 standardOperation: {
                     await standardCalls.increment()
@@ -56,11 +56,11 @@ final class CorePipelineExecutionTests: XCTestCase {
             XCTAssertEqual(failure.attemptedBackends, [.core])
             XCTAssertEqual(failure.executedBackend, .core)
             XCTAssertEqual(failure.failures.count, 1)
-            XCTAssertTrue(failure.failures[0].contains("native authorization failed"))
+            XCTAssertTrue(failure.failures[0].contains("core authorization failed"))
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
-        let nativeCount = await nativeCalls.count()
+        let nativeCount = await coreCalls.count()
         let standardCount = await standardCalls.count()
         XCTAssertEqual(nativeCount, 1)
         XCTAssertEqual(standardCount, 0)
@@ -70,16 +70,16 @@ final class CorePipelineExecutionTests: XCTestCase {
         let required: SigningCapabilities = beyondBaseline
         let coreCapabilities: SigningCapabilities = .baseline
         let standardCapabilities: SigningCapabilities = beyondBaseline
-        let nativeCalls = InvocationCounter()
+        let coreCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
 
         let result = try await CoreSigner.runCorePipeline(
             required: required,
-            coreCapabilities: nativeCapabilities,
+            coreCapabilities: coreCapabilities,
             standardCapabilities: standardCapabilities,
             allowStandardFallback: true,
             coreOperation: {
-                await nativeCalls.increment()
+                await coreCalls.increment()
                 return hybridContractResult
             },
             standardOperation: {
@@ -89,7 +89,7 @@ final class CorePipelineExecutionTests: XCTestCase {
 
         XCTAssertEqual(result.executedBackendID, SigningBackendSelection.standard.rawValue)
         XCTAssertEqual(result.executedBackendName, SigningBackendSelection.standard.displayName)
-        let nativeCount = await nativeCalls.count()
+        let nativeCount = await coreCalls.count()
         let standardCount = await standardCalls.count()
         XCTAssertEqual(nativeCount, 0, "Core rejected this request before execution")
         XCTAssertEqual(standardCount, 1)
