@@ -6,11 +6,14 @@
 //
 import Foundation
 
-/// The composite Core selection runs Native first. It may use Standard only
-/// when Native's declared capabilities reject the request before either
-/// backend starts; runtime, authorization, signing, and verification failures
-/// are terminal. Capability fallback is also governed by the caller's
-/// `SigningConfiguration.allowFallback` policy.
+/// Core is the policy and execution coordinator for advanced signing.
+///
+/// It builds a deterministic package-specific plan and validates input,
+/// output, identity, profile and injection boundaries before execution. The
+/// current cryptographic execution adapter is NativeSigner; Standard is only
+/// eligible after an explicit pre-execution capability rejection and opt-in
+/// policy. Runtime, authorization, signing and verification failures are
+/// terminal and never trigger a second signer.
 public struct CoreSigner: CodeSigner {
     public let id = SigningBackendSelection.core
     public let displayName = "Core"
@@ -28,6 +31,16 @@ public struct CoreSigner: CodeSigner {
 
     public func sign(_ request: SigningRequest) async throws -> SigningResult {
         #if canImport(Security)
+            // Core's own planning stage is completed before any signer starts.
+            // A failed preflight therefore cannot leave a partially mutated IPA
+            // or trigger a fallback against uncertain package state.
+            let plan = try CoreSigningPlan.prepare(for: request)
+            request.report(
+                .backendSelection, 0.02,
+                detail: "Core plan: \(plan.stages.count) stages · \(plan.injectionCount) injection(s) · \(plan.nestedProfileCount) nested profile(s)")
+            request.report(
+                .preparing, 0.08,
+                detail: "Core preflight validated \(plan.bundleIdentifier) (\(plan.inputByteCount) bytes)")
             let native = NativeSigner()
             let standard = StandardSigner()
             return try await Self.runHybrid(
