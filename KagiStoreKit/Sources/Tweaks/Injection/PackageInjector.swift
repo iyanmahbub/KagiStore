@@ -89,7 +89,7 @@ public struct PackageInjector: Sendable {
             case .missingExecutable: "The target app or one selected extension has no readable executable."
             case .noRoomForLoadCommand(let name): "The executable has no safe load-command padding for \(name)."
             case .unsafeSymlinkTarget(let path): "The tweak archive contains an unsafe symbolic link: \(path)."
-            case .unsupportedPayload(let name): "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, or supported .deb."
+            case .unsupportedPayload(let name): "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, resource .bundle, or supported .deb."
             case .unsafePayload(let name): "The injection payload is not a bounded regular file or safe framework: \(name)."
             case .destinationCollision(let path): "Injection would overwrite an existing app file: \(path). Remove or rename the conflict explicitly first."
             case .incompatibleArchitecture(let payload, let target): "Payload architecture \(payload) does not match target architecture \(target)."
@@ -105,6 +105,13 @@ public struct PackageInjector: Sendable {
     private struct PreparedPayload {
         let url: URL
         let isFramework: Bool
+        let isResourceBundle: Bool
+
+        init(url: URL, isFramework: Bool, isResourceBundle: Bool = false) {
+            self.url = url
+            self.isFramework = isFramework
+            self.isResourceBundle = isResourceBundle
+        }
     }
 
     private struct PayloadBatch {
@@ -146,6 +153,41 @@ public struct PackageInjector: Sendable {
         let targetImages = try extensionExecutables(in: appDirectory, main: target)
 
         for payload in batch.payloads {
+            let destination = destinationURL(for: payload.url.lastPathComponent, in: appDirectory)
+            let canonicalDestination = destination.standardizedFileURL.path
+                .precomposedStringWithCanonicalMapping.lowercased()
+            if !destinationPaths.insert(canonicalDestination).inserted
+                || FileManager.default.fileExists(atPath: destination.path)
+            {
+                blockers.append("Injection destination already exists or is duplicated: \(destination.lastPathComponent).")
+            }
+
+            if payload.isResourceBundle {
+                guard let bundle = Bundle(url: payload.url),
+                    bundle.infoDictionary?["CFBundlePackageType"] as? String == "BNDL"
+                else {
+                    blockers.append("\(payload.url.lastPathComponent) has no valid BNDL Info.plist.")
+                    continue
+                }
+                if let executable = bundle.executableURL {
+                    let image = try readImage(at: executable)
+                    guard image.fileType == 8 || image.fileType == 6 else {
+                        blockers.append("\(payload.url.lastPathComponent) executable is neither MH_BUNDLE nor MH_DYLIB.")
+                        continue
+                    }
+                    let architecture = image.architectureName
+                    payloadArchitectures.append("\(payload.url.lastPathComponent): \(architecture)")
+                    if architecture.hasPrefix("cpu-") || architecture != targetArchitecture {
+                        blockers.append("\(payload.url.lastPathComponent) is \(architecture); target is \(targetArchitecture).")
+                    }
+                    for dependency in image.dylibDependencies where !isSystemDependency(dependency) {
+                        dependencyWarnings.insert(
+                            "\(payload.url.lastPathComponent) has non-system dependency \(dependency); static resolution is unverified.")
+                    }
+                }
+                continue
+            }
+
             let executable = try payloadExecutable(payload)
             let image = try readImage(at: executable)
             guard image.fileType == 6 else {
@@ -156,14 +198,6 @@ public struct PackageInjector: Sendable {
             payloadArchitectures.append("\(payload.url.lastPathComponent): \(architecture)")
             if architecture.hasPrefix("cpu-") || architecture != targetArchitecture {
                 blockers.append("\(payload.url.lastPathComponent) is \(architecture); target is \(targetArchitecture).")
-            }
-            let destination = destinationURL(for: payload.url.lastPathComponent, in: appDirectory)
-            let canonicalDestination = destination.standardizedFileURL.path
-                .precomposedStringWithCanonicalMapping.lowercased()
-            if !destinationPaths.insert(canonicalDestination).inserted
-                || FileManager.default.fileExists(atPath: destination.path)
-            {
-                blockers.append("Injection destination already exists or is duplicated: \(destination.lastPathComponent).")
             }
             for dependency in image.dylibDependencies where !isSystemDependency(dependency) {
                 dependencyWarnings.insert(
@@ -180,7 +214,7 @@ public struct PackageInjector: Sendable {
                 if extensionImage.architectureName != targetArchitecture {
                     blockers.append("Selected extension \(extensionExecutable.lastPathComponent) is \(extensionImage.architectureName), not \(targetArchitecture).")
                 }
-                for payload in batch.payloads {
+                for payload in batch.payloads where !payload.isResourceBundle {
                     let image = try readImage(at: payloadExecutable(payload))
                     if image.architectureName != extensionImage.architectureName {
                         blockers.append("\(payload.url.lastPathComponent) cannot be linked into extension \(extensionExecutable.lastPathComponent).")
@@ -279,7 +313,9 @@ public struct PackageInjector: Sendable {
             let destination = destinationURL(for: url.lastPathComponent, in: appDirectory)
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.copyItem(at: url, to: destination)
-            if payload.isFramework {
+            if payload.isResourceBundle {
+                linkPaths.append("resource bundle: \(url.lastPathComponent)")
+            } else if payload.isFramework {
                 let executable = try payloadExecutable(.init(url: destination, isFramework: true))
                 copiedDylibs.append(executable)
             } else {
@@ -393,7 +429,11 @@ public struct PackageInjector: Sendable {
                         prepared.append(.init(url: target, isFramework: false))
                     }
                 case "bundle":
-                    throw InjectionError.unsupportedPayload(url.lastPathComponent + " (bundles are not linked by this injector)")
+                    try Self.validateTree(url)
+                    guard let bundle = Bundle(url: url),
+                        bundle.infoDictionary?["CFBundlePackageType"] as? String == "BNDL"
+                    else { throw InjectionError.unsafePayload(url.lastPathComponent + " (invalid resource bundle metadata)") }
+                    prepared.append(.init(url: url, isFramework: false, isResourceBundle: true))
                 default:
                     throw InjectionError.unsupportedPayload(url.lastPathComponent)
                 }
