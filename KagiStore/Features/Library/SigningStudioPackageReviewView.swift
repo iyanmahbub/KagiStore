@@ -583,6 +583,14 @@ struct SigningStudioPackageReviewView: View {
             selection: settingsStore.configuration.signingMode,
             allowFallback: settingsStore.configuration.allowSigningFallback,
             verifyAfterSigning: true)
+        if configuration.selection == .auto {
+            let plan = AutoSigningPlan.plan(
+                for: .init(
+                    hasPayloads: !packageOptionsStore.injections.isEmpty,
+                    hasNestedTargets: plannedTargetIdentifiers.count > 1),
+                required: required)
+            return "Auto → \(plan.backend.displayName) · \(plan.reasons.joined(separator: " "))"
+        }
         do {
             let signer = try SignerSelector().select(required: required, configuration: configuration)
             let engine = signer.id == .core
