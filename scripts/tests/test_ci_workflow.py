@@ -15,7 +15,7 @@ UNSIGNED = (ROOT / ".github" / "workflows" / "unsigned-ipa.yml").read_text(
 def job_block(workflow: str, job_name: str) -> str:
     marker = f"  {job_name}:"
     start = workflow.index(marker)
-    following = re.search(r"\\n  [A-Za-z0-9_-]+:\\n", workflow[start + len(marker):])
+    following = re.search(r"\n  [A-Za-z0-9_-]+:\n", workflow[start + len(marker):])
     end = start + len(marker) + following.start() if following else len(workflow)
     return workflow[start + len(marker):end]
 
