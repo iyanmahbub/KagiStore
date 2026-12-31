@@ -42,6 +42,33 @@ class CoreSigningPlanTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, source)
 
+    def test_core_owns_its_signing_executor(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigner.swift")
+        executor = read(
+            "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
+        self.assertIn("CoreSigningExecutor()", source)
+        self.assertIn("executor.sign(request, plan: plan)", source)
+        self.assertNotIn("native.sign(request)", source)
+        for operation in (
+            "PackageEditor().apply",
+            "PackageInjector(options:",
+            "BundleSigningSupport.signImages",
+            "StructuralVerifier.verify",
+            "SignatureVerifier.verify",
+            "SigningOutput.stageAndCommit",
+        ):
+            with self.subTest(operation=operation):
+                self.assertIn(operation, executor)
+
+    def test_core_execution_rechecks_the_preflight_package(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
+        self.assertIn("plan.inputByteCount", source)
+        self.assertIn("appInfo.bundleIdentifier == plan.bundleIdentifier", source)
+        self.assertIn("plannedProfileAssignments", source)
+        self.assertIn("KagiStore-core-", source)
+
     def test_plan_reports_deterministic_stages_and_requirements(self):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift")
