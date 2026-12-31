@@ -150,6 +150,7 @@ public enum InstallOperationState: String, Codable, Sendable, Hashable, CaseIter
         case .none: return .queued
         case .prepared: return .prepared
         case .handedOff: return .handedOff
+        case .installationProxyCompleted: return .awaitingDeviceEvidence
         case .deviceReported: return .deviceReported
         }
     }
