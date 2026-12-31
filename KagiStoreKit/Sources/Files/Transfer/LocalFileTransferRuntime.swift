@@ -365,7 +365,8 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
     private static let dropPage = """
     <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>KagiStore Web Manager</title></head>
     <body style="font:16px -apple-system,system-ui;margin:2rem;max-width:42rem"><h1>KagiStore</h1><p>Upload an IPA or other file into the shared workspace.</p>
+    <label>Username <input id="user" value="kagi" autocomplete="username"></label><br><label>Password <input id="pass" type="password" autocomplete="current-password"></label><br>
     <input id="file" type="file"><button id="send">Upload</button><p id="status"></p>
-    <script>document.getElementById('send').onclick=async()=>{const f=document.getElementById('file').files[0];if(!f)return;const s=document.getElementById('status');s.textContent='Uploading…';try{const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',body:f});s.textContent=r.ok?'Uploaded. Return to KagiStore to import it.':'Upload failed: '+r.status}catch(e){s.textContent='Upload failed: '+e}}</script></body></html>
+    <script>document.getElementById('send').onclick=async()=>{const f=document.getElementById('file').files[0];if(!f)return;const s=document.getElementById('status');const u=document.getElementById('user').value;const p=document.getElementById('pass').value;s.textContent='Uploading…';try{const auth='Basic '+btoa(unescape(encodeURIComponent(u+':'+p)));const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',headers:{Authorization:auth},body:f});s.textContent=r.ok?'Uploaded. Return to KagiStore to import it.':'Upload failed: '+r.status}catch(e){s.textContent='Upload failed: '+e}}</script></body></html>
     """
 }
