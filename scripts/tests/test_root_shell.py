@@ -256,7 +256,7 @@ class QuickActionRailTests(unittest.TestCase):
 
     def test_profile_destination_cards_respect_dynamic_type(self):
         source = read("Features/ProfileHub/ProfileHubView.swift")
-        self.assertIn("GridItem(.adaptive(minimum: 132, maximum: 240)", source)
+        self.assertNotIn("GridItem(.adaptive(", source)
         self.assertIn(".font(.subheadline.weight(.semibold))", source)
         self.assertIn(".fixedSize(horizontal: false, vertical: true)", source)
         self.assertNotIn(".minimumScaleFactor(0.8)", source)
@@ -350,7 +350,7 @@ class RootHeaderAccessibilityTests(unittest.TestCase):
 
     def test_shared_header_controls_have_44_point_hit_targets(self):
         source = read("DesignSystem/Components/StoreTabHeader.swift")
-        self.assertIn(".frame(width: 44, height: 44)", source)
+        self.assertIn(".frame(width: Theme.Control.minimumHitTarget, height: Theme.Control.minimumHitTarget)", source)
         self.assertIn(".contentShape(Circle())", source)
         self.assertNotIn("/// same 34-point control", source)
 
@@ -378,7 +378,7 @@ class DynamicTypeAndFormAccessibilityTests(unittest.TestCase):
     def test_search_scope_picker_explains_its_function(self):
         source = read("Features/Search/SearchView.swift")
         self.assertIn('.accessibilityLabel("Search scope")', source)
-        self.assertIn('.accessibilityHint("Choose the content area to search.")', source)
+        self.assertIn('.accessibilityHint("Choose which content area to search.")', source)
 
 
 class CompactRailAccessibilityTests(unittest.TestCase):
@@ -403,7 +403,7 @@ class SearchActionAccessibilityTests(unittest.TestCase):
         self.assertIn(".frame(maxWidth: .infinity, minHeight: 44)", more)
         self.assertIn('.accessibilityHint("Loads the next 50 matching results.")', more)
         clear = source.split('Button("Clear") { recents.clear() }', 1)[1].split("if recents.terms.isEmpty", 1)[0]
-        self.assertIn(".frame(minWidth: 44, minHeight: 44)", clear)
+        self.assertIn(".frame(minWidth: Theme.Control.minimumHitTarget, minHeight: Theme.Control.minimumHitTarget)", clear)
         self.assertIn('.accessibilityLabel("Clear recent searches")', clear)
         self.assertIn('.accessibilityHint("Removes all saved recent search terms.")', clear)
 
