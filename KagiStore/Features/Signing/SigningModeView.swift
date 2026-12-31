@@ -159,6 +159,7 @@ struct SigningModeView: View {
                         "\(selection.displayName). \(selection.summary). "
                             + (isSelected ? "Selected." : "Not selected."))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("signing.engine.\(selection.rawValue)")
                     .frame(minHeight: 44)
                 }
             }
