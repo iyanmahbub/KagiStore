@@ -16,6 +16,7 @@ on:
       - "KagiStoreKit/Package.resolved"
       - "config/**"
       - "scripts/preflight.sh"
+      - "scripts/render_release_notes.py"
       - "scripts/rebrand.sh"
       - "scripts/rebrand.py"
       - "scripts/check_swift_toolchain.sh"
