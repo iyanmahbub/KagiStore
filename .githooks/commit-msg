@@ -7,7 +7,7 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
 fi
 
 subject="$(sed -n '1p' "$message_file")"
-if [[ ${#subject} -gt 72 ]] || [[ ! "$subject" =~ ^(feat|fix|perf|refactor|test|docs|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?:\ .+ ]]; then
+if [[ ${#subject} -gt 72 ]] || [[ ! "$subject" =~ ^(feat|fix|perf|refactor|style|test|docs|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?:\ .+ ]]; then
   echo "commit-msg: use a Conventional Commit title of at most 72 characters." >&2
   exit 1
 fi
