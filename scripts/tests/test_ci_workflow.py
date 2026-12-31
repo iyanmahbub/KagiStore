@@ -21,24 +21,26 @@ def job_block(workflow: str, job_name: str) -> str:
 
 
 class CIWorkflowTests(unittest.TestCase):
-    def test_push_and_pull_request_events_cannot_cancel_each_other(self) -> None:
-        self.assertIn("group: ci-${{ github.event_name }}-", CI)
+    def test_pull_request_is_the_single_automatic_ci_event(self) -> None:
+        triggers = CI.split("permissions:", 1)[0]
+        self.assertIn("pull_request:", triggers)
+        self.assertNotIn("\n  push:", triggers)
 
-    def test_push_runs_repository_tests_but_skips_duplicate_macos_builds(self) -> None:
+    def test_macos_jobs_run_once_after_fast_checks_and_format_repair(self) -> None:
         for job in ("kit-tests", "app-build"):
             block = job_block(CI, job)
-            self.assertIn("github.event_name != 'push'", block, job)
+            self.assertIn("needs.swift-format.outputs.formatted != 'true'", block, job)
+            self.assertNotIn("github.event_name != 'push'", block, job)
 
     def test_expensive_macos_jobs_wait_for_all_fast_checks(self) -> None:
         for job in ("kit-tests", "app-build"):
             block = job_block(CI, job)
             self.assertIn("needs: [hygiene, javascript, swift-format]", block, job)
 
-    def test_push_uses_fast_preflight_and_pr_uses_full_preflight(self) -> None:
+    def test_automatic_ci_always_runs_the_full_preflight(self) -> None:
         block = job_block(CI, "hygiene")
-        self.assertIn("scripts/preflight.sh --fast", block)
-        self.assertIn("else", block)
-        self.assertIn("scripts/preflight.sh", block)
+        self.assertIn("run: scripts/preflight.sh", block)
+        self.assertNotIn("--fast", block)
 
     def test_unsigned_build_waits_for_preflight(self) -> None:
         block = job_block(UNSIGNED, "build")
@@ -65,9 +67,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("chore(generated): refresh derived project outputs", UNSIGNED)
         self.assertIn("contents: write", UNSIGNED)
 
-    def test_manual_dispatch_does_not_cancel_an_active_unsigned_build(self) -> None:
-        self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'push' }}", UNSIGNED)
+    def test_newest_unsigned_build_request_supersedes_older_runs(self) -> None:
+        self.assertIn("cancel-in-progress: true", UNSIGNED)
 
     def test_compatible_xcode_derived_data_is_cached(self) -> None:
         self.assertIn("actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809", UNSIGNED)
@@ -96,6 +97,13 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('KagiStoreKit/Sources/**', paths)
         self.assertNotIn('KagiStoreKit/**', paths)
         self.assertNotIn('scripts/tests/**', paths)
+        self.assertNotIn('docs/website/build.py', paths)
+
+    def test_unsigned_ipa_is_uploaded_with_its_uuid_inventory(self) -> None:
+        self.assertIn("name: KagiStore-unsigned-ipa", UNSIGNED)
+        self.assertIn("build/KagiStore-unsigned.ipa", UNSIGNED)
+        self.assertIn("build/KagiStore-unsigned.slice-uuid.txt", UNSIGNED)
+        self.assertIn("if-no-files-found: error", UNSIGNED)
 
 
 if __name__ == "__main__":
