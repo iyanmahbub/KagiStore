@@ -76,6 +76,21 @@ class CatalogSearchIndexTests(unittest.TestCase):
 
 
 
+    def test_source_search_excludes_url_paths_and_result_ids_hash_private_urls(self):
+        sources = (ROOT / "KagiStore/Features/Search/Scopes/Sources/SourcesScopeQuery.swift").read_text()
+        service = SEARCH_SERVICE.read_text()
+        self.assertIn("contains(feedURL?.host ?? \"\")", sources)
+        self.assertNotIn("feedURL?.path", sources)
+        self.assertIn("Self.sourceIdentity(url)", service)
+        self.assertIn("SHA256.hash(data: Data(url.absoluteString.utf8))", service)
+
+    def test_empty_query_catalog_facets_do_not_include_non_catalog_scopes(self):
+        service = SEARCH_SERVICE.read_text()
+        self.assertIn("if !term.isEmpty && (scope == .library || scope == .all)", service)
+        self.assertIn("if !term.isEmpty && (scope == .sources || scope == .all)", service)
+        self.assertIn("if !term.isEmpty && (scope == .certificates || scope == .all)", service)
+        self.assertIn("if !term.isEmpty && (scope == .activity || scope == .all)", service)
+
 
 class SearchActivitySnapshotContractTests(unittest.TestCase):
     def test_activity_projection_is_store_revisioned_not_rebuilt_in_view_body(self):
