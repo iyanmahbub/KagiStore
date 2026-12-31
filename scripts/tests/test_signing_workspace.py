@@ -18,7 +18,8 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertLess(plan_index, source.index("let executor = CoreSigningExecutor()"))
         self.assertLess(plan_index, source.index("let standard = StandardSigner()"))
         self.assertNotIn("NativeSigner()", source)
-        self.assertIn("runtime, authorization, signing and verification failures", source.lower())
+        normalized = " ".join(source.lower().split())
+        self.assertIn("runtime, authorization, signing and verification failures", normalized)
 
     def test_plan_rejects_unsafe_input_and_output_boundaries(self):
         source = read(
