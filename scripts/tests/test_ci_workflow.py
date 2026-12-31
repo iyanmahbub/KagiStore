@@ -43,9 +43,15 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn('LATEST_SHA" != "$GITHUB_SHA"', UNSIGNED)
 
     def test_generated_branding_is_refreshed_and_committed_before_a_build(self) -> None:
-        self.assertIn("scripts/rebrand.sh", UNSIGNED)
-        self.assertIn("scripts/preflight.sh", UNSIGNED)
-        self.assertIn("chore(generated): refresh branding outputs", UNSIGNED)
+        for command in (
+            "scripts/rebrand.sh",
+            "docs/website/build.py",
+            "scripts/capability_catalogue.py",
+            "scripts/generate_feed.py",
+            "scripts/preflight.sh",
+        ):
+            self.assertIn(command, UNSIGNED, command)
+        self.assertIn("chore(generated): refresh derived project outputs", UNSIGNED)
         self.assertIn("contents: write", UNSIGNED)
 
     def test_manual_dispatch_does_not_cancel_an_active_unsigned_build(self) -> None:
