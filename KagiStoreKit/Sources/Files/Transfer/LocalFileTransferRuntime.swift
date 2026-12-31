@@ -150,7 +150,7 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                     }
                     return [:]
                 } ?? [:]
-                self.send(connection, status: refusal?.statusCode ?? 400,
+                self.send(connection, status: refusal?.statusCode ?? 500,
                           headers: headers, body: Data(error.localizedDescription.utf8))
             }
         }
