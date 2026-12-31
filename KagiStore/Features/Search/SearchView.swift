@@ -274,7 +274,7 @@ struct SearchView: View {
             }
             .pickerStyle(.menu)
             .accessibilityLabel("Search scope")
-            .accessibilityHint("Choose which parts of KagiStore search should include.")
+            .accessibilityHint("Choose the content area to search.")
             .accessibilityIdentifier("search.scope")
             if scope == .sources {
                 Section {
