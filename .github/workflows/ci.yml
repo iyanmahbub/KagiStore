@@ -1,6 +1,6 @@
 name: CI
 
-# Run source, package, and app validation for every implementation update.
+# Validate the newest implementation revision. Superseded runs are cancelled automatically.
 # Physical-device validation remains a separate release/readiness gate.
 on:
   push:
@@ -34,6 +34,12 @@ on:
 
 permissions:
   contents: read
+
+# Share one concurrency group between push and PR events for the same head branch.
+# A newer commit cancels any in-flight validation of an older revision.
+concurrency:
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   hygiene:
