@@ -150,7 +150,7 @@ class SearchSurfaceTests(unittest.TestCase):
 
     def test_a_tile_filters_immediately(self) -> None:
         view = read(SEARCH)
-        self.assertIn("categoryFilter = category", view)
+        self.assertIn('storedCategoryFilter = category?.rawValue ?? ""', view)
         self.assertIn("categoryFilter: categoryFilterSelection", view)
         self.assertNotIn("browseCategory", view)
         self.assertIn("search.browse.back", view)

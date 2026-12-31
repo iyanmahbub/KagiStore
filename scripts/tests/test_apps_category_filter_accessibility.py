@@ -21,5 +21,6 @@ class AppsCategoryFilterAccessibilityTests(unittest.TestCase):
 
     def test_category_filter_tap_keeps_toggle_to_all_behavior(self):
         source = (ROOT / "KagiStore/Features/Store/Apps/AppsCatalogView.swift").read_text()
-        self.assertIn("selectedCategory = selectedCategory == category ? nil : category", source)
-        self.assertIn("selectedCategory = nil", source)
+        self.assertIn('storedCategory = selectedCategory == category ? "" : category.rawValue', source)
+        self.assertIn('storedCategory = ""', source)
+        self.assertIn("AppCategory(rawValue: storedCategory)", source)

@@ -17,7 +17,7 @@ class SearchCategoryRestorationTests(unittest.TestCase):
     def test_category_grid_and_filter_picker_share_one_selection(self):
         source = SEARCH.read_text()
         self.assertIn("categoryFilter: categoryFilterSelection", source)
-        self.assertIn("categoryFilter = category", source)
+        self.assertIn('storedCategoryFilter = category?.rawValue ?? ""', source)
         self.assertIn("searchText.trimmed.isEmpty && scope.supportsCatalogFilters && !hasActiveCatalogFilters", source)
         self.assertIn("if searchText.trimmed.isEmpty, let categoryFilter", source)
 
@@ -34,7 +34,7 @@ class SearchCategoryRestorationTests(unittest.TestCase):
     def test_back_to_categories_clears_the_restored_selection(self):
         source = SEARCH.read_text()
         self.assertIn('accessibilityIdentifier("search.browse.back")', source)
-        self.assertIn("self.categoryFilter = nil", source)
+        self.assertIn('storedCategoryFilter = ""', source)
 
     def test_category_browsing_is_limited_to_catalog_scopes(self):
         source = SEARCH.read_text()
