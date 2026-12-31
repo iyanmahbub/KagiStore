@@ -118,8 +118,15 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                 }
                 self.receive(connection, buffer: next)
             } catch {
-                self.send(connection, status: (error as? LocalFileTransferServer.Refusal)?.statusCode ?? 400,
-                          headers: self.challengeHeaders(for: error), body: Data(error.localizedDescription.utf8))
+                let refusal = error as? LocalFileTransferServer.Refusal
+                let headers = refusal.map { refusal -> [String: String] in
+                    if case .methodNotAllowed(let allowed) = refusal {
+                        return ["Allow": allowed.joined(separator: ", ")]
+                    }
+                    return [:]
+                } ?? [:]
+                self.send(connection, status: refusal?.statusCode ?? 400,
+                          headers: headers, body: Data(error.localizedDescription.utf8))
             }
         }
     }
@@ -153,13 +160,25 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
         }
         var headers: [String: String] = [:]
         for line in lines.dropFirst() {
-            guard let colon = line.firstIndex(of: ":") else { continue }
+            guard let colon = line.firstIndex(of: ":") else {
+                throw LocalFileTransferServer.Refusal.rejected(status: 400, detail: "Malformed HTTP header.")
+            }
             let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            if !key.isEmpty { headers[key] = value }
+            guard !key.isEmpty, headers[key] == nil else {
+                throw LocalFileTransferServer.Refusal.rejected(status: 400, detail: "Duplicate or empty HTTP header.")
+            }
+            headers[key] = value
+        }
+        guard headers["host"] != nil else {
+            throw LocalFileTransferServer.Refusal.rejected(status: 400, detail: "The Host header is required.")
         }
         guard headers["transfer-encoding"] == nil else {
             throw LocalFileTransferServer.Refusal.rejected(status: 501, detail: "Chunked request bodies are not supported.")
+        }
+        let method = String(requestLine[0]).uppercased()
+        if (method == "PUT" || method == "POST") && headers["content-length"] == nil {
+            throw LocalFileTransferServer.Refusal.rejected(status: 411, detail: "Content-Length is required.")
         }
         let length = Int(headers["content-length"] ?? "0") ?? -1
         guard length >= 0, length <= min(policy.maximumUploadBytes, maximumRequestBytes) else {
@@ -170,7 +189,7 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
         let target = String(requestLine[1])
         let path = String(target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
         return ParsedRequest(
-            method: String(requestLine[0]).uppercased(),
+            method: method,
             path: path,
             authorization: headers["authorization"],
             contentLength: length,
@@ -316,6 +335,7 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
         case 404: reason = "Not Found"
         case 405: reason = "Method Not Allowed"
         case 409: reason = "Conflict"
+        case 411: reason = "Length Required"
         case 413: reason = "Payload Too Large"
         case 500: reason = "Internal Server Error"
         case 501: reason = "Not Implemented"
@@ -334,13 +354,6 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
         var bytes = Data(response.utf8)
         bytes.append(body)
         connection.send(content: bytes, completion: .contentProcessed { _ in connection.cancel() })
-    }
-
-    private func challengeHeaders(for error: Error) -> [String: String] {
-        if let refusal = error as? LocalFileTransferServer.Refusal, refusal.statusCode == 401 {
-            return ["WWW-Authenticate": "Basic realm=\"KagiStore\""]
-        }
-        return [:]
     }
 
     private static func propfindXML(_ entries: [(URL, URLResourceValues)], root: URL) -> String {
