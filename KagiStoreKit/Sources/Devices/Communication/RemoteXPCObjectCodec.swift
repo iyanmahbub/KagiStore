@@ -53,7 +53,7 @@ public enum RemoteXPCObjectCodec {
     public static let maximumObjectCount = 100_000
     public static let maximumStringByteCount = 1 * 1_024 * 1_024
 
-    private enum Type: UInt32 {
+    private enum ObjectType: UInt32 {
         case null = 0x0000_1000
         case bool = 0x0000_2000
         case int64 = 0x0000_3000
@@ -137,41 +137,41 @@ public enum RemoteXPCObjectCodec {
 
         switch value {
         case .null:
-            appendLE(Type.null.rawValue, to: &output)
+            appendLE(ObjectType.null.rawValue, to: &output)
         case .bool(let value):
-            appendLE(Type.bool.rawValue, to: &output)
+            appendLE(ObjectType.bool.rawValue, to: &output)
             output.append(value ? 1 : 0)
             output.append(contentsOf: [0, 0, 0])
         case .int64(let value):
-            appendLE(Type.int64.rawValue, to: &output)
+            appendLE(ObjectType.int64.rawValue, to: &output)
             appendLE(value, to: &output)
         case .uint64(let value):
-            appendLE(Type.uint64.rawValue, to: &output)
+            appendLE(ObjectType.uint64.rawValue, to: &output)
             appendLE(value, to: &output)
         case .double(let value):
             guard value.isFinite else { throw CodecError.nonFiniteDouble }
-            appendLE(Type.double.rawValue, to: &output)
+            appendLE(ObjectType.double.rawValue, to: &output)
             appendLE(value.bitPattern, to: &output)
         case .dateNanoseconds(let value):
-            appendLE(Type.date.rawValue, to: &output)
+            appendLE(ObjectType.date.rawValue, to: &output)
             appendLE(value, to: &output)
         case .data(let value):
             guard value.count <= maximumPayloadByteCount else {
                 throw CodecError.payloadTooLarge
             }
-            appendLE(Type.data.rawValue, to: &output)
+            appendLE(ObjectType.data.rawValue, to: &output)
             appendLengthAndPaddedBytes(value, to: &output)
         case .string(let value):
             let raw = Data(value.utf8)
             guard raw.count <= maximumStringByteCount,
                 !raw.contains(0)
             else { throw CodecError.invalidLength }
-            appendLE(Type.string.rawValue, to: &output)
+            appendLE(ObjectType.string.rawValue, to: &output)
             var terminated = raw
             terminated.append(0)
             appendLengthAndPaddedBytes(terminated, to: &output)
         case .uuid(let value):
-            appendLE(Type.uuid.rawValue, to: &output)
+            appendLE(ObjectType.uuid.rawValue, to: &output)
             var tuple = value.uuid
             withUnsafeBytes(of: &tuple) { output.append(contentsOf: $0) }
         case .array(let values):
@@ -183,7 +183,7 @@ public enum RemoteXPCObjectCodec {
                 try encodeValue(
                     item, into: &payload, depth: depth + 1, objectCount: &objectCount)
             }
-            appendLE(Type.array.rawValue, to: &output)
+            appendLE(ObjectType.array.rawValue, to: &output)
             appendLE(UInt32(payload.count), to: &output)
             appendLE(UInt32(values.count), to: &output)
             output.append(payload)
@@ -205,9 +205,9 @@ public enum RemoteXPCObjectCodec {
                 try encodeValue(
                     item, into: &payload, depth: depth + 1, objectCount: &objectCount)
             }
-            appendContainer(Type.dictionary, payload: payload, to: &output)
+            appendContainer(ObjectType.dictionary, payload: payload, to: &output)
         case .fileTransfer(let identifier, let byteCount):
-            appendLE(Type.fileTransfer.rawValue, to: &output)
+            appendLE(ObjectType.fileTransfer.rawValue, to: &output)
             appendLE(identifier, to: &output)
             try encodeValue(
                 .dictionary(["s": .uint64(byteCount)]),
