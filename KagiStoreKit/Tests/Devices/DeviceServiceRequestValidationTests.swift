@@ -49,7 +49,7 @@ final class DeviceServiceRequestValidationTests: XCTestCase {
             XCTFail("AFC copy capability must not be accepted as an install service")
         } catch let error as DeviceServiceError {
             guard case .invalidRequest = error else {
-                return XCTFail("unexpected error: \\(error)")
+                return XCTFail("unexpected error: \(error)")
             }
         }
         let sentCount = await channel.requestCount()
