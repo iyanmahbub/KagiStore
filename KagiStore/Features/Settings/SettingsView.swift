@@ -32,6 +32,44 @@ struct SettingsView: View {
     @AppStorage("kagi.spotlight.libraryIndexing") private var spotlightIndexing = false
     @State private var spotlightSummary: String?
 
+    @State private var pendingStorageAction: StorageAction?
+
+    private enum StorageAction: String, Identifiable {
+        case exports
+        case sourceCache
+        case finishedDownloads
+        case unusedPackages
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .exports: "Clear exports?"
+            case .sourceCache: "Clear source cache?"
+            case .finishedDownloads: "Clear finished downloads?"
+            case .unusedPackages: "Remove unused packages?"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .exports: "Exported files in the KagiStore workspace will be deleted. This cannot be undone."
+            case .sourceCache: "Cached source data will be deleted and fetched again on the next refresh."
+            case .finishedDownloads: "Completed download files will be deleted. Active downloads are not affected."
+            case .unusedPackages: "Only package files not referenced by any Library entry will be removed."
+            }
+        }
+
+        var actionTitle: String {
+            switch self {
+            case .exports: "Clear exports"
+            case .sourceCache: "Clear source cache"
+            case .finishedDownloads: "Clear finished downloads"
+            case .unusedPackages: "Remove unused packages"
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -105,6 +143,25 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("All preferences return to their defaults. Sources, libraries, and certificates are untouched.")
+            }
+            .confirmationDialog(
+                pendingStorageAction?.title ?? "Remove stored data?",
+                isPresented: Binding(
+                    get: { pendingStorageAction != nil },
+                    set: { if !$0 { pendingStorageAction = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let action = pendingStorageAction {
+                    Button(action.actionTitle, role: .destructive) {
+                        clearStorage(action)
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingStorageAction = nil
+                }
+            } message: {
+                Text(pendingStorageAction?.message ?? "")
             }
             // Presented from the form, not from the row that opens it: a sheet
             // attached to a row inside a list can be dropped by the list's
@@ -479,34 +536,17 @@ struct SettingsView: View {
                     .font(.subheadline)
                 }
             }
-            Button("Clear exports") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Exports", isDirectory: true))
-                statusMessage = "Exports cleared."
-                Task { await measureStorage() }
+            Button("Clear exports", role: .destructive) {
+                pendingStorageAction = .exports
             }
-            Button("Clear source cache") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Sources", isDirectory: true))
-                statusMessage = "Source cache cleared; feeds refresh on next fetch."
-                Task { await measureStorage() }
+            Button("Clear source cache", role: .destructive) {
+                pendingStorageAction = .sourceCache
             }
-            Button("Clear finished downloads") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Downloads", isDirectory: true))
-                statusMessage = "Finished downloads cleared."
-                Task { await measureStorage() }
+            Button("Clear finished downloads", role: .destructive) {
+                pendingStorageAction = .finishedDownloads
             }
-            Button("Remove unused packages") {
-                let removed = removeUnusedPackages()
-                statusMessage =
-                    removed == 0
-                    ? "No unused packages found."
-                    : "Removed \(removed) unused package(s)."
-                Task { await measureStorage() }
+            Button("Remove unused packages", role: .destructive) {
+                pendingStorageAction = .unusedPackages
             }
         } header: {
             Text("Storage")
@@ -515,6 +555,33 @@ struct SettingsView: View {
                 "Exports, cached feeds, and finished downloads can always be fetched again. Unused packages are files no library entry points at."
             )
         }
+    }
+
+    private func clearStorage(_ action: StorageAction) {
+        pendingStorageAction = nil
+        switch action {
+        case .exports:
+            Self.clear(
+                directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Exports", isDirectory: true))
+            statusMessage = "Exports cleared."
+        case .sourceCache:
+            Self.clear(
+                directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Sources", isDirectory: true))
+            statusMessage = "Source cache cleared; feeds refresh on next fetch."
+        case .finishedDownloads:
+            Self.clear(
+                directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Downloads", isDirectory: true))
+            statusMessage = "Finished downloads cleared."
+        case .unusedPackages:
+            let removed = removeUnusedPackages()
+            statusMessage = removed == 0
+                ? "No unused packages found."
+                : "Removed \(removed) unused package(s)."
+        }
+        Task { await measureStorage() }
     }
 
     /// One top-level bucket of the workspace with its byte total.
