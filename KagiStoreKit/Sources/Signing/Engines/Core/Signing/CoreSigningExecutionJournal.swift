@@ -26,6 +26,7 @@ struct CoreSigningExecutionJournal: Sendable {
         case committed
         case removed
         case preserved
+        case absent
         case cleanupFailed
     }
 
