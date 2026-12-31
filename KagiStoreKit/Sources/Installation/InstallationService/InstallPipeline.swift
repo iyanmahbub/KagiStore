@@ -18,8 +18,23 @@ public actor InstallPipeline {
     /// Delivery stage: hands a signed package to the channel and returns a
     /// channel receipt when an externally observable result exists.
     public typealias Deliverer = @Sendable (
-        URL, InstallRequest, UUID, @Sendable (Double, String?) -> Void
+        URL, InstallRequest, UUID, InstallProgressReporter
     ) async throws -> InstallDeliveryResult?
+
+    /// A sendable reference to the live progress callback. Passing a reference
+    /// instead of a nested closure keeps delivery adapters free to retain and
+    /// invoke progress safely across asynchronous provider callbacks.
+    public final class InstallProgressReporter: @unchecked Sendable {
+        private let handler: @Sendable (Double, String?) -> Void
+
+        public init(handler: @escaping @Sendable (Double, String?) -> Void) {
+            self.handler = handler
+        }
+
+        public func report(_ fraction: Double, _ detail: String?) {
+            handler(fraction, detail)
+        }
+    }
     /// App-specific admission check run before identity lookup or signing.
     public typealias DeliveryPreflight = @Sendable (InstallRequest) async throws -> Void
 
@@ -330,7 +345,7 @@ public actor InstallPipeline {
         let deliveryResult: InstallDeliveryResult?
         do {
             let deliveryProgressHandler = progressHandler
-            deliveryResult = try await deliver(signedURL, request, operationID) { fraction, stage in
+            let reporter = InstallProgressReporter { fraction, stage in
                 deliveryProgressHandler?(
                     InstallProgress(
                         stage: .delivering,
@@ -338,6 +353,7 @@ public actor InstallPipeline {
                             for: .delivering, stageProgress: fraction),
                         detail: stage ?? "Installing on device"))
             }
+            deliveryResult = try await deliver(signedURL, request, operationID, reporter)
         } catch is CancellationError {
             throw InstallFailure.cancelled
         } catch {

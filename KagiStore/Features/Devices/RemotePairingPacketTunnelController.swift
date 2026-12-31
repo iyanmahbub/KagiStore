@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import CryptoKit
+import CryptoKit
 import Foundation
 import NetworkExtension
 import KagiStoreKit
@@ -896,7 +897,7 @@ final class RemotePairingPacketTunnelController {
     private static func sha256(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        var hasher = SHA256()
+        var hasher = CryptoKit.SHA256()
         while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
@@ -962,7 +963,7 @@ final class RemotePairingPacketTunnelController {
     }
 
     private static func loadManagers() async throws -> [NETunnelProviderManager] {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[NETunnelProviderManager], Error>) in
             NETunnelProviderManager.loadAllFromPreferences { managers, error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: managers ?? []) }
             }
@@ -970,7 +971,7 @@ final class RemotePairingPacketTunnelController {
     }
 
     private static func save(_ manager: NETunnelProviderManager) async throws {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             manager.saveToPreferences { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             }
@@ -978,7 +979,7 @@ final class RemotePairingPacketTunnelController {
     }
 
     private static func reload(_ manager: NETunnelProviderManager) async throws {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             manager.loadFromPreferences { error in
                 if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: ()) }
             }

@@ -60,7 +60,9 @@ struct RootTabView: View {
         set { storedSelectedTab = newValue.rawValue }
     }
     private var selectedTabBinding: Binding<RootTab> {
-        Binding(get: { selectedTab }, set: { selectedTab = $0 })
+        Binding(
+            get: { selectedTab },
+            set: { storedSelectedTab = $0.rawValue })
     }
     @State private var showQuickPackageImporter = false
     @State private var showQuickCredentialImporter = false
@@ -428,7 +430,7 @@ struct RootTabView: View {
 
             HStack(spacing: 12) {
                 Button {
-                    selectedTab = .search
+                    selectedTabBinding.wrappedValue = .search
                     environment.rootScrollSplit = 0
                 } label: {
                     Image(systemName: "magnifyingglass")
@@ -532,7 +534,7 @@ struct RootTabView: View {
 
     private func applyPendingRoute(_ route: AppRoute) {
         environment.pendingRoute = nil
-        selectedTab = route.rootTab
+        selectedTabBinding.wrappedValue = route.rootTab
         if route == .sources {
             // The Apps tab presents source management when it appears.
             environment.pendingSourcesOpen = true

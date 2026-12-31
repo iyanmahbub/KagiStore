@@ -48,7 +48,7 @@ struct AppsCatalogView: View {
             let selectedCategory,
             !sourceStore.catalog.availableCategories.contains(selectedCategory)
         else { return }
-        self.selectedCategory = nil
+        storedCategory = ""
     }
 
     var body: some View {
@@ -283,7 +283,7 @@ struct AppsCatalogView: View {
                     isSelected: selectedCategory == nil,
                     identifier: "store.category.all"
                 ) {
-                    selectedCategory = nil
+                    storedCategory = ""
                 }
                 ForEach(sourceStore.catalog.availableCategories, id: \.self) { category in
                     CategoryChip(
@@ -291,7 +291,7 @@ struct AppsCatalogView: View {
                         isSelected: selectedCategory == category,
                         identifier: "store.category.\(category.rawValue)"
                     ) {
-                        selectedCategory = selectedCategory == category ? nil : category
+                        storedCategory = selectedCategory == category ? "" : category.rawValue
                     }
                 }
             }
