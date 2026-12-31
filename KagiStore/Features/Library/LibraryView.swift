@@ -635,7 +635,7 @@ struct LibraryView: View {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: 20, weight: .medium))
                         .foregroundStyle(Theme.accent)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                     if downloadStore.activeCount > 0 {
                         Text("\(downloadStore.activeCount)")
@@ -764,7 +764,7 @@ struct LibraryView: View {
             Image(systemName: "plus.circle")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Theme.accent)
-                .frame(width: 34, height: 34)
+                .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
         .accessibilityLabel("Library actions")
