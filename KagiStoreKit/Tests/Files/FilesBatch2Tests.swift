@@ -174,3 +174,51 @@ final class AppDataArchiveManagerTests: XCTestCase {
         XCTAssertEqual(AppDataArchiveManager.freeSlotCount, 3)
     }
 }
+
+
+final class LocalFileTransferRuntimeTests: XCTestCase {
+    private func makeWorkspace() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KagiWebManagerTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        return root
+    }
+
+    func testRuntimeAcceptsAnOwnedDirectoryAndStartsStopped() throws {
+        let root = try makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policy = LocalFileTransferServer(
+            port: 18_081,
+            authorization: .bearer(token: "test-secret-token")!,
+            maximumUploadBytes: 1_024)
+        let runtime = try LocalFileTransferRuntime(rootDirectory: root, policy: policy)
+        XCTAssertFalse(runtime.isRunning)
+        runtime.stop()
+        XCTAssertFalse(runtime.isRunning)
+    }
+
+    func testRuntimeRejectsSymbolicLinkWorkspaceRoot() throws {
+        let root = try makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let link = root.deletingLastPathComponent()
+            .appendingPathComponent("KagiWebManagerLink-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: link) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root)
+        let policy = LocalFileTransferServer(
+            authorization: .bearer(token: "test-secret-token")!)
+        XCTAssertThrowsError(try LocalFileTransferRuntime(rootDirectory: link, policy: policy)) {
+            XCTAssertEqual($0 as? LocalFileTransferRuntime.RuntimeError, .invalidRoot)
+        }
+    }
+
+    func testRuntimeRejectsPortZero() throws {
+        let root = try makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policy = LocalFileTransferServer(
+            port: 0,
+            authorization: .bearer(token: "test-secret-token")!)
+        XCTAssertThrowsError(try LocalFileTransferRuntime(rootDirectory: root, policy: policy)) {
+            XCTAssertEqual($0 as? LocalFileTransferRuntime.RuntimeError, .invalidPort)
+        }
+    }
+}
