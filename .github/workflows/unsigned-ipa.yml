@@ -35,17 +35,34 @@ jobs:
     permissions:
       contents: write
     outputs:
+      stale: ${{ steps.latest.outputs.stale }}
       refreshed: ${{ steps.generated.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
       - name: Install pinned preflight dependency
         run: python -m pip install --disable-pip-version-check cryptography==46.0.3
+      - name: Reject superseded preflight revisions
+        id: latest
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          echo "stale=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "push" ]; then
+            LATEST_SHA=$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | awk 'NR == 1 { print $1 }')
+            if [ -z "$LATEST_SHA" ] || [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Superseded preflight::Skipping $GITHUB_SHA because branch head is ${LATEST_SHA:-unavailable}."
+            fi
+          fi
       - name: Regenerate deterministic branding outputs
+        if: steps.latest.outputs.stale != 'true'
         id: generated
         run: |
           set -euo pipefail
@@ -58,9 +75,10 @@ jobs:
             echo "Generated branding outputs were refreshed; this run will validate them and create a dedicated commit."
           fi
       - name: Run repository preflight
+        if: steps.latest.outputs.stale != 'true'
         run: scripts/preflight.sh
       - name: Commit generated branding refresh
-        if: steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
+        if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -72,7 +90,7 @@ jobs:
             -m "Regenerate deterministic branding assets and Swift headers from config/branding.json."
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: Refuse tag builds with stale generated outputs
-        if: steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
+        if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
         run: |
           echo "::error title=Generated outputs are stale::Refresh and commit branding outputs on a branch before building a release tag."
           exit 1
@@ -80,7 +98,7 @@ jobs:
   build:
     name: Build unsigned IPA
     needs: preflight
-    if: needs.preflight.outputs.refreshed != 'true'
+    if: needs.preflight.outputs.stale != 'true' && needs.preflight.outputs.refreshed != 'true'
     permissions:
       contents: read
     runs-on: macos-15
