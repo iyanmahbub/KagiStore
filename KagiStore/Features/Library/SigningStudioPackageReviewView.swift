@@ -571,8 +571,10 @@ struct SigningStudioPackageReviewView: View {
             verifyAfterSigning: true)
         do {
             let signer = try SignerSelector().select(required: required, configuration: configuration)
-            let engine = signer.id == .core ? "Core → Native" : signer.displayName
-            return "\(signer.displayName) selected before execution · \(engine) expected"
+            let engine = signer.id == .core
+                ? "Core advanced preflight → Native cryptographic executor (current adapter)"
+                : signer.displayName
+            return "\(signer.displayName) selected before execution · \(engine)"
         } catch {
             return "No compatible signer · \(error.localizedDescription)"
         }
