@@ -92,9 +92,10 @@ final class SearchAndLibraryQueryTests: XCTestCase {
 
     func testGlobalGameResultRoutesToGamesAndCategorySearchUsesPublishedMetadata() async {
         let game = StoreApp(bundleIdentifier: "org.example.puzzle", name: "Puzzle", category: .games, versions: [])
+        let inferredGame = StoreApp(bundleIdentifier: "org.example.retroarch", name: "RetroArch", category: .other, versions: [])
         let tool = StoreApp(bundleIdentifier: "org.example.tool", name: "Toolkit", category: .utilities, versions: [])
         let catalog = SourceCatalog(sources: [AppSource(
-            id: URL(string: "https://scope.example/feed.json")!, name: "Scope", apps: [game, tool])])
+            id: URL(string: "https://scope.example/feed.json")!, name: "Scope", apps: [game, inferredGame, tool])])
         let service = SearchQueryService()
         func search(_ term: String, scope: SearchScope) async -> [SearchResult] {
             await service.results(
@@ -104,10 +105,12 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         }
 
         let global = await search("Puzzle", scope: .all)
+        let inferred = await search("RetroArch", scope: .all)
         let games = await search("games", scope: .games)
         let apps = await search("utilities", scope: .apps)
         XCTAssertEqual(global.first?.destination, .game(bundleIdentifier: game.bundleIdentifier))
-        XCTAssertEqual(games.map(\.title), ["Puzzle"])
+        XCTAssertEqual(inferred.first?.destination, .game(bundleIdentifier: inferredGame.bundleIdentifier))
+        XCTAssertEqual(games.map(\.title), ["Puzzle", "RetroArch"])
         XCTAssertEqual(apps.map(\.title), ["Toolkit"])
         XCTAssertTrue(SearchScope.all.supportsCatalogFilters)
         XCTAssertTrue(SearchScope.games.supportsCatalogFilters)
