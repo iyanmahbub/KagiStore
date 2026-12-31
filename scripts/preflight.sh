@@ -26,7 +26,7 @@ import re
 from pathlib import Path
 
 text = Path("project.yml").read_text(encoding="utf-8")
-match = re.search(r"^\\s*MARKETING_VERSION:\\s*[\"']?([^\"'\\s]+)", text, re.MULTILINE)
+match = re.search(r"^\s*MARKETING_VERSION:\s*[\"\']?([^\"\'\s]+)", text, re.MULTILINE)
 if not match:
     raise SystemExit("project.yml has no MARKETING_VERSION")
 print(match.group(1))
