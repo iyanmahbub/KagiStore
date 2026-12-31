@@ -78,9 +78,14 @@ public struct DeveloperSupportReport: Codable, Equatable, Sendable {
     }
 
     private static func safeText(_ value: String, limit: Int) -> String {
-        let cleaned = value.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0)
+        var result = ""
+        var count = 0
+        for scalar in value.unicodeScalars {
+            if CharacterSet.controlCharacters.contains(scalar) { continue }
+            if count >= limit { break }
+            result.unicodeScalars.append(scalar)
+            count += 1
         }
-        return String(String.UnicodeScalarView(cleaned).prefix(limit))
+        return result
     }
 }
