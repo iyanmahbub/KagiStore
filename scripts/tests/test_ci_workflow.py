@@ -93,11 +93,11 @@ class CIWorkflowTests(unittest.TestCase):
             self.assertIn("needs.swift-format.outputs.formatted != 'true'", block)
 
     def test_test_only_package_changes_do_not_trigger_unsigned_ipa_builds(self) -> None:
-        paths = UNSIGNED.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]
-        self.assertIn('KagiStoreKit/Sources/**', paths)
-        self.assertNotIn('KagiStoreKit/**', paths)
-        self.assertNotIn('scripts/tests/**', paths)
-        self.assertNotIn('docs/website/build.py', paths)
+        triggers = UNSIGNED.split("permissions:", 1)[0]
+        self.assertIn('KagiStoreKit/Sources/**', triggers)
+        self.assertNotIn('KagiStoreKit/**', triggers)
+        self.assertNotIn('scripts/tests/**', triggers)
+        self.assertNotIn('"docs/website/build.py"', triggers)
 
     def test_unsigned_ipa_is_uploaded_with_its_uuid_inventory(self) -> None:
         self.assertIn("name: KagiStore-unsigned-ipa", UNSIGNED)
