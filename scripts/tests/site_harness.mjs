@@ -163,7 +163,6 @@ function click(window, node) {
   check("switching back restores the English heading",
     /One app for the whole sideloading loop/.test(doc.querySelector("#what h2").textContent),
     doc.querySelector("#what h2").textContent.trim().slice(0, 40));
-  installWindow.close();
 
   const anchors = ["#install", "#features", "#connectivity", "#faq", "#tools", "#hero"]
     .filter((id) => !doc.querySelector(id));
@@ -177,6 +176,7 @@ function click(window, node) {
 
   const steps = Array.from(installDoc.querySelectorAll(".steps > li"));
   check("the install guide is a four-step sequence", steps.length === 4, `${steps.length} steps`);
+  installWindow.close();
   const cards = Array.from(doc.querySelectorAll(".bento-card"));
   const tagged = cards.filter((card) => card.querySelector(".bento-tag"));
   check("the feature grid is a tagged bento", cards.length >= 8 && tagged.length === cards.length,
