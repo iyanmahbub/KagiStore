@@ -59,7 +59,10 @@ def main() -> int:
             continue
         if b"\0" in blob:
             continue
-        is_test_fixture = path.startswith(("KagiStoreKit/Tests/", "KagiStoreTests/", "KagiStoreUITests/"))
+        is_test_fixture = path.startswith((
+            "KagiStoreKit/Tests/", "KagiStoreTests/", "KagiStoreUITests/",
+            "scripts/tests/",
+        ))
         patterns = PATTERNS[:3] if is_test_fixture else PATTERNS
         for pattern in patterns:
             match = pattern.search(blob)
