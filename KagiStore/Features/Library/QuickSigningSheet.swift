@@ -54,7 +54,7 @@ struct QuickSigningSheet: View {
                             Text(mode.displayName).tag(mode)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     Text(settingsStore.configuration.signingMode == .auto
                         ? "Auto chooses a compatible route from package requirements."
                         : settingsStore.configuration.signingMode.summary)
@@ -77,11 +77,9 @@ struct QuickSigningSheet: View {
                                 }
                             }
                             Spacer()
-                            if option.channel == .export {
-                                Text("Available")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(Theme.success)
-                            }
+                            Text(option.isAvailable ? "Available" : "Unavailable")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(option.isAvailable ? Theme.success : Theme.warning)
                         }
                     }
                 }
