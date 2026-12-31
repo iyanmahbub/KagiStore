@@ -28,6 +28,45 @@ public struct CoreSigningPlan: Sendable, Equatable {
         public let isMainBundle: Bool
     }
 
+    /// Ensures the reviewed profile map is a one-to-one authorization map for
+    /// the exact edited signing targets. Kept pure so its rejection cases can
+    /// be exercised without constructing cryptographic identity fixtures.
+    static func validateProfileAssignmentCoverage(
+        _ assignments: [ProfileAssignment],
+        signingTargets: [String],
+        mainBundleIdentifier: String,
+        mainProfileUUID: String
+    ) throws {
+        let targetSet = Set(signingTargets)
+        guard !signingTargets.isEmpty,
+            targetSet.count == signingTargets.count,
+            assignments.count == signingTargets.count,
+            assignments.allSatisfy({
+                !$0.bundleIdentifier.isEmpty && !$0.profileUUID.isEmpty
+            })
+        else {
+            throw StoreError.profileUnavailable(
+                "The signing plan must contain one non-empty profile assignment per unique target.")
+        }
+        let grouped = Dictionary(grouping: assignments, by: \.bundleIdentifier)
+        guard grouped.values.allSatisfy({ $0.count == 1 }),
+            Set(grouped.keys) == targetSet
+        else {
+            throw StoreError.profileUnavailable(
+                "Profile assignments must match the edited signing targets exactly, without duplicates or omissions.")
+        }
+        guard let main = grouped[mainBundleIdentifier]?.first,
+            main.isMainBundle, main.profileUUID == mainProfileUUID,
+            assignments.filter(\.isMainBundle).count == 1,
+            assignments.filter({ !$0.isMainBundle }).allSatisfy({
+                $0.profileUUID != mainProfileUUID
+            })
+        else {
+            throw StoreError.profileUnavailable(
+                "The main app must use its selected profile and nested targets must use distinct assignments.")
+        }
+    }
+
     public enum Stage: String, Sendable, Equatable {
         case inspect
         case validateIdentity
@@ -156,18 +195,12 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         profileUUID: selected.uuid,
                         isMainBundle: bundleIdentifier == mainBundleIdentifier))
             }
-            guard plannedAssignments.contains(where: {
-                $0.isMainBundle && $0.bundleIdentifier == mainBundleIdentifier
-                    && $0.profileUUID == request.profile.uuid
-            }) else {
-                throw StoreError.profileUnavailable(
-                    "The main app must be explicitly assigned its selected provisioning profile.")
-            }
         }
-        guard Set(plannedAssignments.map(\.bundleIdentifier)) == Set(signingTargets) else {
-            throw StoreError.profileUnavailable(
-                "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.")
-        }
+        try Self.validateProfileAssignmentCoverage(
+            plannedAssignments,
+            signingTargets: signingTargets,
+            mainBundleIdentifier: mainBundleIdentifier,
+            mainProfileUUID: request.profile.uuid)
 
         // Parse the override payload now so malformed/non-property-list values
         // are rejected before package staging or signing begins.
