@@ -231,6 +231,40 @@
     <a class="button ghost" href="help.html">Help</a>
   </div>
 </nav>
+
+<section class="section" id="follow-up-installation-methods">
+  <div class="shell">
+    <h2>Follow-up installation methods</h2>
+    <p class="section-lead">
+      These routes prepare a signed package for a user-mediated delivery channel.
+      A completed handoff is not proof that iOS installed or refreshed the app.
+    </p>
+    <article class="card" id="ipsw-sign-install" data-install-method="ipsw-sign-install">
+      <h3>Import, sign and deliver a local IPA</h3>
+      <p>
+        Import an IPA or TIPA, inspect its manifest and nested bundles, then sign
+        it with an imported identity and a provisioning profile that covers the
+        bundle identifier. The signed result is delivered through OTA or Export.
+        KagiStore does not claim a direct device installation receipt.
+      </p>
+    </article>
+    <article class="card" id="refresh-installed" data-install-method="refresh-installed">
+      <h3>Refresh an installed app</h3>
+      <p>
+        Select the app in Library and prepare a newly signed package using a
+        current identity and matching profile. The original package or a
+        re-importable copy is required. Deliver the result through OTA or Export,
+        then verify the app and its new profile expiry on the device.
+      </p>
+      <p class="fineprint">
+        If the profile has expired or the certificate was revoked, obtain a
+        usable identity and profile first. A handoff alone does not confirm that
+        the installed app was refreshed.
+      </p>
+    </article>
+  </div>
+</section>
+
 </main>
 <footer class="site-footer">
   <div class="shell footer-inner">
