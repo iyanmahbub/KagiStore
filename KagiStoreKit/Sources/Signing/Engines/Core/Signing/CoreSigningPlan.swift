@@ -137,7 +137,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
                 }
                 let selected = availableProfiles[index]
-                guard bundleIdentifier == inspected.bundleIdentifier
+                guard bundleIdentifier == mainBundleIdentifier
                     || selected.uuid != request.profile.uuid
                 else {
                     throw StoreError.profileUnavailable(
@@ -163,10 +163,10 @@ public struct CoreSigningPlan: Sendable, Equatable {
                 throw StoreError.profileUnavailable(
                     "The main app must be explicitly assigned its selected provisioning profile.")
             }
-            guard Set(plannedAssignments.map(\.bundleIdentifier)) == Set(signingTargets) else {
-                throw StoreError.profileUnavailable(
-                    "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.")
-            }
+        }
+        guard Set(plannedAssignments.map(\.bundleIdentifier)) == Set(signingTargets) else {
+            throw StoreError.profileUnavailable(
+                "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.")
         }
 
         // Parse the override payload now so malformed/non-property-list values
