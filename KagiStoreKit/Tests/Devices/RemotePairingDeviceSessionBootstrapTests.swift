@@ -1,3 +1,9 @@
+//
+//  RemotePairingDeviceSessionBootstrapTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import Network
 import XCTest

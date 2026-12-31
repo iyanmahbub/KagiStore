@@ -1,6 +1,6 @@
 //
 //  ProviderInstallOperation.swift
-//  KagiStorePacketTunnel
+//  KagiStore
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //

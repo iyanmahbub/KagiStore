@@ -1,3 +1,9 @@
+//
+//  RemotePairingNetworkExtensionSettingsTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 #if canImport(NetworkExtension) && canImport(Darwin)
