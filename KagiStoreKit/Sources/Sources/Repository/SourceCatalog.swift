@@ -286,9 +286,9 @@ public struct SourceCatalog: Sendable {
                     var seenFallbacksWithoutChecksum = Set<PackageFallbackKey>()
                     for (linkIndex, link) in version.links.enumerated() {
                         let fallback = Self.packageFallbackKey(link)
-                        let checksum = link.checksum?.lowercased().flatMap {
-                            $0.isEmpty ? nil : $0
-                        }
+                        let normalizedChecksum = link.checksum?.lowercased()
+                        let checksum = normalizedChecksum?.isEmpty == false
+                            ? normalizedChecksum : nil
                         let isDuplicate: Bool
                         if let checksum {
                             isDuplicate = seenChecksums.contains(PackageChecksumKey(platform: link.platform, checksum: checksum))
