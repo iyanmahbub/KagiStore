@@ -40,12 +40,13 @@ permissions:
 # Share one concurrency group between push and PR events for the same head branch.
 # A newer commit cancels any in-flight validation of an older revision.
 concurrency:
-  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   hygiene:
     name: Repository hygiene
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -199,6 +200,7 @@ jobs:
 
   kit-tests:
     name: KagiStoreKit tests
+    if: ${{ github.event_name != 'push' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 45
@@ -360,6 +362,7 @@ jobs:
 
   app-build:
     name: App build (simulator)
+    if: ${{ github.event_name != 'push' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 60
