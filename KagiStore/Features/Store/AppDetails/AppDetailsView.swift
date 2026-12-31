@@ -304,7 +304,7 @@ struct AppDetailsView: View {
 
     private var detailContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.section) {
                 header
                 metricsSection
                 metadataSection
