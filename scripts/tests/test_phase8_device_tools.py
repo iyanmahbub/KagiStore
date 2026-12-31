@@ -1,0 +1,48 @@
+"""Source-contract checks for Phase 8 device and developer tooling."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Phase8DeviceToolsTests(unittest.TestCase):
+    def read(self, path: str) -> str:
+        return (ROOT / path).read_text(encoding="utf-8")
+
+    def test_support_report_is_bounded_and_redacted(self) -> None:
+        source = self.read(
+            "KagiStoreKit/Sources/Devices/Diagnostics/DeveloperSupportReport.swift"
+        )
+        self.assertIn("maximumDiagnosticLines = 200", source)
+        self.assertIn("maximumDiagnosticLineCharacters = 2_048", source)
+        self.assertIn("maximumEncodedBytes = 1_048_576", source)
+        self.assertIn("redactor.redact(bounded)", source)
+        self.assertIn("schemaVersion: Int", source)
+        self.assertNotRegex(
+            source,
+            r"public let (?:udid|serialNumber|pairingRecord|privateKey|password)\b",
+        )
+
+    def test_diagnostics_ui_exports_report_from_existing_logger(self) -> None:
+        source = self.read("KagiStore/Features/Tools/DeviceDiagnosticsView.swift")
+        self.assertIn("AppDiagnosticLogger.shared.snapshot()", source)
+        self.assertIn("DeveloperSupportReport(", source)
+        self.assertIn("ShareLink(item: supportReportURL)", source)
+        self.assertIn("Review the file before sharing.", source)
+
+    def test_jit_ui_does_not_claim_unavailable_attach_is_enabled(self) -> None:
+        source = self.read("KagiStore/Features/Tools/JITView.swift")
+        self.assertIn("debugger-attach transport is not available", source)
+        self.assertIn('Label("Unavailable", systemImage: "lock")', source)
+        self.assertNotIn("enableJIT(for: entry)", source)
+        self.assertNotIn('Button("Enable")', source)
+
+    def test_phase_evidence_states_external_validation_boundary(self) -> None:
+        source = self.read("docs/installation/phase-8-reference-evidence.md")
+        self.assertIn("privacy-safe developer support report", source.lower())
+        self.assertIn("have not been run", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
