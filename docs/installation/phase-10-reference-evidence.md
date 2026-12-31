@@ -35,6 +35,11 @@ Date: 2026-12-31
 - The account identifier now wraps vertically at larger text sizes, remains selectable for copying, and exposes a stable accessibility identifier.
 - Updated the compact-rail regression guard to expect the implemented 44×44-point Search and quick-action targets, and added a guard for the Profile identity's wrapping/selectability behavior.
 
+### Source-management empty-state accuracy
+- The empty Sources list now distinguishes a genuinely empty source collection from a non-empty collection with no favorites.
+- Added separate accessibility identifiers for the all-sources and favorites empty states, with copy that directs the user to the relevant next action.
+- Added a source-level regression guard for both empty-state branches.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
