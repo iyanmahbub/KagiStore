@@ -21,6 +21,7 @@ on:
       - "scripts/rebrand.py"
       - "scripts/check_swift_toolchain.sh"
       - "scripts/check_repo.py"
+      - "scripts/check_staged.py"
       - "scripts/check_website.py"
       - "scripts/check_release_metadata.py"
       - "scripts/check_site_data.py"
