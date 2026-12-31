@@ -47,7 +47,7 @@ class CoreSigningPlanTests(unittest.TestCase):
             "validateProfileAssignmentCoverage(",
             "assignments.count == signingTargets.count",
             "Set(grouped.keys) == targetSet",
-            "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.",
+            "Profile assignments must match the edited signing targets exactly, without duplicates or omissions.",
             "guard bundleIdentifier == mainBundleIdentifier",
         ):
             with self.subTest(required=required):
