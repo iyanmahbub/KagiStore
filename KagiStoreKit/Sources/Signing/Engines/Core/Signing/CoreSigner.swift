@@ -17,9 +17,9 @@ import Foundation
 public struct CoreSigner: CodeSigner {
     public let id = SigningBackendSelection.core
     public let displayName = "Core"
-    /// The union of the flows it combines. Standard's capabilities currently
-    /// overlap Native's, but keeping the union explicit prevents this selector
-    /// from silently losing a Standard-only capability in future revisions.
+    /// Native/Standard execution compatibility plus the two Core-owned
+    /// pre-execution capabilities. These planning capabilities are available
+    /// even when Standard fallback is disabled.
     public let capabilities: SigningCapabilities =
         NativeSigner().capabilities
             .union(StandardSigner().capabilities)
