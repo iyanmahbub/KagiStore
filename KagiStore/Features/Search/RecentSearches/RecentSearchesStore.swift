@@ -25,7 +25,16 @@ final class RecentSearchesStore: ObservableObject {
         self.defaults = defaults
         self.storageKey = storageKey
         self.limit = max(1, limit)
-        self.terms = defaults.stringArray(forKey: storageKey) ?? []
+        let stored = defaults.stringArray(forKey: storageKey) ?? []
+        var seen = Set<String>()
+        self.terms = Array(stored.compactMap { raw in
+            let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !term.isEmpty, seen.insert(term.lowercased()).inserted else { return nil }
+            return term
+        }.prefix(self.limit))
+        if self.terms != stored {
+            defaults.set(self.terms, forKey: storageKey)
+        }
     }
 
     /// Records a term at the front, de-duplicated and trimmed.
@@ -41,7 +50,7 @@ final class RecentSearchesStore: ObservableObject {
     }
 
     func remove(_ term: String) {
-        terms.removeAll { $0 == term }
+        terms.removeAll { $0.caseInsensitiveCompare(term) == .orderedSame }
         defaults.set(terms, forKey: storageKey)
     }
 
