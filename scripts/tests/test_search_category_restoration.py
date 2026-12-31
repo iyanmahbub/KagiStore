@@ -50,6 +50,13 @@ class SearchCategoryRestorationTests(unittest.TestCase):
         self.assertIn("SearchCompatibilityFilter(rawValue: storedCompatibilityFilter)", source)
         self.assertIn("storedCompatibilityFilter = newValue.rawValue", source)
 
+    def test_games_category_tile_uses_game_noun_and_count(self):
+        grid = (ROOT / "KagiStore/Features/Search/SearchCategoryGrid.swift").read_text()
+        self.assertIn('var itemNoun: String { category == .games ? "games" : "apps" }', grid)
+        self.assertIn('\\(tile.count.formatted()) \\(tile.itemNoun)', grid)
+        self.assertIn('\\(tile.title), \\(tile.count) \\(tile.itemNoun)', grid)
+
+
 
 if __name__ == "__main__":
     unittest.main()
