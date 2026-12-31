@@ -62,7 +62,7 @@ permissions:
 # first so the site never ends up on an older artifact than the last request.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
