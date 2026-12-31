@@ -14,9 +14,10 @@ class CoreSigningPlanTests(unittest.TestCase):
     def test_core_preflight_runs_before_any_signer(self):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigner.swift")
-        self.assertLess(
-            source.index("CoreSigningPlan.prepare(for: request)"),
-            source.index("let native = NativeSigner()"))
+        plan_index = source.index("CoreSigningPlan.prepare(for: request)")
+        self.assertLess(plan_index, source.index("let executor = CoreSigningExecutor()"))
+        self.assertLess(plan_index, source.index("let standard = StandardSigner()"))
+        self.assertNotIn("NativeSigner()", source)
         self.assertIn("runtime, authorization, signing and verification failures", source)
 
     def test_plan_rejects_unsafe_input_and_output_boundaries(self):
@@ -83,6 +84,32 @@ class CoreSigningPlanTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assertIn(stage, source)
         self.assertIn("SigningCompatibility.required(for: request)", source)
+
+
+class CoreExecutionOrderingTests(unittest.TestCase):
+    def test_nested_code_is_signed_deepest_first_before_parent_seals(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Preparation/BundleSigningSupport.swift")
+        self.assertIn("for bundle in bundles.sorted(by:", source)
+        self.assertIn("$0.depth > $1.depth", source)
+        self.assertIn("let sealHash = try sealBundle(bundle)", source)
+        self.assertIn("try signImage(at: executable, context: context, request: request)", source)
+        self.assertLess(
+            source.index("for image in loose.sorted"),
+            source.index("let sealHash = try sealBundle(bundle)"))
+        self.assertLess(
+            source.index("let sealHash = try sealBundle(bundle)"),
+            source.index("try signImage(at: executable, context: context, request: request)"))
+
+    def test_output_transaction_verifies_before_atomic_commit_and_preserves_existing_file(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Verification/SigningOutput.swift")
+        self.assertLess(
+            source.index("try await produceAndVerify(staged)"),
+            source.index("try commit(staged, to: destination)"))
+        self.assertIn("try manager.replaceItemAt(destination, withItemAt: staged)", source)
+        self.assertIn("TransactionError.stagingCleanupFailed", source)
+        self.assertIn("try manager.removeItem(at: staged)", source)
 
 
 class SigningWorkspaceTests(unittest.TestCase):
