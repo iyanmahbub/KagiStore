@@ -190,8 +190,9 @@ struct ProfileHubView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(account?.appleIDEmail ?? "Not signed in")
                         .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("profile.account.identity")
                     Text(accountFooter)
                         .font(.caption)
                         .foregroundStyle(.secondary)
