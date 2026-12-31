@@ -22,7 +22,7 @@ struct StoreFeaturedBannerCarousel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(spacing: Theme.Spacing.medium) {
                     ForEach(entries, id: \.app.bundleIdentifier) { entry in
                         Button {
                             onSelect(entry.app)
@@ -30,7 +30,7 @@ struct StoreFeaturedBannerCarousel: View {
                             card(entry)
                         }
                         .buttonStyle(.plain)
-                        .containerRelativeFrame(.horizontal, count: 1, span: 1, spacing: 12)
+                        .containerRelativeFrame(.horizontal, count: 1, span: 1, spacing: Theme.Spacing.medium)
                         .accessibilityLabel(
                             "\(entry.app.name), featured, \(entry.app.developerName ?? "Source app")")
                     }
@@ -38,7 +38,7 @@ struct StoreFeaturedBannerCarousel: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
-            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .contentMargins(.horizontal, Theme.Layout.horizontalScreenInset, for: .scrollContent)
         }
         .accessibilityIdentifier("storefront.featuredBanners")
     }
@@ -86,11 +86,11 @@ struct StoreFeaturedBannerCarousel: View {
                         .lineLimit(1)
                 }
             }
-            .padding(16)
+            .padding(Theme.Spacing.cardPadding)
         }
         .frame(height: 210)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.editorial, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.editorial, style: .continuous))
     }
 
     private func artURL(for entry: SourceCatalog.Entry) -> URL? {
