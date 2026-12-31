@@ -4912,13 +4912,12 @@ INSTALL_GUIDE = """
         ours, whatever it claims.
       </p>
       <p>
-        <strong>Your Apple ID never leaves the device.</strong> It is used on this
-        iPhone to ask Apple for a signing certificate — the same request Xcode
-        makes, over Apple's own endpoint. No password, no session token and no
-        certificate private key is ever sent to this site, to the repository or
-        to any server of ours: there is no server of ours to send it to. The
-        bootstrapper starts a console on the device's own loopback address and
-        stops there.
+        <strong>Apple handles your sign-in.</strong> Authentication requests go
+        directly to Apple's own endpoints and use SRP-6a; the password is not
+        sent in plaintext. Session tokens stay in the device-only Keychain and
+        are used only for the Apple services that issued them. The website and
+        repository do not receive your credentials. The bootstrapper starts a
+        console on the device's own loopback address and stops there.
       </p>
       <p class="fineprint">
         Read <a href="account.html">what happens to your account</a> and
