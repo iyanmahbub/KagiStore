@@ -98,6 +98,7 @@ class SigningWorkspaceTests(unittest.TestCase):
         self.assertIn("SigningBackendSelection.allCases", source)
         self.assertIn("signing.workspace.engine.", source)
         self.assertIn("Allow capability fallback before signing", source)
+        self.assertIn("Automatic (recommended)", source)
 
     def test_full_workspace_retains_profile_and_delivery_review(self):
         source = read("KagiStore/Features/Library/SigningStudioPackageReviewView.swift")
@@ -120,6 +121,8 @@ class SigningWorkspaceTests(unittest.TestCase):
         self.assertIn("await downloadStore.startInstall(", source)
         self.assertIn("signing.quick.start", source)
         self.assertIn("automaticProfileAssignments", source)
+        self.assertIn("Automatic (recommended)", source)
+        self.assertIn("selectedIdentity", source)
 
     def test_package_preparation_exposes_quick_and_full_entry_points(self):
         source = read("KagiStore/Features/Library/SigningPreparationSummaryView.swift")
