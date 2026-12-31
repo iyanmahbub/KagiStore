@@ -100,8 +100,10 @@ struct CoreSigningExecutor: Sendable {
                 // anything is hashed.
                 var signedIdentifier = appInfo.bundleIdentifier
                 if let edits = request.edits, !edits.isEmpty {
+                    journal.begin(.preparePackageEdits)
                     do {
                         signedIdentifier = try PackageEditor().apply(edits, to: appDirectory)
+                        journal.complete(.preparePackageEdits)
                     } catch {
                         throw StoreError.signingFailed("package edits failed: \(error.localizedDescription)")
                     }
@@ -112,6 +114,7 @@ struct CoreSigningExecutor: Sendable {
                         ? "Package edits applied to staged copy"
                         : "No package edits requested")
                 if !request.injections.isEmpty {
+                    journal.begin(.prepareInjections)
                     do {
                         let injector = PackageInjector(options: request.injectionOptions)
                         let review = try injector.review(payloads: request.injections, into: appDirectory)
@@ -126,6 +129,7 @@ struct CoreSigningExecutor: Sendable {
                         }
                         request.report(.injecting, 0.25, detail: warningDetail)
                         try injector.inject(payloads: request.injections, into: appDirectory)
+                        journal.complete(.prepareInjections)
                     } catch {
                         throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
                     }
@@ -152,6 +156,7 @@ struct CoreSigningExecutor: Sendable {
                 try SigningEligibility.validateEditedTargets(
                     appInfo: appInfo, edits: request.edits, signedIdentifier: signedIdentifier,
                     nestedIdentifiers: expectedNestedBundleIdentifiers)
+                journal.begin(.executeSigning)
                 let plannedProfileAssignments = Dictionary(
                     uniqueKeysWithValues: plan.profileAssignments.map {
                         ($0.bundleIdentifier, $0.profileUUID)
@@ -172,11 +177,13 @@ struct CoreSigningExecutor: Sendable {
                     workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
                     signedIdentifier: signedIdentifier, profile: request.profile,
                     request: request)
+                journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
                 let warnings = try SigningWarnings.collect(for: request)
 
                 // Repack.
                 try Task.checkCancellation()
                 request.report(.repacking, 0.9)
+                journal.begin(.verifyOutput)
                 var writer = ZipArchiveWriter()
                 try writer.addDirectory(workspace)
                 try await SigningOutput.stageAndCommit(to: request.outputURL) { stagedOutput in
@@ -212,9 +219,14 @@ struct CoreSigningExecutor: Sendable {
                     }
                 }
 
+                journal.complete(.verifyOutput, detail: "Structural and deep signature verification passed")
+                journal.updateArtifact(
+                    workspace, role: "Core temporary workspace", state: .removed)
+                journal.updateArtifact(
+                    request.outputURL, role: "signed output destination", state: .committed)
                 Self.log.info(
                     "signing",
-                    "Core signer signed \(appInfo.displayName) with \(signedCount) images")
+                    "Core signer signed \(appInfo.displayName) with \(signedCount) images; \(journal.summary)")
                 return SigningResult(
                     outputURL: request.outputURL,
                     bundleIdentifier: signedIdentifier,
