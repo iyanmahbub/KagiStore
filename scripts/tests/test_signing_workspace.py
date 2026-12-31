@@ -44,7 +44,9 @@ class CoreSigningPlanTests(unittest.TestCase):
             "selected.matches(teamIdentifier:",
             "request.entitlementOverrides.propertyListValues()",
             "profileAssignments: plannedAssignments",
-            "Set(plannedAssignments.map(\\.bundleIdentifier)) == Set(signingTargets)",
+            "validateProfileAssignmentCoverage(",
+            "assignments.count == signingTargets.count",
+            "Set(grouped.keys) == targetSet",
             "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.",
             "guard bundleIdentifier == mainBundleIdentifier",
         ):
