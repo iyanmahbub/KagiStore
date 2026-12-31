@@ -5,7 +5,6 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import Foundation
-import CryptoKit
 
 /// One install run, from source to delivery.
 ///
@@ -403,27 +402,18 @@ public actor InstallPipeline {
         }
     }
 
-    /// Streams an artifact digest so receipt validation does not load a
-    /// potentially multi-gigabyte IPA into memory.
+    /// Compatibility entry point for delivery receipt validation.
+    /// The digest implementation is shared with inspection and signing.
     public static func artifactSHA256(at url: URL) throws -> String {
-        guard url.isFileURL,
-            let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-            values.isRegularFile == true, values.isSymbolicLink != true
-        else {
+        do {
+            return try ArtifactDigest.sha256(at: url)
+        } catch ArtifactDigestError.notRegularFile {
             throw InstallFailure.deliveryFailed("delivery artifact is not a regular file")
         }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
-            hasher.process(chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public static func artifactSHA256(of data: Data) -> String {
-        SHA256.hash(data).map { String(format: "%02x", $0) }.joined()
+        ArtifactDigest.sha256(of: data)
     }
 
     private func report(_ stage: InstallStage, progress: Double, detail: String?) {
