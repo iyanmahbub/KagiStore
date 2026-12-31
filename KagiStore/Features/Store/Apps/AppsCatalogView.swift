@@ -170,7 +170,12 @@ struct AppsCatalogView: View {
         .scrollDismissesKeyboard(.immediately)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: Theme.Spacing.xSmall, leading: Theme.Layout.horizontalScreenInset, bottom: Theme.Spacing.xSmall, trailing: Theme.Layout.horizontalScreenInset))
+        .listRowInsets(EdgeInsets(
+            top: Theme.Spacing.xSmall,
+            leading: Theme.Layout.horizontalScreenInset,
+            bottom: Theme.Spacing.xSmall,
+            trailing: Theme.Layout.horizontalScreenInset
+        ))
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)
@@ -262,7 +267,7 @@ struct AppsCatalogView: View {
 
     private var categoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Theme.Spacing.small) {
                 CategoryChip(
                     title: "All",
                     isSelected: selectedCategory == nil,
@@ -280,7 +285,7 @@ struct AppsCatalogView: View {
                     }
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Theme.Spacing.xSmall)
         }
     }
 }
