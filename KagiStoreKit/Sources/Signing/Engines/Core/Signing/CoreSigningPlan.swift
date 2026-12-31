@@ -14,6 +14,7 @@ import Foundation
 public struct CoreSigningPlan: Sendable, Equatable {
     public let bundleIdentifier: String
     public let inputByteCount: Int64
+    public let inputSHA256: String
     public let requiredCapabilities: SigningCapabilities
     public let injectionCount: Int
     public let nestedProfileCount: Int
@@ -77,6 +78,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             throw StoreError.signingFailed("The output directory does not exist or is not writable.")
         }
 
+        let inputSHA256 = try InstallPipeline.artifactSHA256(at: input).lowercased()
         let inspected = try IPAInspector().inspect(contentsOf: input)
         guard BundleIdentifierPolicy.isValid(inspected.bundleIdentifier) else {
             throw StoreError.signingFailed("The inspected package has an invalid bundle identifier.")
@@ -178,6 +180,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         return CoreSigningPlan(
             bundleIdentifier: inspected.bundleIdentifier,
             inputByteCount: byteCount.int64Value,
+            inputSHA256: inputSHA256,
             requiredCapabilities: SigningCompatibility.required(for: request),
             injectionCount: request.injections.count,
             nestedProfileCount: request.extensionProfiles.count,
