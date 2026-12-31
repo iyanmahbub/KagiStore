@@ -26,4 +26,4 @@ class StoreEditorialEmptyStateTests(unittest.TestCase):
         source = EMPTY_STATE.read_text(encoding="utf-8")
         self.assertIn("action.isProminent ? Color.white : Color.white.opacity(0.16)", source)
         self.assertIn(".foregroundStyle(action.isProminent ? Theme.accent : Color.white)", source)
-        self.assertIn(".background(Theme.appStoreGradient)", source)
+        self.assertIn(".fill(Theme.appStoreGradient)", source)
