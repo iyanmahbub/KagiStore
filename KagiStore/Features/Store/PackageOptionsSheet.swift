@@ -519,7 +519,7 @@ struct PackageOptionsSheet: View {
         } header: {
             Text("Tweak injection")
         } footer: {
-            Text("Supported payloads are thin matching-architecture .dylibs, safe dynamic-framework folders, and .deb packages containing .dylibs. Symlinked frameworks, .bundle files, and other payloads are rejected. A clean static dependency scan cannot guarantee runtime compatibility.")
+            Text("Supported payloads are thin matching-architecture .dylibs, safe dynamic frameworks, validated resource-only .bundle folders, and .deb packages containing .dylibs. Executable bundles are checked for matching architecture but are not linked as dylibs. Arbitrary .appex insertion is not supported because each extension requires its own verified profile and entitlement assignment. A clean static dependency scan cannot guarantee runtime compatibility.")
         }
     }
 
