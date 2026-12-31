@@ -95,6 +95,7 @@ jobs:
             base="$(git rev-parse HEAD^)"
           fi
           python3 scripts/check_commits.py --range "$base" HEAD
+          python3 scripts/check_commits.py --require-conventional
           python3 scripts/check_license_headers.py "$base" HEAD
       - name: Complete repository preflight
         run: scripts/preflight.sh
