@@ -710,8 +710,8 @@ HERO = """
 <section class="hero" id="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <p class="hero-trust-pill" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
-        Direct Apple Authentication · Zero External Servers
+      <p class="hero-trust-pill" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
+        Direct Apple Authentication · No KagiStore Credential Server
       </p>
       <p class="eyebrow" data-branding-text="displayName">KagiStore</p>
       <p class="hero-release" data-hero-release-wrap>
@@ -1537,7 +1537,7 @@ OPEN = """
             <input type="file" accept=".ipa,.tipa,.deb,.zip" data-verify-file>
           </label>
           <p class="notice" data-verify-empty>
-            The file is read here. Nothing is uploaded, and the digest survives in
+            The file is read locally in this tab. Its digest remains here only for as long
             this tab only while the page is open.
           </p>
 """ + verify_panel(10) + """        </div>
