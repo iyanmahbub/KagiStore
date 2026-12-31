@@ -166,6 +166,7 @@ struct QuickSigningSheet: View {
                                 }
                             }
                             .pickerStyle(.menu)
+                            .disabled(isQueueing || isVerifyingPackage)
                             Text(engineSelection == .auto
                                 ? "Auto selects a compatible engine from package requirements. Core is preferred when advanced package operations are needed."
                                 : engineSelection.summary)
@@ -331,6 +332,7 @@ struct QuickSigningSheet: View {
                 .frame(minHeight: 40)
             }
             .buttonStyle(.plain)
+            .disabled(isQueueing || isVerifyingPackage)
 
             ForEach(targetPlan.channels) { option in
                 Button {
@@ -406,11 +408,14 @@ struct QuickSigningSheet: View {
             return
         }
 
+        let selectedEngine = engineSelection
+        let selectedChannel = resolvedChannel
+        let expectedDigest = context.packageDigest
         let request = SigningStudioRequestBuilder.makeRequest(
             context: context,
             identityReference: identity.stableReference,
             profileAssignments: assignments,
-            channel: resolvedChannel,
+            channel: selectedChannel,
             workspaceDirectory: workspace,
             deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
@@ -428,18 +433,18 @@ struct QuickSigningSheet: View {
             }.value
             guard let actualDigest,
                 SigningPreparationDiagnostics.matchesInspectedBytes(
-                    expectedSHA256: context.packageDigest, actualSHA256: actualDigest)
+                    expectedSHA256: expectedDigest, actualSHA256: actualDigest)
             else {
                 packageVerified = false
                 isQueueing = false
                 statusMessage = "The package changed before queueing. Signing was blocked; reinspect the package."
                 return
             }
-            settingsStore.setSigningMode(engineSelection)
+            settingsStore.setSigningMode(selectedEngine)
             await downloadStore.startInstall(
                 request,
                 title: context.report.displayName,
-                idempotencyKey: "quick-signing:\(context.report.bundleIdentifier):\(context.packageDigest):\(resolvedChannel.rawValue)",
+                idempotencyKey: "quick-signing:\(context.report.bundleIdentifier):\(expectedDigest):\(selectedChannel.rawValue)",
                 sourceProvenance: context.sourceProvenance)
             dismiss()
         }
