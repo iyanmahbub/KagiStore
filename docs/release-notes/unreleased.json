@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "summary": "A more dependable KagiStore experience, with clearer installation choices and stronger package checks.",
+  "sections": [
+    {
+      "id": "new",
+      "title": "What's New",
+      "items": [
+        {
+          "title": "Clearer installation choices",
+          "description": "See which delivery routes are supported, what each requires, and why an unavailable route cannot proceed."
+        },
+        {
+          "title": "Deeper package inspection",
+          "description": "Review package manifests and nested bundle dependencies before signing or handing off an app."
+        }
+      ]
+    },
+    {
+      "id": "improved",
+      "title": "Improvements",
+      "items": [
+        {
+          "title": "Safer signing and package verification",
+          "description": "Recheck package identity, signature state, provisioning coverage and file integrity at critical points in the workflow."
+        },
+        {
+          "title": "More transparent device and handoff status",
+          "description": "Distinguish paired devices from identifier-only records, and a completed handoff from a confirmed installation."
+        }
+      ]
+    },
+    {
+      "id": "fixed",
+      "title": "Bug Fixes",
+      "items": [
+        {
+          "title": "More reliable package handling",
+          "description": "Treat resource-only bundle folders correctly and reject unsafe or invalid exported packages."
+        }
+      ]
+    }
+  ]
+}
