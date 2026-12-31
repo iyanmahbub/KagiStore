@@ -124,31 +124,18 @@ struct SearchView: View {
     }
 
     private var searchTaskID: String {
-        let selectedScope = scope
-        let identityRevision: UInt64 =
-            selectedScope == .all || selectedScope == .certificates
-            ? signingStore.identityRevision : 0
-        let activityRevision: UInt64 =
-            selectedScope == .all || selectedScope == .activity
-            ? downloadStore.searchActivityRevision : 0
-        let components: [String] = [
-            searchText,
-            selectedScope.rawValue,
-            sortOrder.rawValue,
-            String(installedOnly),
+        [
+            searchText, scope.rawValue, sortOrder.rawValue, String(installedOnly),
             sourceFilter?.absoluteString ?? "all-sources",
             categoryFilter?.rawValue ?? "all-categories",
             developerFilter ?? "all-developers",
             releaseTrackFilter ?? "all-release-tracks",
-            compatibilityFilter.rawValue,
-            currentOSVersion,
-            String(sourceStore.catalogRevision),
-            String(sourceStore.recordsRevision),
+            compatibilityFilter.rawValue, currentOSVersion,
+            String(sourceStore.catalogRevision), String(sourceStore.recordsRevision),
             String(libraryStore.revision),
-            String(identityRevision),
-            String(activityRevision),
-        ]
-        return components.joined(separator: "\u{1F}")
+            String(scope == .all || scope == .certificates ? signingStore.identityRevision : 0),
+            String(scope == .all || scope == .activity ? downloadStore.searchActivityRevision : 0),
+        ].joined(separator: "\u{1F}")
     }
 
     private var suggestionsTaskID: String {
@@ -300,11 +287,201 @@ struct SearchView: View {
     private var searchList: some View {
         List {
             SourceRefreshBanner()
-            refreshErrorNotice
-            scopePickerSection
-            sourceDiscoverySection
-            filtersSection
-            searchResultsSections
+            if !sourceStore.lastRefreshErrors.isEmpty {
+                Label(
+                    "Some repositories could not refresh; search uses their last saved catalog data where available.",
+                    systemImage: "wifi.exclamationmark"
+                )
+                .font(.caption)
+                .foregroundStyle(Theme.warning)
+            }
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.small) {
+                        ForEach(SearchScope.allCases) { option in
+                            let isSelected = scope == option
+                            Button {
+                                scopeSelection.wrappedValue = option
+                            } label: {
+                                Text(LocalizedStringKey(option.label))
+                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? Theme.accent : Theme.primary)
+                                    .padding(.horizontal, Theme.Spacing.medium)
+                                    .frame(minHeight: Theme.Control.minimumHitTarget)
+                                    .background(
+                                        isSelected ? Theme.tintSoft : Theme.card,
+                                        in: Capsule()
+                                    )
+                                    .overlay {
+                                        Capsule().strokeBorder(
+                                            isSelected ? Theme.accent.opacity(0.34) : Theme.separator.opacity(0.55),
+                                            lineWidth: 1)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("search.scope.\(option.id)")
+                        }
+                    }
+                    .padding(.vertical, Theme.Spacing.xSmall)
+                }
+                .contentMargins(.horizontal, 1, for: .scrollContent)
+                .accessibilityLabel("Search scope")
+                .accessibilityHint("Choose which content area to search.")
+                .accessibilityIdentifier("search.scope")
+            } header: {
+                Text("Search in")
+            }
+            if scope == .sources {
+                Section {
+                    Button {
+                        showSourceDiscovery = true
+                    } label: {
+                        Label("Discover source repositories on GitHub", systemImage: "magnifyingglass")
+                    }
+                    Button {
+                        environment.pendingRoute = .sources
+                    } label: {
+                        Label("Manage your sources", systemImage: "folder")
+                    }
+                } header: {
+                    Text("Source discovery")
+                } footer: {
+                    Text("GitHub results are unverified candidates; review and validate each feed before adding.")
+                }
+            }
+            SearchFiltersView(
+                sortOrder: sortOrderSelection,
+                installedOnly: $installedOnly,
+                sourceFilter: $sourceFilter,
+                categoryFilter: categoryFilterSelection,
+                developerFilter: developerFilterSelection,
+                releaseTrackFilter: releaseTrackFilterSelection,
+                compatibilityFilter: compatibilityFilterSelection,
+                sources: sourceStore.catalog.sources,
+                categories: sourceStore.catalog.availableCategories,
+                developers: sourceStore.catalog.availableDevelopers,
+                releaseTracks: sourceStore.catalog.availableReleaseTracks,
+                showsCatalogFilters: scope.supportsCatalogFilters)
+
+            if isBrowsingCategories {
+                Section {
+                    SearchCategoryGrid(tiles: categoryTiles) { category in
+                        categoryFilter = category
+                        recents.record(category?.displayName ?? "All Apps")
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                } header: {
+                    Text("Browse Categories")
+                }
+                recentsSection
+            } else if searchText.trimmed.isEmpty && !hasActiveCatalogFilters {
+                Section {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                        Text("Search \(scope.label)")
+                            .font(.headline)
+                            .foregroundStyle(Theme.primary)
+                        Text(emptyScopePrompt)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("search.scope.prompt")
+                }
+                recentsSection
+            } else {
+                if searchText.trimmed.isEmpty, let categoryFilter {
+                    Section {
+                        Button {
+                            self.categoryFilter = nil
+                        } label: {
+                            Label("All Categories", systemImage: "chevron.backward")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("search.browse.back")
+                    } header: {
+                        Text(LocalizedStringKey(categoryFilter.displayName))
+                    }
+                }
+                if !searchText.trimmed.isEmpty,
+                    completedSuggestionsTaskID == suggestionsTaskID,
+                    !matchingSuggestions.isEmpty
+                {
+                    Section {
+                        SearchSuggestionsView(suggestions: Array(matchingSuggestions.prefix(6))) { term in
+                            searchText = term
+                            recents.record(term)
+                        }
+                    } header: {
+                        Text("Suggestions")
+                    }
+                }
+                if isSearching {
+                    Section {
+                        HStack(spacing: Theme.Spacing.medium) {
+                            ProgressView()
+                                .controlSize(.regular)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
+                                Text("Searching")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.primary)
+                                Text("Searching apps, sources, Library, and activity…")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Searching")
+                        .accessibilityValue(searchText.trimmed.isEmpty ? scope.label : searchText)
+                        .accessibilityIdentifier("search.progress")
+                    } header: {
+                        Text("Results")
+                    }
+                } else {
+                    Section {
+                        SearchResultsView(
+                            results: Array(searchResults.prefix(resultLimit)),
+                            query: searchText,
+                            hasActiveFilters: scope.supportsCatalogFilters && hasActiveCatalogFilters
+                        ) { result in
+                            recents.record(searchText)
+                            open(result)
+                        } onResetFilters: {
+                            installedOnly = false
+                            sourceFilter = nil
+                            categoryFilter = nil
+                            developerFilter = nil
+                            releaseTrackFilter = nil
+                            compatibilityFilter = .all
+                            sortOrder = .relevance
+                        }
+                    } header: {
+                        HStack {
+                            Text("Results")
+                            Spacer()
+                            Text(searchResults.count.formatted())
+                                .foregroundStyle(Theme.secondary)
+                                .monospacedDigit()
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("search.results.header")
+                    }
+                }
+                if !isSearching && searchResults.count > resultLimit {
+                    Button("Show more results") { resultLimit += 50 }
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityHint("Loads the next 50 matching results.")
+                        .accessibilityIdentifier("search.more")
+                }
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -313,240 +490,6 @@ struct SearchView: View {
         .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
         .contentMargins(.bottom, 76, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
-    }
-
-    @ViewBuilder
-    private var refreshErrorNotice: some View {
-        if !sourceStore.lastRefreshErrors.isEmpty {
-            Label(
-                "Some repositories could not refresh; search uses their last saved catalog data where available.",
-                systemImage: "wifi.exclamationmark"
-            )
-            .font(.caption)
-            .foregroundStyle(Theme.warning)
-        }
-    }
-
-    private var scopePickerSection: some View {
-        Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Theme.Spacing.small) {
-                    ForEach(SearchScope.allCases) { option in
-                        let isSelected = scope == option
-                        Button {
-                            scopeSelection.wrappedValue = option
-                        } label: {
-                            Text(LocalizedStringKey(option.label))
-                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                                .foregroundStyle(isSelected ? Theme.accent : Theme.primary)
-                                .padding(.horizontal, Theme.Spacing.medium)
-                                .frame(minHeight: Theme.Control.minimumHitTarget)
-                                .background(isSelected ? Theme.tintSoft : Theme.card, in: Capsule())
-                                .overlay {
-                                    Capsule().strokeBorder(
-                                        isSelected ? Theme.accent.opacity(0.34) : Theme.separator.opacity(0.55),
-                                        lineWidth: 1)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityIdentifier("search.scope.\(option.id)")
-                    }
-                }
-                .padding(.vertical, Theme.Spacing.xSmall)
-            }
-            .contentMargins(.horizontal, 1, for: .scrollContent)
-            .accessibilityLabel("Search scope")
-            .accessibilityHint("Choose which content area to search.")
-            .accessibilityIdentifier("search.scope")
-        } header: {
-            Text("Search in")
-        }
-    }
-
-    @ViewBuilder
-    private var sourceDiscoverySection: some View {
-        if scope == .sources {
-            Section {
-                Button {
-                    showSourceDiscovery = true
-                } label: {
-                    Label("Discover source repositories on GitHub", systemImage: "magnifyingglass")
-                }
-                Button {
-                    environment.pendingRoute = .sources
-                } label: {
-                    Label("Manage your sources", systemImage: "folder")
-                }
-            } header: {
-                Text("Source discovery")
-            } footer: {
-                Text("GitHub results are unverified candidates; review and validate each feed before adding.")
-            }
-        }
-    }
-
-    private var filtersSection: some View {
-        SearchFiltersView(
-            sortOrder: sortOrderSelection,
-            installedOnly: $installedOnly,
-            sourceFilter: $sourceFilter,
-            categoryFilter: categoryFilterSelection,
-            developerFilter: developerFilterSelection,
-            releaseTrackFilter: releaseTrackFilterSelection,
-            compatibilityFilter: compatibilityFilterSelection,
-            sources: sourceStore.catalog.sources,
-            categories: sourceStore.catalog.availableCategories,
-            developers: sourceStore.catalog.availableDevelopers,
-            releaseTracks: sourceStore.catalog.availableReleaseTracks,
-            showsCatalogFilters: scope.supportsCatalogFilters)
-    }
-
-    @ViewBuilder
-    private var searchResultsSections: some View {
-        if isBrowsingCategories {
-            Section {
-                SearchCategoryGrid(tiles: categoryTiles) { category in
-                    storedCategoryFilter = category?.rawValue ?? ""
-                    recents.record(category?.displayName ?? "All Apps")
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-            } header: {
-                Text("Browse Categories")
-            }
-            recentsSection
-        } else if searchText.trimmed.isEmpty && !hasActiveCatalogFilters {
-            emptyScopeSection
-            recentsSection
-        } else {
-            categoryBackSection
-            suggestionsResultsSection
-            resultContentSection
-            showMoreResultsButton
-        }
-    }
-
-    @ViewBuilder
-    private var emptyScopeSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: Theme.Spacing.small) {
-                Text("Search \(scope.label)")
-                    .font(.headline)
-                    .foregroundStyle(Theme.primary)
-                Text(emptyScopePrompt)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("search.scope.prompt")
-        }
-    }
-
-    @ViewBuilder
-    private var categoryBackSection: some View {
-        if searchText.trimmed.isEmpty, let categoryFilter {
-            Section {
-                Button {
-                    storedCategoryFilter = ""
-                } label: {
-                    Label("All Categories", systemImage: "chevron.backward")
-                        .font(.subheadline.weight(.medium))
-                }
-                .accessibilityIdentifier("search.browse.back")
-            } header: {
-                Text(LocalizedStringKey(categoryFilter.displayName))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var suggestionsResultsSection: some View {
-        if !searchText.trimmed.isEmpty,
-            completedSuggestionsTaskID == suggestionsTaskID,
-            !matchingSuggestions.isEmpty
-        {
-            Section {
-                SearchSuggestionsView(suggestions: Array(matchingSuggestions.prefix(6))) { term in
-                    searchText = term
-                    recents.record(term)
-                }
-            } header: {
-                Text("Suggestions")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var resultContentSection: some View {
-        if isSearching {
-            Section {
-                HStack(spacing: Theme.Spacing.medium) {
-                    ProgressView()
-                        .controlSize(.regular)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
-                        Text("Searching")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.primary)
-                        Text("Searching apps, sources, Library, and activity…")
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Searching")
-                .accessibilityValue(searchText.trimmed.isEmpty ? scope.label : searchText)
-                .accessibilityIdentifier("search.progress")
-            } header: {
-                Text("Results")
-            }
-        } else {
-            Section {
-                SearchResultsView(
-                    results: Array(searchResults.prefix(resultLimit)),
-                    query: searchText,
-                    hasActiveFilters: scope.supportsCatalogFilters && hasActiveCatalogFilters
-                ) { result in
-                    recents.record(searchText)
-                    open(result)
-                } onResetFilters: {
-                    installedOnly = false
-                    sourceFilter = nil
-                    storedCategoryFilter = ""
-                    storedDeveloperFilter = ""
-                    storedReleaseTrackFilter = ""
-                    storedCompatibilityFilter = SearchCompatibilityFilter.all.rawValue
-                    storedSortOrder = SearchSortOrder.relevance.rawValue
-                }
-            } header: {
-                HStack {
-                    Text("Results")
-                    Spacer()
-                    Text(searchResults.count.formatted())
-                        .foregroundStyle(Theme.secondary)
-                        .monospacedDigit()
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("search.results.header")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var showMoreResultsButton: some View {
-        if !isSearching && searchResults.count > resultLimit {
-            Button("Show more results") { resultLimit += 50 }
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-                .accessibilityHint("Loads the next 50 matching results.")
-                .accessibilityIdentifier("search.more")
-        }
     }
 
     private func open(_ result: SearchResult) {
