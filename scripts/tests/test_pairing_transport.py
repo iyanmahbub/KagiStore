@@ -273,17 +273,18 @@ class LoopbackFileTests(unittest.TestCase):
 
     def test_the_wireguard_shaped_file_says_what_it_is(self) -> None:
         flat = " ".join(self.source.split())
-        self.assertIn("This is not a WireGuard tunnel.", flat)
+        self.assertIn("This is not a WireGuard tunnel or a working remote-device route.", flat)
         self.assertNotIn("PrivateKey =", flat)
         self.assertIn("ListenPort = \\(listenPort)", flat)
 
     def test_priority_order_is_the_one_the_router_documents(self) -> None:
         router = self.source[self.source.index("public static func route("):]
         direct = router.index("ordered.append(evidence.isPersonalHotspot ? .personalHotspot : .directWiFi)")
-        bridge = router.index("ordered.append(.loopbackProxy(.clash))")
+        loopback_refusal = router.index("refusals.append(.loopbackProxyNotAuthenticated)")
         https = router.index("ordered.append(.localHTTPS(port: port))")
-        self.assertLess(direct, bridge)
-        self.assertLess(bridge, https)
+        self.assertLess(direct, loopback_refusal)
+        self.assertLess(loopback_refusal, https)
+        self.assertNotIn("ordered.append(.loopbackProxy", router)
 
 
 class CodecAndSourceContractTests(unittest.TestCase):
