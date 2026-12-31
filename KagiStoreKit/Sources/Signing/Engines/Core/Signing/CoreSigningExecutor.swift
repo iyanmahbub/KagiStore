@@ -68,18 +68,8 @@ struct CoreSigningExecutor: Sendable {
 
             let workspace = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-core-\(UUID().uuidString)", isDirectory: true)
-            defer {
-                if FileManager.default.fileExists(atPath: workspace.path) {
-                    do {
-                        try FileManager.default.removeItem(at: workspace)
-                    } catch {
-                        Self.log.error(
-                            "signing",
-                            "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription)")
-                    }
-                }
-            }
-            request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
+            do {
+                request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
             try archive.extract(prefix: "Payload/", to: workspace)
             let digestAfterExtraction = try InstallPipeline.artifactSHA256(
                 at: request.inputURL).lowercased()
@@ -218,6 +208,22 @@ struct CoreSigningExecutor: Sendable {
                 duration: Date().timeIntervalSince(startedAt),
                 warnings: warnings
             )
+            } catch {
+                let operationError = error
+                guard FileManager.default.fileExists(atPath: workspace.path) else {
+                    throw operationError
+                }
+                do {
+                    try FileManager.default.removeItem(at: workspace)
+                } catch {
+                    Self.log.error(
+                        "signing",
+                        "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription)")
+                    throw StoreError.signingFailed(
+                        "Core signing failed (\(operationError.localizedDescription)); workspace cleanup also failed (\(error.localizedDescription)). Recoverable workspace remains at \(workspace.path).")
+                }
+                throw operationError
+            }
         #else
             throw StoreError.signingFailed("Signing requires the platform security framework.")
         #endif
