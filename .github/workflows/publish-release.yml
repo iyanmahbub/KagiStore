@@ -43,8 +43,10 @@ permissions:
   pages: write
   id-token: write
 
+# Serialize release registry writes across tags; a newer release must not cancel
+# an in-flight measurement or metadata update for an earlier release.
 concurrency:
-  group: publish-release-${{ github.event.release.tag_name || github.event.client_payload.tag || github.event.inputs.tag }}
+  group: kagistore-release-publication
   cancel-in-progress: false
 
 jobs:
@@ -221,6 +223,9 @@ jobs:
   deploy:
     name: Deploy the website
     needs: publish
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     # A rehearsal measures and stops: no commit means nothing new to deploy, and the
     # environment below stays untouched.
     if: ${{ !inputs.dry_run }}
