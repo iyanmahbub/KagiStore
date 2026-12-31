@@ -364,7 +364,7 @@ struct QuickSigningSheet: View {
                     .frame(minHeight: 40)
                 }
                 .buttonStyle(.plain)
-                .disabled(!option.isAvailable)
+                .disabled(isQueueing || isVerifyingPackage || !option.isAvailable)
             }
             Text("Automatic chooses the first currently available route. Direct install and OTA are shown only when their prerequisites are met.")
                 .font(.caption2)
