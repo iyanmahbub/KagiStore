@@ -84,10 +84,11 @@ class InstallAndReleaseContractTests(unittest.TestCase):
                 self.assertIn(f'id="method-{method["id"]}"', install)
                 self.assertIn(method["status"], install)
 
-    def test_only_verified_release_metadata_reaches_download_feeds(self) -> None:
+    def test_release_record_and_both_download_feeds_stay_in_sync(self) -> None:
+        sync = load_module("phase9_feed_sync", ROOT / "scripts" / "sync_website_data.py")
+        self.assertEqual(sync.main(["sync_website_data.py", "--check"]), 0)
+
         releases = json.loads((SITE / "data" / "releases.json").read_text(encoding="utf-8"))
-        source = json.loads((SITE / "source.json").read_text(encoding="utf-8"))
-        alternate = json.loads((SITE / "app-repo.json").read_text(encoding="utf-8"))
         for release in releases["releases"]:
             for artifact in release["artifacts"]:
                 if artifact.get("verified") is True:
@@ -95,9 +96,6 @@ class InstallAndReleaseContractTests(unittest.TestCase):
                     self.assertTrue(str(artifact.get("url", "")).startswith("https://"))
                     self.assertTrue(builder._is_digest(str(artifact.get("sha256", "")).lower()))
 
-        expected = builder.render_alt_store_source()
-        self.assertEqual(source, json.loads(expected))
-        self.assertEqual(alternate, json.loads(expected))
         selected = builder.published_artifact(builder.latest_release())
         manifest = builder.render_ota_manifest()
         if selected:
