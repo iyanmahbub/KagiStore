@@ -11,7 +11,7 @@ on:
       - "KagiStoreKit/**"
       - "config/**"
       - "scripts/**"
-      - "docs/website/**"
+      - "docs/**"
       - ".swift-format"
       - "project.yml"
       - "Package.swift"
