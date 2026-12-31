@@ -145,7 +145,7 @@
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>KagiStore reads packages and signing files you select and makes signed IPA exports available in Files.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>KagiStore can look for Apple RemotePairing advertisements on your local network. Discovery is untrusted and does not pair or connect to devices.</string>
+	<string>KagiStore uses your local network for optional device discovery and for the Web Manager file-transfer server when you explicitly start it.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing._tcp</string>
