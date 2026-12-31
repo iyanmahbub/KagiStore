@@ -418,7 +418,7 @@ public struct PackageInjector: Sendable {
                     let archiveData = try Data(contentsOf: url, options: [.mappedIfSafe])
                     debPackages.append(try DebPackageMetadata.read(from: archiveData))
                     let entries = try DebArchive.entries(from: archiveData)
-                    for entry where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
+                    for entry in entries where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
                         guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
                             throw InjectionError.unsafeSymlinkTarget(entry.path)
                         }
