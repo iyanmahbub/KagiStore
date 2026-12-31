@@ -579,6 +579,8 @@ public enum InstallEvidence: Equatable, Sendable {
     case prepared(URL)
     /// A package was handed to another app or to iOS.
     case handedOff(InstallHandoffInterface)
+    /// InstallationProxy completed, but a listing has not yet confirmed app identity and version.
+    case installationProxyCompleted(deviceUDID: String, sha256: String)
     /// The device reported the app present, with this identity.
     case deviceReported(bundleIdentifier: String, version: String)
 }
@@ -609,6 +611,11 @@ extension InstallEvidence {
             return InstallStateReport(
                 state: .prepared,
                 detail: "Signed package ready at \(url.lastPathComponent). It is not installed.",
+                isInstalled: false)
+        case .installationProxyCompleted(let deviceUDID, let sha256):
+            return InstallStateReport(
+                state: .awaitingDeviceEvidence,
+                detail: "InstallationProxy completed on \(deviceUDID) for package \(sha256.prefix(12)); waiting for a device listing to confirm the app and version.",
                 isInstalled: false)
         case .handedOff(let interface):
             return InstallStateReport(
