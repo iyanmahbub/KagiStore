@@ -704,4 +704,22 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(results[5].id, "activity:activity-1")
     }
 
+    func testSourceSearchDoesNotIndexPotentiallySecretURLPathsOrQueries() async {
+        let feedURL = URL(string: "https://private-search.example/secret-path-token/feed.json?access_token=secret-query-token")!
+        let source = SourceRecord(feedURL: feedURL, displayName: "Private Feed")
+        let service = SearchQueryService()
+
+        func search(_ term: String, revision: UInt64) async -> [SearchResult] {
+            await service.results(
+                term: term, scope: .sources, sortOrder: .relevance, installedOnly: false,
+                catalog: SourceCatalog(sources: []), library: [], sources: [source],
+                certificateNames: [], catalogRevision: revision, recordsRevision: revision,
+                libraryRevision: revision, identityRevision: revision)
+        }
+
+        XCTAssertEqual((await search("private-search.example", revision: 1201)).map(\.title), ["Private Feed"])
+        XCTAssertTrue((await search("secret-path-token", revision: 1202)).isEmpty)
+        XCTAssertTrue((await search("secret-query-token", revision: 1203)).isEmpty)
+    }
+
 }
