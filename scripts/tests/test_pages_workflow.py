@@ -87,6 +87,11 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertIn("group: pages", self.text)
         self.assertIn("cancel-in-progress: false", self.text)
 
+    def test_deployment_skips_if_the_validated_branch_has_advanced(self) -> None:
+        self.assertIn("source_sha: ${{ steps.source.outputs.sha }}", self.text)
+        self.assertIn('git ls-remote origin "refs/heads/$SOURCE_BRANCH"', self.text)
+        self.assertIn('steps.latest.outputs.stale != \'true\'', self.text)
+
     def test_the_gate_runs_before_upload(self) -> None:
         for command in ("docs/website/build.py --check", "scripts/check_site_data.py",
                         "scripts/check_website.py", "scripts/check_repo.py",
