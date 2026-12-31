@@ -361,3 +361,23 @@ class RootHeaderAccessibilityTests(unittest.TestCase):
         self.assertIn(".frame(width: 44, height: 44)", source)
         self.assertIn('.accessibilityIdentifier("library.downloads")', source)
         self.assertIn('.accessibilityIdentifier("library.actions")', source)
+
+
+class DynamicTypeAndFormAccessibilityTests(unittest.TestCase):
+    """Long localized titles and key form controls remain accessible."""
+
+    def test_root_header_title_can_grow_vertically(self):
+        source = read("DesignSystem/Components/StoreTabHeader.swift")
+        self.assertIn(".lineLimit(2)", source)
+        self.assertIn(".minimumScaleFactor(0.85)", source)
+        self.assertIn(".fixedSize(horizontal: false, vertical: true)", source)
+
+    def test_source_url_field_has_a_spoken_label_and_hint(self):
+        source = read("Features/Store/Sources/SourcesView.swift")
+        self.assertIn('.accessibilityLabel("Source feed URL")', source)
+        self.assertIn('.accessibilityHint("Enter the HTTPS or HTTP address of a compatible source feed.")', source)
+
+    def test_search_scope_picker_explains_its_function(self):
+        source = read("Features/Search/SearchView.swift")
+        self.assertIn('.accessibilityLabel("Search scope")', source)
+        self.assertIn('.accessibilityHint("Choose which parts of KagiStore search should include.")', source)
