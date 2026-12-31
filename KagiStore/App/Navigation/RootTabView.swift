@@ -363,6 +363,7 @@ struct RootTabView: View {
             .font(.footnote.weight(.semibold))
             .buttonStyle(.borderedProminent)
             .controlSize(.mini)
+            .frame(minHeight: 44)
             .accessibilityIdentifier("safety.leaveSafeMode")
         }
         .padding(12)
@@ -434,6 +435,7 @@ struct RootTabView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .background(Theme.accentSoft, in: Circle())
                         .contentShape(Circle())
                 }
@@ -441,7 +443,7 @@ struct RootTabView: View {
                 .accessibilityLabel("Search")
                 .accessibilityIdentifier("root.split.search")
 
-                quickActionButton(size: 40)
+                quickActionButton(size: 44)
             }
             .padding(.horizontal, 8)
             .frame(height: 52)
