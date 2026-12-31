@@ -23,8 +23,8 @@ class CoreSigningPlanTests(unittest.TestCase):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift")
         for required in (
-            "input.isFileURL",
-            "output.isFileURL",
+            "request.inputURL.isFileURL",
+            "request.outputURL.isFileURL",
             "input.path != output.path",
             ".isSymbolicLinkKey",
             "manager.isWritableFile",
