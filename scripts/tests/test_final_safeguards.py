@@ -139,7 +139,9 @@ class ConnectionWizardTests(unittest.TestCase):
         self.assertIn("NWPathMonitor", source)
         self.assertIn("127.0.0.1", source)
         self.assertIn("51820", source)
-        self.assertIn("NWConnection(", source)
+        probe = read("KagiStoreKit/Sources/OnDevice/Loopback/LoopbackTunnelProbe.swift")
+        self.assertIn("LoopbackTunnelProbe.handshakeRoundTrips", source)
+        self.assertIn("NWConnection(", probe)
         # The pairing verdict comes from imported records, not a setting.
         self.assertIn("store.records.filter { !store.isUnusable($0) }", source)
         self.assertIn("provider.headers()", source)
