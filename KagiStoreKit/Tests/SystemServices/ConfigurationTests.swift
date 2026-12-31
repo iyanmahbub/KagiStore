@@ -61,11 +61,17 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertTrue(configuration.signingIdentityReferencesByBundleIdentifier.isEmpty)
     }
 
+    func testHistoricalAutomaticSigningBackendMigratesToAuto() throws {
+        let data = Data(#"{"signingMode":"automatic"}"#.utf8)
+        let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
+        XCTAssertEqual(configuration.signingMode, .auto)
+    }
+
     func testUnknownPersistedSigningBackendFallsBackWithoutDroppingOtherSettings() throws {
         let data = Data(#"{"appearance":"dark","signingMode":"removedBackend","allowSigningFallback":false}"#.utf8)
         let configuration = try JSONDecoder().decode(StoreConfiguration.self, from: data)
         XCTAssertEqual(configuration.appearance, .dark)
-        XCTAssertEqual(configuration.signingMode, .core)
+        XCTAssertEqual(configuration.signingMode, .auto)
         XCTAssertFalse(configuration.allowSigningFallback)
     }
 
@@ -108,6 +114,7 @@ final class ConfigurationTests: XCTestCase {
         // OTA handoff is the channel this build can actually deliver with; a
         // default pointing at an unimplemented transport blocked first installs.
         XCTAssertEqual(configuration.preferredChannel, .ota)
+        XCTAssertEqual(configuration.signingMode, .auto)
         XCTAssertFalse(configuration.allowsCellularDownloads)
         XCTAssertTrue(configuration.verifiesDownloads)
         XCTAssertNil(configuration.anisetteServerURL)
