@@ -58,6 +58,17 @@ public struct CoreSigningPlan: Sendable, Equatable {
             throw StoreError.signingFailed("The input package is empty or its size is unavailable.")
         }
 
+        if manager.fileExists(atPath: output.path) {
+            let outputValues = try output.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard outputValues.isRegularFile == true,
+                outputValues.isSymbolicLink != true
+            else {
+                throw StoreError.signingFailed(
+                    "An existing signing output must be a regular, non-symbolic-link file.")
+            }
+        }
+
         let outputDirectory = output.deletingLastPathComponent()
         var isDirectory: ObjCBool = false
         guard manager.fileExists(atPath: outputDirectory.path, isDirectory: &isDirectory),
@@ -93,6 +104,11 @@ public struct CoreSigningPlan: Sendable, Equatable {
         // Resolve every explicit per-bundle assignment before execution. Core
         // does not infer a nested target's authorization from the main profile.
         let availableProfiles = [request.profile] + request.extensionProfiles
+        let profileUUIDs = availableProfiles.map(\.uuid)
+        guard Set(profileUUIDs).count == profileUUIDs.count else {
+            throw StoreError.profileUnavailable(
+                "The selected signing profile set contains duplicate profile UUIDs.")
+        }
         var plannedAssignments: [ProfileAssignment] = []
         if request.profileAssignments.isEmpty {
             plannedAssignments.append(
@@ -110,6 +126,12 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
                 }
                 let selected = availableProfiles[index]
+                guard bundleIdentifier == inspected.bundleIdentifier
+                    || selected.uuid != request.profile.uuid
+                else {
+                    throw StoreError.profileUnavailable(
+                        "A nested bundle cannot reuse the main app profile as its dedicated profile assignment.")
+                }
                 guard selected.isValid(),
                     selected.covers(bundleIdentifier: bundleIdentifier),
                     selected.matches(teamIdentifier: teamIdentifier)
