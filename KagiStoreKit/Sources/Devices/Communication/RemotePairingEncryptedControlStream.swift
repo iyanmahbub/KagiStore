@@ -69,7 +69,7 @@ public final class RemotePairingEncryptedControlStream: @unchecked Sendable {
         }
         do {
             let box = try ChaChaPoly.seal(
-                plaintext, using: clientKey, nonce: Self.nonce(for: encryptedSequence))
+                plaintext, using: clientKey, nonce: try Self.nonce(for: encryptedSequence))
             let result = box.ciphertext + box.tag
             awaitingResponse = true
             return result
@@ -101,7 +101,7 @@ public final class RemotePairingEncryptedControlStream: @unchecked Sendable {
         }
         do {
             let box = try ChaChaPoly.SealedBox(
-                nonce: Self.nonce(for: encryptedSequence),
+                nonce: try Self.nonce(for: encryptedSequence),
                 ciphertext: Data(ciphertextAndTag.dropLast(Self.authenticationTagByteCount)),
                 tag: Data(ciphertextAndTag.suffix(Self.authenticationTagByteCount)))
             let plaintext = try ChaChaPoly.open(box, using: serverKey)
@@ -129,7 +129,7 @@ public final class RemotePairingEncryptedControlStream: @unchecked Sendable {
     }
 
     /// Raw RPPairing socket nonce: UInt64 little-endian counter + four zero bytes.
-    private static func nonce(for counter: UInt64) -> ChaChaPoly.Nonce {
+    private static func nonce(for counter: UInt64) throws -> ChaChaPoly.Nonce {
         var value = counter.littleEndian
         let bytes = withUnsafeBytes(of: &value) { Data($0) }
             + Data(repeating: 0, count: 4)
