@@ -275,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
                 stale.append(path)
         if stale:
             print("branding outputs need updating; run scripts/rebrand.sh", file=sys.stderr)
+            for path in stale:
+                print(f" - {path.relative_to(ROOT)}", file=sys.stderr)
             return 1
         return 0
     for path, content in outputs.items():
