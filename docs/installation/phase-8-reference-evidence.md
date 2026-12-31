@@ -21,6 +21,7 @@ The Phase 8 audit found substantial device and developer tooling already present
 
 - Added the existing on-device Self-Test runner to the Tools hub so subsystem checks can be launched from the developer-tools surface as well as Settings.
 - Corrected the JIT tile subtitle: it now says “Review JIT readiness and diagnostics” rather than implying that the unavailable debugger transport can enable JIT.
+- Added an in-app warning that JavaScriptCore scripts must be trusted because the current wrapper cannot forcibly interrupt an indefinitely running script.
 - Added a source-contract regression check for both navigation wiring and truthful JIT wording.
 
 ## New implementation — privacy-safe developer support report
