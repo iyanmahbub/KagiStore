@@ -62,6 +62,8 @@ struct SourcesView: View {
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .accessibilityLabel("Source feed URL")
+                            .accessibilityHint("Enter the HTTPS or HTTP address of a compatible source feed.")
                         Button("Add") {
                             Task {
                                 if let url = URL(string: newSourceURL.trimmingCharacters(in: .whitespaces)),
