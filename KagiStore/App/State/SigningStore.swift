@@ -2498,7 +2498,7 @@ final class SigningStore: ObservableObject {
 
     private static let accountKey = "apple-account"
     private static let activeAccountKey = "apple-account-active"
-    nonisolated private static let perAppAccountKey = "apple-account-per-app"
+    private static let perAppAccountKey = "apple-account-per-app"
 
     // MARK: - Pipeline material
 

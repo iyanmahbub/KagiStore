@@ -5,7 +5,6 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import Foundation
-import KagiStoreKit
 
 struct PersistentDebDependencyReview: Sendable {
     let result: DebDependencyResolver.Result?
