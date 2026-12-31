@@ -32,6 +32,17 @@ function open(page, search = "", record = null, github = null) {
   // The pages fetch their language table and their certificate record; a reader
   // who is offline still gets a working page, so a rejection is the honest stub.
   window.fetch = (url) => {
+    if (github && String(url).indexOf("data/releases.json") !== -1) {
+      if (github === "reject") { return Promise.reject(new Error("offline")); }
+      const payload = { releases: Array.isArray(github) ? github : [github] };
+      const encoded = JSON.stringify(payload);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(payload),
+        text: () => Promise.resolve(encoded),
+      });
+    }
     if (github && String(url).indexOf("api.github.com") !== -1) {
       if (github === "reject") { return Promise.reject(new Error("offline")); }
       return Promise.resolve({
@@ -174,7 +185,7 @@ function click(window, node) {
   check("the primary call to action points at the install steps", Boolean(cta),
     cta ? cta.textContent.trim() : "no CTA");
 
-  const steps = Array.from(installDoc.querySelectorAll(".steps > li"));
+  const steps = Array.from(installDoc.querySelectorAll("#steps > .shell > ol.steps > li"));
   check("the install guide is a four-step sequence", steps.length === 4, `${steps.length} steps`);
   installWindow.close();
   const cards = Array.from(doc.querySelectorAll(".bento-card"));
@@ -378,22 +389,25 @@ function click(window, node) {
 {
   const digest = "a".repeat(64);
   const release = {
-    tag_name: "v2.1.0",
-    id: 4242,
-    body: "Signed package for iOS 27.\n\nFull notes in the release.",
-    published_at: "2026-12-26T10:00:00Z",
-    assets: [
+    version: "2.1.0",
+    build: "42",
+    date: "2026-12-26",
+    status: "verified",
+    source: "site harness fixture",
+    artifacts: [
       {
+        kind: "ipa",
+        verified: true,
         name: "KagiStore.ipa",
-        size: 1048576,
-        digest: `sha256:${digest}`,
-        browser_download_url: "https://github.com/iyanmahbub/KagiStore/releases/download/v2.1.0/KagiStore.ipa",
+        url: "https://github.com/iyanmahbub/KagiStore/releases/download/v2.1.0/KagiStore.ipa",
+        sha256: digest,
       },
       {
+        kind: "manifest",
+        verified: true,
         name: "manifest.plist",
-        size: 2048,
-        digest: `sha256:${"b".repeat(64)}`,
-        browser_download_url: "https://github.com/iyanmahbub/KagiStore/releases/download/v2.1.0/manifest.plist",
+        url: "https://github.com/iyanmahbub/KagiStore/releases/download/v2.1.0/manifest.plist",
+        sha256: "b".repeat(64),
       },
     ],
   };
@@ -438,7 +452,7 @@ function click(window, node) {
   check("the tour has four screens, named for the product",
     tabs.length === 4 &&
       Array.from(tabs).map((tab) => tab.textContent.trim()).join("|") ===
-        "Storefront|4 Signing Backends|No-PC Pairing|Library",
+        "Storefront|4 Signing Backends|Pairing status|Library",
     `${tabs.length}: ${Array.from(tabs).map((tab) => tab.dataset.stage).join(",")}`);
   click(window, tabs[1]);
   const panel = window.document.querySelector("[data-stage-panel=backends]");
@@ -455,12 +469,10 @@ function click(window, node) {
   await new Promise((resolve) => setTimeout(resolve, 25));
   const wizardResult = window.document.querySelector("[data-wizard-result]").textContent;
   const wizardSteps = window.document.querySelectorAll("[data-wizard-route] li").length;
-  check("wizard answers from the registry",
-    /Recommended:/.test(wizardResult) && wizardSteps >= 2,
-    `${wizardSteps} steps`);
-  check("wizard names a route that needs no computer",
-    window.document.querySelector("[data-wizard-title]").textContent.length > 0
-    && window.document.querySelector("[data-wizard-body]").hidden === false);
+  check("wizard refuses a first install without a signer and trusted IPA",
+    /No route in this build fits these answers/.test(wizardResult)
+    && window.document.querySelector("[data-wizard-body]").hidden === true,
+    wizardResult.trim());
 }
 
 // The signer builds a manifest, refuses plain HTTP and offers the install link.
@@ -588,8 +600,10 @@ function click(window, node) {
 {
   const window = open("wizard.html");
   await new Promise((resolve) => setTimeout(resolve, 25));
-  check("wizard page recommends a first-install route",
-    /Recommended:/.test(window.document.querySelector("[data-wizard-result]").textContent));
+  check("wizard explains why the default first-install route is unavailable",
+    /No route in this build fits these answers/.test(
+      window.document.querySelector("[data-wizard-result]").textContent)
+    && window.document.querySelector("[data-wizard-body]").hidden === true);
 
   const second = window.document.querySelector("input[name=goal][value=second]");
   second.checked = true;
@@ -608,21 +622,11 @@ function click(window, node) {
   mac.checked = true;
   mac.dispatchEvent(new window.Event("change", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 25));
-  check("a Mac gets the Mac route",
-    /Build and sign|Xcode/i.test(window.document.querySelector("[data-wizard-result]").textContent)
-    || window.document.querySelector("[data-wizard-title]").textContent.length > 0);
+  check("a Mac without Developer Mode is not offered a development build",
+    !/Xcode development build/.test(
+      window.document.querySelector("[data-wizard-title]").textContent));
   const doc = window.document.querySelector("[data-wizard-doc]").getAttribute("href");
   check("the wizard links to the instructions it used", /install\.html|wizard/.test(doc), doc);
-
-  // The route arrives with its instructions, not just its name.
-  const steps = window.document.querySelectorAll("[data-wizard-guide] .guide-step").length;
-  check("the wizard shows the steps with expected results", steps >= 2, `${steps} steps`);
-  const expects = window.document.querySelectorAll("[data-wizard-guide] .guide-expect").length;
-  check("every step says what should appear", expects === steps, `${expects} of ${steps}`);
-  const verify = window.document.querySelectorAll("[data-wizard-verify] li").length;
-  check("the wizard says how to check the result", verify >= 1, `${verify} checks`);
-  const warnings = window.document.querySelectorAll("[data-wizard-warnings] li").length;
-  check("the wizard carries the warnings", warnings >= 1, `${warnings} warnings`);
 
   // Refusals are shown with their reason rather than silently dropped.
   const refusals = window.document.querySelector("[data-wizard-refusals]");
@@ -650,6 +654,16 @@ function click(window, node) {
   check("Developer Mode on unlocks the Mac route",
     /Xcode development build/.test(window.document.querySelector("[data-wizard-title]").textContent),
     window.document.querySelector("[data-wizard-title]").textContent);
+  // The route arrives with its instructions, not just its name.
+  const steps = window.document.querySelectorAll("[data-wizard-guide] .guide-step").length;
+  check("the wizard shows the steps with expected results", steps >= 2, `${steps} steps`);
+  const expects = window.document.querySelectorAll("[data-wizard-guide] .guide-expect").length;
+  check("every step says what should appear", expects === steps, `${expects} of ${steps}`);
+  const verify = window.document.querySelectorAll("[data-wizard-verify] li").length;
+  check("the wizard says how to check the result", verify >= 1, `${verify} checks`);
+  const warnings = window.document.querySelectorAll("[data-wizard-warnings] li").length;
+  check("the wizard carries the warnings", warnings >= 1, `${warnings} warnings`);
+
 }
 
 // The install page carries a written guide for every route in the registry.
@@ -781,7 +795,7 @@ function click(window, node) {
   const links = Array.from(window.document.querySelectorAll("[data-search-results] a"))
     .map((link) => link.getAttribute("href"));
   check("a search finds the page that answers it",
-    links.includes("pairing.html") && links.includes("loopback.html"), links.join(","));
+    links.includes("pairing.html") && links.includes("devices.html"), links.join(","));
   input.value = "zzzz-no-such-page";
   input.dispatchEvent(new window.Event("input", { bubbles: true }));
   check("a search with no match says so",
