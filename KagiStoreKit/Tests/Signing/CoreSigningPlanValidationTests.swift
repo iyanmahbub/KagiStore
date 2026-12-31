@@ -35,6 +35,14 @@ final class CoreSigningPlanValidationTests: XCTestCase {
             mainProfileUUID: mainUUID))
     }
 
+    func testMainOnlyAssignmentIsAcceptedForSingleTarget() throws {
+        XCTAssertNoThrow(try CoreSigningPlan.validateProfileAssignmentCoverage(
+            [assignment(mainID, mainUUID, isMain: true)],
+            signingTargets: [mainID],
+            mainBundleIdentifier: mainID,
+            mainProfileUUID: mainUUID))
+    }
+
     func testMissingNestedAssignmentIsRejected() {
         XCTAssertThrowsError(try CoreSigningPlan.validateProfileAssignmentCoverage(
             [assignment(mainID, mainUUID, isMain: true)],
