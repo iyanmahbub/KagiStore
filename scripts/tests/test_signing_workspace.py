@@ -46,6 +46,7 @@ class CoreSigningPlanTests(unittest.TestCase):
             "profileAssignments: plannedAssignments",
             "Set(plannedAssignments.map(\\.bundleIdentifier)) == Set(signingTargets)",
             "Every edited app and nested bundle must have exactly one reviewed provisioning-profile assignment.",
+            "guard bundleIdentifier == mainBundleIdentifier",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, source)
