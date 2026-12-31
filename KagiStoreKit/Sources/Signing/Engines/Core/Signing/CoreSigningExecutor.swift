@@ -182,10 +182,10 @@ struct CoreSigningExecutor: Sendable {
                 let warnings = try SigningWarnings.collect(for: request)
                 journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
 
-                // Repack.
+                // Repack and verify.
+                journal.begin(.verifyOutput)
                 try Task.checkCancellation()
                 request.report(.repacking, 0.9)
-                journal.begin(.verifyOutput)
                 var writer = ZipArchiveWriter()
                 try writer.addDirectory(workspace)
                 try await SigningOutput.stageAndCommit(to: request.outputURL) { stagedOutput in
