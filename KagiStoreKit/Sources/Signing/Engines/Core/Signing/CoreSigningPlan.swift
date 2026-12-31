@@ -57,7 +57,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         }
         guard let main = grouped[mainBundleIdentifier]?.first,
             main.isMainBundle, main.profileUUID == mainProfileUUID,
-            assignments.filter(\.isMainBundle).count == 1,
+            assignments.filter { $0.isMainBundle }.count == 1,
             assignments.filter({ !$0.isMainBundle }).allSatisfy({
                 $0.profileUUID != mainProfileUUID
             })
