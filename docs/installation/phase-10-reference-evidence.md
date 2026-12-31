@@ -61,6 +61,11 @@ Date: 2026-12-31
 - Settings now delegates finished-download cleanup to `DownloadStore.clearFinished()`, which removes terminal queue rows/files while preserving active transfers. The confirmation copy and completion notice make that boundary explicit.
 - Added a regression guard ensuring the Settings action calls the queue-owned cleanup API and does not recursively clear the Downloads directory.
 
+### Search action touch targets
+- Expanded the Show more results control to a 44-point minimum height and added a spoken hint that it loads the next 50 results.
+- Expanded the recent-search Clear control to a 44×44-point minimum and added a clear accessibility label and destructive-scope hint.
+- Added regression checks for the target sizes and spoken context.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
