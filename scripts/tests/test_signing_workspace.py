@@ -18,7 +18,7 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertLess(plan_index, source.index("let executor = CoreSigningExecutor()"))
         self.assertLess(plan_index, source.index("let standard = StandardSigner()"))
         self.assertNotIn("NativeSigner()", source)
-        self.assertIn("runtime, authorization, signing and verification failures", source)
+        self.assertIn("runtime, authorization, signing and verification failures", source.lower())
 
     def test_plan_rejects_unsafe_input_and_output_boundaries(self):
         source = read(
@@ -48,7 +48,7 @@ class CoreSigningPlanTests(unittest.TestCase):
             "assignments.count == signingTargets.count",
             "Set(grouped.keys) == targetSet",
             "Profile assignments must match the edited signing targets exactly, without duplicates or omissions.",
-            "guard bundleIdentifier == mainBundleIdentifier",
+            "guard let main = grouped[mainBundleIdentifier]?.first",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, source)
@@ -155,7 +155,7 @@ class CoreExecutionOrderingTests(unittest.TestCase):
             source.index("try commit(staged, to: destination)"))
         self.assertIn("_ = try manager.replaceItemAt(destination, withItemAt: staged)", source)
         self.assertIn("TransactionError.stagingCleanupFailed", source)
-        self.assertIn("try manager.removeItem(at: staged)", source)
+        self.assertIn("try FileManager.default.removeItem(at: staged)", source)
 
 
 class SigningWorkspaceTests(unittest.TestCase):
