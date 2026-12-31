@@ -62,3 +62,20 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertTrue(field.exists)
     }
 }
+    @MainActor
+    func testNonCatalogScopeShowsItsOwnSearchPrompt() {
+        let app = XCUIApplication()
+        app.launch()
+        let search = app.tabBars.buttons["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+
+        let library = app.buttons["search.scope.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10))
+        library.tap()
+
+        XCTAssertTrue(app.otherElements["search.scope.prompt"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Browse Categories"].exists)
+        XCTAssertFalse(app.staticTexts["No Results"].exists)
+    }
+
