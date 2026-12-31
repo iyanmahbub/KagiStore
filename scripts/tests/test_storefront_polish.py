@@ -136,11 +136,13 @@ class SearchSurfaceTests(unittest.TestCase):
         self.assertIn(".navigationBarDrawer(displayMode: .always)", source)
         self.assertNotIn("SearchBarView(", source)
 
-    def test_browse_is_a_two_column_gradient_grid_of_real_categories(self) -> None:
+    def test_browse_is_a_two_column_card_grid_of_real_categories(self) -> None:
         source = read(SEARCH_GRID)
         self.assertIn("GridItem(.flexible(), spacing: Theme.Spacing.medium)", source)
         self.assertEqual(source.count("GridItem(.flexible(), spacing: Theme.Spacing.medium)"), 2)
-        self.assertIn("LinearGradient(", source)
+        self.assertIn("Theme.card", source)
+        self.assertIn("RoundedRectangle", source)
+        self.assertNotIn("LinearGradient(", source)
         view = read(SEARCH)
         # The tiles come from the catalog, not from a hardcoded list of names.
         self.assertIn("catalog.availableCategories.map", view)
