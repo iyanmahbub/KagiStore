@@ -72,12 +72,15 @@ jobs:
         run: |
           set -euo pipefail
           scripts/rebrand.sh
+          python3 docs/website/build.py
+          python3 scripts/capability_catalogue.py
+          python3 scripts/generate_feed.py
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Generated branding outputs are already current."
+            echo "Deterministic branding, website and feed outputs are already current."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Generated branding outputs were refreshed; this run will validate them and create a dedicated commit."
+            echo "Deterministic branding, website or feed outputs were refreshed; this run will validate them and create a dedicated commit."
           fi
       - name: Run repository preflight
         if: steps.latest.outputs.stale != 'true'
@@ -91,8 +94,8 @@ jobs:
           git config user.name "kagistore-automation"
           git config user.email "automation@users.noreply.github.com"
           git add -u
-          git commit -m "chore(generated): refresh branding outputs" \
-            -m "Regenerate deterministic branding assets and Swift headers from config/branding.json."
+          git commit -m "chore(generated): refresh derived project outputs" \
+            -m "Regenerate branding assets, website pages, capability data and the app feed from their canonical sources."
           git push origin "HEAD:${GITHUB_REF_NAME}"
       - name: Refuse tag builds with stale generated outputs
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
