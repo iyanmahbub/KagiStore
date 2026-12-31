@@ -1,3 +1,9 @@
+//
+//  RemotePairingAuthenticatedCDTunnelLifecycleTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import CryptoKit
 import Foundation
 import XCTest
