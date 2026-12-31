@@ -20,6 +20,13 @@ def commit_message_violations(message: str) -> list[str]:
         for match in FORBIDDEN_COMMIT_MARKERS.finditer(message)
     ]
 
+def conventional_subject_violations(message: str) -> list[str]:
+    """Require a concise Conventional Commit subject for the latest commit."""
+    subject = message.splitlines()[0].strip() if message.splitlines() else ""
+    if len(subject) > 72 or not CONVENTIONAL_SUBJECT.fullmatch(subject):
+        return ["commit subject must use type(scope): summary and be at most 72 characters"]
+    return []
+
 
 def messages(base: str | None, head: str) -> list[tuple[str, str]]:
     if base is None:
@@ -47,6 +54,9 @@ def messages(base: str | None, head: str) -> list[tuple[str, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--range", nargs=2, metavar=("BASE", "HEAD"))
+    parser.add_argument(
+        "--require-conventional", action="store_true",
+        help="validate the subject of the selected commit range")
     args = parser.parse_args()
     base, head = args.range if args.range else (None, "HEAD")
     try:
@@ -59,6 +69,12 @@ def main() -> int:
         for commit, message in commits
         for marker in commit_message_violations(message)
     ]
+    if args.require_conventional:
+        violations.extend(
+            (commit, problem)
+            for commit, message in commits
+            for problem in conventional_subject_violations(message)
+        )
     if violations:
         for commit, marker in violations:
             print(f"{commit[:12]}: disallowed commit message marker: {marker}", file=sys.stderr)
