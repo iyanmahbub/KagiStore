@@ -1,7 +1,28 @@
 name: CI
 
-# Manual-only while physical-device readiness is being stabilized.
+# Run source, package, and app validation for every implementation update.
+# Physical-device validation remains a separate release/readiness gate.
 on:
+  push:
+    branches:
+      - arena/a12cfe26-kagistore
+    paths:
+      - "KagiStore/**"
+      - "KagiStoreKit/**"
+      - "scripts/**"
+      - "project.yml"
+      - "Package.swift"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches:
+      - dev
+    paths:
+      - "KagiStore/**"
+      - "KagiStoreKit/**"
+      - "scripts/**"
+      - "project.yml"
+      - "Package.swift"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
     inputs:
       swift_base:
