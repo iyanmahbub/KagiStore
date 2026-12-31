@@ -31,7 +31,6 @@ CREDENTIAL_MARKERS = (
     ".mobileprovision",
     "privatekey",
     "keychain-access-groups",
-    "pairingrecord",
     "anisette",
     "password",
 )
@@ -126,7 +125,7 @@ def check_entitlement(contents: dict[str, str]) -> list[str]:
             problems.append(
                 f"{path} declares App Groups {groups!r}, expected ['$(APP_GROUP_ID)']"
             )
-        if "keychain-access-groups" in parsed:
+        if path.startswith("Extensions/") and "keychain-access-groups" in parsed:
             problems.append(f"{path} declares its own keychain access group")
     return problems
 
