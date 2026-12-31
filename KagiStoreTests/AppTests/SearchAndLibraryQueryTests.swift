@@ -667,6 +667,20 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertNil(defaults.stringArray(forKey: "terms"))
     }
 
+    func testRecentSearchesNormalizeLegacyPersistedTermsOnLoad() {
+        let suiteName = "RecentSearchesLegacyTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set([" Alpha ", "alpha", "", "Beta", "Gamma"], forKey: "terms")
+
+        let store = RecentSearchesStore(defaults: defaults, storageKey: "terms", limit: 2)
+
+        XCTAssertEqual(store.terms, ["Alpha", "Beta"])
+        XCTAssertEqual(defaults.stringArray(forKey: "terms"), ["Alpha", "Beta"])
+        store.remove("ALPHA")
+        XCTAssertEqual(store.terms, ["Beta"])
+    }
+
     func testSearchResultIdentitySeparatesEveryDestinationType() {
         let bundleID = "org.example.shared"
         let sourceURL = URL(string: "https://search-identity.test/feed.json")!
