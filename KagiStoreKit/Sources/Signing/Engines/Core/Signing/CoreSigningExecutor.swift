@@ -23,10 +23,20 @@ struct CoreSigningExecutor: Sendable {
             let startedAt = Date()
 
             var journal = CoreSigningExecutionJournal(plan: plan)
-            journal.begin(.inspect)
-            try Task.checkCancellation()
+            let workspace = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-core-\(UUID().uuidString)", isDirectory: true)
+            let outputWasPresent = FileManager.default.fileExists(atPath: request.outputURL.path)
+            journal.recordArtifact(
+                workspace, role: "Core temporary workspace")
+            journal.recordArtifact(
+                request.outputURL,
+                role: "signed output destination",
+                state: outputWasPresent ? .preserved : .planned)
+            do {
+                journal.begin(.inspect)
+                try Task.checkCancellation()
 
-            // Recheck the inspected input before opening the archive.
+                // Recheck the inspected input before opening the archive.
             let currentAttributes = try FileManager.default.attributesOfItem(
                 atPath: request.inputURL.path)
             guard (currentAttributes[.size] as? NSNumber)?.int64Value == plan.inputByteCount else {
@@ -72,16 +82,6 @@ struct CoreSigningExecutor: Sendable {
                 appGroups: request.appGroups)
             journal.complete(.reconcileProfiles)
 
-            let workspace = FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore-core-\(UUID().uuidString)", isDirectory: true)
-            journal.recordArtifact(
-                workspace, role: "Core temporary workspace")
-            let outputWasPresent = FileManager.default.fileExists(atPath: request.outputURL.path)
-            journal.recordArtifact(
-                request.outputURL,
-                role: "signed output destination",
-                state: outputWasPresent ? .preserved : .planned)
-            do {
                 request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
                 try archive.extract(prefix: "Payload/", to: workspace)
                 journal.updateArtifact(
