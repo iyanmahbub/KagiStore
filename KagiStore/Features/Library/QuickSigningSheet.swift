@@ -113,13 +113,19 @@ struct QuickSigningSheet: View {
         return assignments.count == orderedTargets.count ? assignments : nil
     }
 
-    private var selectedProfileSummary: [(String, String)] {
+    private struct ProfileSummary: Identifiable {
+        let bundleIdentifier: String
+        let profileName: String
+        var id: String { bundleIdentifier }
+    }
+
+    private var selectedProfileSummary: [ProfileSummary] {
         guard let assignments = automaticProfileAssignments else { return [] }
         return assignments.keys.sorted().compactMap { bundleIdentifier in
             guard let uuid = assignments[bundleIdentifier],
                 let profile = signingStore.profiles.first(where: { $0.uuid == uuid })
             else { return nil }
-            return (bundleIdentifier, profile.name)
+            return ProfileSummary(bundleIdentifier: bundleIdentifier, profileName: profile.name)
         }
     }
 
@@ -243,7 +249,7 @@ struct QuickSigningSheet: View {
                         isVerifyingPackage ? "Verifying retained package" : "Package not verified",
                     systemImage: packageVerified ? "checkmark.shield.fill" : "clock")
                     .font(.caption2)
-                    .foregroundStyle(packageVerified ? Theme.success : Theme.secondary)
+                    .foregroundStyle(packageVerified ? Theme.success : Theme.warning)
             }
         }
     }
@@ -281,13 +287,13 @@ struct QuickSigningSheet: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(selectedProfileSummary, id: \.0) { item in
+                ForEach(selectedProfileSummary) { item in
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(Theme.success)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(item.0).font(.caption.monospaced())
-                            Text(item.1).font(.caption).foregroundStyle(.secondary)
+                            Text(item.bundleIdentifier).font(.caption.monospaced())
+                            Text(item.profileName).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
