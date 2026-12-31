@@ -20,11 +20,11 @@ public struct CoreSigner: CodeSigner {
 
     /// Core's own planning and artifact-safety capabilities plus the complete
     /// staged signing feature set implemented by CoreSigningExecutor.
-    public let capabilities: SigningCapabilities =
-        NativeSigner().capabilities.union([
-            .deterministicPlanning,
-            .artifactBoundaryValidation,
-        ])
+    public let capabilities: SigningCapabilities = [
+        .bundleStaging, .metadataEdits, .tweakInjection, .entitlementsRewrite,
+        .profileEmbedding, .multiImageSigning, .structuralVerification,
+        .deepVerification, .deterministicPlanning, .artifactBoundaryValidation,
+    ]
 
     private let allowStandardFallback: Bool
 
