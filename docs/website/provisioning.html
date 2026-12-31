@@ -78,7 +78,7 @@
   <div class="shell trust-banner-inner">
     <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
       <span class="trust-banner-dot" aria-hidden="true"></span>
-      Direct Apple Authentication · Zero External Servers
+      Direct Apple Authentication · No KagiStore Credential Server
     </p>
     <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
   </div>
@@ -111,7 +111,7 @@
     <h2>Inspect a profile</h2>
     <p class="section-lead">
       Choose a <code>.mobileprovision</code> file. It is read in this tab with
-      <code>FileReader</code>; nothing is uploaded, and nothing leaves the page.
+      <code>FileReader</code>; the selected profile is read locally and is not sent to a KagiStore endpoint.
     </p>
     <div class="tool" data-profile-inspector>
       <div class="form-grid">
