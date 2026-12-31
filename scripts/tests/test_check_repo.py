@@ -79,8 +79,13 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertFalse(any("docs/engineering" in problem for problem in problems))
 
-    def test_local_hook_folder_is_rejected(self) -> None:
+    def test_tracked_root_hook_folder_is_allowed(self) -> None:
         (self.root / check_repo.LOCAL_HOOK_DIR).mkdir()
+        problems = check_repo.check_layout()
+        self.assertFalse(any("local hook directory is prohibited" in problem for problem in problems))
+
+    def test_nested_local_hook_folder_is_rejected(self) -> None:
+        (self.root / "nested" / check_repo.LOCAL_HOOK_DIR).mkdir(parents=True)
         problems = check_repo.check_layout()
         self.assertTrue(any("local hook directory is prohibited" in problem for problem in problems))
 
