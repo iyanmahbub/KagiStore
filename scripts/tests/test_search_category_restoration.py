@@ -18,7 +18,7 @@ class SearchCategoryRestorationTests(unittest.TestCase):
         source = SEARCH.read_text()
         self.assertIn("categoryFilter: categoryFilterSelection", source)
         self.assertIn("categoryFilter = category", source)
-        self.assertIn("searchText.trimmed.isEmpty && categoryFilter == nil", source)
+        self.assertIn("searchText.trimmed.isEmpty && scope.supportsCatalogFilters && !hasActiveCatalogFilters", source)
         self.assertIn("if searchText.trimmed.isEmpty, let categoryFilter", source)
 
     def test_restored_category_participates_in_query_identity_and_results(self):
@@ -35,6 +35,20 @@ class SearchCategoryRestorationTests(unittest.TestCase):
         source = SEARCH.read_text()
         self.assertIn('accessibilityIdentifier("search.browse.back")', source)
         self.assertIn("self.categoryFilter = nil", source)
+
+    def test_category_browsing_is_limited_to_catalog_scopes(self):
+        source = SEARCH.read_text()
+        self.assertIn("scope.supportsCatalogFilters && !hasActiveCatalogFilters", source)
+        self.assertIn('case .library: "Search your Library', source)
+        self.assertIn('case .sources: "Search repositories', source)
+        self.assertIn('case .certificates: "Search signing identities', source)
+        self.assertIn('case .activity: "Search download and signing activity', source)
+
+    def test_compatibility_filter_is_restored_as_a_stable_raw_value(self):
+        source = SEARCH.read_text()
+        self.assertIn('@SceneStorage("search.compatibility")', source)
+        self.assertIn("SearchCompatibilityFilter(rawValue: storedCompatibilityFilter)", source)
+        self.assertIn("storedCompatibilityFilter = newValue.rawValue", source)
 
 
 if __name__ == "__main__":
