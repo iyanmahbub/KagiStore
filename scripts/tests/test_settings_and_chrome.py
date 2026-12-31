@@ -284,5 +284,23 @@ class ActiveCertificateAccessibilityTests(unittest.TestCase):
         self.assertIn('.accessibilityHint("Opens Certificates and Profiles.")', block)
 
 
+class StorageCleanupConfirmationTests(unittest.TestCase):
+    """Destructive storage cleanup must require an explicit confirmation."""
+
+    def test_storage_actions_open_confirmation_before_mutation(self):
+        source = read("KagiStore/Features/Settings/SettingsView.swift")
+        self.assertIn(".confirmationDialog(", source)
+        self.assertIn("pendingStorageAction?.title", source)
+        self.assertIn("Button(action.actionTitle, role: .destructive)", source)
+        self.assertIn('case .exports: "Exported files in the KagiStore workspace will be deleted.', source)
+        self.assertIn('case .sourceCache: "Cached source data will be deleted', source)
+        self.assertIn('case .finishedDownloads: "Completed download files will be deleted', source)
+        self.assertIn('case .unusedPackages: "Only package files not referenced by any Library entry', source)
+        for title in ("Clear exports", "Clear source cache", "Clear finished downloads", "Remove unused packages"):
+            with self.subTest(title=title):
+                self.assertIn(f'Button("{title}", role: .destructive)', source)
+        self.assertIn("private func clearStorage(_ action: StorageAction)", source)
+
+
 if __name__ == "__main__":
     unittest.main()
