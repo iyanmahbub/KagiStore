@@ -24,10 +24,29 @@ class TodayStorefrontDesignTokenTests(unittest.TestCase):
         )[0]
         self.assertIn("HStack(spacing: Theme.Spacing.small)", browse)
 
+    def test_games_uses_the_same_row_and_content_width_tokens(self):
+        games = (ROOT / "KagiStore/Features/Games/GamesCatalogView.swift").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "Theme.Layout.regularContentMaximumWidth",
+            "Theme.Layout.horizontalScreenInset",
+            "Theme.Spacing.xSmall",
+        ):
+            self.assertIn(token, games)
+        self.assertNotIn(
+            "EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16)", games
+        )
+
+    def test_apps_category_rail_uses_shared_spacing(self):
+        apps = APPS.read_text(encoding="utf-8")
+        self.assertIn("HStack(spacing: Theme.Spacing.small)", apps)
+        self.assertIn(".padding(.vertical, Theme.Spacing.xSmall)", apps)
+
     def test_category_rail_uses_shared_spacing(self):
         source = TODAY.read_text(encoding="utf-8")
         category = source.split("private var categoryBar: some View {", 1)[1].split(
-            "private var featuredSection", 1
+            "\n    }", 1
         )[0]
         self.assertIn("HStack(spacing: Theme.Spacing.small)", category)
 
