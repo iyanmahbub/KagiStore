@@ -18,7 +18,7 @@ final class CoreSigningExecutionJournalTests: XCTestCase {
             injectionCount: 0,
             nestedProfileCount: 0,
             profileAssignments: [],
-            stages: [.inspect, .validateIdentity, .reconcileProfiles, .executeSigning, .verifyOutput])
+            stages: [.inspect, .validateIdentity, .reconcileProfiles, .stageArchive, .executeSigning, .verifyOutput])
     }
 
     func testStageTransitionsAreRecordedInOrder() {
@@ -32,19 +32,20 @@ final class CoreSigningExecutionJournalTests: XCTestCase {
         XCTAssertEqual(journal.stages[0].detail, "com.example.app")
         XCTAssertEqual(journal.stages[1].state, .completed)
         XCTAssertEqual(journal.stages[2].state, .planned)
+        XCTAssertEqual(journal.stages[3].stage, .stageArchive)
     }
 
     func testFailureAndCancellationAreRecordedAgainstActiveStage() {
         var failed = CoreSigningExecutionJournal(plan: makePlan())
         failed.begin(.executeSigning)
         failed.failCurrent(with: StoreError.signingFailed("fixture failure"))
-        XCTAssertEqual(failed.stages[3].state, .failed)
-        XCTAssertTrue(failed.stages[3].detail?.contains("fixture failure") == true)
+        XCTAssertEqual(failed.stages[4].state, .failed)
+        XCTAssertTrue(failed.stages[4].detail?.contains("fixture failure") == true)
 
         var cancelled = CoreSigningExecutionJournal(plan: makePlan())
         cancelled.begin(.verifyOutput)
         cancelled.failCurrent(with: CancellationError())
-        XCTAssertEqual(cancelled.stages[4].state, .cancelled)
+        XCTAssertEqual(cancelled.stages[5].state, .cancelled)
     }
 
     func testArtifactLifecycleCanRecordCommitPreservationAndRecovery() {
