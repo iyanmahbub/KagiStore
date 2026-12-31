@@ -13,7 +13,7 @@ import Foundation
 /// profile, Mach-O, CMS and verification primitives under a CoreSigningPlan.
 /// The cryptographic primitives are shared; the orchestration and preflight
 /// policy are owned by Core.
-struct CoreSigningExecutor {
+struct CoreSigningExecutor: Sendable {
     private static let log = StoreLog.shared
 
     init() {}
