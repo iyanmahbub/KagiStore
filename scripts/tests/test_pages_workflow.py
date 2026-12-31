@@ -43,6 +43,15 @@ class PagesWorkflowTests(unittest.TestCase):
         self.assertEqual(self.text.count("ref: ${{ inputs.ref || github.ref }}"), 2)
 
 
+    def test_every_explicit_regression_pattern_matches_a_test_file(self) -> None:
+        block = self.text.split("for pattern in \\\", 1)[1].split("do\\n", 1)[0]
+        patterns = re.findall(r"^\\s+(test_[A-Za-z0-9_*.-]+\\.py)\\s*$", block, re.MULTILINE)
+        self.assertTrue(patterns, "the Pages workflow test loop has no discoverable patterns")
+        for pattern in patterns:
+            with self.subTest(pattern=pattern):
+                self.assertTrue(list((REPO_ROOT / "scripts" / "tests").glob(pattern)),
+                                f"Pages workflow pattern matches no test: {pattern}")
+
     def test_route_and_release_regression_changes_trigger_site_validation(self) -> None:
         for path in ("scripts/check_installation_routes.py",
                      "scripts/check_release_automation.py",
