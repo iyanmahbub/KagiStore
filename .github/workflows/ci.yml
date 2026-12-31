@@ -132,7 +132,7 @@ jobs:
         with:
           ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
-      - uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: build/.format-tool
           key: swift-format-linux-swift6.0-v1
@@ -267,7 +267,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
       - name: Cache SwiftPM build products
-        uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: KagiStoreKit/.build
           key: swiftpm-macos26-swift6-${{ hashFiles('KagiStoreKit/Package.swift', 'KagiStoreKit/Package.resolved') }}
@@ -432,7 +432,7 @@ jobs:
         if: ${{ hashFiles('project.yml') != '' }}
         run: xcodegen generate
       - name: Cache compatible Xcode DerivedData
-        uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           path: build/DerivedData
           key: xcode-deriveddata-macos26-${{ hashFiles('project.yml', 'KagiStoreKit/Package.swift', 'Package.resolved', 'KagiStoreKit/Package.resolved') }}
