@@ -102,6 +102,18 @@ final class InstallOperationLifecycleTests: XCTestCase {
         XCTAssertTrue(operation.report.detail.contains("not an installation"))
     }
 
+    func testInstallationProxyReceiptStillWaitsForDeviceListing() {
+        var operation = self.operation()
+        _ = operation.advance(to: .preparing)
+        _ = operation.advance(to: .prepared)
+        _ = operation.advance(to: .handingOff)
+        _ = operation.record(evidence: .installationProxyCompleted(
+            deviceUDID: "device-1", sha256: String(repeating: "a", count: 64)))
+        XCTAssertEqual(operation.state, .awaitingDeviceEvidence)
+        XCTAssertFalse(operation.report.isInstalled)
+        XCTAssertTrue(operation.report.detail.contains("InstallationProxy completed"))
+    }
+
     func testEvidenceCannotClaimADeviceReport() {
         var operation = self.operation()
         _ = operation.advance(to: .preparing)
