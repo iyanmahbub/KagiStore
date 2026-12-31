@@ -45,6 +45,11 @@ Date: 2026-12-31
 - The favorite control now announces the source name and whether the action will add or remove it from favorites, with a hint explaining the filter behavior.
 - Added source-level regression checks for both hit targets and contextual accessibility labels.
 
+### Active certificate summary accessibility
+- Removed one-line truncation from the certificate label and expiry/status subtitle so both can wrap at larger Dynamic Type sizes.
+- Combined the certificate summary into a coherent VoiceOver element with the certificate label, lifecycle summary, validity state, and a hint that it opens Certificates and Profiles.
+- Added source-level regression guards for wrapping and the spoken summary.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
