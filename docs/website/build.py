@@ -342,7 +342,7 @@ def head(page: Page) -> str:
 </header>
 <div class="trust-banner" data-trust-banner>
   <div class="shell trust-banner-inner">
-    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · Zero External Servers">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
       <span class="trust-banner-dot" aria-hidden="true"></span>
       Direct Apple Authentication · Zero External Servers
     </p>
@@ -5353,15 +5353,17 @@ TERMS = """
     <article class="card">
       <h2>Privacy, in one paragraph</h2>
       <p>
-        Nothing is uploaded. Sources you add are fetched by the phone, packages are
-        signed on the phone, and certificates stay in the device-only keychain. Your
-        Apple ID talks to Apple's servers directly, and its password never passes
-        through this site, the installer or any server of ours — there is no server
-        of ours.
+        KagiStore does not send your sources, packages, certificates or Apple
+        credentials to a KagiStore-operated backend. Sources you add are fetched by
+        the phone, packages are signed on the phone, and certificates stay in the
+        device-only keychain. Your Apple ID talks to Apple's servers directly; its
+        password is not sent to a KagiStore server.
       </p>
       <p>
-        The site sets no cookies and runs no analytics. Your language choice is
-        remembered in this browser's local storage and nowhere else.
+        This static site sets no tracking cookies and runs no analytics. Its files
+        are hosted by GitHub Pages, which may process ordinary request metadata
+        under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-privacy-statement">GitHub's privacy statement</a>.
+        Your language choice is stored in this browser's local storage.
       </p>
     </article>
     <article class="card">
@@ -7103,7 +7105,7 @@ SECURITY = """
 
 <section class="section" id="what-leaves">
   <div class="shell">
-    <h2>Three destinations, and nothing else</h2>
+    <h2>Three destinations for app data</h2>
     <div class="grid three">
       <article class="card">
         <h3>Apple</h3>
@@ -7130,8 +7132,12 @@ SECURITY = """
       </article>
     </div>
     <p class="fineprint">
-      This website is static files. It has no analytics, no fonts from another host,
-      and no form that submits anywhere: every tool on it runs in your tab.
+      This website is static files. It has no analytics, no tracking cookies, and no
+      form that submits anywhere: every tool on it runs in your tab. The files are
+      hosted by GitHub Pages. GitHub may process ordinary request metadata — such as
+      IP address, browser details, requested URL and request time — under its
+      <a href="https://docs.github.com/en/site-policy/privacy-policies/github-privacy-statement">privacy statement</a>.
+      KagiStore maintainers do not receive GitHub's hosting logs through this site.
     </p>
   </div>
 </section>
