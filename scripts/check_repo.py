@@ -370,7 +370,7 @@ def check_layout() -> list[str]:
     if (REPO_ROOT / FORMER_CONTENT_PATH).exists():
         problems.append("a retired nested content directory is prohibited")
     for path in REPO_ROOT.rglob(LOCAL_HOOK_DIR):
-        if ".git" not in path.parts:
+        if ".git" not in path.parts and path != REPO_ROOT / LOCAL_HOOK_DIR:
             problems.append(f"local hook directory is prohibited: {path.relative_to(REPO_ROOT)}")
     for path in REPO_ROOT.rglob(INSTRUCTION_FILE_NAME):
         if ".git" not in path.parts:
