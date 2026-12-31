@@ -32,6 +32,11 @@ class CoreSigningPlanTests(unittest.TestCase):
             "request.profile.isValid()",
             "request.profile.covers(bundleIdentifier:",
             "request.profile.matches(teamIdentifier:",
+            "request.profileAssignments.keys.sorted()",
+            "selected.covers(bundleIdentifier:",
+            "selected.matches(teamIdentifier:",
+            "request.entitlementOverrides.propertyListValues()",
+            "profileAssignments: plannedAssignments",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, source)
