@@ -230,7 +230,7 @@ public actor AnisetteServerCircuitBreaker {
     private static func endpointFingerprint(_ url: URL) -> String {
         let identity = AnisetteServerCatalog.canonicalServerURL(url.absoluteString)?.absoluteString
             ?? url.absoluteString
-        let digest = SHA256.hash(data: Data(identity.utf8))
+        let digest = SHA256.hash(Data(identity.utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
