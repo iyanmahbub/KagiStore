@@ -81,7 +81,7 @@ import Foundation
                         complete(false)
                         return
                     }
-                    let actualPublicKey = Data(bytes: mappedBytes, count: mappedLength)
+                    let actualPublicKey = Data(bytes: UnsafeRawPointer(mappedBytes), count: mappedLength)
                     withExtendedLifetime(mappedKey) {
                         complete(
                             Self.matchesPeerPublicKey(
