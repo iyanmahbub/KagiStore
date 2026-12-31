@@ -69,6 +69,8 @@ class CoreSigningPlanTests(unittest.TestCase):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
         self.assertIn("plan.inputByteCount", source)
+        self.assertIn("plan.inputSHA256", source)
+        self.assertIn("The input package contents changed after Core completed its preflight plan.", source)
         self.assertIn("appInfo.bundleIdentifier == plan.bundleIdentifier", source)
         self.assertIn("plannedProfileAssignments", source)
         self.assertIn("KagiStore-core-", source)
