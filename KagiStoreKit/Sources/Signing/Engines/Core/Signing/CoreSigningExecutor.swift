@@ -87,7 +87,7 @@ struct CoreSigningExecutor: Sendable {
                 try archive.extract(prefix: "Payload/", to: workspace)
                 journal.updateArtifact(
                     workspace, role: "Core temporary workspace", state: .created)
-                let digestAfterExtraction = try InstallPipeline.artifactSHA256(
+                let digestAfterExtraction = try ArtifactDigest.sha256(
                     at: request.inputURL).lowercased()
                 guard digestAfterExtraction == plan.inputSHA256 else {
                     throw StoreError.signingFailed(
