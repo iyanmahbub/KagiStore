@@ -38,6 +38,24 @@ class Phase8DeviceToolsTests(unittest.TestCase):
         self.assertNotIn("enableJIT(for: entry)", source)
         self.assertNotIn('Button("Enable")', source)
 
+    def test_jit_script_runner_bounds_and_validates_script_output(self) -> None:
+        source = self.read(
+            "KagiStoreKit/Sources/JIT/Sessions/JITScriptRunner.swift"
+        )
+        self.assertIn("maximumSourceBytes = 64 * 1_024", source)
+        self.assertIn("maximumLogLines = 200", source)
+        self.assertIn("maximumLaunchArguments = 64", source)
+        self.assertIn("maximumEnvironmentEntries = 32", source)
+        self.assertIn("didRequestLaunch", source)
+        self.assertIn("invalidLaunchRequest", source)
+        self.assertIn("outputLimitExceeded", source)
+
+    def test_jit_runner_regression_tests_cover_limits(self) -> None:
+        source = self.read("KagiStoreKit/Tests/JIT/JITScriptRunnerSafetyTests.swift")
+        self.assertIn("testOversizedSourceIsRejectedBeforeRuntimeCreation", source)
+        self.assertIn("testDuplicateLaunchRequestsAreRejected", source)
+        self.assertIn("testLogOutputIsBounded", source)
+
     def test_phase_evidence_states_external_validation_boundary(self) -> None:
         source = self.read("docs/installation/phase-8-reference-evidence.md")
         self.assertIn("privacy-safe developer support report", source.lower())
