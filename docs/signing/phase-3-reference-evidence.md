@@ -62,3 +62,21 @@ The SHAs below are the recorded repository tree snapshots used by the earlier so
 - These source snapshots are evidence for behavior and design comparison, not proof that every file in every repository was exhaustively reviewed.
 - The Swift/XCTest suite, Xcode build, physical-device signing/install and Apple-side acceptance have not been run in this remote-only pass. Tests are authored, not reported as passing.
 - A generated signature that passes KagiStore's own verifier is not a guarantee that iOS will accept or launch the IPA. That final claim requires real-device validation.
+
+## Signing workspace UI follow-up — engine selection surface
+
+- Replaced the dense inline backend picker with a two-column card grid for Auto, Core, Native and Standard. Each card explains its purpose, visibly marks the current selection, and exposes a stable accessibility identifier and selected trait.
+- Auto is labelled as the recommended default. The explanatory copy distinguishes Auto (the request coordinator) from Core (a composite route) and from the concrete Native and Standard signer implementations; it does not describe Auto as a fourth cryptographic engine.
+- Preserved the existing persisted signing selection, so card selection continues to drive the same signing policy used by the signing/install pipeline. No parallel UI-only preference was introduced.
+- Added UI-test assertions for the four choices and the default Auto selection.
+
+### Engine architecture assessment — important remaining work
+
+The four visible choices are not four independent signing engines:
+
+- **Auto** is a request planner/router. It selects a route from package requirements and records the concrete backend.
+- **Core** is currently a composite wrapper. On Apple platforms it prefers NativeSigner and can transition to StandardSigner only after a pre-execution capability rejection when policy permits.
+- **Native** and **Standard** are the two concrete signer implementations. Native currently declares tweak injection; Standard does not. Both share substantial staging, profile, Mach-O signing and verification support.
+- Consequently, Core and Native are not yet sufficiently differentiated as user-facing execution modes: Core normally delegates to Native for the current declared capability set, and Auto's Core path can therefore execute Native internally. This is accurately reported in signing metadata, but the product UI must eventually explain requested route versus executed signer consistently.
+
+The engine architecture is **not declared fully validated or complete** by this UI change. A follow-up engine unit must inspect capability declarations against actual code paths, remove stale selector documentation/ordering, verify the Auto/Core/Native/Standard execution matrix, and add regression tests for every route. No fallback may occur after a backend begins signing; authorization, signing and verification failures remain terminal.
