@@ -8,7 +8,7 @@ import XCTest
 @testable import KagiStoreKit
 
 /// Signing Mode survives encode/decode, and configs written before
-/// the key existed decode to Core, the historical automatic preference.
+/// the key existed decode to Auto, the historical automatic preference.
 final class SigningModePersistenceTests: XCTestCase {
     func testSigningModeRoundTrips() throws {
         var configuration = StoreConfiguration.default
@@ -21,12 +21,12 @@ final class SigningModePersistenceTests: XCTestCase {
         XCTAssertEqual(decoded, configuration)
     }
 
-    func testLegacyDataWithoutTheKeyDecodesToCore() throws {
+    func testLegacyDataWithoutTheKeyDecodesToAuto() throws {
         let legacy = Data(#"{"appearance":"dark"}"#.utf8)
         let decoded = try JSONDecoder().decode(
             StoreConfiguration.self,
             from: legacy)
-        XCTAssertEqual(decoded.signingMode, .core)
+        XCTAssertEqual(decoded.signingMode, .auto)
         XCTAssertFalse(decoded.allowSigningFallback)
         XCTAssertEqual(decoded.appearance, .dark)
     }
