@@ -71,6 +71,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         case inspect
         case validateIdentity
         case reconcileProfiles
+        case stageArchive
         case preparePackageEdits
         case prepareInjections
         case executeSigning
@@ -219,7 +220,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             }
         }
 
-        var stages: [Stage] = [.inspect, .validateIdentity, .reconcileProfiles]
+        var stages: [Stage] = [.inspect, .validateIdentity, .reconcileProfiles, .stageArchive]
         if request.edits?.isEmpty == false { stages.append(.preparePackageEdits) }
         if !request.injections.isEmpty { stages.append(.prepareInjections) }
         stages.append(contentsOf: [.executeSigning, .verifyOutput])
