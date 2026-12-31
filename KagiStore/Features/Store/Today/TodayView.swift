@@ -143,7 +143,12 @@ struct TodayView: View {
         .scrollDismissesKeyboard(.immediately)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(EdgeInsets(
+            top: Theme.Spacing.xSmall,
+            leading: Theme.Layout.horizontalScreenInset,
+            bottom: Theme.Spacing.xSmall,
+            trailing: Theme.Layout.horizontalScreenInset
+        ))
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)
@@ -208,7 +213,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Browse")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: Theme.Spacing.small) {
                     shelfRoute("Apps", icon: "square.grid.2x2", route: .apps)
                     shelfRoute("Games", icon: "gamecontroller", route: .games)
                     shelfLink("Categories", icon: "square.grid.3x3", destination: .categories)
@@ -224,8 +229,8 @@ struct TodayView: View {
     private func shelfLabel(_ title: String, icon: String) -> some View {
         Label { Text(LocalizedStringKey(title)) } icon: { Image(systemName: icon) }
             .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Theme.Spacing.medium)
+            .padding(.vertical, Theme.Spacing.xSmall)
             .background(Theme.cardBackground, in: Capsule())
             .foregroundStyle(Theme.accent)
     }
@@ -369,10 +374,10 @@ struct TodayView: View {
     }
 
     private var newsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             SectionHeader(title: "From your sources")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Spacing.medium) {
                     ForEach(newsItems.prefix(8), id: \.self) { item in
                         if canOpen(item) {
                             Button {
