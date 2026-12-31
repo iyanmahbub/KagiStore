@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+# Full mode runs in CI; --fast mode runs in the IPA workflow after deterministic
+# branding, website, capability and feed outputs have been regenerated.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
