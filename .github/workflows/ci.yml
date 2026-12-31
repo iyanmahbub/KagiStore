@@ -99,7 +99,14 @@ jobs:
           python3 scripts/check_commits.py --require-conventional
           python3 scripts/check_license_headers.py "$base" HEAD
       - name: Complete repository preflight
-        run: scripts/preflight.sh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            scripts/preflight.sh --fast
+          else
+            scripts/preflight.sh
+          fi
 
   javascript:
     name: Website JavaScript
