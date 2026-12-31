@@ -82,14 +82,7 @@ jobs:
           python3 scripts/check_commits.py --require-conventional
           python3 scripts/check_license_headers.py "$base" HEAD
       - name: Complete repository preflight
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            scripts/preflight.sh --fast
-          else
-            scripts/preflight.sh
-          fi
+        run: scripts/preflight.sh
 
   javascript:
     name: Website JavaScript
@@ -263,7 +256,7 @@ jobs:
 
   kit-tests:
     name: KagiStoreKit tests
-    if: ${{ github.event_name != 'push' && needs.swift-format.outputs.formatted != 'true' }}
+    if: ${{ needs.swift-format.outputs.formatted != 'true' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 45
@@ -425,7 +418,7 @@ jobs:
 
   app-build:
     name: App build (simulator)
-    if: ${{ github.event_name != 'push' && needs.swift-format.outputs.formatted != 'true' }}
+    if: ${{ needs.swift-format.outputs.formatted != 'true' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 60
