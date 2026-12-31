@@ -86,6 +86,13 @@ class CoreSigningPlanTests(unittest.TestCase):
 
 
 class SigningWorkspaceTests(unittest.TestCase):
+    def test_auto_preserves_concrete_core_executor_identity(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Engines/Auto/Signing/AutoSigner.swift")
+        self.assertIn("execution.result.executedBackendID", source)
+        self.assertIn("execution.result.executedBackendName", source)
+        self.assertIn("executedBackendID: executedBackendID", source)
+
     def test_full_workspace_exposes_all_four_engine_choices(self):
         source = read("KagiStore/Features/Library/SigningStudioPackageReviewView.swift")
         self.assertIn("SigningBackendSelection.allCases", source)
