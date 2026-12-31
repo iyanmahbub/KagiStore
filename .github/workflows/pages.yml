@@ -137,6 +137,7 @@ jobs:
             test_publish_release.py \
             test_release_workflow.py \
             test_pages_workflow.py \
+            test_phase9_website_ecosystem.py \
             test_check_repo.py; do
             python3 -m unittest discover -s scripts/tests -p "$pattern" -v
           done
