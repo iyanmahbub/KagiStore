@@ -380,7 +380,13 @@ struct ProfileHubView: View {
                 in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("profile.card.\(target.rawValue).\(tool.map { "\($0)" } ?? "root")")
+        .accessibilityIdentifier(
+            target == .settings
+                ? "profile.row.settings"
+                : target == .sources
+                    ? "profile.row.sources"
+                    : "profile.card.\(target.rawValue).\(tool.map { "\($0)" } ?? "root")"
+        )
     }
 
     // MARK: - App settings
