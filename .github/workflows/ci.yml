@@ -215,6 +215,10 @@ jobs:
               body = urllib.parse.quote(message.strip(), safe="")
               print(f"::error file={rel},line={lineno},col={column},title={title}::{body}")
           PYTHON
+          if [[ -s .format-out/lint.log ]]; then
+            echo "Swift formatting diagnostics after the safe formatter pass:"
+            cat .format-out/lint.log
+          fi
           if [[ "$status" -ne 0 ]]; then
             echo '::error::swift-format could not produce a clean result; manual source correction is required.'
             exit 1
