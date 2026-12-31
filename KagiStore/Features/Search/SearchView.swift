@@ -366,9 +366,13 @@ struct SearchView: View {
                     completedSuggestionsTaskID == suggestionsTaskID,
                     !matchingSuggestions.isEmpty
                 {
-                    SearchSuggestionsView(suggestions: matchingSuggestions) { term in
-                        searchText = term
-                        recents.record(term)
+                    Section {
+                        SearchSuggestionsView(suggestions: Array(matchingSuggestions.prefix(6))) { term in
+                            searchText = term
+                            recents.record(term)
+                        }
+                    } header: {
+                        Text("Suggestions")
                     }
                 }
                 if isSearching {
@@ -466,25 +470,13 @@ struct SearchView: View {
     }
 
     private var recentsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Recent")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if !recents.terms.isEmpty {
-                    Button("Clear") { recents.clear() }
-                        .font(.subheadline)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                        .accessibilityLabel("Clear recent searches")
-                        .accessibilityHint("Removes all saved recent search terms.")
-                }
-            }
+        Section {
             if recents.terms.isEmpty {
                 Text("No recent searches yet.")
                     .font(.subheadline)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.tertiary)
+                    .frame(minHeight: Theme.Control.minimumHitTarget, alignment: .leading)
+                    .accessibilityIdentifier("search.recents.empty")
             } else {
                 SearchSuggestionsView(
                     suggestions: Array(recents.terms.prefix(6)),
@@ -492,6 +484,20 @@ struct SearchView: View {
                 ) { term in
                     searchText = term
                     recents.record(term)
+                }
+            }
+        } header: {
+            HStack {
+                Text("Recent")
+                Spacer()
+                if !recents.terms.isEmpty {
+                    Button("Clear") { recents.clear() }
+                        .font(.subheadline)
+                        .frame(minWidth: Theme.Control.minimumHitTarget, minHeight: Theme.Control.minimumHitTarget)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("Clear recent searches")
+                        .accessibilityHint("Removes all saved recent search terms.")
+                        .accessibilityIdentifier("search.recents.clear")
                 }
             }
         }
