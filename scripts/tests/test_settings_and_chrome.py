@@ -296,7 +296,8 @@ class StorageCleanupConfirmationTests(unittest.TestCase):
         self.assertIn("Button(action.actionTitle, role: .destructive)", source)
         self.assertIn('case .exports: "Exported files in the KagiStore workspace will be deleted.', source)
         self.assertIn('case .sourceCache: "Cached source data will be deleted', source)
-        self.assertIn('case .finishedDownloads: "Finished, failed, and cancelled download records will be removed', source)
+        self.assertIn("case .finishedDownloads:", source)
+        self.assertIn("Finished, failed, and cancelled download records will be removed.", source)
         cleanup = source.split("case .finishedDownloads:", 1)[1].split("case .unusedPackages:", 1)[0]
         self.assertIn("downloadStore.clearFinished()", cleanup)
         self.assertNotIn('appendingPathComponent("Downloads", isDirectory: true)', cleanup)
