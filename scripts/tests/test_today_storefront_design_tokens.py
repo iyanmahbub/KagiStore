@@ -24,6 +24,13 @@ class TodayStorefrontDesignTokenTests(unittest.TestCase):
         )[0]
         self.assertIn("HStack(spacing: Theme.Spacing.small)", browse)
 
+    def test_category_rail_uses_shared_spacing(self):
+        source = TODAY.read_text(encoding="utf-8")
+        category = source.split("private var categoryBar: some View {", 1)[1].split(
+            "private var featuredSection", 1
+        )[0]
+        self.assertIn("HStack(spacing: Theme.Spacing.small)", category)
+
     def test_shelf_chip_padding_uses_shared_spacing_tokens(self):
         source = TODAY.read_text(encoding="utf-8")
         label = source.split("private func shelfLabel", 1)[1].split(
