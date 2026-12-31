@@ -23,6 +23,25 @@ final class SearchFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testSearchScopeRailOffersDistinctContentAreas() {
+        let app = XCUIApplication()
+        app.launch()
+        let search = app.tabBars.buttons["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+
+        let all = app.buttons["search.scope.all"]
+        let apps = app.buttons["search.scope.apps"]
+        let library = app.buttons["search.scope.library"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        XCTAssertTrue(apps.exists)
+        XCTAssertTrue(library.exists)
+
+        library.tap()
+        XCTAssertTrue(library.isSelected)
+    }
+
+    @MainActor
     func testGlobalSearchShowsEmptyResultsAndCanClearTheQuery() {
         let app = XCUIApplication()
         app.launch()
