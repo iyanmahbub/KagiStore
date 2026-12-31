@@ -580,7 +580,7 @@ struct SigningStudioPackageReviewView: View {
         do {
             let signer = try SignerSelector().select(required: required, configuration: configuration)
             let engine = signer.id == .core
-                ? "Core advanced preflight → Native cryptographic executor (current adapter)"
+                ? "Core advanced plan → Core staged signing executor"
                 : signer.displayName
             return "\(signer.displayName) selected before execution · \(engine)"
         } catch {
