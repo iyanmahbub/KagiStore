@@ -69,7 +69,7 @@ import Foundation
                         complete(false)
                         return
                     }
-                    var mappedBytes: UnsafePointer<UInt8>?
+                    var mappedBytes: UnsafeRawPointer?
                     var mappedLength = 0
                     guard
                         let mappedKey = dispatch_data_create_map(
@@ -81,7 +81,7 @@ import Foundation
                         complete(false)
                         return
                     }
-                    let actualPublicKey = Data(bytes: UnsafeRawPointer(mappedBytes), count: mappedLength)
+                    let actualPublicKey = Data(bytes: mappedBytes, count: mappedLength)
                     withExtendedLifetime(mappedKey) {
                         complete(
                             Self.matchesPeerPublicKey(
