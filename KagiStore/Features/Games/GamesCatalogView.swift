@@ -39,7 +39,7 @@ struct GamesCatalogView: View {
     var body: some View {
         VStack(spacing: 0) {
             gamesList
-                .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
+                .frame(maxWidth: sizeClass == .regular ? Theme.Layout.regularContentMaximumWidth : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.backdrop)
@@ -149,7 +149,12 @@ struct GamesCatalogView: View {
         .scrollContentBackground(.hidden)
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(EdgeInsets(
+            top: Theme.Spacing.xSmall,
+            leading: Theme.Layout.horizontalScreenInset,
+            bottom: Theme.Spacing.xSmall,
+            trailing: Theme.Layout.horizontalScreenInset
+        ))
         // Room for the compact rail and the floating button: the last shelf row
         // used to end underneath them, which read as a cropped list.
         .contentMargins(.bottom, 76, for: .scrollContent)
