@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render polished release notes from the curated Unreleased section of CHANGELOG.md."""
+"""Render polished user-facing release notes from curated structured metadata."""
 
 from __future__ import annotations
 
@@ -8,10 +8,19 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_CHANGELOG = REPO_ROOT / "CHANGELOG.md"
+DEFAULT_SOURCE = REPO_ROOT / "docs" / "release-notes" / "unreleased.json"
 
+SECTION_LABELS = {
+    "new": "What's New",
+    "improved": "Improvements",
+    "fixed": "Bug Fixes",
+    "security": "Security",
+    "removed": "Removed",
+}
+VERSION_PATTERN = re.compile(r"^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
 CATEGORY_LABELS = {
     "Added": ("What's New", "Added"),
     "Changed": ("Improvements", "Improved"),
@@ -20,14 +29,13 @@ CATEGORY_LABELS = {
     "Removed": ("Removed", "Removed"),
     "Deprecated": ("Deprecations", "Deprecated"),
 }
-VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
-UNRELEASED_PATTERN = re.compile(r"^##\s+\[?Unreleased\]?(?:\s+-.*)?\s*$", re.IGNORECASE)
-SECTION_PATTERN = re.compile(r"^###\s+(.+?)\s*$")
-BULLET_PATTERN = re.compile(r"^\s*[-*]\s+(.*)$")
+UNRELEASED_PATTERN = re.compile(r"^##\\s+\\[?Unreleased\\]?(?:\\s+-.*)?\\s*$", re.IGNORECASE)
+SECTION_PATTERN = re.compile(r"^###\\s+(.+?)\\s*$")
+BULLET_PATTERN = re.compile(r"^\\s*[-*]\\s+(.*)$")
 
 
 def parse_unreleased(text: str) -> list[tuple[str, list[str]]]:
-    """Read curated bullets under supported Keep a Changelog categories."""
+    """Read technical bullets under supported Keep a Changelog categories."""
     lines = text.splitlines()
     start = next((index for index, line in enumerate(lines)
                   if UNRELEASED_PATTERN.match(line)), None)
@@ -73,33 +81,76 @@ def parse_unreleased(text: str) -> list[tuple[str, list[str]]]:
     return [(category, items) for category, items in categories.items() if items]
 
 
-def render_markdown(version: str, sections: list[tuple[str, list[str]]]) -> str:
-    lines = [
-        f"# KagiStore {version}",
-        "",
-        "A considered update focused on new capabilities, refinements and reliability.",
-        "",
+def load_source(path: Path = DEFAULT_SOURCE) -> tuple[str, list[dict[str, Any]]]:
+    """Validate the curated release-note document before rendering it."""
+    try:
+        document = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read release-note source: {error}") from error
+    if not isinstance(document, dict) or document.get("schema") != 1:
+        raise ValueError("release-note source must use schema 1")
+    summary = document.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise ValueError("release-note source needs a non-empty summary")
+    raw_sections = document.get("sections")
+    if not isinstance(raw_sections, list) or not raw_sections:
+        raise ValueError("release-note source needs at least one section")
+
+    sections: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for position, section in enumerate(raw_sections):
+        if not isinstance(section, dict):
+            raise ValueError(f"sections[{position}] must be an object")
+        identifier = section.get("id")
+        if not isinstance(identifier, str) or identifier not in SECTION_LABELS:
+            raise ValueError(f"sections[{position}] has an unsupported id")
+        if identifier in seen:
+            raise ValueError(f"duplicate release-note section: {identifier}")
+        seen.add(identifier)
+        label = SECTION_LABELS[identifier]
+        if section.get("title") != label:
+            raise ValueError(f"section {identifier!r} must be titled {label!r}")
+        items = section.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError(f"section {identifier!r} must contain at least one item")
+        normalized_items: list[dict[str, str]] = []
+        for item_index, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise ValueError(f"section {identifier!r} item {item_index} must be an object")
+            title, description = item.get("title"), item.get("description")
+            if not isinstance(title, str) or not title.strip():
+                raise ValueError(f"section {identifier!r} item {item_index} has no title")
+            if not isinstance(description, str) or not description.strip():
+                raise ValueError(f"section {identifier!r} item {item_index} has no description")
+            normalized_items.append({
+                "title": " ".join(title.split()),
+                "description": " ".join(description.split()),
+            })
+        sections.append({"id": identifier, "title": label, "items": normalized_items})
+    return " ".join(summary.split()), sections
+
+
+def render_markdown(version: str, summary: str, sections: list[dict[str, Any]]) -> str:
+    lines = [f"# KagiStore {version}", "", summary, ""]
+    for section in sections:
+        lines.extend((f"## {section['title']}", ""))
+        for item in section["items"]:
+            lines.extend((f"### {item['title']}", "", item["description"], ""))
+    return "\\n".join(lines).rstrip() + "\\n"
+
+
+def flattened_notes(sections: list[dict[str, Any]]) -> list[str]:
+    return [
+        f"{section['title']}: {item['title']} — {item['description']}"
+        for section in sections
+        for item in section["items"]
     ]
-    for category, items in sections:
-        label, _ = CATEGORY_LABELS[category]
-        lines.extend((f"## {label}", ""))
-        lines.extend(f"- {item}" for item in items)
-        lines.append("")
-    return "\n".join(lines).rstrip() + "\n"
-
-
-def flattened_notes(sections: list[tuple[str, list[str]]]) -> list[str]:
-    notes: list[str] = []
-    for category, items in sections:
-        _, prefix = CATEGORY_LABELS[category]
-        notes.extend(f"{prefix}: {item}" for item in items)
-    return notes
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--changelog", type=Path, default=DEFAULT_CHANGELOG)
+    parser.add_argument("--source-json", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--notes-json", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -108,23 +159,22 @@ def main(argv: list[str] | None = None) -> int:
         print("render_release_notes: version must be semantic version text", file=sys.stderr)
         return 2
     try:
-        sections = parse_unreleased(args.changelog.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
+        summary, sections = load_source(args.source_json)
+    except ValueError as error:
         print(f"render_release_notes: {error}", file=sys.stderr)
-        return 1
-    if not sections:
-        print("render_release_notes: Unreleased has no user-facing changes", file=sys.stderr)
         return 1
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.notes_json.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(render_markdown(args.version, sections), encoding="utf-8")
+    args.output.write_text(
+        render_markdown(args.version, summary, sections), encoding="utf-8")
+    notes = flattened_notes(sections)
     args.notes_json.write_text(
-        json.dumps({"version": args.version, "notes": flattened_notes(sections)},
-                   indent=2, ensure_ascii=False) + "\n",
+        json.dumps({"version": args.version, "notes": notes},
+                   indent=2, ensure_ascii=False) + "\\n",
         encoding="utf-8",
     )
-    print(f"render_release_notes: rendered {sum(len(items) for _, items in sections)} change(s)")
+    print(f"render_release_notes: rendered {len(notes)} curated change(s)")
     return 0
 
 
