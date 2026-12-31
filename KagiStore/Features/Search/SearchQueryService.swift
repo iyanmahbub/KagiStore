@@ -271,7 +271,7 @@ actor SearchQueryService {
             }
         }
 
-        if scope == .library || scope == .all {
+        if !term.isEmpty && (scope == .library || scope == .all) {
             let query = LibraryScopeQuery(term)
             let matchedCatalogBundles = Set(matches.compactMap { result -> String? in
                 switch result.destination {
@@ -298,7 +298,7 @@ actor SearchQueryService {
             }
         }
 
-        if scope == .sources || scope == .all {
+        if !term.isEmpty && (scope == .sources || scope == .all) {
             let query = SourcesScopeQuery(term)
             for source in sources where query.matches(
                 sourceName: source.displayName, feedURL: source.feedURL)
@@ -318,7 +318,7 @@ actor SearchQueryService {
             }
         }
 
-        if scope == .certificates || scope == .all {
+        if !term.isEmpty && (scope == .certificates || scope == .all) {
             let query = CertificatesScopeQuery(term)
             for name in certificateNames where query.matches(commonName: name) {
                 matches.append(SearchResult(
@@ -330,7 +330,7 @@ actor SearchQueryService {
             }
         }
 
-        if scope == .activity || scope == .all {
+        if !term.isEmpty && (scope == .activity || scope == .all) {
             for activity in activityRecords where
                 activity.title.localizedCaseInsensitiveContains(term)
                     || activity.searchableText.localizedCaseInsensitiveContains(term)
