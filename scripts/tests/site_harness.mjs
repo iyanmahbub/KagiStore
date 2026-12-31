@@ -134,11 +134,15 @@ function click(window, node) {
   check("the caption follows the screen", caption.textContent.trim() !== before,
     caption.textContent.trim().slice(0, 60));
 
-  const advice = doc.querySelector("#ios-advice-banner");
-  const old = doc.querySelector('[data-ios-band="old"]');
-  click(window, old);
-  check("choosing a version band rewrites the advice", /17\.4/.test(advice.textContent) &&
-    old.getAttribute("aria-pressed") === "true", advice.textContent.trim().slice(0, 60));
+  const installWindow = open("install.html");
+  const installDoc = installWindow.document;
+  const old = installDoc.querySelector('[data-ios-band="old"]');
+  const oldPanel = installDoc.querySelector('[data-band-panel="old"]');
+  click(installWindow, old);
+  check("choosing a version band reveals its explicit compatibility panel",
+    oldPanel && !oldPanel.hidden && old.getAttribute("aria-pressed") === "true",
+    oldPanel ? oldPanel.textContent.trim().slice(0, 60) : "missing old-version panel");
+  installWindow.close();
 
   const langButton = doc.querySelector("[data-lang-toggle]");
   click(window, langButton);
