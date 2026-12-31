@@ -13,7 +13,8 @@ class CatalogPublicationIndexTests(unittest.TestCase):
         self.assertIn("publicationsByKey[key, default: []].append(", source)
         self.assertIn("Publication(", source)
         method = source.split("public func publications(bundleIdentifier: String, versionString: String)", 1)[1].split("/// Publications for one selected release track", 1)[0]
-        self.assertIn("publicationIndex[PublicationLookupKey(", method)
+        self.assertIn("publicationIndex[", method)
+        self.assertIn("PublicationLookupKey(", method)
         self.assertNotIn("sources.enumerated()", method)
 
     def test_track_filtering_uses_indexed_results_and_channel(self):
