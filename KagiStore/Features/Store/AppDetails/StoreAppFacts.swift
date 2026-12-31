@@ -56,7 +56,7 @@ struct StoreMetricsStrip: View {
                         }
                     }
                     .frame(minWidth: 92, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Theme.Spacing.medium)
                     .accessibilityElement(children: .combine)
                 }
             }
@@ -101,7 +101,7 @@ struct StoreCapabilitiesCard: View {
     let footnote: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             SectionHeader(title: "Capabilities & Safety")
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -147,8 +147,8 @@ struct StoreCapabilitiesCard: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, Theme.Spacing.medium)
+        .padding(.vertical, Theme.Spacing.small)
         .accessibilityElement(children: .combine)
     }
 
