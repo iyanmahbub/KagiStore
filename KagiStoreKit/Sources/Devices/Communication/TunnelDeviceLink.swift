@@ -95,7 +95,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     public func disconnect() async {
-        let session = lock.withLock { () -> Session? in
+        let session = lock.withLock { () -> RemoteServiceDiscoveryDeviceSession? in
             let current = activeSession
             activeSession = nil
             storedState = .disconnected
