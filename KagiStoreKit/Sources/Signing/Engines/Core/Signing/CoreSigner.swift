@@ -21,7 +21,9 @@ public struct CoreSigner: CodeSigner {
     /// overlap Native's, but keeping the union explicit prevents this selector
     /// from silently losing a Standard-only capability in future revisions.
     public let capabilities: SigningCapabilities =
-        NativeSigner().capabilities.union(StandardSigner().capabilities)
+        NativeSigner().capabilities
+            .union(StandardSigner().capabilities)
+            .union([.deterministicPlanning, .artifactBoundaryValidation])
 
     private let allowStandardFallback: Bool
 
