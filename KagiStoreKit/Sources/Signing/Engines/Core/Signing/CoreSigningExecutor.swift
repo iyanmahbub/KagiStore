@@ -32,9 +32,19 @@ struct CoreSigningExecutor {
             }
 
             // Stage the archive.
+            let currentAttributes = try FileManager.default.attributesOfItem(
+                atPath: request.inputURL.path)
+            guard (currentAttributes[.size] as? NSNumber)?.int64Value == plan.inputByteCount else {
+                throw StoreError.signingFailed(
+                    "The input package size changed after Core completed its preflight plan.")
+            }
             let archive = try FileBackedZipArchiveReader(contentsOf: request.inputURL)
             let inspector = IPAInspector()
             let appInfo = try inspector.inspect(contentsOf: request.inputURL)
+            guard appInfo.bundleIdentifier == plan.bundleIdentifier else {
+                throw StoreError.signingFailed(
+                    "The inspected bundle identifier changed after Core completed its preflight plan.")
+            }
             // CMS trust, identity-team agreement, main bundle coverage, and an
             // exact dedicated profile for each extension are acceptance gates.
             try SigningEligibility.validate(
@@ -125,11 +135,15 @@ struct CoreSigningExecutor {
             try SigningEligibility.validateEditedTargets(
                 appInfo: appInfo, edits: request.edits, signedIdentifier: signedIdentifier,
                 nestedIdentifiers: expectedNestedBundleIdentifiers)
+            let plannedProfileAssignments = Dictionary(
+                uniqueKeysWithValues: plan.profileAssignments.map {
+                    ($0.bundleIdentifier, $0.profileUUID)
+                })
             let embeddedProfiles = try BundleSigningSupport.embedProfiles(
                 in: appDirectory, mainProfile: request.profile,
                 extensionProfiles: request.extensionProfiles,
                 identity: request.identity, deviceUDID: request.deviceUDID,
-                profileAssignments: request.profileAssignments)
+                profileAssignments: plannedProfileAssignments)
 
             // Sign every Mach-O image.
             let images = try BundleSigningSupport.collectMachOImages(in: workspace)
