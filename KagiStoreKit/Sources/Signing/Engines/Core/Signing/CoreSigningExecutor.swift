@@ -47,7 +47,7 @@ struct CoreSigningExecutor: Sendable {
             let archive = try FileBackedZipArchiveReader(contentsOf: request.inputURL)
             let inspector = IPAInspector()
             let appInfo = try inspector.inspect(contentsOf: request.inputURL)
-            guard appInfo.bundleIdentifier == plan.bundleIdentifier else {
+            guard appInfo.bundleIdentifier == plan.inputBundleIdentifier else {
                 throw StoreError.signingFailed(
                     "The inspected bundle identifier changed after Core completed its preflight plan.")
             }
