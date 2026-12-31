@@ -101,6 +101,7 @@ jobs:
           set -euo pipefail
           scripts/rebrand.sh
           python3 docs/website/build.py
+          python3 scripts/audit_pages.py --write
           python3 scripts/capability_catalogue.py
           python3 scripts/generate_feed.py
           if git diff --quiet; then
