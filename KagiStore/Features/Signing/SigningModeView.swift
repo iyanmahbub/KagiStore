@@ -167,7 +167,7 @@ struct SigningModeView: View {
             Text("Signing engine")
         } footer: {
             Text(
-                "Auto is the default coordinator. It selects Core, Native or Standard from the package requirements and records the selected and executed backend. Core is a composite route, not an independent fourth engine. Fallback is allowed only after an explicit pre-execution capability rejection; authorization, signing and verification failures remain terminal.")
+                "Auto is the default coordinator. It selects Core, Native or Standard from the package requirements and records the selected and executed backend. Core adds package planning, profile reconciliation and artifact-boundary validation before the current Native cryptographic executor. Its low-level signing executor is still being separated from Native. Fallback is allowed only after an explicit pre-execution capability rejection; authorization, signing and verification failures remain terminal.")
         }
     }
 
