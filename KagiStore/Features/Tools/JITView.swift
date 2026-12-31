@@ -78,6 +78,10 @@ struct JITView: View {
     private var scriptSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Diagnostics scripts")
+            Text("Scripts run in a local JavaScript context and can only return bounded launch arguments, environment values and diagnostic logs. They do not attach a debugger or enable JIT; no remote process operation is performed.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
             Picker("Script", selection: $selectedScript) {
                 Text("Select…").tag("")
                 ForEach(scripts) { script in
