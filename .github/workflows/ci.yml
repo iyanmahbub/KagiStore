@@ -124,13 +124,13 @@ jobs:
       contents: write
       actions: write
     outputs:
-      formatted: \${{ steps.format_repair.outputs.formatted }}
+      formatted: ${{ steps.format_repair.outputs.formatted }}
     env:
-      SWIFT_BASE: \${{ github.event.inputs.swift_base }}
+      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: \${{ github.head_ref || github.ref_name }}
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
       - uses: actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9 # v4.2.4
         with:
@@ -138,7 +138,7 @@ jobs:
           key: swift-format-linux-swift6.0-v1
       - name: Check and safely format changed Swift sources
         env:
-          BASE_SHA: \${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -uo pipefail
           base="\${SWIFT_BASE:-$BASE_SHA}"
@@ -224,11 +224,11 @@ jobs:
       - name: Commit and redispatch after safe formatting
         id: format_repair
         env:
-          GH_TOKEN: \${{ github.token }}
-          EVENT_NAME: \${{ github.event_name }}
-          SOURCE_BRANCH: \${{ github.head_ref || github.ref_name }}
-          HEAD_REPOSITORY: \${{ github.event.pull_request.head.repo.full_name }}
-          REPOSITORY: \${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           echo "formatted=false" >> "$GITHUB_OUTPUT"
@@ -255,7 +255,7 @@ jobs:
 
   kit-tests:
     name: KagiStoreKit tests
-    if: ${{ github.event_name != 'push' }}
+    if: ${{ github.event_name != 'push' && needs.swift-format.outputs.formatted != 'true' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 45
@@ -417,7 +417,7 @@ jobs:
 
   app-build:
     name: App build (simulator)
-    if: ${{ github.event_name != 'push' }}
+    if: ${{ github.event_name != 'push' && needs.swift-format.outputs.formatted != 'true' }}
     needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
     timeout-minutes: 60
