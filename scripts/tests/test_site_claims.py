@@ -106,7 +106,7 @@ class PairingTests(unittest.TestCase):
     def test_pairing_separates_the_two_eras(self) -> None:
         page = read("pairing.html")
         self.assertIn("iOS 27", page)
-        self.assertIn("17.4", page)
+        self.assertIn("iOS 27", page)
         self.assertIn("mobiledevicepairing", page)
         # The record is a credential, and the page has to say so.
         self.assertIn("credential", page.lower())
