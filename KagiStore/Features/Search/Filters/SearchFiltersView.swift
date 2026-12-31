@@ -34,8 +34,20 @@ struct SearchFiltersView: View {
     let releaseTracks: [String]
     var showsCatalogFilters = true
 
+    private var activeFilterCount: Int {
+        [
+            installedOnly,
+            sourceFilter != nil,
+            categoryFilter != nil,
+            developerFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+            releaseTrackFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+            compatibilityFilter != .all,
+        ].filter { $0 }.count
+    }
+
     var body: some View {
-        DisclosureGroup("Filters and sorting") {
+        DisclosureGroup {
+
             Picker("Sort", selection: $sortOrder) {
                 ForEach(SearchSortOrder.allCases) { order in
                     Text(LocalizedStringKey(order.label)).tag(order)
@@ -89,8 +101,26 @@ struct SearchFiltersView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.secondary)
             }
+        } label: {
+            HStack(spacing: Theme.Spacing.small) {
+                Text("Filters and sorting")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.primary)
+                Spacer(minLength: 0)
+                if activeFilterCount > 0 {
+                    Text("\(activeFilterCount) active")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, Theme.Spacing.small)
+                        .padding(.vertical, Theme.Spacing.xSmall)
+                        .background(Theme.tintSoft, in: Capsule())
+                        .accessibilityIdentifier("search.filters.activeCount")
+                }
+            }
+            .contentShape(Rectangle())
         }
         .font(.subheadline)
+        .accessibilityValue(activeFilterCount == 0 ? "No active filters" : "\(activeFilterCount) active filters")
         .accessibilityIdentifier("search.filters")
     }
 }
