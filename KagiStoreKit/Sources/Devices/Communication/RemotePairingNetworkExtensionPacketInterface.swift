@@ -175,7 +175,7 @@ public enum RemotePairingNetworkExtensionSettings {
         {
             guard isIPv6(address) else { throw SettingsError.invalidIPv6Address }
         }
-        guard isContiguousIPv6Mask(info.clientNetmask) else {
+        guard let clientPrefixLength = ipv6PrefixLength(info.clientNetmask) else {
             throw SettingsError.invalidIPv6Address
         }
 
@@ -184,16 +184,16 @@ public enum RemotePairingNetworkExtensionSettings {
         )
         let ipv6 = NEIPv6Settings(
             addresses: [info.clientAddress],
-            networkMasks: [info.clientNetmask]
+            networkPrefixLengths: [NSNumber(value: clientPrefixLength)]
         )
         ipv6.includedRoutes = [
-            NEIPv6Route(destinationAddress: "::", networkMask: "::")
+            NEIPv6Route(destinationAddress: "::", networkPrefixLength: NSNumber(value: 0))
         ]
         let excludedAddresses = Set([info.serverAddress] + outerCarrierAddresses)
         ipv6.excludedRoutes = excludedAddresses.sorted().map { address in
             NEIPv6Route(
                 destinationAddress: address,
-                networkMask: "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+                networkPrefixLength: NSNumber(value: 128)
             )
         }
         settings.ipv6Settings = ipv6
@@ -201,23 +201,27 @@ public enum RemotePairingNetworkExtensionSettings {
         return settings
     }
 
-    private static func isContiguousIPv6Mask(_ value: String) -> Bool {
+    private static func ipv6PrefixLength(_ value: String) -> Int? {
         var address = in6_addr()
         guard value.withCString({ inet_pton(AF_INET6, $0, &address) == 1 }) else {
-            return false
+            return nil
         }
         let bytes = withUnsafeBytes(of: &address) { Array($0) }
-        guard bytes.contains(where: { $0 != 0 }) else { return false }
+        guard bytes.contains(where: { $0 != 0 }) else { return nil }
+        var prefixLength = 0
         var sawZero = false
         for byte in bytes {
             for bit in stride(from: 7, through: 0, by: -1) {
-                let bitMask = UInt8(1) << bit
-                let isSet = (byte & bitMask) != 0
-                if sawZero && isSet { return false }
-                if !isSet { sawZero = true }
+                let isSet = (byte & (UInt8(1) << bit)) != 0
+                if sawZero && isSet { return nil }
+                if isSet {
+                    prefixLength += 1
+                } else {
+                    sawZero = true
+                }
             }
         }
-        return true
+        return prefixLength
     }
 
     private static func isIPv6(_ value: String) -> Bool {
