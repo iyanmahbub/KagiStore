@@ -39,6 +39,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         case invalidConfiguration
         case unavailableCredentials
         case duplicateStart
+        case recoveryJournalUnavailable
+        case staleStagingCleanupFailed
 
         var errorDescription: String? {
             switch self {
@@ -50,6 +52,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 return "The selected pairing record or confirmed peer trust pin is unavailable to the extension."
             case .duplicateStart:
                 return "A device tunnel session is already starting or active."
+            case .recoveryJournalUnavailable:
+                return "The device installation recovery journal is unavailable."
+            case .staleStagingCleanupFailed:
+                return "A previous remote staging file could not be safely removed."
             }
         }
     }
@@ -200,7 +206,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     let limit = request.pageLimit,
                     offset >= 0, limit > 0, limit <= 50
                 else { throw ProviderError.invalidConfiguration }
-                switch await session.installedApps() {
+                switch try await session.installedApps() {
                 case .listed(let page):
                     guard offset <= page.apps.count else {
                         throw ProviderError.invalidConfiguration
@@ -418,7 +424,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
 
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        var hasher = SHA256()
+        var hasher = CryptoKit.SHA256()
         while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
@@ -488,7 +494,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 let settings = try RemotePairingNetworkExtensionSettings.make(
                     from: info,
                     excludingIPv6Addresses: [outerCarrierIPv6Address].compactMap { $0 })
-                try await withCheckedThrowingContinuation { continuation in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                     self.setTunnelNetworkSettings(settings) { error in
                         if let error {
                             continuation.resume(throwing: error)
