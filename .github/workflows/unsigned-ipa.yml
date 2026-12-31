@@ -31,7 +31,11 @@ jobs:
   preflight:
     name: Pre-build quality gate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      refreshed: ${{ steps.generated.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,12 +45,44 @@ jobs:
           python-version: "3.14"
       - name: Install pinned preflight dependency
         run: python -m pip install --disable-pip-version-check cryptography==46.0.3
+      - name: Regenerate deterministic branding outputs
+        id: generated
+        run: |
+          set -euo pipefail
+          scripts/rebrand.sh
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Generated branding outputs are already current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Generated branding outputs were refreshed; this run will validate them and create a dedicated commit."
+          fi
       - name: Run repository preflight
         run: scripts/preflight.sh
+      - name: Commit generated branding refresh
+        if: steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "kagistore-automation"
+          git config user.email "automation@users.noreply.github.com"
+          git add -u
+          git commit -m "chore(generated): refresh branding outputs" \
+            -m "Regenerate deterministic branding assets and Swift headers from config/branding.json."
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+      - name: Refuse tag builds with stale generated outputs
+        if: steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
+        run: |
+          echo "::error title=Generated outputs are stale::Refresh and commit branding outputs on a branch before building a release tag."
+          exit 1
 
   build:
     name: Build unsigned IPA
     needs: preflight
+    if: needs.preflight.outputs.refreshed != 'true'
+    permissions:
+      contents: read
     runs-on: macos-15
     timeout-minutes: 35
     steps:
