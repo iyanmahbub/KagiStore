@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from pathlib import Path
 
@@ -11,13 +12,21 @@ UNSIGNED = (ROOT / ".github" / "workflows" / "unsigned-ipa.yml").read_text(
     encoding="utf-8")
 
 
+def job_block(workflow: str, job_name: str) -> str:
+    marker = f"  {job_name}:"
+    start = workflow.index(marker)
+    following = re.search(r"\\n  [A-Za-z0-9_-]+:\\n", workflow[start + len(marker):])
+    end = start + len(marker) + following.start() if following else len(workflow)
+    return workflow[start + len(marker):end]
+
+
 class CIWorkflowTests(unittest.TestCase):
     def test_push_and_pull_request_events_cannot_cancel_each_other(self) -> None:
         self.assertIn("group: ci-${{ github.event_name }}-", CI)
 
     def test_push_runs_repository_tests_but_skips_duplicate_macos_builds(self) -> None:
         for job in ("kit-tests", "app-build"):
-            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            block = job_block(CI, job)
             self.assertIn("github.event_name != 'push'", block, job)
 
     def test_expensive_macos_jobs_wait_for_all_fast_checks(self) -> None:
@@ -26,12 +35,12 @@ class CIWorkflowTests(unittest.TestCase):
             self.assertIn("needs: [hygiene, javascript, swift-format]", block, job)
 
     def test_repository_hygiene_runs_full_preflight_on_push_and_pull_request(self) -> None:
-        block = CI.split("  hygiene:", 1)[1].split("\n  ", 1)[0]
+        block = job_block(CI, "hygiene")
         self.assertNotIn("github.event_name != 'push'", block)
         self.assertIn("scripts/preflight.sh", CI)
 
     def test_unsigned_build_waits_for_preflight(self) -> None:
-        block = UNSIGNED.split("  build:", 1)[1].split("\n  ", 1)[0]
+        block = job_block(UNSIGNED, "build")
         self.assertIn("needs: preflight", block)
         self.assertIn("needs.preflight.outputs.stale", block)
         self.assertIn("needs.preflight.outputs.refreshed", block)
