@@ -47,7 +47,7 @@ class TweakRecoveryTests(unittest.TestCase):
         self.assertIn("try? FileManager.default.removeItem(at: scan.packageRoot)", sheet)
         self.assertIn(".onDisappear {", sheet)
         self.assertIn("Task.detached(priority: .userInitiated)", sheet)
-        self.assertIn("packageOptionsStore.addInjection(copied)", sheet)
+        self.assertIn("packageOptionsStore.addPersistentInjection(copied)", sheet)
         self.assertIn(".kagiEnvironment()", read("KagiStore/Features/Tweaks/TweaksView.swift"))
         self.assertIn("TweakRecoverySheet()", read("KagiStore/Features/Tweaks/TweaksView.swift"))
 
