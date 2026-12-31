@@ -59,7 +59,7 @@ class CIWorkflowTests(unittest.TestCase):
             "cancel-in-progress: ${{ github.event_name == 'push' }}", UNSIGNED)
 
     def test_compatible_xcode_derived_data_is_cached(self) -> None:
-        self.assertIn("actions/cache@0c45773b623bea8c8e75f6c82d208c3cf94ea4f9", UNSIGNED)
+        self.assertIn("actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809", UNSIGNED)
         self.assertIn("path: build/DerivedData", UNSIGNED)
         self.assertNotIn("xcodebuild clean build", UNSIGNED)
 
