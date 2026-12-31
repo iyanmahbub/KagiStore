@@ -155,7 +155,7 @@ public final class RemotePairingTLSPSKTunnel: @unchecked Sendable {
 
     /// Reads decrypted application bytes from the TLS stream.
     public func receive(
-        maximumLength: Int = Self.maximumReadByteCount,
+        maximumLength: Int = RemotePairingTLSPSKTunnel.maximumReadByteCount,
         completion: @escaping DataCompletion
     ) {
         guard (1...Self.maximumReadByteCount).contains(maximumLength) else {
