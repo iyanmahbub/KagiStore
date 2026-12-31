@@ -142,25 +142,27 @@ function click(window, node) {
   check("choosing a version band reveals its explicit compatibility panel",
     oldPanel && !oldPanel.hidden && old.getAttribute("aria-pressed") === "true",
     oldPanel ? oldPanel.textContent.trim().slice(0, 60) : "missing old-version panel");
-  installWindow.close();
-
   const langButton = doc.querySelector("[data-lang-toggle]");
   click(window, langButton);
   check("the header button switches the page to Bengali",
     doc.documentElement.lang === "bn" && langButton.getAttribute("aria-pressed") === "true",
     doc.documentElement.lang);
   const bengaliHeading = doc.querySelector("#what h2").textContent.trim();
-  const bengaliStep = doc.querySelector('#steps .steps h3').textContent.trim();
+  const installLangButton = installDoc.querySelector("[data-lang-toggle]");
+  click(installWindow, installLangButton);
+  const bengaliStep = installDoc.querySelector('.steps h3[data-i18n="step1Title"]').textContent.trim();
   check("in Bengali the feature heading is translated",
     /[\u0980-\u09FF]/.test(bengaliHeading), bengaliHeading.slice(0, 40));
   check("in Bengali the first install step is translated",
     /[\u0980-\u09FF]/.test(bengaliStep), bengaliStep.slice(0, 40));
+  click(installWindow, installLangButton);
   click(window, langButton);
   check("and switches it back", doc.documentElement.lang === "en" &&
     langButton.getAttribute("aria-pressed") === "false", doc.documentElement.lang);
   check("switching back restores the English heading",
     /One app for the whole sideloading loop/.test(doc.querySelector("#what h2").textContent),
     doc.querySelector("#what h2").textContent.trim().slice(0, 40));
+  installWindow.close();
 
   const anchors = ["#install", "#features", "#connectivity", "#faq", "#tools", "#hero"]
     .filter((id) => !doc.querySelector(id));
