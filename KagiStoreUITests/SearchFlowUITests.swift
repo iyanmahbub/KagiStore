@@ -61,7 +61,7 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
         XCTAssertTrue(field.exists)
     }
-}
+
     @MainActor
     func testNonCatalogScopeShowsItsOwnSearchPrompt() {
         let app = XCUIApplication()
@@ -78,4 +78,4 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Browse Categories"].exists)
         XCTAssertFalse(app.staticTexts["No Results"].exists)
     }
-
+}
