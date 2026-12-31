@@ -24,6 +24,27 @@ class CommitMessageTests(unittest.TestCase):
         marker = "Co-authored-by: Example <example@example.invalid>"
         self.assertEqual(check_commits.commit_message_violations(marker), [marker])
 
+    def test_conventional_commit_subject_with_scope_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations(
+                "fix(signing): validate the returned package"),
+            [],
+        )
+
+    def test_conventional_commit_subject_without_scope_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations("ci: validate workflow files"),
+            [],
+        )
+
+    def test_non_conventional_subject_is_rejected(self) -> None:
+        self.assertTrue(
+            check_commits.conventional_subject_violations("fixed the build"))
+
+    def test_subject_longer_than_72_characters_is_rejected(self) -> None:
+        subject = "fix(signing): " + "x" * 70
+        self.assertTrue(check_commits.conventional_subject_violations(subject))
+
 
 if __name__ == "__main__":
     unittest.main()
