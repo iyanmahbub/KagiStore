@@ -132,7 +132,7 @@ class LinkTests(unittest.TestCase):
     def test_the_reserved_tunnel_never_answers_with_an_empty_list(self) -> None:
         tunnel = TUNNEL.read_text(encoding="utf-8")
         start = tunnel.index("public func installedApps() async -> DeviceAppListing")
-        block = tunnel[start:start + 1_200]
+        block = tunnel[start:tunnel.index("public func renewProfile(", start)]
         self.assertNotIn("return []", block)
         self.assertIn(".capabilityNotNegotiated", block)
         self.assertIn(".unavailable(.noSupportedTransport", block)
