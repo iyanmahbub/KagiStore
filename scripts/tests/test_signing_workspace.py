@@ -97,6 +97,28 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertIn("journal.summary", source)
         self.assertIn("FileManager.default.removeItem(at: workspace)", source)
 
+    def test_core_journal_tracks_stage_and_artifact_lifecycle(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutionJournal.swift")
+        for required in (
+            "case planned",
+            "case running",
+            "case completed",
+            "case failed",
+            "case cancelled",
+            "case committed",
+            "case preserved",
+            "case cleanupFailed",
+            "mutating func failCurrent(with error: any Error)",
+            "var summary: String",
+        ):
+            with self.subTest(required=required):
+                self.assertIn(required, source)
+        tests = read(
+            "KagiStoreKit/Tests/Signing/CoreSigningExecutionJournalTests.swift")
+        self.assertIn("testFailureAndCancellationAreRecordedAgainstActiveStage", tests)
+        self.assertIn("testArtifactLifecycleCanRecordCommitPreservationAndRecovery", tests)
+
     def test_plan_reports_deterministic_stages_and_requirements(self):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift")
