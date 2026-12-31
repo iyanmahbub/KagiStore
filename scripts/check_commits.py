@@ -14,7 +14,7 @@ FORBIDDEN_COMMIT_MARKERS = re.compile(
 )
 
 CONVENTIONAL_SUBJECT = re.compile(
-    r"^(?:feat|fix|perf|refactor|test|docs|build|ci|chore|revert)"
+    r"^(?:feat|fix|perf|refactor|style|test|docs|build|ci|chore|revert)"
     r"(?:\([a-z0-9._/-]+\))?!?: .{1,60}$"
 )
 
