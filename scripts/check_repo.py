@@ -369,8 +369,6 @@ def check_layout() -> list[str]:
     problems: list[str] = []
     if (REPO_ROOT / FORMER_CONTENT_PATH).exists():
         problems.append("a retired nested content directory is prohibited")
-    if (REPO_ROOT / "docs" / "engineering").exists():
-        problems.append("docs/engineering is not part of the product repository")
     for path in REPO_ROOT.rglob(LOCAL_HOOK_DIR):
         if ".git" not in path.parts:
             problems.append(f"local hook directory is prohibited: {path.relative_to(REPO_ROOT)}")
@@ -410,13 +408,16 @@ def check_layout() -> list[str]:
                 # Signs the release package with the configured enterprise
                 # certificates and refreshes the published OCSP record.
                 "enterprise-ota.yml",
+                # Maintains the signed Anisette catalog and its public metadata.
+                "sign-anisette-catalog.yml",
             }
             extra = sorted(p.name for p in workflows.iterdir()
                            if p.name not in allowed)
             if extra:
                 problems.append(
                     ".github/workflows/ may hold only ci.yml, pages.yml, "
-                    "publish-release.yml, unsigned-ipa.yml, enterprise-ota.yml (found: "
+                    "publish-release.yml, unsigned-ipa.yml, enterprise-ota.yml, "
+                    "sign-anisette-catalog.yml (found: "
                     + ", ".join(extra) + ")")
     for flat in ("KagiStoreKit/Sources", "KagiStoreKit/Tests"):
         root = REPO_ROOT / flat
@@ -491,10 +492,27 @@ def check_cms_object_identifiers() -> list[Violation]:
     return violations
 
 
+PROVENANCE_DOCUMENTS = {
+    Path("docs/engineering/phase-2-reference-evidence.md"),
+    Path("docs/engineering/source-feature-comparison.md"),
+    Path("docs/installation/phase-4-reference-evidence.md"),
+    Path("docs/research/apple-account-anisette-lifecycle.md"),
+    Path("docs/signing/phase-3-reference-evidence.md"),
+}
+
+
+def is_provenance_document(path: Path) -> bool:
+    """Allow pinned upstream identifiers only in explicit provenance records."""
+    try:
+        return path.relative_to(REPO_ROOT) in PROVENANCE_DOCUMENTS
+    except ValueError:
+        return False
+
+
 def check_tokens() -> list[Violation]:
     violations: list[Violation] = []
     for path in iter_files():
-        if is_exempt(path) or is_legal_notice(path):
+        if is_exempt(path) or is_legal_notice(path) or is_provenance_document(path):
             continue
         try:
             content = path.read_text(encoding="utf-8")
