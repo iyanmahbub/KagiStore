@@ -65,34 +65,34 @@ public final class RemotePairingQUICDatagramTransport:
             throw TransportError.invalidTimeout
         }
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                lock.lock()
-                guard state == .idle else {
-                    lock.unlock()
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<Void, Error>) in
+                let timeoutWork = lock.withLock { () -> DispatchWorkItem? in
+                    guard state == .idle else { return nil }
+                    state = .connecting
+                    readyContinuation = continuation
+                    let work = DispatchWorkItem { [weak self] in
+                        guard let self else { return }
+                        let pending = self.lock.withLock {
+                            () -> CheckedContinuation<Void, Error>? in
+                            guard self.state == .connecting else { return nil }
+                            self.state = .failed
+                            let continuation = self.readyContinuation
+                            self.readyContinuation = nil
+                            self.connectTimeoutWorkItem = nil
+                            return continuation
+                        }
+                        self.connection.cancel()
+                        pending?.resume(throwing: TransportError.timedOut)
+                    }
+                    connectTimeoutWorkItem = work
+                    return work
+                }
+                guard let timeoutWork else {
                     continuation.resume(throwing: TransportError.alreadyStarted)
                     return
                 }
-                state = .connecting
-                readyContinuation = continuation
-                let timeoutWork = DispatchWorkItem { [weak self] in
-                    guard let self else { return }
-                    self.lock.lock()
-                    guard self.state == .connecting else {
-                        self.lock.unlock()
-                        return
-                    }
-                    self.state = .failed
-                    let pending = self.readyContinuation
-                    self.readyContinuation = nil
-                    self.connectTimeoutWorkItem = nil
-                    self.lock.unlock()
-                    self.connection.cancel()
-                    pending?.resume(throwing: TransportError.timedOut)
-                }
-                connectTimeoutWorkItem = timeoutWork
-                lock.unlock()
                 queue.asyncAfter(deadline: .now() + timeout, execute: timeoutWork)
-
                 connection.stateUpdateHandler = { [weak self] newState in
                     self?.handle(newState)
                 }
@@ -108,13 +108,12 @@ public final class RemotePairingQUICDatagramTransport:
         guard packet.count <= maximumDatagramSize else {
             throw TransportError.datagramTooLarge
         }
-        lock.lock()
-        let isReady = state == .ready
-        lock.unlock()
+        let isReady = lock.withLock { state == .ready }
         guard isReady else { throw TransportError.notReady }
 
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<Void, Error>) in
                 connection.send(
                     content: packet,
                     contentContext: .defaultMessage,
@@ -140,7 +139,8 @@ public final class RemotePairingQUICDatagramTransport:
         guard isReady else { throw TransportError.notReady }
 
         return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation {
+                (continuation: CheckedContinuation<Data?, Error>) in
                 connection.receiveMessage { content, _, isComplete, error in
                     if let error {
                         continuation.resume(throwing: error)
@@ -163,19 +163,19 @@ public final class RemotePairingQUICDatagramTransport:
     }
 
     public func close() async {
-        lock.lock()
-        guard state != .closed else {
-            lock.unlock()
-            return
+        let result = lock.withLock {
+            () -> (shouldClose: Bool, continuation: CheckedContinuation<Void, Error>?) in
+            guard state != .closed else { return (false, nil) }
+            state = .closed
+            connectTimeoutWorkItem?.cancel()
+            connectTimeoutWorkItem = nil
+            let continuation = readyContinuation
+            readyContinuation = nil
+            return (true, continuation)
         }
-        state = .closed
-        connectTimeoutWorkItem?.cancel()
-        connectTimeoutWorkItem = nil
-        let continuation = readyContinuation
-        readyContinuation = nil
-        lock.unlock()
+        guard result.shouldClose else { return }
         connection.cancel()
-        continuation?.resume(throwing: TransportError.connectionClosed)
+        result.continuation?.resume(throwing: TransportError.connectionClosed)
     }
 
     private func handle(_ newState: NWConnection.State) {
