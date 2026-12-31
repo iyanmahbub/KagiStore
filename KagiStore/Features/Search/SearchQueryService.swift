@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 import KagiStoreKit
 
@@ -107,10 +108,18 @@ struct SearchResult: Identifiable, Hashable, Sendable {
         case .app(let bundleIdentifier): "app:\(bundleIdentifier)"
         case .game(let bundleIdentifier): "game:\(bundleIdentifier)"
         case .library(let bundleIdentifier): "library:\(bundleIdentifier)"
-        case .source(let url): "source:\(url.absoluteString)"
+        case .source(let url): "source:\(Self.sourceIdentity(url))"
         case .certificate(let name): "certificate:\(name)"
         case .activity(let activityID): "activity:\(activityID)"
         }
+    }
+
+    /// Feed URLs may contain private query parameters. Keep those values out
+    /// of accessibility identifiers and SwiftUI row identity.
+    private static func sourceIdentity(_ url: URL) -> String {
+        SHA256.hash(data: Data(url.absoluteString.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 }
 
