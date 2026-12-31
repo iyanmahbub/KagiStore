@@ -242,9 +242,9 @@ public struct AppleDeveloperPortalClient: Sendable {
                     && memberships[0].localizedCaseInsensitiveContains("free")
                     ? .free : .paid
             } else if type.localizedCaseInsensitiveContains("Individual") {
-                // BariStore's inspected AltSign-compatible classifier treats an
-                // Individual team with no membership entries as a free Personal
-                // Team. Unknown team types remain unclassified.
+                // The inspected portal classification treats an Individual team
+                // with no membership entries as a free Personal Team. Unknown
+                // team types remain unclassified.
                 membership = .free
             } else {
                 membership = .unknown
