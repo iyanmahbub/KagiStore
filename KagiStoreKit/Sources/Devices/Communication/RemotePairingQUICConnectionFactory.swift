@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 
+import Dispatch
 import Foundation
 #if canImport(Network) && canImport(Security)
 @preconcurrency import Network
