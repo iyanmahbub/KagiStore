@@ -36,10 +36,9 @@ class PageAuditTests(unittest.TestCase):
         self.module = load()
 
     def test_the_committed_audit_matches_the_built_site(self) -> None:
-        rendered = self.module.render()
-        self.assertIn("| Page | Section | Title | h1 |", rendered)
-        self.assertIn("No browser exists in the build environment", rendered)
-        self.assertIn(f"{len(self.module.pages())} pages", rendered)
+        self.assertEqual(
+            AUDIT.read_text(encoding="utf-8"), self.module.render(),
+            "run python3 scripts/audit_pages.py --write")
 
     def test_the_audit_covers_every_page_exactly_once(self) -> None:
         rows = self.module.rows()
@@ -71,7 +70,7 @@ class PageAuditTests(unittest.TestCase):
                                 f"{section} wraps back into itself from {last}")
 
     def test_audit_states_that_no_browser_was_used(self) -> None:
-        document = self.module.render()
+        document = AUDIT.read_text(encoding="utf-8")
         self.assertIn("No browser exists in the build environment", document)
 
 
