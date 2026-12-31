@@ -139,7 +139,7 @@ class SearchSurfaceTests(unittest.TestCase):
     def test_browse_is_a_two_column_gradient_grid_of_real_categories(self) -> None:
         source = read(SEARCH_GRID)
         self.assertIn("GridItem(.flexible(), spacing: Theme.Spacing.medium)", source)
-        self.assertEqual(source.count("GridItem(.flexible(), spacing: 12)"), 2)
+        self.assertEqual(source.count("GridItem(.flexible(), spacing: Theme.Spacing.medium)"), 2)
         self.assertIn("LinearGradient(", source)
         view = read(SEARCH)
         # The tiles come from the catalog, not from a hardcoded list of names.
@@ -182,7 +182,7 @@ class ChartAndBannerTests(unittest.TestCase):
         self.assertIn('Text("\\(rank)")', source)
         self.assertIn("StoreAcquirePill(phase: .get, isInteractive: false)", source)
         # The hairline starts at the text's leading edge, not the card's.
-        self.assertIn(".padding(.leading, 16 + 20 + 12 + 44 + 12)", source)
+        self.assertIn(".padding(.leading, Theme.Layout.horizontalScreenInset + 20 + Theme.Spacing.medium + 44 + Theme.Spacing.medium)", source)
         for catalog in (GAMES, APPS):
             with self.subTest(file=catalog):
                 self.assertIn("StoreTopChartsRail(entries:", read(catalog))
