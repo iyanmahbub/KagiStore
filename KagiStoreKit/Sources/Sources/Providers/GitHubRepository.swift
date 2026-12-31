@@ -1,6 +1,6 @@
 //
 //  GitHubRepository.swift
-//  KagiStore
+//  KagiStoreKit
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
