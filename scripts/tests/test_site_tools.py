@@ -163,7 +163,7 @@ class InstallHubTests(unittest.TestCase):
         self.assertIn("data-hero-qr", page)
         # The two promises that have to be visible before anything is tapped.
         self.assertIn("iyanmahbub.github.io/KagiStore", page)
-        self.assertIn("never stored on external servers", page)
+        self.assertIn("Your Apple ID password is sent to Apple; KagiStore does not receive it.", page)
 
     def test_the_showcase_has_a_screen_per_tab(self):
         page = read("index.html")
