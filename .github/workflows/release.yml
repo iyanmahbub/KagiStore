@@ -156,7 +156,7 @@ jobs:
         run: |
           # The changelog is the source of user-facing release notes; the IPA remains
           # the authority for identity, version, build, signature and measured digest.
-          mapfile -t NOTES < <(python3 -c 'import json; print("\\n".join(json.load(open("build/release-notes.json"))["notes"]))')
+          mapfile -t NOTES < <(python3 -c 'import json; print("\n".join(json.load(open("build/release-notes.json"))["notes"]))')
           NOTE_ARGUMENTS=()
           for note in "${NOTES[@]}"; do NOTE_ARGUMENTS+=(--note "$note"); done
           python3 scripts/release_checksums.py "build/$IPA_FILENAME" > build/checksums.txt
