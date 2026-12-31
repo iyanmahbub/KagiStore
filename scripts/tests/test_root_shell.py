@@ -244,11 +244,22 @@ class QuickActionRailTests(unittest.TestCase):
             "Add Source Repository",
             "Install from URL / GitHub",
             "Refresh All Apps",
-            "Enable JIT",
+            "Review JIT readiness",
         ):
             with self.subTest(label=label):
                 self.assertIn(label, source)
 
+    def test_jit_quick_action_does_not_claim_to_enable_unavailable_transport(self):
+        source = read("App/Navigation/RootTabView.swift")
+        self.assertIn('Label("Review JIT readiness", systemImage: "bolt.horizontal.circle")', source)
+        self.assertNotIn('Label("Enable JIT",', source)
+
+    def test_profile_destination_cards_respect_dynamic_type(self):
+        source = read("Features/ProfileHub/ProfileHubView.swift")
+        self.assertIn("GridItem(.adaptive(minimum: 132, maximum: 240)", source)
+        self.assertIn(".font(.subheadline.weight(.semibold))", source)
+        self.assertIn(".fixedSize(horizontal: false, vertical: true)", source)
+        self.assertNotIn(".minimumScaleFactor(0.8)", source)
     def test_scroll_split_is_driven_by_the_environment(self):
         source = read("App/Navigation/RootTabView.swift")
         self.assertIn("environment.rootScrollSplit", source)
