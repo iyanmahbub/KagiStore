@@ -72,9 +72,9 @@ class PagesWorkflowTests(unittest.TestCase):
                       self.text)
         self.assertNotIn("contents: write", self.text)
 
-    def test_one_deployment_group_is_kept(self) -> None:
+    def test_one_deployment_group_is_serialized_without_cancelling_active_deploys(self) -> None:
         self.assertIn("group: pages", self.text)
-        self.assertIn("cancel-in-progress: true", self.text)
+        self.assertIn("cancel-in-progress: false", self.text)
 
     def test_the_gate_runs_before_upload(self) -> None:
         for command in ("docs/website/build.py --check", "scripts/check_site_data.py",
