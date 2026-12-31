@@ -26,7 +26,7 @@ import SwiftUI
 struct StoreTabHeader<Leading: View, Trailing: View>: View {
     /// The one spacing used between header controls, so two actions and an
     /// avatar are as evenly spaced as one action and an avatar.
-    static var actionSpacing: CGFloat { 12 }
+    static var actionSpacing: CGFloat { Theme.Spacing.controlGap }
 
     let title: String
     /// `0` at rest, `1` once the list is scrolled.
@@ -102,8 +102,8 @@ struct StoreAvatarButton: View {
             // A monogram disc, which is what the App Store's account circle is:
             // a filled avatar, not an outlined glyph.
             StoreAvatarGlyph(tint: Theme.accent)
-                .frame(width: 34, height: 34)
-                .frame(width: 44, height: 44)
+                 .frame(width: 34, height: 34)
+                .frame(width: Theme.Control.minimumHitTarget, height: Theme.Control.minimumHitTarget)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -125,9 +125,9 @@ struct StoreHeaderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .medium))
+                 .font(.system(size: Theme.Control.iconPointSize, weight: .medium))
                 .foregroundStyle(isEnabled ? Theme.accent : Color.secondary)
-                .frame(width: 44, height: 44)
+                .frame(width: Theme.Control.minimumHitTarget, height: Theme.Control.minimumHitTarget)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
