@@ -1,0 +1,31 @@
+# Feature parity matrix
+
+This is a source-level inventory of KagiStore capabilities and their current implementation boundaries. It is not a run of the product, and it does not prove a feature works on a physical device. The initial source audit was performed in an environment with no Swift toolchain; later GitHub Actions validation is tracked separately. No device run is implied by this matrix.
+
+| Feature | Reference behaviour | Required boundary | Evidence | Review state | KagiStore implementation |
+| --- | --- | --- | --- | --- | --- |
+| Repository feed parsing | Parse supported repository feed dialects | Reject malformed or unsupported records | Source parser and model contracts | reviewed | implemented — `KagiStoreKit/Sources/Sources/Repository/RepositoryAggregator.swift` |
+| Source endpoint resolution | Resolve a website root to known feed documents | Keep explicit document URLs unchanged | Resolver contract tests | reviewed | implemented — `KagiStoreKit/Sources/Sources/Repository/SourceEndpointResolver.swift` |
+| Merged source catalogue | Merge apps across enabled feeds | Preserve publisher provenance and deterministic order | Catalogue model and tests | reviewed | implemented — `KagiStoreKit/Sources/Sources/Repository/SourceCatalog.swift` |
+| Exact publication index | Resolve exact feed/version/link publications | Do not identify a publication by rotating query parameters | Indexed publication implementation | reviewed | implemented — `KagiStoreKit/Sources/Sources/Repository/SourceCatalog.swift` |
+| OS compatibility window | Read minimum and maximum supported OS declarations | Never invent missing compatibility metadata | Version model and compatibility tests | reviewed | implemented — `KagiStoreKit/Sources/Shared/Models/AppVersion.swift` |
+| Category classification | Classify unlabelled apps into useful shelves | Explicit publisher categories take precedence | Category heuristic and catalogue tests | reviewed | implemented — `KagiStoreKit/Sources/Sources/Repository/CatalogCategoryHeuristic.swift` |
+| App details and source choice | Show metadata and exact source publications | Ambiguous publication must require a user choice | App detail view | reviewed | implemented — `KagiStore/Features/Store/AppDetails/AppDetailsView.swift` |
+| Core signing preflight | Validate package, identity, profiles and output before execution | No mutation before preflight succeeds | Core signing plan | reviewed | implemented — `KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift` |
+| Signing backend coordination | Select a backend and record the executed backend | Fallback only after pre-execution capability rejection | Pipeline adapter | reviewed | implemented — `KagiStoreKit/Sources/Signing/Contracts/SigningPipelineAdapter.swift` |
+| Provisioning profile validation | Validate profile expiry, team and bundle coverage | Never infer profile authorization | Provisioning model | reviewed | implemented — `KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` |
+| Persistent per-app tweak vault | Persist payloads against exact app bundle IDs | Verify content digest and reject unsafe files | Vault store | reviewed | implemented — `KagiStoreKit/Sources/Tweaks/Vault/TweakVaultStore.swift` |
+| Pairing state machine | Track discovery, code exchange and pairing state | Reject stale, expired and cross-device responses | Pairing session | reviewed | implemented — `KagiStoreKit/Sources/Devices/Pairing/SelfPairingSession.swift` |
+| Provider IPC message model | Exchange bounded device-operation metadata | Never send pairing secrets through provider IPC | Provider message model | reviewed | implemented — `KagiStoreKit/Sources/Devices/Communication/RemotePairingProviderMessage.swift` |
+| Device app listing | Represent listed, absent and unknown states | Absence requires a complete current listing | Listing model and tests | reviewed | implemented — `KagiStoreKit/Sources/Devices/Listing/DeviceAppListing.swift` |
+| Diagnostic log collection | Store bounded, redacted diagnostic records | Secrets must be redacted before persistence | Diagnostic logger | reviewed | implemented — `KagiStoreKit/Sources/SystemServices/Logging/AppDiagnosticLogger.swift` |
+| Encrypted backup archive | Protect backup contents with authenticated encryption | Wrong password and tampering fail closed | Backup archive implementation | reviewed | implemented — `KagiStoreKit/Sources/Backup/Encryption/BackupEnvelope.swift` |
+| Website content generation | Generate the committed static website from source data | Generated output must be reproducible | Website builder | reviewed | implemented — `docs/website/build.py` |
+| Release publication automation | Validate an IPA, publish metadata and deploy the site | Unsigned or mismatched assets must be rejected | Release publisher workflow | reviewed | implemented — `.github/workflows/publish-release.yml` |
+| Commit message assistance | Draft and validate conventional commit messages | Never rewrite existing history automatically | Commit helper | reviewed | implemented — `scripts/generate_commit_message.py` |
+| Direct connection without a VPN | Authenticated direct device route without a VPN | No transport is advertised without authenticated session evidence | Current capability boundary | gap | absent — not implemented |
+| In-app self-update | Replace the running KagiStore app in place | Requires a supported, independently verified update mechanism | Current capability boundary | gap | absent — not implemented |
+| Authenticated QUIC transport integration | Use the authenticated QUIC route in a production install flow | Must be wired to verified peer identity and device evidence | QUIC transport components | partial | partial — `KagiStoreKit/Sources/Devices/Communication/RemotePairingQUICConnectionFactory.swift` |
+| OTA delivery confirmation | Distinguish handoff acceptance from installation | Never mark installed without device confirmation | Install lifecycle | partial | partial — `KagiStoreKit/Sources/Installation/InstallationService/InstallPipeline.swift` |
+
+The two absent rows are intentional. They are not silently treated as implemented because a related transport or UI component exists.
