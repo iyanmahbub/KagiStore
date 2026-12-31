@@ -177,6 +177,9 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertTrue(CoreSigner().supports([.deepVerification]))
         XCTAssertTrue(NativeSigner().supports([.deepVerification]))
         XCTAssertTrue(StandardSigner().supports([.deepVerification]))
+        XCTAssertTrue(CoreSigner().supports([.deterministicPlanning, .artifactBoundaryValidation]))
+        XCTAssertFalse(NativeSigner().supports([.deterministicPlanning]))
+        XCTAssertFalse(StandardSigner().supports([.artifactBoundaryValidation]))
     }
 
     func testRunFailureRetainsAttemptedBackendsAndActionableDiagnostics() {
