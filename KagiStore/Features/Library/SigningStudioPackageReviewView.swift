@@ -24,6 +24,8 @@ struct SigningStudioPackageReviewView: View {
     @State private var showQueueConfirmation = false
     @State private var packageMatchesInspection = false
     @State private var packageCheckMessage: String?
+    @State private var isQueueing = false
+    @State private var hasQueued = false
     @State private var identityPreferenceNotice: String?
 
     private var selectedIdentity: PKCS12Identity? {
@@ -130,7 +132,7 @@ struct SigningStudioPackageReviewView: View {
     }
 
     private var canQueue: Bool {
-        guard packageMatchesInspection,
+        guard !isQueueing, !hasQueued, packageMatchesInspection,
             let identity = selectedIdentity, identity.isValid(),
             selectedIdentityAssessment?.isUsable == true,
             SigningPreparationDiagnostics.hasExplicitAssignments(
@@ -523,7 +525,10 @@ struct SigningStudioPackageReviewView: View {
                 Button {
                     showQueueConfirmation = true
                 } label: {
-                    Label("Queue reviewed package for signing", systemImage: "signature")
+                    Label(
+                        hasQueued ? "Queued for signing" :
+                            isQueueing ? "Verifying and queueing…" : "Queue reviewed package for signing",
+                        systemImage: hasQueued ? "checkmark.circle.fill" : "signature")
                         .frame(maxWidth: .infinity)
                 }
                 .disabled(!canQueue)
@@ -534,6 +539,7 @@ struct SigningStudioPackageReviewView: View {
         }
         .navigationTitle("Signing Studio")
         .navigationBarTitleDisplayMode(.inline)
+        .disabled(isQueueing || hasQueued)
         .onAppear {
             if identityLabel.isEmpty {
                 if let pinnedIdentityReference {
@@ -1032,11 +1038,14 @@ struct SigningStudioPackageReviewView: View {
             .resolvingSymlinksInPath()
         let packageURL = context.packageURL.standardizedFileURL.resolvingSymlinksInPath()
         guard packageURL.path.hasPrefix(workspace.path + "/") else { return }
+        let selectedChannel = resolvedChannel
+        let expectedDigest = context.packageDigest
+        let selectedAssignments = profileAssignments
         let request = SigningStudioRequestBuilder.makeRequest(
             context: context,
             identityReference: identity.stableReference,
-            profileAssignments: profileAssignments,
-            channel: resolvedChannel,
+            profileAssignments: selectedAssignments,
+            channel: selectedChannel,
             workspaceDirectory: workspace,
             deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
@@ -1044,14 +1053,16 @@ struct SigningStudioPackageReviewView: View {
             injectionOptions: packageOptionsStore.injectionOptions,
             appGroups: packageOptionsStore.installAppGroups,
             entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
+        isQueueing = true
         Task {
             let actualDigest = await Task.detached(priority: .userInitiated) {
                 try? InstallPipeline.artifactSHA256(at: packageURL)
             }.value
             guard let actualDigest,
                 SigningPreparationDiagnostics.matchesInspectedBytes(
-                    expectedSHA256: context.packageDigest, actualSHA256: actualDigest)
+                    expectedSHA256: expectedDigest, actualSHA256: actualDigest)
             else {
+                isQueueing = false
                 packageMatchesInspection = false
                 packageCheckMessage = "The retained package changed before queueing. Signing is blocked; reopen the package in Library to reinspect it."
                 return
@@ -1059,8 +1070,10 @@ struct SigningStudioPackageReviewView: View {
             await downloadStore.startInstall(
                 request,
                 title: context.report.displayName,
-                idempotencyKey: "library-preparation:\(context.report.bundleIdentifier):\(context.packageDigest):\(resolvedChannel.rawValue)",
+                idempotencyKey: "library-preparation:\(context.report.bundleIdentifier):\(expectedDigest):\(selectedChannel.rawValue)",
                 sourceProvenance: context.sourceProvenance)
+            isQueueing = false
+            hasQueued = true
         }
     }
 }
