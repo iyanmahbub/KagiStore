@@ -19,6 +19,17 @@ PATTERNS = (
 )
 
 
+TEST_FIXTURE_PREFIXES = (
+    "KagiStoreKit/Tests/", "KagiStoreTests/", "KagiStoreUITests/",
+    "scripts/tests/",
+)
+
+
+def patterns_for_path(path: str) -> tuple[re.Pattern[bytes], ...]:
+    """Allow synthetic password examples in tests but still block real key/token formats."""
+    return PATTERNS[:3] if path.startswith(TEST_FIXTURE_PREFIXES) else PATTERNS
+
+
 def git_output(arguments: list[str]) -> bytes:
     return subprocess.run(
         ["git", *arguments], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
@@ -59,12 +70,7 @@ def main() -> int:
             continue
         if b"\0" in blob:
             continue
-        is_test_fixture = path.startswith((
-            "KagiStoreKit/Tests/", "KagiStoreTests/", "KagiStoreUITests/",
-            "scripts/tests/",
-        ))
-        patterns = PATTERNS[:3] if is_test_fixture else PATTERNS
-        for pattern in patterns:
+        for pattern in patterns_for_path(path):
             match = pattern.search(blob)
             if match:
                 line = blob[: match.start()].count(b"\n") + 1
