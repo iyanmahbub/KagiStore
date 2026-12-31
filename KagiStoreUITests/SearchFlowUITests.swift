@@ -49,12 +49,12 @@ final class SearchFlowUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         search.tap()
         XCTAssertTrue(app.staticTexts["store.root.search"].waitForExistence(timeout: 10))
-        let field = app.textFields["search.field"]
+        let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("kagistore-unmatched-search-938274")
         XCTAssertTrue(app.staticTexts["No Results"].waitForExistence(timeout: 10))
-        let clear = app.buttons["search.clear"]
+        let clear = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Clear")).firstMatch
         XCTAssertTrue(clear.waitForExistence(timeout: 10))
         clear.tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: clear)
