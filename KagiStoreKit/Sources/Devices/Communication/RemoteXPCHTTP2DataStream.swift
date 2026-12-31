@@ -1,10 +1,9 @@
 //
 //  RemoteXPCHTTP2DataStream.swift
-//  KagiStore
+//  KagiStoreKit
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
-
 import Foundation
 
 /// Bounded response-body collector for one HTTP/2 stream.
