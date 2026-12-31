@@ -222,7 +222,16 @@ public struct JITSessionEngine: Sendable, Equatable {
             keepAliveRenewedAt = nil
 
         case .prepare(let mode, let device):
-            guard case .idle = phase else { return }
+            let mayStart: Bool
+            switch phase {
+            case .idle:
+                mayStart = true
+            case .failed:
+                mayStart = canRetryWithAnotherMode
+            case .preparing, .attaching, .attached, .running, .cancelled:
+                mayStart = false
+            }
+            guard mayStart else { return }
             guard let resolved = Self.resolve(mode: mode, device: device) else {
                 phase = .failed(.unsupportedMode(mode: mode, device: device))
                 return
