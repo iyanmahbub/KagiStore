@@ -571,10 +571,11 @@ struct SettingsView: View {
                     .appendingPathComponent("Sources", isDirectory: true))
             statusMessage = "Source cache cleared; feeds refresh on next fetch."
         case .finishedDownloads:
-            Self.clear(
-                directory: AppEnvironment.workspaceDirectory
-                    .appendingPathComponent("Downloads", isDirectory: true))
-            statusMessage = "Finished downloads cleared."
+            // The Downloads directory also contains destinations reserved by
+            // active transfers. Clear through the queue owner so only terminal
+            // rows and their completed files are removed.
+            downloadStore.clearFinished()
+            statusMessage = "Finished downloads cleared. Active downloads were kept."
         case .unusedPackages:
             let removed = removeUnusedPackages()
             statusMessage = removed == 0
