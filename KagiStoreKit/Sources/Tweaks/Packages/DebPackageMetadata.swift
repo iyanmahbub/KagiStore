@@ -267,7 +267,7 @@ public enum DebDependencyResolver {
                     if let direct = byName[alternative.package] {
                         return (alternative.constraint.map { $0.accepts(direct.version) } ?? true) ? direct : nil
                     }
-                    return providedBy[alternative.package]?.first(where: {
+                    return providedBy[alternative.package]?.first(where: { _ in
                         alternative.constraint == nil
                     })
                 }
