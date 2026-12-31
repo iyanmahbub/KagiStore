@@ -66,8 +66,18 @@ class NegativeCaseTests(unittest.TestCase):
         raw = ENTITLEMENTS_TEMPLATE.format(group="$(APP_GROUP_ID)").replace(
             "</dict>",
             "<key>keychain-access-groups</key><array><string>shared</string></array></dict>")
-        problems = check_bringup.check_entitlement({"x.entitlements": raw})
+        problems = check_bringup.check_entitlement(
+            {"Extensions/Share/KagiStoreShare.entitlements": raw})
         self.assertTrue(any("keychain" in problem for problem in problems))
+
+    def test_main_app_keychain_group_is_allowed(self) -> None:
+        raw = ENTITLEMENTS_TEMPLATE.format(group="$(APP_GROUP_ID)").replace(
+            "</dict>",
+            "<key>keychain-access-groups</key><array><string>app-group</string></array></dict>")
+        self.assertEqual(
+            check_bringup.check_entitlement({"KagiStore/Resources/KagiStore.entitlements": raw}),
+            [],
+        )
 
     def test_a_hard_coded_bundle_identifier_is_reported(self) -> None:
         contents = {"Info.plist": INFO_TEMPLATE.format(
@@ -79,6 +89,11 @@ class NegativeCaseTests(unittest.TestCase):
         problems = check_bringup.check_extension_sources(
             {"Extensions/Share/X.swift": 'let name = "signing.p12"'})
         self.assertTrue(problems)
+
+    def test_pairing_record_type_reference_is_not_credential_material(self) -> None:
+        problems = check_bringup.check_extension_sources(
+            {"Extensions/PacketTunnel/X.swift": "let pairingRecord: PairingRecord"})
+        self.assertEqual(problems, [])
 
     def test_a_new_writer_into_the_shared_container_is_reported(self) -> None:
         source = (
