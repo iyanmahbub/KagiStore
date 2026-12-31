@@ -33,6 +33,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertLess(
             names.index("Prepare the signing identity"), names.index("Build IPA"))
 
+    def test_full_release_preflight_runs_before_signing(self):
+        names = step_names(self.text)
+        self.assertIn("Run full release readiness gate", names)
+        self.assertLess(
+            names.index("Run full release readiness gate"),
+            names.index("Prepare the signing identity"))
+
     def test_the_keychain_survives_setup_and_is_removed_at_the_end(self):
         self.assertIn("--keep-keychain", self.text)
         names = step_names(self.text)
