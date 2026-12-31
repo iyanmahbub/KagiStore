@@ -180,6 +180,7 @@ class RenderedShellTests(unittest.TestCase):
                 # second distributor.
                 self.assertIn(host, {
                     "github.com",
+                    "docs.github.com",
                     "iyanmahbub.github.io",
                     "raw.githubusercontent.com",
                     "apps.apple.com",
