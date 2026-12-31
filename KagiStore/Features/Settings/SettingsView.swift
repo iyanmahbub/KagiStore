@@ -329,6 +329,7 @@ struct SettingsView: View {
     ) -> some View {
         NavigationLink {
             destination()
+                .kagiEnvironment()
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
         } label: {
