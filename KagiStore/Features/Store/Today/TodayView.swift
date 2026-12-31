@@ -58,7 +58,7 @@ struct TodayView: View {
     var body: some View {
         VStack(spacing: 0) {
             catalogList
-                .frame(maxWidth: sizeClass == .regular ? 900 : .infinity)
+                .frame(maxWidth: sizeClass == .regular ? Theme.Layout.regularContentMaximumWidth : .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.backdrop)
