@@ -74,7 +74,7 @@ public actor AppleIDSessionRevocationManager {
     /// Stable, non-reversible identifier for a local audit event. Callers must
     /// never write the raw Apple ID, DSID, token or session cookie to logs.
     public static func auditIdentifier(for scope: String) -> String {
-        let digest = SHA256.hash(data: Data(scope.utf8))
+        let digest = SHA256.hash(Data(scope.utf8))
         return digest.prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 }
