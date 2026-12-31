@@ -52,6 +52,11 @@ def check_stray_files() -> list[str]:
                 f"{relative.as_posix()} is build output, not site content; remove it "
                 "before deploying")
             continue
+        if path.is_symlink():
+            problems.append(
+                f"{relative.as_posix()} is a symbolic link; published site files must "
+                "remain inside the checked website tree")
+            continue
         if not path.is_file():
             continue
         if path.name in STRAY_NAMES or path.name.endswith(STRAY_SUFFIXES):
@@ -92,12 +97,22 @@ def check_links() -> list[str]:
                 problems.append(f"{page.name}: protocol-relative link ({target}) is not allowed")
                 continue
             resolved, _ = resolve(target)
+            try:
+                resolved.relative_to(SITE_ROOT.resolve())
+            except ValueError:
+                problems.append(
+                    f"{page.name}: {target} resolves outside the published website")
+                continue
             if not resolved.exists():
                 problems.append(f"{page.name}: {target} does not exist in the built site")
+            elif resolved.is_symlink():
+                problems.append(f"{page.name}: {target} resolves through a symbolic link")
             elif resolved.is_dir() or resolved.suffix == "":
                 index = resolved / "index.html"
                 if not index.exists():
                     problems.append(f"{page.name}: {target} has no index.html")
+                elif index.is_symlink():
+                    problems.append(f"{page.name}: {target} index.html is a symbolic link")
     for page in pages():
         text = page.read_text(encoding="utf-8")
         if "<h1" not in text:
