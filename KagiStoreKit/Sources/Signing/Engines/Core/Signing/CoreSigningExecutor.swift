@@ -219,22 +219,22 @@ struct CoreSigningExecutor: Sendable {
                         }
                     }
 
-                    journal.complete(.verifyOutput, detail: "Structural and deep signature verification passed")
-                    journal.updateArtifact(
-                        workspace, role: "Core temporary workspace", state: .removed)
-                    journal.updateArtifact(
-                        request.outputURL, role: "signed output destination", state: .committed)
-                    Self.log.info(
-                        "signing",
-                        "Core signer signed \(appInfo.displayName) with \(signedCount) images; \(journal.summary)")
-                    return SigningResult(
-                        outputURL: request.outputURL,
-                        bundleIdentifier: signedIdentifier,
-                        signedImageCount: signedCount,
-                        profileUUID: request.profile.uuid,
-                        duration: Date().timeIntervalSince(startedAt),
-                        warnings: warnings
-                    )
+                journal.complete(.verifyOutput, detail: "Structural and deep signature verification passed")
+                journal.updateArtifact(
+                    workspace, role: "Core temporary workspace", state: .removed)
+                journal.updateArtifact(
+                    request.outputURL, role: "signed output destination", state: .committed)
+                Self.log.info(
+                    "signing",
+                    "Core signer signed \(appInfo.displayName) with \(signedCount) images; \(journal.summary)")
+                return SigningResult(
+                    outputURL: request.outputURL,
+                    bundleIdentifier: signedIdentifier,
+                    signedImageCount: signedCount,
+                    profileUUID: request.profile.uuid,
+                    duration: Date().timeIntervalSince(startedAt),
+                    warnings: warnings
+                )
             } catch {
                 let operationError = error
                 journal.failCurrent(with: operationError)
