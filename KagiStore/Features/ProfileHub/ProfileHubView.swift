@@ -257,11 +257,11 @@ struct ProfileHubView: View {
                         Text(identity.label)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(certificateSubtitle(identity))
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     StatusPill(
@@ -271,6 +271,10 @@ struct ProfileHubView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(
+                "Active signing certificate: \(identity.label). \(certificateSubtitle(identity)). \(isUsable(identity) ? "Valid" : "Needs review").")
+            .accessibilityHint("Opens Certificates and Profiles.")
             .accessibilityIdentifier("profile.activeCertificate")
         } else {
             Button {
