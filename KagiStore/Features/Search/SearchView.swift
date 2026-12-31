@@ -355,9 +355,21 @@ struct SearchView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("search.progress")
                 } else {
-                    SearchResultsView(results: Array(searchResults.prefix(resultLimit))) { result in
+                    SearchResultsView(
+                        results: Array(searchResults.prefix(resultLimit)),
+                        query: searchText,
+                        hasActiveFilters: hasActiveCatalogFilters
+                    ) { result in
                         recents.record(searchText)
                         open(result)
+                    } onResetFilters: {
+                        installedOnly = false
+                        sourceFilter = nil
+                        categoryFilter = nil
+                        developerFilter = nil
+                        releaseTrackFilter = nil
+                        compatibilityFilter = .all
+                        sortOrder = .relevance
                     }
                 }
                 if !isSearching && searchResults.count > resultLimit {
