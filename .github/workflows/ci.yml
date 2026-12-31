@@ -259,7 +259,21 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "${changed[@]}"
           git commit -m "style(swift): format changed source files" -m "Apply the repository Swift formatting configuration to the affected sources."
-          git push origin "HEAD:$SOURCE_BRANCH"
+          git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+          if ! git rebase "origin/$SOURCE_BRANCH"; then
+            git rebase --abort || true
+            echo "::error::Formatting repair conflicts with newer branch changes; no force-push was attempted."
+            exit 1
+          fi
+          if ! git push origin "HEAD:$SOURCE_BRANCH"; then
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            if ! git rebase "origin/$SOURCE_BRANCH"; then
+              git rebase --abort || true
+              echo "::error::Formatting repair could not rebase onto the latest branch head."
+              exit 1
+            fi
+            git push origin "HEAD:$SOURCE_BRANCH"
+          fi
           echo "formatted=true" >> "$GITHUB_OUTPUT"
           gh workflow run ci.yml --ref "$SOURCE_BRANCH"
           gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
