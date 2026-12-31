@@ -394,5 +394,19 @@ class CompactRailAccessibilityTests(unittest.TestCase):
         self.assertIn('.accessibilityIdentifier("safety.leaveSafeMode")', source)
         self.assertIn(".frame(minHeight: 44)", source)
 
+class SearchActionAccessibilityTests(unittest.TestCase):
+    """Search pagination and recent-history actions meet minimum touch sizing."""
+
+    def test_search_actions_have_44_point_targets_and_spoken_context(self):
+        source = read("Features/Search/SearchView.swift")
+        more = source.split('Button("Show more results")', 1)[1].split('.accessibilityIdentifier("search.more")', 1)[0]
+        self.assertIn(".frame(maxWidth: .infinity, minHeight: 44)", more)
+        self.assertIn('.accessibilityHint("Loads the next 50 matching results.")', more)
+        clear = source.split('Button("Clear") { recents.clear() }', 1)[1].split("}", 1)[0]
+        self.assertIn(".frame(minWidth: 44, minHeight: 44)", clear)
+        self.assertIn('.accessibilityLabel("Clear recent searches")', clear)
+        self.assertIn('.accessibilityHint("Removes all saved recent search terms.")', clear)
+
+
 if __name__ == "__main__":
     unittest.main()
