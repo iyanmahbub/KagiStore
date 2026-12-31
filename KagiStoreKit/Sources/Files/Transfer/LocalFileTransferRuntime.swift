@@ -35,6 +35,8 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
     private let lock = NSLock()
     private var listener: NWListener?
     private var running = false
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private let maximumConcurrentConnections = 8
     private let maximumHeaderBytes = 32 * 1_024
     private let maximumRequestBytes = 128 * 1_024 * 1_024
     private let maximumDownloadBytes = 128 * 1_024 * 1_024
@@ -85,15 +87,38 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
     public func stop() {
         lock.lock()
         let active = listener
+        let activeConnections = Array(connections.values)
         listener = nil
+        connections.removeAll()
         running = false
         lock.unlock()
         active?.cancel()
+        activeConnections.forEach { $0.cancel() }
     }
 
     private func accept(_ connection: NWConnection) {
+        let identifier = ObjectIdentifier(connection)
+        lock.lock()
+        guard running, connections.count < maximumConcurrentConnections else {
+            lock.unlock()
+            connection.cancel()
+            return
+        }
+        connections[identifier] = connection
+        lock.unlock()
+        connection.stateUpdateHandler = { [weak self] state in
+            if case .cancelled = state {
+                self?.release(connection, identifier: identifier)
+            }
+        }
         connection.start(queue: queue)
         receive(connection, buffer: Data())
+    }
+
+    private func release(_ connection: NWConnection, identifier: ObjectIdentifier) {
+        lock.lock()
+        connections.removeValue(forKey: identifier)
+        lock.unlock()
     }
 
     private func receive(_ connection: NWConnection, buffer: Data) {
@@ -278,6 +303,9 @@ public final class LocalFileTransferRuntime: @unchecked Sendable {
                 let children = try FileManager.default.contentsOfDirectory(
                     at: target, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
                     options: [.skipsHiddenFiles])
+                guard children.count <= 512 else {
+                    throw LocalFileTransferServer.Refusal.tooLarge(limit: 512)
+                }
                 for child in children {
                     let childValues = try child.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                     if childValues.isSymbolicLink != true { entries.append((child, childValues)) }
