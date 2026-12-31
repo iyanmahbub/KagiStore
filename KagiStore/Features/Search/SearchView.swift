@@ -75,7 +75,7 @@ struct SearchView: View {
     }
 
     private var compatibilityFilterSelection: Binding<SearchCompatibilityFilter> {
-        Binding(get: { compatibilityFilter }, set: { storedCompatibilityFilter = $0.rawValue })
+        Binding(get: { compatibilityFilter }, set: { compatibilityFilter = $0 })
     }
 
     private var categoryFilter: AppCategory? {
@@ -84,7 +84,7 @@ struct SearchView: View {
     }
 
     private var categoryFilterSelection: Binding<AppCategory?> {
-        Binding(get: { categoryFilter }, set: { storedCategoryFilter = $0?.rawValue ?? "" })
+        Binding(get: { categoryFilter }, set: { categoryFilter = $0 })
     }
 
     private var developerFilter: String? {
@@ -98,11 +98,11 @@ struct SearchView: View {
     }
 
     private var developerFilterSelection: Binding<String?> {
-        Binding(get: { developerFilter }, set: { storedDeveloperFilter = $0 ?? "" })
+        Binding(get: { developerFilter }, set: { developerFilter = $0 })
     }
 
     private var releaseTrackFilterSelection: Binding<String?> {
-        Binding(get: { releaseTrackFilter }, set: { storedReleaseTrackFilter = $0 ?? "" })
+        Binding(get: { releaseTrackFilter }, set: { releaseTrackFilter = $0 })
     }
 
     private var scope: SearchScope {
@@ -367,7 +367,7 @@ struct SearchView: View {
             if isBrowsingCategories {
                 Section {
                     SearchCategoryGrid(tiles: categoryTiles) { category in
-                        storedCategoryFilter = category?.rawValue ?? ""
+                        categoryFilter = category
                         recents.record(category?.displayName ?? "All Apps")
                     }
                     .listRowSeparator(.hidden)
@@ -396,7 +396,7 @@ struct SearchView: View {
                 if searchText.trimmed.isEmpty, let categoryFilter {
                     Section {
                         Button {
-                            storedCategoryFilter = ""
+                            self.categoryFilter = nil
                         } label: {
                             Label("All Categories", systemImage: "chevron.backward")
                                 .font(.subheadline.weight(.medium))
@@ -455,10 +455,10 @@ struct SearchView: View {
                         } onResetFilters: {
                             installedOnly = false
                             sourceFilter = nil
-                            storedCategoryFilter = ""
-                            storedDeveloperFilter = ""
-                            storedReleaseTrackFilter = ""
-                            storedCompatibilityFilter = SearchCompatibilityFilter.all.rawValue
+                            categoryFilter = nil
+                            developerFilter = nil
+                            releaseTrackFilter = nil
+                            compatibilityFilter = .all
                             sortOrder = .relevance
                         }
                     } header: {

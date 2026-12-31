@@ -427,6 +427,42 @@ final class DownloadStore: ObservableObject {
         if insertedRecoveredRow { persistHistory() }
     }
 
+    private static func recoveredInstallOperation(
+        record: JobRecoveryCoordinator.RecoveredJob,
+        id: UUID
+    ) -> InstallOperation? {
+        guard let snapshot = record.operation else { return nil }
+        let parsedState = InstallOperationState(rawValue: snapshot.stage) ?? .failed
+        let state: InstallOperationState
+        let evidence: InstallEvidence
+        if parsedState == .deviceReported,
+            let bundleIdentifier = snapshot.bundleIdentifier,
+            let version = snapshot.deviceReportedVersion,
+            !version.isEmpty
+        {
+            state = .deviceReported
+            evidence = .deviceReported(bundleIdentifier: bundleIdentifier, version: version)
+        } else if parsedState == .deviceReported {
+            // A device-reported stage without its bundle/version evidence is not
+            // sufficient to restore an installed claim.
+            state = .failed
+            evidence = .none
+        } else {
+            state = parsedState
+            evidence = .none
+        }
+        return InstallOperation(
+            id: id,
+            title: record.title,
+            bundleIdentifier: snapshot.bundleIdentifier,
+            deviceUDID: snapshot.deviceUDID,
+            route: snapshot.route,
+            startedAt: snapshot.startedAt,
+            state: state,
+            evidence: evidence,
+            attempts: max(1, snapshot.recoveryAttempts + 1))
+    }
+
     func hasConfirmedDeviceInstallHistory(operationID: UUID) -> Bool {
         guard let item = items.first(where: { $0.id == operationID }),
             let operation = item.installOperation

@@ -918,7 +918,7 @@ struct LibraryView: View {
             HStack(spacing: Theme.Spacing.controlGap) {
                 ForEach(LibraryListFilter.allCases) { filter in
                     Button {
-                        storedFilter = filter.rawValue
+                        selectedFilter = filter
                     } label: {
                         Label {
                             Text(LocalizedStringKey(filter.title))

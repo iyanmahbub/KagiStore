@@ -52,7 +52,7 @@ struct TodayView: View {
             let selectedCategory,
             !sourceStore.catalog.availableCategories.contains(selectedCategory)
         else { return }
-        storedCategory = ""
+        self.selectedCategory = nil
     }
 
     var body: some View {
@@ -307,7 +307,7 @@ struct TodayView: View {
                     isSelected: selectedCategory == nil,
                     identifier: "today.category.all"
                 ) {
-                    storedCategory = ""
+                    selectedCategory = nil
                 }
                 ForEach(sourceStore.catalog.availableCategories, id: \.self) { category in
                     CategoryChip(
@@ -315,7 +315,7 @@ struct TodayView: View {
                         isSelected: selectedCategory == category,
                         identifier: "today.category.\(category.rawValue)"
                     ) {
-                        storedCategory = selectedCategory == category ? "" : category.rawValue
+                        selectedCategory = selectedCategory == category ? nil : category
                     }
                 }
             }
@@ -376,7 +376,7 @@ struct TodayView: View {
             AdaptiveGridLayout {
                 ForEach(sourceStore.catalog.availableCategories.prefix(4), id: \.self) { category in
                     StoreCategoryTile(category: category, count: sourceStore.catalog.entries(category: category).count) {
-                        storedCategory = category.rawValue
+                        selectedCategory = category
                     }
                 }
             }
