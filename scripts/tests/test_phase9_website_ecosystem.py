@@ -84,16 +84,27 @@ class InstallAndReleaseContractTests(unittest.TestCase):
                 self.assertIn(f'id="method-{method["id"]}"', install)
                 self.assertIn(method["status"], install)
 
-    def test_unverified_release_never_becomes_a_downloadable_feed_version(self) -> None:
+    def test_only_verified_release_metadata_reaches_download_feeds(self) -> None:
         releases = json.loads((SITE / "data" / "releases.json").read_text(encoding="utf-8"))
         source = json.loads((SITE / "source.json").read_text(encoding="utf-8"))
         alternate = json.loads((SITE / "app-repo.json").read_text(encoding="utf-8"))
         for release in releases["releases"]:
-            if release["status"] != "verified":
-                self.assertFalse(any(item.get("verified") is True for item in release["artifacts"]))
-        self.assertEqual(source["apps"][0]["versions"], [])
-        self.assertEqual(alternate["apps"][0]["versions"], [])
-        self.assertIn("<array/>", builder.render_ota_manifest())
+            for artifact in release["artifacts"]:
+                if artifact.get("verified") is True:
+                    self.assertEqual(release["status"], "verified")
+                    self.assertTrue(str(artifact.get("url", "")).startswith("https://"))
+                    self.assertTrue(builder._is_digest(str(artifact.get("sha256", "")).lower()))
+
+        expected = builder.render_alt_store_source()
+        self.assertEqual(source, json.loads(expected))
+        self.assertEqual(alternate, json.loads(expected))
+        selected = builder.published_artifact(builder.latest_release())
+        manifest = builder.render_ota_manifest()
+        if selected:
+            self.assertTrue(selected["verified"])
+            self.assertNotIn("intentionally has no install item", manifest)
+        else:
+            self.assertIn("<array/>", manifest)
 
     def test_all_website_validation_layers_accept_the_committed_tree(self) -> None:
         checks = (
