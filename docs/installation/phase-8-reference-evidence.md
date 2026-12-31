@@ -17,6 +17,12 @@ The Phase 8 audit found substantial device and developer tooling already present
 - **JIT script runner hardening:** script source is capped at 64 KiB; app metadata is bounded; log output is limited to 200 lines of 2,048 characters; launch requests are single-use and validate argument count/length and environment keys/values. The runner only returns launch metadata and diagnostic logs—it does not execute remote processes or attach a debugger. Runtime execution-time interruption is not available through the current high-level JavaScriptCore wrapper, so scripts remain a trusted local diagnostic feature rather than an untrusted-code sandbox.
 - **JIT retry state correction:** retryable attach failures (unsupported mode, attach timeout, debugger refusal) can now return to preparation for another mode; non-retryable failures such as an expired keep-alive remain terminal. Regression tests cover both paths.
 
+## Developer-tool discoverability correction
+
+- Added the existing on-device Self-Test runner to the Tools hub so subsystem checks can be launched from the developer-tools surface as well as Settings.
+- Corrected the JIT tile subtitle: it now says “Review JIT readiness and diagnostics” rather than implying that the unavailable debugger transport can enable JIT.
+- Added a source-contract regression check for both navigation wiring and truthful JIT wording.
+
 ## New implementation — privacy-safe developer support report
 
 Added `KagiStoreKit/Sources/Devices/Diagnostics/DeveloperSupportReport.swift` and integrated it into `DeviceDiagnosticsView`.
