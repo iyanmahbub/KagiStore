@@ -35,7 +35,9 @@ class CoreSigningPlanTests(unittest.TestCase):
             "request.identity.isValid()",
             "request.identity.certificateKeyMatchVerified",
             "request.profile.isValid()",
-            "request.profile.covers(bundleIdentifier:",
+            "request.profile.covers(bundleIdentifier: mainBundleIdentifier",
+            "SigningEligibility.targets(appInfo: inspected, edits: request.edits)",
+            "inputBundleIdentifier: inspected.bundleIdentifier",
             "request.profile.matches(teamIdentifier:",
             "request.profileAssignments.keys.sorted()",
             "selected.covers(bundleIdentifier:",
@@ -73,7 +75,7 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertIn("The input package contents changed after Core completed its preflight plan.", source)
         self.assertIn("The input package changed while Core was staging its archive.", source)
         self.assertIn("digestAfterExtraction == plan.inputSHA256", source)
-        self.assertIn("appInfo.bundleIdentifier == plan.bundleIdentifier", source)
+        self.assertIn("appInfo.bundleIdentifier == plan.inputBundleIdentifier", source)
         self.assertIn("plannedProfileAssignments", source)
         self.assertIn("KagiStore-core-", source)
 
