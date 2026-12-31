@@ -81,6 +81,12 @@ struct JITView: View {
             Text("Scripts run in a local JavaScript context and can only return bounded launch arguments, environment values and diagnostic logs. They do not attach a debugger or enable JIT; no remote process operation is performed.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            Label(
+                "Run only trusted scripts. The current JavaScriptCore wrapper cannot forcibly interrupt a script that runs indefinitely.",
+                systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(Theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
 
             Picker("Script", selection: $selectedScript) {
                 Text("Select…").tag("")
