@@ -16,7 +16,7 @@ class RemotePairingPlatformPacketAdaptersTests(unittest.TestCase):
     def test_quic_adapter_has_bounded_lifecycle(self):
         source = QUIC.read_text()
         for marker in ("maximumDatagramSize", "alreadyStarted", "notReady",
-                       "connection.cancel()", "func connect() async throws"):
+                       "connection.cancel()", "func connect(timeout: TimeInterval = 12) async throws"):
             self.assertIn(marker, source)
 
     def test_packet_tunnel_flow_is_ipv6_only(self):
