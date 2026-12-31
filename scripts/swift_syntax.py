@@ -55,6 +55,7 @@ MODULE_ROOTS: dict[str, tuple[str, ...]] = {
         "Extensions/AppIntents",
         "Extensions/Share",
         "Extensions/Widgets",
+        "Extensions/PacketTunnel",
     ),
     "KagiStoreKitTests": ("KagiStoreKit/Tests",),
     "KagiStoreTests": ("KagiStoreTests",),
