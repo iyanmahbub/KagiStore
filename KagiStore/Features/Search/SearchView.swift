@@ -27,7 +27,7 @@ struct SearchView: View {
     @SceneStorage("search.developer") private var storedDeveloperFilter = ""
     @SceneStorage("search.releaseTrack") private var storedReleaseTrackFilter = ""
     @State private var sourceFilter: URL?
-    @State private var compatibilityFilter: SearchCompatibilityFilter = .all
+    @SceneStorage("search.compatibility") private var storedCompatibilityFilter = SearchCompatibilityFilter.all.rawValue
     @State private var resultLimit = 50
     @State private var searchResults: [SearchResult] = []
     @State private var matchingSuggestions: [String] = []
@@ -67,6 +67,15 @@ struct SearchView: View {
             }
         case .cancelled: return "Cancelled"
         }
+    }
+
+    private var compatibilityFilter: SearchCompatibilityFilter {
+        get { SearchCompatibilityFilter(rawValue: storedCompatibilityFilter) ?? .all }
+        set { storedCompatibilityFilter = newValue.rawValue }
+    }
+
+    private var compatibilityFilterSelection: Binding<SearchCompatibilityFilter> {
+        Binding(get: { compatibilityFilter }, set: { compatibilityFilter = $0 })
     }
 
     private var categoryFilter: AppCategory? {
@@ -141,14 +150,30 @@ struct SearchView: View {
             || sourceFilter != nil || installedOnly || compatibilityFilter != .all
     }
 
-    /// Keep the category grid only when neither a query nor a catalog facet is active.
+    /// Category browsing belongs only to catalog scopes. Library, source,
+    /// certificate, and activity scopes show their own search guidance instead.
     private var isBrowsingCategories: Bool {
-        searchText.trimmed.isEmpty && !hasActiveCatalogFilters
+        searchText.trimmed.isEmpty && scope.supportsCatalogFilters && !hasActiveCatalogFilters
+    }
+
+    private var emptyScopePrompt: String {
+        switch scope {
+        case .all: "Search apps, games, your Library, sources, certificates, and activity."
+        case .apps: "Search apps by name, bundle identifier, developer, or category."
+        case .games: "Search games by name, bundle identifier, or developer."
+        case .library: "Search your Library by app name or bundle identifier."
+        case .sources: "Search repositories by name or feed URL."
+        case .certificates: "Search signing identities by certificate name."
+        case .activity: "Search download and signing activity."
+        }
     }
 
     /// One tile per category the sources actually publish, then `All Apps`.
     private var categoryTiles: [SearchCategoryGrid.Tile] {
         let catalog = sourceStore.catalog
+        if scope == .games {
+            return [SearchCategoryGrid.Tile(category: .games, count: catalog.entries(category: .games).count)]
+        }
         let published = catalog.availableCategories.map { category in
             SearchCategoryGrid.Tile(
                 category: category,
@@ -328,7 +353,7 @@ struct SearchView: View {
                 categoryFilter: categoryFilterSelection,
                 developerFilter: developerFilterSelection,
                 releaseTrackFilter: releaseTrackFilterSelection,
-                compatibilityFilter: $compatibilityFilter,
+                compatibilityFilter: compatibilityFilterSelection,
                 sources: sourceStore.catalog.sources,
                 categories: sourceStore.catalog.availableCategories,
                 developers: sourceStore.catalog.availableDevelopers,
@@ -346,6 +371,21 @@ struct SearchView: View {
                     .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
                 } header: {
                     Text("Browse Categories")
+                }
+                recentsSection
+            } else if searchText.trimmed.isEmpty && !hasActiveCatalogFilters {
+                Section {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.small) {
+                        Text("Search \(scope.label)")
+                            .font(.headline)
+                            .foregroundStyle(Theme.primary)
+                        Text(emptyScopePrompt)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 76, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("search.scope.prompt")
                 }
                 recentsSection
             } else {
