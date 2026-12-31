@@ -40,6 +40,11 @@ Date: 2026-12-31
 - Added separate accessibility identifiers for the all-sources and favorites empty states, with copy that directs the user to the relevant next action.
 - Added a source-level regression guard for both empty-state branches.
 
+### Sources row-action accessibility
+- Increased each source row's favorite and overflow-menu hit region to 44×44 points.
+- The favorite control now announces the source name and whether the action will add or remove it from favorites, with a hint explaining the filter behavior.
+- Added source-level regression checks for both hit targets and contextual accessibility labels.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
