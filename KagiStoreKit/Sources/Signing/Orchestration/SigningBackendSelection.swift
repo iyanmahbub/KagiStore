@@ -33,7 +33,7 @@ public enum SigningBackendSelection: String, Codable, CaseIterable, Sendable {
         case .auto:
             return "Chooses Core, Native or Standard for each package, and says why."
         case .core:
-            return "Hook pipeline, per-target profiles, entitlement sanitising."
+            return "Advanced preflight planner, per-target profile reconciliation, staged execution and deep verification."
         case .standard:
             return "Parser-and-CMS path; signs without the platform's signer."
         case .native:
