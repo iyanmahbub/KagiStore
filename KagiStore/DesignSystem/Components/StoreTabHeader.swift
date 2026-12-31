@@ -102,7 +102,7 @@ struct StoreAvatarButton: View {
             // A monogram disc, which is what the App Store's account circle is:
             // a filled avatar, not an outlined glyph.
             StoreAvatarGlyph(tint: Theme.accent)
-                 .frame(width: 34, height: 34)
+                .frame(width: 34, height: 34)
                 .frame(width: Theme.Control.minimumHitTarget, height: Theme.Control.minimumHitTarget)
                 .contentShape(Circle())
         }
@@ -125,7 +125,7 @@ struct StoreHeaderButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                 .font(.system(size: Theme.Control.iconPointSize, weight: .medium))
+                .font(.system(size: Theme.Control.iconPointSize, weight: .medium))
                 .foregroundStyle(isEnabled ? Theme.accent : Color.secondary)
                 .frame(width: Theme.Control.minimumHitTarget, height: Theme.Control.minimumHitTarget)
                 .contentShape(Circle())
@@ -148,12 +148,12 @@ struct StoreHeaderScroll: ViewModifier {
     @Binding var split: CGFloat
 
     /// The scroll distance over which the title condenses.
-    private static var condenseDistance: CGFloat { 28 }
+    private static var condenseDistance: CGFloat { Theme.Motion.headerCondenseDistance }
     /// Where the bottom bar splits, and how far back it must come before it
     /// un-splits. The distance between the two is the dead band that stops a
     /// resting thumb from flipping the bar twice a second.
-    private static var splitThreshold: CGFloat { 56 }
-    private static var splitDeadBand: CGFloat { 16 }
+    private static var splitThreshold: CGFloat { Theme.Motion.tabRailSplitThreshold }
+    private static var splitDeadBand: CGFloat { Theme.Motion.tabRailSplitDeadBand }
     /// The one spring both shapes animate with.
     static var splitAnimation: Animation { .spring(response: 0.36, dampingFraction: 0.84) }
 
