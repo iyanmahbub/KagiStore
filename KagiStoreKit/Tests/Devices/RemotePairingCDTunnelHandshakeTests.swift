@@ -1,3 +1,9 @@
+//
+//  RemotePairingCDTunnelHandshakeTests.swift
+//  KagiStoreKitTests
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 import XCTest
 @testable import KagiStoreKit
