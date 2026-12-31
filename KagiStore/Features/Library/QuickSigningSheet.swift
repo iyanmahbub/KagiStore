@@ -82,7 +82,8 @@ struct QuickSigningSheet: View {
     /// The main profile is never reused as a nested bundle profile.
     private var automaticProfileAssignments: [String: String]? {
         guard let identity = selectedIdentity,
-            selectedIdentityAssessment?.isUsable == true
+            selectedIdentityAssessment?.isUsable == true,
+            Set(targetIdentifiers).count == targetIdentifiers.count
         else { return nil }
 
         let orderedTargets = [mainBundleIdentifier]
@@ -380,7 +381,6 @@ struct QuickSigningSheet: View {
             return
         }
 
-        settingsStore.setSigningMode(engineSelection)
         let request = SigningStudioRequestBuilder.makeRequest(
             context: context,
             identityReference: identity.stableReference,
@@ -410,6 +410,7 @@ struct QuickSigningSheet: View {
                 statusMessage = "The package changed before queueing. Signing was blocked; reinspect the package."
                 return
             }
+            settingsStore.setSigningMode(engineSelection)
             await downloadStore.startInstall(
                 request,
                 title: context.report.displayName,
