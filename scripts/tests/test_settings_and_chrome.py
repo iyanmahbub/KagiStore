@@ -270,5 +270,19 @@ class ProfileIdentityAccessibilityTests(unittest.TestCase):
         self.assertNotIn(".minimumScaleFactor(0.7)", identity)
 
 
+class ActiveCertificateAccessibilityTests(unittest.TestCase):
+    """The active certificate summary stays readable and has a useful spoken summary."""
+
+    def test_certificate_identity_and_expiry_summary_can_wrap(self):
+        source = read("KagiStore/Features/ProfileHub/ProfileHubView.swift")
+        block = source.split("private var activeCertificateRow", 1)[1]
+        block = block.split("private func isUsable", 1)[0]
+        self.assertIn(".fixedSize(horizontal: false, vertical: true)", block)
+        self.assertNotIn(".lineLimit(1)", block)
+        self.assertIn(".accessibilityElement(children: .combine)", block)
+        self.assertIn('"Active signing certificate: \\(identity.label).', block)
+        self.assertIn('.accessibilityHint("Opens Certificates and Profiles.")', block)
+
+
 if __name__ == "__main__":
     unittest.main()
