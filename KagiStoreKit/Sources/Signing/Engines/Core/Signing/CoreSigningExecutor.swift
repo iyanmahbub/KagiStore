@@ -81,6 +81,12 @@ struct CoreSigningExecutor: Sendable {
             }
             request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
             try archive.extract(prefix: "Payload/", to: workspace)
+            let digestAfterExtraction = try InstallPipeline.artifactSHA256(
+                at: request.inputURL).lowercased()
+            guard digestAfterExtraction == plan.inputSHA256 else {
+                throw StoreError.signingFailed(
+                    "The input package changed while Core was staging its archive.")
+            }
             request.report(.preparing, 0.2)
             let appDirectory = workspace.appendingPathComponent(
                 String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
