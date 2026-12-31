@@ -88,7 +88,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         guard ready else { throw ConnectionError.notConnected }
 
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 connection.send(content: data, completion: .contentProcessed { error in
                     if let error {
                         continuation.resume(throwing: error)
@@ -136,7 +136,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
         while result.count < count {
             let remaining = count - result.count
             let chunk: Data = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                     connection.receive(
                         minimumIncompleteLength: 1,
                         maximumLength: remaining
@@ -178,7 +178,7 @@ public final class NetworkAFCStreamConnection: AFCStreamConnection, @unchecked S
 
     private func waitUntilReady() async throws {
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 connection.stateUpdateHandler = { [weak self] state in
                     guard let self else {
                         continuation.resume(throwing: ConnectionError.closed)
