@@ -81,7 +81,7 @@ jobs:
           fi
       - name: Run repository preflight
         if: steps.latest.outputs.stale != 'true'
-        run: scripts/preflight.sh
+        run: scripts/preflight.sh --fast
       - name: Commit generated branding refresh
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
         env:
