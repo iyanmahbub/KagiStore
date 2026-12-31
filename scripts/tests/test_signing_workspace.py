@@ -71,6 +71,8 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertIn("plan.inputByteCount", source)
         self.assertIn("plan.inputSHA256", source)
         self.assertIn("The input package contents changed after Core completed its preflight plan.", source)
+        self.assertIn("The input package changed while Core was staging its archive.", source)
+        self.assertIn("digestAfterExtraction == plan.inputSHA256", source)
         self.assertIn("appInfo.bundleIdentifier == plan.bundleIdentifier", source)
         self.assertIn("plannedProfileAssignments", source)
         self.assertIn("KagiStore-core-", source)
