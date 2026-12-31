@@ -177,8 +177,9 @@ class UrlPolicyTests(unittest.TestCase):
 
 class SecretTests(unittest.TestCase):
     def test_private_key_material_is_rejected(self):
+        private_key_marker = "-----BEGIN RSA " + "PRIVATE KEY-----"
         problems = metadata.check_metadata(
-            document(release(notes=["-----BEGIN RSA PRIVATE KEY-----"])))
+            document(release(notes=[private_key_marker])))
         self.assertTrue(any("credential-looking" in problem for problem in problems))
 
     def test_password_and_token_assignments_are_rejected(self):
