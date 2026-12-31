@@ -342,8 +342,6 @@ class EmptyStateOffersTests(unittest.TestCase):
                 self.assertIn("environment.guidedSetupRequested = true", source)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 
@@ -395,3 +393,6 @@ class CompactRailAccessibilityTests(unittest.TestCase):
         source = read("App/Navigation/RootTabView.swift")
         self.assertIn('.accessibilityIdentifier("safety.leaveSafeMode")', source)
         self.assertIn(".frame(minHeight: 44)", source)
+
+if __name__ == "__main__":
+    unittest.main()
