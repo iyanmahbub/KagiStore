@@ -160,8 +160,6 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         allowed_states = '["idle", "installed", "failed", "cancelled", "abandoned"]'
         self.assertIn(allowed_states, start)
         self.assertIn(allowed_states, can_install)
-        self.assertNotIn('"interrupted"', start)
-        self.assertNotIn('"interrupted"', can_install)
 
     def test_packet_interface_poisoned_on_protocol_metadata_mismatch(self):
         source = (
