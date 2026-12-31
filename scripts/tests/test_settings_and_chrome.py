@@ -250,9 +250,24 @@ class ChromeTests(unittest.TestCase):
         self.assertIn(".contentShape(Capsule())", rail)
         self.assertIn("Spacer(minLength: 12)", rail)
         self.assertIn("HStack(spacing: 12)", rail)
-        self.assertIn("quickActionButton(size: 40)", rail)
+        self.assertIn("quickActionButton(size: 44)", rail)
+        search = rail.split('Button {', 1)[1].split('quickActionButton(size: 44)', 1)[0]
+        self.assertIn(".frame(width: 44, height: 44)", search)
         self.assertIn("root.split.currentTab", rail)
         self.assertIn("root.split.search", rail)
+
+
+class ProfileIdentityAccessibilityTests(unittest.TestCase):
+    """Account identifiers remain readable and selectable at large text sizes."""
+
+    def test_account_identity_can_wrap_without_font_shrinking(self):
+        source = read("KagiStore/Features/ProfileHub/ProfileHubView.swift")
+        identity = source.split('accessibilityIdentifier("profile.account.identity")', 1)[0]
+        identity = identity.rsplit('Text(account?.appleIDEmail ?? "Not signed in")', 1)[1]
+        self.assertIn(".fixedSize(horizontal: false, vertical: true)", identity)
+        self.assertIn(".textSelection(.enabled)", identity)
+        self.assertNotIn(".lineLimit(1)", identity)
+        self.assertNotIn(".minimumScaleFactor(0.7)", identity)
 
 
 if __name__ == "__main__":
