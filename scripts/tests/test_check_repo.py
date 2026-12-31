@@ -190,6 +190,7 @@ class TokenTests(FixtureTree):
             self.write("docs/installation/phase-4-reference-evidence.md", token)
             self.write("docs/research/apple-account-anisette-lifecycle.md", token)
             self.write("docs/signing/phase-3-reference-evidence.md", token)
+            self.write("docs/engineering/implementation/reference-parity.md", token)
             self.assertEqual(check_repo.check_tokens(), [])
             self.write("KagiStore/source.swift", f"let value = {token}")
             self.assertEqual(len(check_repo.check_tokens()), 1)
