@@ -146,7 +146,7 @@ struct QuickSigningSheet: View {
     }
 
     private var resolvedChannel: InstallRequest.Channel {
-        channel ?? targetPlan.availableChannels.first?.channel ?? .export
+        channel ?? targetPlan.availableChannels.first ?? .export
     }
 
     private var selectedChannelIsAvailable: Bool {

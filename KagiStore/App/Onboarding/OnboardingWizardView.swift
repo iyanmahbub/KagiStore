@@ -185,9 +185,13 @@ struct OnboardingWizardView: View {
         }
     }
 
-    private func handlePairingImport(_ result: Result<URL, Error>) {
+    private func handlePairingImport(_ result: Result<[URL], Error>) {
         switch result {
-        case .success(let url):
+        case .success(let urls):
+            guard let url = urls.first else {
+                pairingImportMessage = "No pairing file was selected."
+                return
+            }
             pairingStore.importFrom(url)
             if pairingStore.pendingReplacement != nil {
                 pairingImportMessage = "A different pairing credential for this device is already stored. Confirm whether to replace it."

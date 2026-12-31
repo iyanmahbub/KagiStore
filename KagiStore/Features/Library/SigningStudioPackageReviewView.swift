@@ -46,7 +46,7 @@ struct SigningStudioPackageReviewView: View {
     /// is corrected, and the unavailable rows stay listed with their reason, so
     /// nothing is hidden or switched without explanation.
     private var resolvedChannel: InstallRequest.Channel {
-        channel ?? targetPlan.availableChannels.first?.channel ?? .export
+        channel ?? targetPlan.availableChannels.first ?? .export
     }
 
     private func correctUnavailableChannel() {

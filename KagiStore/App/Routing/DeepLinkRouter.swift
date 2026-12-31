@@ -234,6 +234,8 @@ enum DeepLinkRouter {
             return .store
         case .importStaged:
             return .library
+        case .pairingRecord:
+            return .pairing
         case nil:
             return nil
         }

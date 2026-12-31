@@ -88,7 +88,7 @@ struct LiveContainerHandoffSection: View {
                 throw LiveContainerHandoffFailure.notAnIPA
             }
 
-            let installedSchemes = LiveContainerBridge.Variant.allCases.compactMap { variant in
+            let installedSchemes: [String] = LiveContainerBridge.Variant.allCases.compactMap { variant -> String? in
                 guard let url = URL(string: "\(variant.scheme)://install"),
                     UIApplication.shared.canOpenURL(url)
                 else { return nil }

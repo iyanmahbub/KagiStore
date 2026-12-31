@@ -218,7 +218,7 @@ final class PerAppTweakVault {
 
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                 values.isRegularFile == true, values.isSymbolicLink != true,
-                values.fileSize == entry.byteCount,
+                values.fileSize == Int(exactly: entry.byteCount),
                 let data = try? Data(contentsOf: url, options: .mappedIfSafe),
                 Self.sha256(data) == entry.sha256
             else { return nil }
@@ -269,7 +269,7 @@ final class PerAppTweakVault {
         if enumerationError != nil { throw VaultError.unsafePayload }
         guard !files.isEmpty else { throw VaultError.unsafePayload }
         files.sort { $0.relativePath < $1.relativePath }
-        var hasher = SHA256()
+        var hasher = CryptoKit.SHA256()
         var infoDictionary: [String: Any]?
         for file in files where file.relativePath == "Info.plist" {
             infoDictionary = try? PropertyListSerialization.propertyList(from: file.data, options: [], format: nil) as? [String: Any]
