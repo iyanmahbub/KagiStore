@@ -171,7 +171,7 @@ public enum DeviceServiceError: Error, Equatable, Sendable {
             return "No usable pairing credential is held for this device."
         case .credentialUnusable(let issues):
             return "The pairing record cannot be used: "
-                + issues.map(\\.description).joined(separator: "; ") + "."
+                + issues.map(\.description).joined(separator: "; ") + "."
         case .capabilityNotNegotiated(let capabilities):
             return "The session did not negotiate capability 0x"
                 + String(capabilities.rawValue, radix: 16) + "."
@@ -227,7 +227,7 @@ public struct DeviceSessionAuthorization: Sendable, Equatable {
         guard device.credentialState == .credentialHeld else {
             throw DeviceServiceError.credentialMissing
         }
-        let fatal = keySetAudit.issues.filter(\\.isFatal)
+        let fatal = keySetAudit.issues.filter(\.isFatal)
         guard fatal.isEmpty else {
             throw DeviceServiceError.credentialUnusable(fatal)
         }
