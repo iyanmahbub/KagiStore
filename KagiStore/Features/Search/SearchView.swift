@@ -362,8 +362,10 @@ struct SearchView: View {
                 }
                 if !isSearching && searchResults.count > resultLimit {
                     Button("Show more results") { resultLimit += 50 }
-                        .frame(maxWidth: .infinity)
                         .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityHint("Loads the next 50 matching results.")
                         .accessibilityIdentifier("search.more")
                 }
             }
@@ -408,6 +410,10 @@ struct SearchView: View {
                 if !recents.terms.isEmpty {
                     Button("Clear") { recents.clear() }
                         .font(.subheadline)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("Clear recent searches")
+                        .accessibilityHint("Removes all saved recent search terms.")
                 }
             }
             if recents.terms.isEmpty {
