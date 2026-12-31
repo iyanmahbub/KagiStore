@@ -63,6 +63,20 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("path: build/DerivedData", UNSIGNED)
         self.assertNotIn("xcodebuild clean build", UNSIGNED)
 
+    def test_swift_format_repairs_only_deterministic_formatting(self) -> None:
+        block = CI.split("  swift-format:", 1)[1].split("\n  kit-tests:", 1)[0]
+        self.assertIn("swift-format format --in-place", block)
+        self.assertIn("scripts/format-check.sh", block)
+        self.assertIn("style(swift): format changed source files", block)
+        self.assertIn("gh workflow run ci.yml", block)
+        self.assertIn("gh workflow run unsigned-ipa.yml", block)
+        self.assertIn("actions/cache@", block)
+
+    def test_macos_jobs_wait_for_formatter_repair_to_finish(self) -> None:
+        for job in ("kit-tests", "app-build"):
+            block = CI.split(f"  {job}:", 1)[1].split("\n  ", 1)[0]
+            self.assertIn("needs.swift-format.outputs.formatted != 'true'", block)
+
     def test_test_only_package_changes_do_not_trigger_unsigned_ipa_builds(self) -> None:
         paths = UNSIGNED.split("paths:", 1)[1].split("workflow_dispatch:", 1)[0]
         self.assertIn('KagiStoreKit/Sources/**', paths)
