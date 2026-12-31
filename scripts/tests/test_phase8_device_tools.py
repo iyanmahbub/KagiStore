@@ -78,6 +78,9 @@ class Phase8DeviceToolsTests(unittest.TestCase):
         self.assertIn('case .selfTest: AnyView(SelfTestRunnerView())', source)
         self.assertIn('subtitle: "Review JIT readiness and diagnostics"', source)
         self.assertNotIn('subtitle: "Enable JIT for a paired app"', source)
+        jit = self.read("KagiStore/Features/Tools/JITView.swift")
+        self.assertIn("Run only trusted scripts.", jit)
+        self.assertIn("cannot forcibly interrupt a script", jit)
 
 
 if __name__ == "__main__":
