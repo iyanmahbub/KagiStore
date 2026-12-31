@@ -181,5 +181,20 @@ class SourceManagementEmptyStateTests(unittest.TestCase):
         self.assertIn('favoritesOnly ? "sources.empty.favorites" : "sources.empty.all"', source)
 
 
+class SourceRowAccessibilityTests(unittest.TestCase):
+    """Source-row actions expose usable touch targets and contextual names."""
+
+    def test_favorite_and_actions_controls_have_44_point_targets(self):
+        source = read(REPO_ROOT / "KagiStore" / "Features" / "Store" / "Sources" / "SourcesView.swift")
+        row = source.split("private struct SourceRow", 1)[1]
+        favorite = row.split(".buttonStyle(.plain)", 1)[0]
+        self.assertIn(".frame(width: 44, height: 44)", favorite)
+        self.assertIn("Add \\(record.displayName) to favorites", favorite)
+        self.assertIn("Remove \\(record.displayName) from favorites", favorite)
+        menu = row.split('Image(systemName: "ellipsis.circle")', 1)[1].split(".accessibilityLabel", 1)[0]
+        self.assertIn(".frame(width: 44, height: 44)", menu)
+        self.assertIn('Actions for \\(record.displayName)', row)
+
+
 if __name__ == "__main__":
     unittest.main()
