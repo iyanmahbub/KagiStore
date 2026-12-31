@@ -159,10 +159,10 @@ public final class RemotePairingPairVerifySession {
         do {
             let shared = try ephemeralKey.sharedSecretFromKeyAgreement(with: peerEphemeral)
             secret = shared.withUnsafeBytes { Data($0) }
-            key = HKDF<SHA512>.deriveKey(
-                inputKeyMaterial: shared,
+            key = shared.hkdfDerivedSymmetricKey(
+                using: SHA512.self,
                 salt: Self.verifySalt,
-                info: Self.verifyInfo,
+                sharedInfo: Self.verifyInfo,
                 outputByteCount: 32)
         } catch {
             throw RemotePairingPairVerifyError.cryptographicFailure
