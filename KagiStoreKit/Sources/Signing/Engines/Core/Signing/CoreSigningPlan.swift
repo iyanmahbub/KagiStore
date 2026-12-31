@@ -72,8 +72,11 @@ public struct CoreSigningPlan: Sendable, Equatable {
         }
 
         try Task.checkCancellation()
-        guard request.identity.isValid() else {
-            throw StoreError.signingFailed("The selected signing identity is expired, not yet valid, or incomplete.")
+        guard request.identity.isValid(),
+            request.identity.certificateKeyMatchVerified
+        else {
+            throw StoreError.signingFailed(
+                "The selected signing identity is expired, incomplete, or its private key is not verified against the certificate.")
         }
         guard request.profile.isValid() else {
             throw StoreError.profileExpired
