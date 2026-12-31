@@ -71,11 +71,13 @@ import Foundation
                     }
                     var mappedBytes: UnsafePointer<UInt8>?
                     var mappedLength = 0
-                    guard let mappedKey = dispatch_data_create_map(
-                        peerKey,
-                        &mappedBytes,
-                        &mappedLength
-                    ), let mappedBytes else {
+                    guard
+                        let mappedKey = dispatch_data_create_map(
+                            peerKey,
+                            &mappedBytes,
+                            &mappedLength
+                        ), let mappedBytes
+                    else {
                         complete(false)
                         return
                     }
