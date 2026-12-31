@@ -85,11 +85,6 @@ struct CertificatesView: View {
 
     var body: some View {
         NavigationStack {
-            certificatesPortalDialogsView
-        }
-    }
-
-    private var certificatesBaseView: some View {
             ZStack {
                 screenBackground()
                 content
@@ -109,10 +104,6 @@ struct CertificatesView: View {
                         onAppleID: { showSignIn = true })
                 }
             }
-    }
-
-    private var certificatesImportView: some View {
-        certificatesBaseView
             .sheet(isPresented: $showImportSheet) {
                 ImportCertificateSheet(startsWithZIPImport: importSheetStartsWithZIP)
                     .kagiEnvironment()
@@ -190,10 +181,6 @@ struct CertificatesView: View {
                         "Could not import the Apple-issued certificate: " + error.localizedDescription
                 }
             }
-    }
-
-    private var certificatesCredentialView: some View {
-        certificatesImportView
             .sheet(
                 isPresented: Binding(
                     get: { pendingExportP12 != nil },
@@ -236,10 +223,6 @@ struct CertificatesView: View {
                     pendingP12 = nil
                 }
             }
-    }
-
-    private var certificatesAccountView: some View {
-        certificatesCredentialView
             .sheet(isPresented: $showSignIn) {
                 AppleIDSignInSheet(prefillEmail: signingStore.expiredAppleAccountEmail)
                     .kagiEnvironment()
@@ -253,10 +236,6 @@ struct CertificatesView: View {
                 pendingP12 = staged
                 environment.pendingP12URL = nil
             }
-    }
-
-    private var certificatesAlertView: some View {
-        certificatesAccountView
             .alert(
                 "Import",
                 isPresented: Binding(
@@ -317,10 +296,6 @@ struct CertificatesView: View {
             } message: {
                 Text("Signing jobs that selected this profile will be revalidated and blocked until a compatible profile is selected.")
             }
-    }
-
-    private var certificatesPortalDialogsView: some View {
-        certificatesAlertView
             .confirmationDialog(
                 "Delete this App ID from Apple?",
                 isPresented: Binding(
@@ -484,6 +459,7 @@ struct CertificatesView: View {
             } message: {
                 Text("Apple will revoke this certificate. Apps signed with it may no longer be refreshable. This action cannot be undone.")
             }
+        }
     }
 
     @ViewBuilder

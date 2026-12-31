@@ -251,8 +251,8 @@ jobs:
             git push origin "HEAD:$SOURCE_BRANCH"
           fi
           echo "formatted=true" >> "$GITHUB_OUTPUT"
-          gh workflow run ci.yml --ref "$SOURCE_BRANCH"
           gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
+          gh workflow run ci.yml --ref "$SOURCE_BRANCH"
 
   kit-tests:
     name: KagiStoreKit tests
