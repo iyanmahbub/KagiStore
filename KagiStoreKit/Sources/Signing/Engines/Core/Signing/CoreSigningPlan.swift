@@ -89,7 +89,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
 
         // Resolve every explicit per-bundle assignment before execution. Core
         // does not infer a nested target's authorization from the main profile.
-        var availableProfiles = [request.profile] + request.extensionProfiles
+        let availableProfiles = [request.profile] + request.extensionProfiles
         var plannedAssignments: [ProfileAssignment] = []
         if request.profileAssignments.isEmpty {
             plannedAssignments.append(
@@ -106,7 +106,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
                     throw StoreError.profileUnavailable(
                         "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
                 }
-                let selected = availableProfiles.remove(at: index)
+                let selected = availableProfiles[index]
                 guard selected.isValid(),
                     selected.covers(bundleIdentifier: bundleIdentifier),
                     selected.matches(teamIdentifier: teamIdentifier)
