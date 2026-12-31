@@ -159,7 +159,7 @@ public final class RemotePairingSharedCredentialStore: Sendable {
     }
 
     private static func digest(_ value: String) -> String {
-        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func recordKey(for deviceUDID: String) -> String {
