@@ -146,8 +146,9 @@ struct SearchView: View {
     private var isSearching: Bool { completedSearchTaskID != searchTaskID }
 
     private var hasActiveCatalogFilters: Bool {
-        categoryFilter != nil || developerFilter != nil || releaseTrackFilter != nil
-            || sourceFilter != nil || installedOnly || compatibilityFilter != .all
+        scope.supportsCatalogFilters && (
+            categoryFilter != nil || developerFilter != nil || releaseTrackFilter != nil
+                || sourceFilter != nil || installedOnly || compatibilityFilter != .all)
     }
 
     /// Category browsing belongs only to catalog scopes. Library, source,
