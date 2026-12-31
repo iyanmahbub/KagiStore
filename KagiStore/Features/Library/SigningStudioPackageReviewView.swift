@@ -202,9 +202,66 @@ struct SigningStudioPackageReviewView: View {
                         readinessRow(finding)
                     }
                 }
-                LabeledContent("Backend preference", value: settingsStore.configuration.signingMode.displayName)
+                Text("Signing engine")
+                    .font(.subheadline.weight(.semibold))
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                    spacing: 10
+                ) {
+                    ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
+                        let selected = settingsStore.configuration.signingMode == selection
+                        Button {
+                            settingsStore.setSigningMode(selection)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack(spacing: 5) {
+                                    Text(selection.displayName)
+                                        .font(.subheadline.weight(.semibold))
+                                    Spacer(minLength: 2)
+                                    if selected {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(Color.accentColor)
+                                    }
+                                }
+                                Text(selection.summary)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if selection == .auto {
+                                    Text("RECOMMENDED · DEFAULT")
+                                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 88, alignment: .leading)
+                            .padding(10)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 13))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 13)
+                                    .strokeBorder(
+                                        selected ? Color.accentColor : Color.secondary.opacity(0.2),
+                                        lineWidth: selected ? 1.5 : 0.75)
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 13))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("signing.workspace.engine.\(selection.rawValue)")
+                        .frame(minHeight: 44)
+                    }
+                }
+                Toggle(
+                    "Allow capability fallback before signing",
+                    isOn: Binding(
+                        get: { settingsStore.configuration.allowSigningFallback },
+                        set: { settingsStore.setSigningFallbackAllowed($0) }))
+                Text("Fallback is a pre-execution capability decision only. A signer that has started is never replaced after authorization, signing, or verification failure.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 LabeledContent("Pre-execution resolution", value: resolvedBackendSummary)
-                NavigationLink("Change signing backend or fallback policy") {
+                NavigationLink("Open advanced signing controls") {
                     SigningModeView()
                 }
                 .font(.footnote)
