@@ -9,6 +9,12 @@ on:
 permissions:
   contents: write
 
+# Release metadata and website updates share one mutable source-of-truth branch.
+# Serialize publishers so two tags cannot race while updating the release registry.
+concurrency:
+  group: kagistore-release-publication
+  cancel-in-progress: false
+
 jobs:
   release:
     name: Build and publish
@@ -134,15 +140,25 @@ jobs:
             --sha256 "${{ steps.digest.outputs.sha256 }}" \
             --size "${{ steps.digest.outputs.size }}"
 
+      - name: Generate polished release notes
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          python3 scripts/render_release_notes.py \
+            --version "${{ steps.version.outputs.version }}" \
+            --output build/release-notes.md \
+            --notes-json build/release-notes.json
+
       - name: Write checksum statement and release metadata
         if: steps.version.outputs.publish == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           IPA_FILENAME: ${{ steps.digest.outputs.filename }}
         run: |
-          # One writer for release metadata. The package is measured here, not described:
-          # scripts/publish_release.py refuses an unsigned archive, a version or build that
-          # disagrees with the package, and a deployment target below the project minimum.
+          # The changelog is the source of user-facing release notes; the IPA remains
+          # the authority for identity, version, build, signature and measured digest.
+          mapfile -t NOTES < <(python3 -c 'import json; print("\\n".join(json.load(open("build/release-notes.json"))["notes"]))')
+          NOTE_ARGUMENTS=()
+          for note in "${NOTES[@]}"; do NOTE_ARGUMENTS+=(--note "$note"); done
           python3 scripts/release_checksums.py "build/$IPA_FILENAME" > build/checksums.txt
           cat build/checksums.txt
           python3 scripts/publish_release.py \
@@ -150,7 +166,8 @@ jobs:
             --from-archive \
             --tag "${GITHUB_REF_NAME}" \
             --channel adhoc \
-            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${IPA_FILENAME}"
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$IPA_FILENAME" \
+            "${NOTE_ARGUMENTS[@]}"
           python3 scripts/check_release_metadata.py
 
       - name: Create release
@@ -163,12 +180,14 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --title "$APP_DISPLAY_NAME ${{ steps.version.outputs.version }}" \
-              --generate-notes
+              --notes-file build/release-notes.md
           fi
+          gh release edit "$TAG" --notes-file build/release-notes.md
           gh release upload "$TAG" \
             "build/${{ steps.digest.outputs.filename }}" \
             build/manifest.plist \
             build/checksums.txt \
+            build/release-notes.md \
             docs/website/source.json \
             --clobber
 
