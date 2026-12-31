@@ -52,7 +52,8 @@ final class DeviceServiceRequestValidationTests: XCTestCase {
                 return XCTFail("unexpected error: \\(error)")
             }
         }
-        let sentCount = await channel.requestCount()\n        XCTAssertEqual(sentCount, 0)
+        let sentCount = await channel.requestCount()
+        XCTAssertEqual(sentCount, 0)
     }
 
     func testInstallationProxyRejectsFileCopyOperation() throws {
