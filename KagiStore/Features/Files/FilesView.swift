@@ -27,6 +27,7 @@ struct FilesView: View {
     @State private var activeImport: LibraryImportController?
     @State private var folderNameMode: WorkspaceFolderNameMode?
     @State private var statusMessage: String?
+    @State private var showingWebManager = false
 
     private let fileManager = FileManager.default
 
@@ -92,12 +93,18 @@ struct FilesView: View {
                     folderNameMode = .create
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Web Manager", systemImage: "network") {
+                    showingWebManager = true
+                }
                 Button("Refresh", systemImage: "arrow.clockwise", action: reload)
             }
         }
         .task {
             reload()
+        }
+        .sheet(isPresented: $showingWebManager) {
+            WebManagerView(rootDirectory: rootDirectory)
         }
         .fileImporter(
             isPresented: $showingImporter,
