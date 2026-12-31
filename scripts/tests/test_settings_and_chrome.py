@@ -204,15 +204,17 @@ class ChromeTests(unittest.TestCase):
 
     def test_the_split_is_debounced_and_animated(self):
         source = read(HEADER)
-        self.assertIn("splitDeadBand: CGFloat { 16 }", source)
+        self.assertIn("private static var splitThreshold: CGFloat { Theme.Motion.tabRailSplitThreshold }", source)
+        self.assertIn("private static var splitDeadBand: CGFloat { Theme.Motion.tabRailSplitDeadBand }", source)
         self.assertIn(".spring(response: 0.36, dampingFraction: 0.84)", source)
         self.assertIn("static func splitValue(for offset: CGFloat, current: CGFloat) -> CGFloat", source)
         self.assertIn("withAnimation(Self.splitAnimation)", source)
 
     def test_the_dead_band_keeps_a_resting_thumb_still(self):
         source = read(HEADER)
-        threshold = float(re.search(r"splitThreshold: CGFloat \{ (\d+)", source).group(1))
-        band = float(re.search(r"splitDeadBand: CGFloat \{ (\d+)", source).group(1))
+        theme = read("KagiStore/DesignSystem/Styles/Theme.swift")
+        threshold = float(re.search(r"tabRailSplitThreshold: CGFloat = (\d+)", theme).group(1))
+        band = float(re.search(r"tabRailSplitDeadBand: CGFloat = (\d+)", theme).group(1))
         self.assertGreaterEqual(band, 16)
         # Inside the band nothing changes; past it the state snaps, once.
         for offset, current, expected in (
