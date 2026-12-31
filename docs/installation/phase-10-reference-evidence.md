@@ -78,3 +78,10 @@ Date: 2026-12-31
 - The new and existing Python tests have not been executed in this remote-only implementation pass.
 - Swift compilation, XCTest, UI automation, VoiceOver, Dynamic Type on-device, contrast testing, and physical-device validation have not been executed.
 - This evidence records completed source-level implementation units; it does not claim device-level or production validation.
+
+## Signing Workspace presentation follow-up
+
+- Added an inline four-choice engine selector to the package Signing Workspace, preserving the existing shared SettingsStore signing preference and fallback policy. Auto remains the recommended default.
+- Added the compact Quick Signing sheet to the package preparation screen. It exposes the shared engine preference and actual delivery-channel availability, then routes to the full strict Signing Workspace. It deliberately does not queue signing itself.
+- Full Signing Workspace retains the package digest check, identity selection, per-bundle provisioning assignments, entitlement review, package edits/injections, delivery selection, and explicit queue confirmation.
+- Added source-level regression guards for the compact-to-full route and the retained safety gates. SwiftUI rendering, Xcode compilation and VoiceOver/device behavior remain unverified in this environment.
