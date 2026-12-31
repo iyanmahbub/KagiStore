@@ -20,7 +20,7 @@ struct StoreFeaturedBannerCarousel: View {
     let onSelect: (StoreApp) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: Theme.Spacing.medium) {
                     ForEach(entries, id: \.app.bundleIdentifier) { entry in
@@ -138,7 +138,7 @@ struct StoreTopChartsRail: View {
             onSelect(entry.app)
         } label: {
             VStack(spacing: 0) {
-                HStack(spacing: 12) {
+                HStack(spacing: Theme.Spacing.medium) {
                     Text("\(rank)")
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
@@ -164,15 +164,15 @@ struct StoreTopChartsRail: View {
                     // pill so it cannot compete with the row's button semantics.
                     StoreAcquirePill(phase: .get, isInteractive: false)
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 16)
+                .padding(.leading, Theme.Layout.horizontalScreenInset)
+                .padding(.trailing, Theme.Layout.horizontalScreenInset)
                 .frame(height: rowHeight - 1, alignment: .center)
 
                 // Inset to the text's leading edge: rank column + icon + spacing.
                 Rectangle()
                     .fill(Theme.separator)
                     .frame(height: 0.5)
-                    .padding(.leading, 16 + 20 + 12 + 44 + 12)
+                    .padding(.leading, Theme.Layout.horizontalScreenInset + 20 + Theme.Spacing.medium + 44 + Theme.Spacing.medium)
             }
             .frame(width: 320)
             .contentShape(Rectangle())
