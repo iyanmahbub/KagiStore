@@ -344,7 +344,7 @@ def head(page: Page) -> str:
   <div class="shell trust-banner-inner">
     <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
       <span class="trust-banner-dot" aria-hidden="true"></span>
-      Direct Apple Authentication · Zero External Servers
+      Direct Apple Authentication · No KagiStore Credential Server
     </p>
     <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
   </div>
@@ -667,7 +667,7 @@ STAGE = """
     <h2>Three answers, one route</h2>
     <p class="section-lead">
       These three questions decide almost every install outcome. Answer them and the
-      recommended path is marked below; nothing is uploaded and nothing is stored.
+      recommended path is marked below; answers are evaluated in this page and do not change files on this device.
     </p>
     <form class="advisor" data-wizard novalidate>
       <fieldset>
@@ -747,7 +747,7 @@ HERO = """
         </li>
         <li>
           <strong>Your Apple ID stays with Apple</strong>
-          <span>It communicates directly with Apple from this device — never stored on external servers.</span>
+          <span>Your Apple ID password is sent to Apple; KagiStore does not receive it.</span>
         </li>
       </ul>
       <div class="hero-qr" data-hero-qr hidden>
@@ -1326,8 +1326,8 @@ VERIFY = """
         <input type="file" accept=".ipa,.tipa,.deb,.zip" data-verify-file>
       </label>
       <p class="notice" data-verify-empty>
-        The file is read here. Nothing is uploaded, and the digest survives in this
-        tab only for as long as the page is open.
+        The file is read locally in this tab. Its digest remains here only for as long
+        as the page is open.
       </p>
 """ + verify_panel(6) + """    </div>
   </div>
@@ -3134,7 +3134,7 @@ DOCS = """
       <p>
         Credentials live in the device-only keychain. Pairing records are opaque
         payloads; an identifier alone never authorizes a device operation.
-        Nothing is uploaded to a KagiStore service, because there is none.
+        KagiStore does not operate a credential proxy or file-upload service for this workflow.
       </p>
       <p><a href="https://github.com/iyanmahbub/KagiStore/blob/main/SECURITY.md" rel="noopener">Security policy</a></p>
     </article>
@@ -5454,8 +5454,8 @@ WIZARD = """
   <p class="lead">
     The wizard reads the same installation registry the app uses, so the route it
     suggests is one this build documents — with the steps, the expected result after
-    each one, and the way out if a step fails. Nothing is uploaded, nothing is
-    stored, and no answer changes a file on this device.
+    each one, and the way out if a step fails. Answers are evaluated in this page
+    and do not change files on this device.
   </p>
 </section>
 
@@ -5904,8 +5904,8 @@ COLLECTIONS = """
   <p class="lead">
     A source may group its apps into collections, or leave them as a flat category
     list. This page parses the document you paste, shows what it declares, and names
-    the line that is wrong when something is. Nothing is uploaded and nothing is
-    fetched: the JSON stays in this tab.
+    the line that is wrong when something is. The JSON is parsed in this tab and
+    is not sent to a KagiStore endpoint.
   </p>
 </section>
 
@@ -6361,7 +6361,7 @@ PROVISIONING = """
     <h2>Inspect a profile</h2>
     <p class="section-lead">
       Choose a <code>.mobileprovision</code> file. It is read in this tab with
-      <code>FileReader</code>; nothing is uploaded, and nothing leaves the page.
+      <code>FileReader</code>; the selected profile is read locally and is not sent to a KagiStore endpoint.
     </p>
     <div class="tool" data-profile-inspector>
       <div class="form-grid">
@@ -6720,8 +6720,8 @@ DIAGNOSTICS = """
     <div class="tool" data-health>
       <h2>This browser and this site</h2>
       <p class="fineprint">
-        Nothing is uploaded. Each line is a fact measured here, followed by what it
-        means for an install.
+        Checks run in this page; results are not submitted to KagiStore. Each line is a
+        fact measured here, followed by what it means for an install.
       </p>
       <p class="cta-row">
         <button class="button primary" type="button" data-health-run>Run the checks</button>
