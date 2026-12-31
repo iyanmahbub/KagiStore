@@ -486,8 +486,12 @@ struct SearchView: View {
                     .font(.subheadline)
                     .foregroundStyle(.tertiary)
             } else {
-                SearchSuggestionsView(suggestions: recents.terms) { term in
+                SearchSuggestionsView(
+                    suggestions: Array(recents.terms.prefix(6)),
+                    onRemove: { recents.remove($0) }
+                ) { term in
                     searchText = term
+                    recents.record(term)
                 }
             }
         }
