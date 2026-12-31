@@ -303,8 +303,7 @@ public actor InstallPipeline {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")
         }
-        let certificateFingerprint = CryptoKit.SHA256.hash(
-            data: signing.identity.certificateDER)
+        let certificateFingerprint = SHA256.hash(signing.identity.certificateDER)
             .map { String(format: "%02x", $0) }
             .joined()
         outcome = outcome.withMetadata(
