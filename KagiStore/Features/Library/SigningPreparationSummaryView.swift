@@ -20,6 +20,7 @@ struct SigningPreparationSummaryView: View {
     @State private var report: IPAInspectionReport?
     @State private var integrity: IPAPackageIntegrityValidator.Result?
     @State private var isInspecting = false
+    @State private var showingQuickSigning = false
     @State private var errorMessage: String?
 
     private var context: SigningStudioPackageContext? {
@@ -92,11 +93,17 @@ struct SigningPreparationSummaryView: View {
                 }
                 Section {
                     if let context {
+                        Button {
+                            showingQuickSigning = true
+                        } label: {
+                            Label("Quick Signing", systemImage: "bolt.horizontal.circle")
+                        }
+                        .accessibilityIdentifier("signing.quick.open")
                         NavigationLink {
                             SigningStudioPackageReviewView(context: context)
                                 .kagiEnvironment()
                         } label: {
-                            Label("Open Signing Studio for this package", systemImage: "signature")
+                            Label("Open Full Signing Workspace", systemImage: "signature")
                         }
                     } else {
                         Label("Package identity must be verified before opening Signing Studio", systemImage: "exclamationmark.triangle")
@@ -107,6 +114,12 @@ struct SigningPreparationSummaryView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            }
+        }
+        .sheet(isPresented: $showingQuickSigning) {
+            if let context {
+                QuickSigningSheet(context: context)
+                    .kagiEnvironment()
             }
         }
         .navigationTitle("Signing Preparation")
