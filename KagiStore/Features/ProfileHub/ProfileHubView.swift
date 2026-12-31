@@ -328,32 +328,28 @@ struct ProfileHubView: View {
 
     private var destinationsSection: some View {
         Section {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 132, maximum: 240), spacing: 12)],
-                spacing: 12
-            ) {
-                destinationCard(.accounts, title: "Accounts", icon: "person.2.badge.key")
-                destinationCard(
-                    .certificates, title: "Certificates & Self-Heal", icon: "lock.shield")
-                destinationCard(.sources, title: "Sources", icon: "rectangle.stack")
-                destinationCard(.devices, title: "Devices & Loopback", icon: "iphone.gen3")
-                destinationCard(
-                    .tools, title: "JIT & Containers", icon: "bolt.horizontal.circle",
-                    tool: .jit)
-                destinationCard(
-                    .tools, title: "Files & Backup", icon: "externaldrive", tool: .backup)
-                destinationCard(.signing, title: "Signing Studio", icon: "signature")
-                destinationCard(.installation, title: "Installation", icon: "arrow.down.circle")
-                destinationCard(.settings, title: "All Settings", icon: "gearshape")
-                destinationCard(
-                    .diagnostics, title: "Diagnostic Logs", icon: "text.alignleft")
-            }
-            .padding(.vertical, 4)
+            destinationCard(.accounts, title: "Accounts", icon: "person.2.badge.key")
+            destinationCard(
+                .certificates, title: "Certificates & Self-Heal", icon: "lock.shield")
+            destinationCard(.sources, title: "Sources", icon: "rectangle.stack")
+            destinationCard(.devices, title: "Devices & Loopback", icon: "iphone.gen3")
+            destinationCard(
+                .tools, title: "JIT & Containers", icon: "bolt.horizontal.circle",
+                tool: .jit)
+            destinationCard(
+                .tools, title: "Files & Backup", icon: "externaldrive", tool: .backup)
+            destinationCard(.signing, title: "Signing Studio", icon: "signature")
+            destinationCard(.installation, title: "Installation", icon: "arrow.down.circle")
+            destinationCard(.settings, title: "All Settings", icon: "gearshape")
+            destinationCard(
+                .diagnostics, title: "Diagnostic Logs", icon: "text.alignleft")
         } header: {
             Text("Go To")
         }
     }
 
+    /// A full-width destination row keeps the account sheet scannable on iPhone
+    /// and avoids the cramped adaptive grid used by the previous cards.
     private func destinationCard(
         _ target: ProfileTarget,
         title: LocalizedStringKey,
@@ -363,21 +359,31 @@ struct ProfileHubView: View {
         Button {
             activeRequest = ProfileSheetRequest(target: target, tool: tool)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Theme.accent)
+                    .frame(width: 38, height: 38)
+                    .background(
+                        Theme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
+
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.body)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                Theme.cardBackground,
-                in: RoundedRectangle(cornerRadius: Theme.Radius.compactCard, style: .continuous))
+            .contentShape(Rectangle())
+            .padding(.vertical, 5)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(
@@ -385,7 +391,7 @@ struct ProfileHubView: View {
                 ? "profile.row.settings"
                 : target == .sources
                     ? "profile.row.sources"
-                    : "profile.card.\(target.rawValue).\(tool.map { "\($0)" } ?? "root")"
+                    : "profile.card.\\(target.rawValue).\\(tool.map { "\\($0)" } ?? "root")"
         )
     }
 
