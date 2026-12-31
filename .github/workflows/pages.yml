@@ -35,7 +35,24 @@ on:
       - "scripts/publish_release.py"
       - "scripts/verify_adhoc_ipa.sh"
       - "scripts/check_repo.py"
-      - "scripts/tests/test_*.py"
+      - "scripts/check_website.py"
+      - "scripts/check_release_metadata.py"
+      - "scripts/check_site_data.py"
+      - "scripts/sync_website_data.py"
+      - "scripts/generate_feed.py"
+      - "scripts/tests/test_route_plan.py"
+      - "scripts/tests/test_check_installation_routes.py"
+      - "scripts/tests/test_onboarding_routes.py"
+      - "scripts/tests/test_site_data.py"
+      - "scripts/tests/test_website_install_contract.py"
+      - "scripts/tests/test_website_build.py"
+      - "scripts/tests/test_check_release_automation.py"
+      - "scripts/tests/test_publish_release.py"
+      - "scripts/tests/test_release_workflow.py"
+      - "scripts/tests/test_pages_workflow.py"
+      - "scripts/tests/test_pages_artifacts.py"
+      - "scripts/tests/test_phase9_website_ecosystem.py"
+      - "scripts/tests/test_check_repo.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
     inputs:
@@ -58,8 +75,8 @@ permissions:
   pages: write
   id-token: write
 
-# One Pages deployment at a time, from any branch. A second run cancels the
-# first so the site never ends up on an older artifact than the last request.
+# One Pages deployment at a time. Keep the active deploy intact and retain only
+# the newest pending request so an in-flight publication cannot be interrupted.
 concurrency:
   group: pages
   cancel-in-progress: false
