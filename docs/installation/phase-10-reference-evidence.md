@@ -56,6 +56,11 @@ Date: 2026-12-31
 - Cancellation leaves storage untouched; confirmed actions retain the existing cleanup implementation and refresh the displayed storage totals afterwards.
 - Added source-level regression guards for all four confirmation paths.
 
+### Finished-download cleanup safety
+- Corrected the confirmed cleanup path: the Downloads workspace also contains destinations reserved by active transfers, so deleting that directory wholesale could interrupt active work.
+- Settings now delegates finished-download cleanup to `DownloadStore.clearFinished()`, which removes terminal queue rows/files while preserving active transfers. The confirmation copy and completion notice make that boundary explicit.
+- Added a regression guard ensuring the Settings action calls the queue-owned cleanup API and does not recursively clear the Downloads directory.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
