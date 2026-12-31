@@ -20,7 +20,7 @@ struct SigningStudioPackageReviewView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @State private var identityLabel = ""
     @State private var profileAssignments: [String: String] = [:]
-    @State private var channel: InstallRequest.Channel = .export
+    @State private var channel: InstallRequest.Channel?
     @State private var showQueueConfirmation = false
     @State private var packageMatchesInspection = false
     @State private var packageCheckMessage: String?
@@ -43,12 +43,17 @@ struct SigningStudioPackageReviewView: View {
     /// Keeps the picker on a channel that can run. Only an unusable stored value
     /// is corrected, and the unavailable rows stay listed with their reason, so
     /// nothing is hidden or switched without explanation.
+    private var resolvedChannel: InstallRequest.Channel {
+        channel ?? targetPlan.availableChannels.first?.channel ?? .export
+    }
+
     private func correctUnavailableChannel() {
-        guard
-            targetPlan.channels.first(where: { $0.channel == channel })?.isAvailable != true,
-            let available = targetPlan.availableChannels.first
+        guard let channel,
+            targetPlan.channels.first(where: { $0.channel == resolvedChannel })?.isAvailable != true
         else { return }
-        channel = available
+        // An unavailable explicit choice returns to Auto; it never silently
+        // switches to a different delivery method.
+        self.channel = nil
     }
 
     private var selectedIdentityAssessment: SigningIdentityAssessment? {
@@ -131,7 +136,8 @@ struct SigningStudioPackageReviewView: View {
             SigningPreparationDiagnostics.hasExplicitAssignments(
                 for: targets.map(\.bundleIdentifier), assignments: profileAssignments),
             Set(profileAssignments.keys) == Set(targets.map(\.bundleIdentifier)),
-            Set(plannedTargetIdentifiers).count == plannedTargetIdentifiers.count
+            Set(plannedTargetIdentifiers).count == plannedTargetIdentifiers.count,
+            targetPlan.channels.first(where: { $0.channel == resolvedChannel })?.isAvailable == true
         else { return false }
         return targets.allSatisfy { target in
             guard let selectedUUID = profileAssignments[target.bundleIdentifier] else {
@@ -477,13 +483,15 @@ struct SigningStudioPackageReviewView: View {
 
             Section("Delivery and package edits") {
                 Picker("After signing", selection: $channel) {
+                    Text("Automatic (recommended)")
+                        .tag(Optional<InstallRequest.Channel>.none)
                     ForEach(targetPlan.channels) { option in
                         Text(
                             option.isAvailable
                                 ? InstallTargetSelector.name(for: option.channel)
                                 : "\(InstallTargetSelector.name(for: option.channel)) — unavailable"
                         )
-                        .tag(option.channel)
+                        .tag(Optional(option.channel))
                         .disabled(!option.isAvailable)
                     }
                 }
@@ -914,7 +922,7 @@ struct SigningStudioPackageReviewView: View {
     }
 
     private var deliveryLabel: String {
-        switch channel {
+        switch resolvedChannel {
         case .export: "export"
         case .ota: "OTA handoff"
         case .tunnel: "device install"
@@ -1028,7 +1036,7 @@ struct SigningStudioPackageReviewView: View {
             context: context,
             identityReference: identity.stableReference,
             profileAssignments: profileAssignments,
-            channel: channel,
+            channel: resolvedChannel,
             workspaceDirectory: workspace,
             deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: packageOptionsStore.installEdits,
@@ -1051,7 +1059,7 @@ struct SigningStudioPackageReviewView: View {
             await downloadStore.startInstall(
                 request,
                 title: context.report.displayName,
-                idempotencyKey: "library-preparation:\(context.report.bundleIdentifier):\(context.packageDigest):\(channel.rawValue)",
+                idempotencyKey: "library-preparation:\(context.report.bundleIdentifier):\(context.packageDigest):\(resolvedChannel.rawValue)",
                 sourceProvenance: context.sourceProvenance)
         }
     }
