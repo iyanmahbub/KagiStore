@@ -73,9 +73,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
                     recovery: "Pair the device through a supported Apple workflow and import its record."))
             throw DeviceLinkError.pairingRequired
         }
-        lock.lock()
-        let session = activeSession
-        lock.unlock()
+        let session = lock.withLock { activeSession }
         guard let session else {
             setFailure("transport unavailable", diagnostic: .unavailable)
             throw DeviceLinkError.transportUnavailable
@@ -93,18 +91,17 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             )
             throw DeviceLinkError.stalePairing
         }
-        lock.lock()
-        storedState = .ready(udid: session.deviceUDID)
-        lock.unlock()
+        lock.withLock { storedState = .ready(udid: session.deviceUDID) }
     }
 
     public func disconnect() async {
-        lock.lock()
-        let session = activeSession
-        activeSession = nil
-        storedState = .disconnected
-        storedDiagnostics = .unavailable
-        lock.unlock()
+        let session = lock.withLock { () -> Session? in
+            let current = activeSession
+            activeSession = nil
+            storedState = .disconnected
+            storedDiagnostics = .unavailable
+            return current
+        }
         await session?.close()
     }
 
