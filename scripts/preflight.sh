@@ -3,6 +3,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+MODE="${1:-full}"
+if [[ "$MODE" != "full" && "$MODE" != "--fast" ]]; then
+  echo "usage: scripts/preflight.sh [--fast]" >&2
+  exit 2
+fi
+
 # Checks import `docs/website/build.py` to compare the site with its own source, and
 # a `.pyc` written beside it would be published as though it were site content. No
 # bytecode is written at all, so the artifact gate sees only files a human wrote.
@@ -33,7 +39,11 @@ python3 scripts/check_bringup.py
 # The site as an artifact: every local link and asset resolves, the sitemap lists
 # the pages that exist, and any digest in the site data is a digest.
 python3 scripts/check_pages_artifacts.py
-python3 -m unittest discover -s scripts/tests -v
+if [[ "$MODE" == "full" ]]; then
+  python3 -m unittest discover -s scripts/tests -v
+else
+  printf '%s\\n' 'preflight: fast mode — static and repository checks only; unit tests run in CI.'
+fi
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the
 # grammar is not installed; `scripts/swift_syntax.py --strict` requires it.
