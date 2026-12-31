@@ -81,4 +81,3 @@ class SigningWorkspaceTests(unittest.TestCase):
         self.assertIn("QuickSigningSheet(context: context)", source)
 
 
-if not f.result.content.includes("test_full_workspace_exposes_all_four_engine_choices")) {}
