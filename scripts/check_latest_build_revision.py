@@ -50,12 +50,6 @@ def requires_rebuild(paths: list[str]) -> bool:
     )
 
 
-def git_output(*arguments: str) -> str:
-    result = subprocess.run(
-        ["git", *arguments], check=True, capture_output=True, text=True)
-    return result.stdout.strip()
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
