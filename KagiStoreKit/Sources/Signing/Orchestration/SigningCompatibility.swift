@@ -35,7 +35,12 @@ public enum SigningCompatibility {
         allowFallback: Bool = false
     ) -> Bool {
         if id == .core, !allowFallback {
-            return required.isSubset(of: NativeSigner().capabilities)
+            // Core-owned planning and artifact-boundary validation are safe
+            // without enabling any Standard fallback.
+            let coreOwned: SigningCapabilities = [
+                .deterministicPlanning, .artifactBoundaryValidation,
+            ]
+            return required.isSubset(of: NativeSigner().capabilities.union(coreOwned))
         }
         if id == .auto {
             // Auto is satisfied when *some* engine is: it will run that one.
