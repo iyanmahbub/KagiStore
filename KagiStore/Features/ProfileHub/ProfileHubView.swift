@@ -392,7 +392,7 @@ struct ProfileHubView: View {
                 ? "profile.row.settings"
                 : target == .sources
                     ? "profile.row.sources"
-                    : "profile.card.\\(target.rawValue).\\(tool.map { "\\($0)" } ?? "root")"
+                    : "profile.card.\(target.rawValue).\(tool.map { "\($0)" } ?? "root")"
         )
     }
 
