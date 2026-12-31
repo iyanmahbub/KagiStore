@@ -11,6 +11,7 @@ export PYTHONDONTWRITEBYTECODE=1
 scripts/rebrand.sh --check
 python3 scripts/check_repo.py
 python3 scripts/check_website.py
+python3 scripts/check_release_metadata.py
 python3 scripts/check_site_data.py
 # The site's capability page is generated from the app's own catalogue; this
 # proves the published copy still matches it.
@@ -36,7 +37,6 @@ python3 -m unittest discover -s scripts/tests -v
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the
 # grammar is not installed; `scripts/swift_syntax.py --strict` requires it.
-python3 scripts/swift_syntax.py
 python3 scripts/swift_syntax.py
 
 git diff --check
