@@ -11,7 +11,12 @@ Thank you for helping improve KagiStore. Changes should be focused, reviewable, 
 
 ## Commits
 
-Use a concise imperative subject with a conventional prefix such as `feat:`, `fix:`, `test:`, `chore:`, or `ci:`. Add a brief body only when it explains an important invariant or safety decision. Keep commit messages free of generated attribution metadata.
+Install the repository hooks once with `bash scripts/install_git_hooks.sh`.
+When you commit without supplying a message, the hook drafts a Conventional
+Commit title and a short description from the staged paths. Review and refine
+the generated text before committing. The local hook requires a concise body;
+CI validates the latest commit subject and rejects generated attribution
+trailers. Keep commit messages free of credentials and unrelated metadata.
 
 ## Swift conventions
 
