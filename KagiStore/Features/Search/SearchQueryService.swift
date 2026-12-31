@@ -251,7 +251,7 @@ actor SearchQueryService {
                     : "In Library · \(entry.app.bundleIdentifier)\(sourceLabel)"
                 let subtitleKey = installed == nil ? "App · %@" : "In Library · %@"
                 let destination: SearchResultDestination = scope == .games
-                    || (scope == .all && entry.app.category == .games)
+                    || (scope == .all && catalogCategory == .games)
                     ? .game(bundleIdentifier: entry.app.bundleIdentifier)
                     : .app(bundleIdentifier: entry.app.bundleIdentifier)
                 let relevance = relevanceScore(
