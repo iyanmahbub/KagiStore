@@ -378,7 +378,7 @@ class DynamicTypeAndFormAccessibilityTests(unittest.TestCase):
     def test_search_scope_picker_explains_its_function(self):
         source = read("Features/Search/SearchView.swift")
         self.assertIn('.accessibilityLabel("Search scope")', source)
-        self.assertIn('.accessibilityHint("Choose which parts of KagiStore search should include.")', source)
+        self.assertIn('.accessibilityHint("Choose the content area to search.")', source)
 
 
 class CompactRailAccessibilityTests(unittest.TestCase):
