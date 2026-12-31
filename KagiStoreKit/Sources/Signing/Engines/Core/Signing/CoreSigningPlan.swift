@@ -119,7 +119,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             throw StoreError.signingFailed("The output directory does not exist or is not writable.")
         }
 
-        let inputSHA256 = try InstallPipeline.artifactSHA256(at: input).lowercased()
+        let inputSHA256 = try ArtifactDigest.sha256(at: input).lowercased()
         let inspected = try IPAInspector().inspect(contentsOf: input)
         guard BundleIdentifierPolicy.isValid(inspected.bundleIdentifier) else {
             throw StoreError.signingFailed("The inspected package has an invalid bundle identifier.")
