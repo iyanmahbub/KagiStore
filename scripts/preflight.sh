@@ -72,7 +72,8 @@ fi
 python3 scripts/swift_syntax.py
 
 git diff --check
-for script in scripts/*.sh; do
+for script in scripts/*.sh .githooks/*; do
+  [[ -f "$script" ]] || continue
   bash -n "$script"
 done
 
