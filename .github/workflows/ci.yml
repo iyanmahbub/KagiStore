@@ -141,19 +141,19 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -uo pipefail
-          base="\${SWIFT_BASE:-$BASE_SHA}"
-          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "\${base}^{commit}" 2>/dev/null; then
+          base="${SWIFT_BASE:-$BASE_SHA}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^)"
           fi
           changed=()
           while IFS= read -r -d '' file; do changed+=("$file"); done < <(git diff --name-only -z "$base" HEAD -- '*.swift')
-          if [[ \${#changed[@]} -eq 0 ]]; then
+          if [[ ${#changed[@]} -eq 0 ]]; then
             echo "No changed Swift sources."
             exit 0
           fi
           rm -rf .format-out
           mkdir -p .format-out build/.format-tool
-          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "\${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
+          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" >/dev/null 2>&1 <<'CONTAINER'
           set -euo pipefail
           command -v git >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq git >/dev/null; }
           git config --global --add safe.directory /w
@@ -167,14 +167,14 @@ jobs:
             export PATH="/w/build/.format-tool:$PATH"
           fi
           files=("$@")
-          printf '%s\0' "\${files[@]}" > .format-out/changed-files
-          scripts/format-check.sh "\${files[@]}" > .format-out/initial-lint.log 2>&1 || true
-          swift-format format --in-place --configuration .swift-format "\${files[@]}"
+          printf '%s\0' "${files[@]}" > .format-out/changed-files
+          scripts/format-check.sh "${files[@]}" > .format-out/initial-lint.log 2>&1 || true
+          swift-format format --in-place --configuration .swift-format "${files[@]}"
           set +e
-          scripts/format-check.sh "\${files[@]}" > .format-out/lint.log 2>&1
+          scripts/format-check.sh "${files[@]}" > .format-out/lint.log 2>&1
           status=$?
           set -e
-          git diff -- "\${files[@]}" > .format-out/canonical.diff
+          git diff -- "${files[@]}" > .format-out/canonical.diff
           printf '%s\n' "$status" > .format-out/status
           exit 0
           CONTAINER
@@ -236,7 +236,7 @@ jobs:
             exit 0
           fi
           mapfile -d '' -t changed < .format-out/changed-files
-          if git diff --quiet -- "\${changed[@]}"; then
+          if git diff --quiet -- "${changed[@]}"; then
             exit 0
           fi
           if [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
@@ -245,7 +245,7 @@ jobs:
           fi
           git config user.name "KagiStore Automation"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "\${changed[@]}"
+          git add -- "${changed[@]}"
           git commit -m "style(swift): format changed source files" \\
             -m "Apply the repository Swift formatting configuration to the affected sources."
           git push origin "HEAD:$SOURCE_BRANCH"
