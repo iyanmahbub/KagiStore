@@ -697,7 +697,9 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(results[0].id, "app:\(bundleID)")
         XCTAssertEqual(results[1].id, "game:\(bundleID)")
         XCTAssertEqual(results[2].id, "library:\(bundleID)")
-        XCTAssertEqual(results[3].id, "source:\(sourceURL.absoluteString)")
+        XCTAssertTrue(results[3].id.hasPrefix("source:"))
+        XCTAssertEqual(results[3].id.count, "source:".count + 64)
+        XCTAssertFalse(results[3].id.contains(sourceURL.absoluteString))
         XCTAssertEqual(results[4].id, "certificate:Developer")
         XCTAssertEqual(results[5].id, "activity:activity-1")
     }
