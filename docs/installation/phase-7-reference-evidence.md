@@ -30,6 +30,7 @@ Integrated the resolver into `PackageInjector.review`:
 
 - Each selected .deb must have readable control metadata before its payload is accepted.
 - The resolver analyzes all selected .deb packages as a set and exposes dependency-first order in the injection review.
+- The Per-app Tweak Vault now displays dependency order, missing-dependency warnings, conflicts, cycles and unreadable-package findings for enabled, integrity-verified .deb payloads. Metadata parsing runs off the UI thread.
 - Unresolved external dependencies are surfaced as review warnings; selected-package conflicts, duplicate package identities and cycles block injection.
 - Existing Mach-O, architecture, path, and staged rollback checks remain authoritative.
 
@@ -72,10 +73,9 @@ The capability review considered public feature descriptions for RyukSign and Ks
 This document is an implementation record, not a phase-completion claim. The following still require implementation or end-to-end integration:
 
 - The Web Manager currently uses plain HTTP, not TLS. This is documented in the UI and should only be used on a trusted private network; encrypted transport remains a future hardening requirement.
-- User-visible dependency review for .deb packages, including actionable resolution of missing external dependencies.
+- Missing external dependencies are shown with a clear action: import the required .deb into the same app's selected tweak set. KagiStore intentionally does not fetch or execute untrusted maintainer scripts.
 - Arbitrary separately provisioned `.appex` insertion remains unsupported by design until the extension-specific profile/entitlement assignment workflow can be guaranteed end-to-end.
 - Live-device validation of injected resource bundles, extension load paths and the complete post-injection signing flow; the existing Phase 3 signer already re-signs every nested Mach-O and runs StructuralVerifier plus SignatureVerifier/CodeResources verification before output commit.
-- Complete app-clone/editor UI workflow audit and regression hardening where the existing views do not yet expose all supported editor operations.
 - Xcode build, XCTest, Python suite, CI, and physical-device validation.
 
 ## Validation boundary
