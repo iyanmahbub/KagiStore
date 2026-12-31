@@ -895,7 +895,7 @@ struct LibraryView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
-                    .accessibilityIdentifier("library.filter.\\(filter.rawValue)")
+                    .accessibilityIdentifier("library.filter.\(filter.rawValue)")
                 }
             }
             .padding(.horizontal, Theme.Layout.horizontalScreenInset)
