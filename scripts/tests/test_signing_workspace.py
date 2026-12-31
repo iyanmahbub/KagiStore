@@ -155,6 +155,10 @@ class SigningWorkspaceTests(unittest.TestCase):
         ):
             with self.subTest(feature=feature):
                 self.assertIn(feature, source)
+        self.assertIn("guard !isQueueing, !hasQueued, packageMatchesInspection", source)
+        self.assertIn(".disabled(isQueueing || hasQueued)", source)
+        self.assertIn("let selectedChannel = resolvedChannel", source)
+        self.assertIn('idempotencyKey: "library-preparation:', source)
 
     def test_quick_sheet_uses_strict_queue_and_full_review_fallback(self):
         source = read("KagiStore/Features/Library/QuickSigningSheet.swift")
