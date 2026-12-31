@@ -70,16 +70,16 @@ The SHAs below are the recorded repository tree snapshots used by the earlier so
 - Preserved the existing persisted signing selection, so card selection continues to drive the same signing policy used by the signing/install pipeline. No parallel UI-only preference was introduced.
 - Added UI-test assertions for the four choices and the default Auto selection.
 
-### Engine architecture assessment — important remaining work
+### Engine architecture assessment — superseded by the Core execution implementation below
 
-The four visible choices are not four independent signing engines:
+The earlier assessment that Core delegated its primary execution to Native is no longer current. Core now owns a separate staged executor and an immutable request plan. Auto remains a planner/router; Native and Standard remain separate concrete signer implementations. Core and the other engines share KagiStore-owned low-level archive, profile, Mach-O, CMS and verification primitives, but Core owns its orchestration and preflight policy. This is independent execution orchestration, not a claim that Core uses a different cryptographic algorithm.
 
-- **Auto** is a request planner/router. It selects a route from package requirements and records the concrete backend.
-- **Core** is currently a composite wrapper. On Apple platforms it prefers NativeSigner and can transition to StandardSigner only after a pre-execution capability rejection when policy permits.
-- **Native** and **Standard** are the two concrete signer implementations. Native currently declares tweak injection; Standard does not. Both share substantial staging, profile, Mach-O signing and verification support.
-- Consequently, Core and Native are not yet sufficiently differentiated as user-facing execution modes: Core normally delegates to Native for the current declared capability set, and Auto's Core path can therefore execute Native internally. This is accurately reported in signing metadata, but the product UI must eventually explain requested route versus executed signer consistently.
-
-The engine architecture is **not declared fully validated or complete** by this UI change. A follow-up engine unit must inspect capability declarations against actual code paths, remove stale selector documentation/ordering, verify the Auto/Core/Native/Standard execution matrix, and add regression tests for every route. No fallback may occur after a backend begins signing; authorization, signing and verification failures remain terminal.
+The current route contract is:
+- **Auto** selects Native for a simple main-app request, Core when nested targets or injection work require the advanced path, and records the concrete executor.
+- **Core** performs deterministic preflight and its own staged execution. Standard fallback is opt-in and can occur only after a pre-execution capability rejection.
+- **Native** uses the platform signing facilities.
+- **Standard** uses the parser-and-CMS signing path.
+- No engine may be retried after execution begins; authorization, signing, cancellation and verification failures are terminal.
 
 ## Core advanced planning and Signing Workspace implementation
 
@@ -92,4 +92,8 @@ The engine architecture is **not declared fully validated or complete** by this 
 
 ### Remaining Core engine work
 
-Remaining Core hardening: deepen the plan from explicit profile assignments into a complete nested-code execution graph; add deterministic deepest-first scheduling evidence, a package mutation journal with explicit rollback/commit states, and per-stage structured provenance. The current Core executor already uses atomic output staging plus structural and deep signature verification, but the new Core-owned path still needs Xcode/XCTest and real IPA fixture validation before its correctness or performance can be claimed.
+- **Implemented in this continuation:** Core preflight now hashes the input IPA and rechecks its SHA-256 before staging and after extraction; it keeps original and edited main bundle identifiers distinct; it validates a complete one-to-one assignment map for the exact edited signing targets; and it surfaces workspace-cleanup failures with the recoverable workspace path.
+- **Implemented and verified at source level:** nested code is scheduled deepest-first; each bundle's loose images are signed before its resource seal, and its executable is signed after that seal. The shared KagiStore signing primitive owns this ordering; Core does not fork a second nested-code signer.
+- **Implemented in Auto routing:** a main-only profile assignment no longer falsely classifies the request as nested work and force-routes it to Core. Regression coverage covers main-only, nested and legacy nested-profile request shapes.
+- **Implemented in Quick and Full Signing Workspace:** queue selections are snapshotted before asynchronous digest verification; controls are locked during queueing; the Full Workspace prevents duplicate queue actions; Auto remains the persisted default and historical automatic values migrate to Auto.
+- **Still required before production completion:** a mutation journal with explicit per-stage rollback/commit records; execution of the Python source-contract suite; Swift 6/Xcode compilation and XCTest; representative real-IPA signing/verification fixtures; and physical-device validation. Those platform validations were not available in this environment, so this document does not claim them as passed.
