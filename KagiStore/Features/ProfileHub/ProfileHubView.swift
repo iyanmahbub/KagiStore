@@ -357,6 +357,7 @@ struct ProfileHubView: View {
         tool: ToolDestination? = nil
     ) -> some View {
         Button {
+            AppHaptics.selection()
             activeRequest = ProfileSheetRequest(target: target, tool: tool)
         } label: {
             HStack(spacing: 12) {
@@ -402,7 +403,10 @@ struct ProfileHubView: View {
             Picker(
                 selection: Binding(
                     get: { appearance.visualTheme },
-                    set: { appearance.setVisualTheme($0) })
+                    set: {
+                        AppHaptics.selection()
+                        appearance.setVisualTheme($0)
+                    })
             ) {
                 ForEach(VisualTheme.allCases) { theme in
                     Text(theme.titleKey).tag(theme)
@@ -420,15 +424,24 @@ struct ProfileHubView: View {
             Toggle(isOn: $hapticsEnabled) {
                 Label("Haptics", systemImage: "hand.tap")
             }
+            .onChange(of: hapticsEnabled) { _, enabled in
+                if enabled { AppHaptics.selection() }
+            }
             .accessibilityIdentifier("profile.setting.haptics")
 
             Toggle(isOn: $expiryRemindersEnabled) {
                 Label("Expiry Reminders", systemImage: "bell.badge")
             }
+            .onChange(of: expiryRemindersEnabled) { _, _ in
+                AppHaptics.selection()
+            }
             .accessibilityIdentifier("profile.setting.expiryReminders")
 
             Toggle(isOn: $faceIDLockEnabled) {
                 Label("Face ID Lock", systemImage: "faceid")
+            }
+            .onChange(of: faceIDLockEnabled) { _, _ in
+                AppHaptics.selection()
             }
             .accessibilityIdentifier("profile.setting.faceID")
 
