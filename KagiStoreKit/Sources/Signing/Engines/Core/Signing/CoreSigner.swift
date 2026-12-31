@@ -6,24 +6,25 @@
 //
 import Foundation
 
-/// Core is the policy and execution coordinator for advanced signing.
+/// Core is KagiStore's advanced, independently orchestrated signing engine.
 ///
-/// It builds a deterministic package-specific plan and validates input,
-/// output, identity, profile and injection boundaries before execution. The
-/// current cryptographic execution adapter is NativeSigner; Standard is only
-/// eligible after an explicit pre-execution capability rejection and opt-in
-/// policy. Runtime, authorization, signing and verification failures are
-/// terminal and never trigger a second signer.
+/// It creates a deterministic request plan, validates artifact and credential
+/// boundaries, reconciles explicit per-bundle profile assignments, and runs
+/// its own staged executor over KagiStore's shared Mach-O/CMS primitives.
+/// Standard is considered only after a pre-execution Core capability rejection
+/// and explicit policy opt-in. Runtime, authorization, signing and verification
+/// failures are terminal and never trigger a second signer.
 public struct CoreSigner: CodeSigner {
     public let id = SigningBackendSelection.core
     public let displayName = "Core"
-    /// Native/Standard execution compatibility plus the two Core-owned
-    /// pre-execution capabilities. These planning capabilities are available
-    /// even when Standard fallback is disabled.
+
+    /// Core's own planning and artifact-safety capabilities plus the complete
+    /// staged signing feature set implemented by CoreSigningExecutor.
     public let capabilities: SigningCapabilities =
-        NativeSigner().capabilities
-            .union(StandardSigner().capabilities)
-            .union([.deterministicPlanning, .artifactBoundaryValidation])
+        NativeSigner().capabilities.union([
+            .deterministicPlanning,
+            .artifactBoundaryValidation,
+        ])
 
     private let allowStandardFallback: Bool
 
@@ -33,24 +34,25 @@ public struct CoreSigner: CodeSigner {
 
     public func sign(_ request: SigningRequest) async throws -> SigningResult {
         #if canImport(Security)
-            // Core's own planning stage is completed before any signer starts.
-            // A failed preflight therefore cannot leave a partially mutated IPA
-            // or trigger a fallback against uncertain package state.
             let plan = try CoreSigningPlan.prepare(for: request)
             request.report(
                 .backendSelection, 0.02,
-                detail: "Core plan: \(plan.stages.count) stages · \(plan.injectionCount) injection(s) · \(plan.nestedProfileCount) nested profile(s)")
+                detail: "Core plan: \(plan.stages.count) stages · "
+                    + "\(plan.profileAssignments.count) explicit profile assignment(s) · "
+                    + "\(plan.injectionCount) injection(s)")
             request.report(
                 .preparing, 0.08,
-                detail: "Core preflight validated \(plan.bundleIdentifier) (\(plan.inputByteCount) bytes)")
-            let native = NativeSigner()
+                detail: "Core preflight validated \(plan.bundleIdentifier) "
+                    + "(\(plan.inputByteCount) bytes)")
+
+            let executor = CoreSigningExecutor()
             let standard = StandardSigner()
-            return try await Self.runHybrid(
-                required: SigningCompatibility.required(for: request),
-                nativeCapabilities: native.capabilities,
+            return try await Self.runCorePipeline(
+                required: plan.requiredCapabilities,
+                coreCapabilities: capabilities,
                 standardCapabilities: standard.capabilities,
                 allowStandardFallback: allowStandardFallback,
-                nativeOperation: { try await native.sign(request) },
+                coreOperation: { try await executor.sign(request, plan: plan) },
                 standardOperation: { try await standard.sign(request) })
         #else
             throw StoreError.signingFailed(
@@ -58,54 +60,54 @@ public struct CoreSigner: CodeSigner {
         #endif
     }
 
-    /// Runs one compatible backend. Standard is transitioned to only after a
-    /// pre-execution Native capability rejection; a thrown backend error never
-    /// triggers a second signing attempt. Kept internal so the transition and
-    /// reporting policy can be tested independently of cryptographic signing.
-    static func runHybrid(
+    /// Runs Core when its declared capabilities satisfy the request. Standard
+    /// can start only after Core rejects the request before execution and only
+    /// when the user explicitly enabled capability fallback.
+    static func runCorePipeline(
         required: SigningCapabilities,
-        nativeCapabilities: SigningCapabilities,
+        coreCapabilities: SigningCapabilities,
         standardCapabilities: SigningCapabilities,
         allowStandardFallback: Bool,
-        nativeOperation: @Sendable () async throws -> SigningResult,
+        coreOperation: @Sendable () async throws -> SigningResult,
         standardOperation: @Sendable () async throws -> SigningResult
     ) async throws -> SigningResult {
-        if required.isSubset(of: nativeCapabilities) {
+        if required.isSubset(of: coreCapabilities) {
             do {
-                return try await nativeOperation().withExecutionBackend(
-                    id: SigningBackendSelection.native.rawValue,
-                    name: SigningBackendSelection.native.displayName)
+                return try await coreOperation().withExecutionBackend(
+                    id: SigningBackendSelection.core.rawValue,
+                    name: SigningBackendSelection.core.displayName)
             } catch {
                 if isCancellation(error) { throw CancellationError() }
                 let causes = (error as? SigningRunFailure)?.failures
                     ?? [error.localizedDescription]
                 throw SigningRunFailure(
                     attemptedBackends: [.core],
-                    executedBackend: .native,
-                    failures: causes.map { "Native failed: \($0)" })
+                    executedBackend: .core,
+                    failures: causes.map { "Core failed: \($0)" })
             }
         }
 
-        let nativeRejection = capabilityRejection(
-            backend: .native, required: required, available: nativeCapabilities)
+        let coreRejection = capabilityRejection(
+            backend: .core, required: required, available: coreCapabilities)
         guard allowStandardFallback else {
             throw SigningRunFailure(
                 attemptedBackends: [.core],
-                failures: [nativeRejection, "Standard fallback is disabled by signing policy."])
+                failures: [
+                    coreRejection,
+                    "Standard fallback is disabled by signing policy.",
+                ])
         }
         guard required.isSubset(of: standardCapabilities) else {
             throw SigningRunFailure(
                 attemptedBackends: [.core],
                 failures: [
-                    nativeRejection,
+                    coreRejection,
                     capabilityRejection(
                         backend: .standard, required: required,
                         available: standardCapabilities),
                 ])
         }
 
-        // Capability fallback is a transition before execution, not a retry.
-        // If the caller cancelled after selection, do not start Standard.
         try Task.checkCancellation()
         do {
             return try await standardOperation().withExecutionBackend(
@@ -118,7 +120,7 @@ public struct CoreSigner: CodeSigner {
             throw SigningRunFailure(
                 attemptedBackends: [.core, .standard],
                 executedBackend: .standard,
-                failures: [nativeRejection] + causes.map { "Standard failed: \($0)" })
+                failures: [coreRejection] + causes.map { "Standard failed: \($0)" })
         }
     }
 
@@ -133,6 +135,7 @@ public struct CoreSigner: CodeSigner {
         available: SigningCapabilities
     ) -> String {
         let missing = required.subtracting(available)
-        return "\(backend.displayName) capability negotiation rejected the request (missing raw capability bits \(missing.rawValue))."
+        return "\(backend.displayName) capability negotiation rejected the request "
+            + "(missing raw capability bits \(missing.rawValue))."
     }
 }
