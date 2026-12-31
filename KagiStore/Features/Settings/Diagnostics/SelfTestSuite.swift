@@ -39,7 +39,8 @@ enum SelfTestSuite {
         [routeRegistration, deepLinkParsing, zipRoundTrip, feedParsing, feedEnvelope,
             signingPlan, installGuidance, operatingSystemWindow, afcFraming,
             loopbackCrypto, loopbackReflection, cooldownWindow, gpxParsing,
-            backupVault, appDataRules, transferRouter, keychainStorage]
+            backupVault, appDataRules, transferRouter, keychainStorage,
+            deviceCapabilityGates, deviceRegistryEvidence, liveContainerHandoff]
     }
 
     // MARK: - Routes and links
@@ -264,6 +265,85 @@ enum SelfTestSuite {
                 ServiceBusyCooldown.retryAfterSeconds(from: "not a delay") == nil
             else { throw SelfTestError.failed("Retry-After parsing is wrong.") }
             return "A busy answer pauses for its window, expires on time, and reads Retry-After."
+        }
+    }
+
+
+    // MARK: - Device capability and handoff policy
+
+    private static var deviceCapabilityGates: SelfTestCheck {
+        SelfTestCheck(id: "deviceCapabilityGates", name: "Direct-install capability gates") {
+            let runtime = DeviceRuntimeCapabilities(platform: .ios, osMajorVersion: 17)
+            let unconfigured = runtime.directDeviceInstallAvailability(transportConfigured: false)
+            guard unconfigured == .transportNotConfigured else {
+                throw SelfTestError.failed("An unconfigured transport was treated as available.")
+            }
+            let discovered = DeviceCapabilityAssessment(
+                runtime: runtime,
+                evidence: DeviceCapabilityEvidence(
+                    endpointDiscovered: true,
+                    pairingRecordAvailable: true,
+                    transportConfigured: true))
+            guard discovered.installation.title != "Ready" else {
+                throw SelfTestError.failed("Discovery and a stored credential implied installation readiness.")
+            }
+            let authenticated = DeviceCapabilityAssessment(
+                runtime: runtime,
+                evidence: DeviceCapabilityEvidence(
+                    endpointDiscovered: true,
+                    pairingRecordAvailable: true,
+                    transportConfigured: true,
+                    peerIdentityVerified: true,
+                    sessionAuthenticated: true,
+                    deviceAuthorized: true,
+                    installCapabilityNegotiated: true))
+            guard authenticated.installation.title == "Ready" else {
+                throw SelfTestError.failed("Complete positive capability evidence was not recognized.")
+            }
+            return "Discovery alone is not ready; authenticated, authorized and negotiated evidence is required."
+        }
+    }
+
+    private static var deviceRegistryEvidence: SelfTestCheck {
+        SelfTestCheck(id: "deviceRegistryEvidence", name: "Device registry evidence boundaries") {
+            let device = DeviceRegistry.Device(
+                identifier: "self-test-device",
+                name: "Self-Test",
+                transport: .remotePairing)
+            let registry = DeviceRegistry(devices: [device], activeID: device.id)
+            guard let active = registry.active,
+                active.capabilities.isUnobserved,
+                !active.hasEverConnected,
+                active.credentialState == .credentialHeld
+            else {
+                throw SelfTestError.failed("A stored device record implied an observed session capability.")
+            }
+            return "A stored pairing identity starts with no observed install, file-transfer or JIT capability."
+        }
+    }
+
+    private static var liveContainerHandoff: SelfTestCheck {
+        SelfTestCheck(id: "liveContainerHandoff", name: "LiveContainer handoff validation") {
+            let variant = LiveContainerBridge.Variant.v2
+            let valid = LiveContainerBridge.Handoff(
+                variant: variant,
+                archiveURL: URL(string: "https://example.com/Example.ipa")!)
+            guard let url = valid.url,
+                url.scheme == "livecontainer2",
+                url.host == "install",
+                URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                    .queryItems?.first(where: { $0.name == "url" })?.value
+                    == "https://example.com/Example.ipa"
+            else {
+                throw SelfTestError.failed("A supported HTTPS IPA did not produce the expected container handoff.")
+            }
+            let insecure = LiveContainerBridge.Handoff(
+                variant: variant,
+                archiveURL: URL(string: "http://example.com/Example.ipa")!)
+            guard insecure.url == nil else {
+                throw SelfTestError.failed("An insecure HTTP archive was accepted for handoff.")
+            }
+            return "A supported HTTPS IPA creates a variant-specific handoff; plain HTTP is refused."
         }
     }
 
