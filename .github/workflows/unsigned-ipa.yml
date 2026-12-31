@@ -16,6 +16,7 @@ on:
       - "scripts/**"
       - "project.yml"
       - ".github/workflows/unsigned-ipa.yml"
+      - ".github/workflows/ci.yml"
 
 # One build per ref, queued rather than cancelled. A dispatch that arrives while
 # another build of this ref is running used to cancel it, and repeated dispatches
