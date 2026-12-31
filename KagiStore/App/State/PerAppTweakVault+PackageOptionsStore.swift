@@ -6,6 +6,11 @@
 //
 import Foundation
 
+struct PersistentDebDependencyReview {
+    let result: DebDependencyResolver.Result?
+    let unreadablePackageNames: [String]
+}
+
 @MainActor
 extension PackageOptionsStore {
     private static let persistentTweakVault = PerAppTweakVault()
@@ -60,17 +65,24 @@ extension PackageOptionsStore {
 
     /// Dependency findings for the currently enabled, integrity-verified .deb
     /// payloads. No network lookup or package installation is performed.
-    var persistentDebDependencyReview: DebDependencyResolver.Result? {
-        let packages = Self.persistentTweakVault
+    var persistentDebDependencyReview: PersistentDebDependencyReview? {
+        let urls = Self.persistentTweakVault
             .verifiedPayloads(for: targetBundleIdentifier)
             .filter { $0.pathExtension.lowercased() == "deb" }
-            .compactMap { url -> DebPackageMetadata? in
-                guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
-                    let metadata = try? DebPackageMetadata.read(from: data)
-                else { return nil }
-                return metadata
+        guard !urls.isEmpty else { return nil }
+        var packages: [DebPackageMetadata] = []
+        var unreadable: [String] = []
+        for url in urls {
+            guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+                let metadata = try? DebPackageMetadata.read(from: data)
+            else {
+                unreadable.append(url.lastPathComponent)
+                continue
             }
-        guard !packages.isEmpty else { return nil }
-        return DebDependencyResolver.resolve(packages)
+            packages.append(metadata)
+        }
+        return PersistentDebDependencyReview(
+            result: packages.isEmpty ? nil : DebDependencyResolver.resolve(packages),
+            unreadablePackageNames: unreadable.sorted())
     }
 }
