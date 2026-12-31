@@ -75,7 +75,7 @@ INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
 #: and the test runner. Anything else is a third-party dependency.
 IMPORT_ALLOWLIST = {
     "AVFoundation", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
-    "Darwin",
+    "Darwin", "Dispatch",
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
     "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC", "CoreSpotlight",
     "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
