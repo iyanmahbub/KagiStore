@@ -38,7 +38,7 @@ public struct JITScript: Codable, Identifiable, Hashable, Sendable {
 
 /// Executes JIT scripts against a restricted host API.
 public enum JITScriptRunner {
-    public enum ScriptError: Error, Equatable {
+    public enum ScriptError: Error, LocalizedError, Equatable {
         case unavailable
         case syntaxError(String)
         case runtimeError(String)
@@ -46,6 +46,25 @@ public enum JITScriptRunner {
         case invalidAppContext
         case invalidLaunchRequest
         case outputLimitExceeded
+
+        public var errorDescription: String? {
+            switch self {
+            case .unavailable:
+                return "JavaScriptCore is unavailable on this device."
+            case .syntaxError(let detail):
+                return "The script contains a syntax error: \\(detail)"
+            case .runtimeError(let detail):
+                return "The script failed: \\(detail)"
+            case .scriptTooLarge:
+                return "The script exceeds the 64 KiB source limit."
+            case .invalidAppContext:
+                return "The app metadata supplied to the script exceeds the safe limits."
+            case .invalidLaunchRequest:
+                return "The script produced an invalid or duplicate launch request."
+            case .outputLimitExceeded:
+                return "The script exceeded the diagnostic output limits."
+            }
+        }
     }
 
     /// The result a script produces for the caller.
