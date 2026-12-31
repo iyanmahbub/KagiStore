@@ -104,16 +104,16 @@ struct DeviceDiagnosticsView: View {
                 device: device,
                 appVersion: appVersion,
                 bundleIdentifier: Bundle.main.bundleIdentifier ?? "Unavailable",
-                diagnosticLines: records.map(\\.line))
+                diagnosticLines: records.map(\.line))
             let data = try report.encodedData()
             let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore-support-report-\\(UUID().uuidString).json")
+                .appendingPathComponent("KagiStore-support-report-\(UUID().uuidString).json")
             try data.write(to: url, options: .atomic)
             supportReportURL = url
             supportReportStatus = "Report prepared. Review its contents before sharing."
         } catch {
             supportReportURL = nil
-            supportReportStatus = "Could not prepare the report: \\(error.localizedDescription)"
+            supportReportStatus = "Could not prepare the report: \(error.localizedDescription)"
         }
     }
 
