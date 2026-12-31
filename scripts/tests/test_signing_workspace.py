@@ -60,6 +60,10 @@ class CoreSigningPlanTests(unittest.TestCase):
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
         self.assertIn("CoreSigningExecutor()", source)
         self.assertIn("executor.sign(request, plan: plan)", source)
+        self.assertIn("CoreSigningExecutionJournal(plan: plan)", executor)
+        self.assertIn("journal.complete(.executeSigning", executor)
+        self.assertIn("journal.complete(.verifyOutput", executor)
+        self.assertIn("staged output recovery artifact", executor)
         self.assertNotIn("native.sign(request)", source)
         for operation in (
             "PackageEditor().apply",
@@ -89,6 +93,8 @@ class CoreSigningPlanTests(unittest.TestCase):
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
         self.assertIn("workspace cleanup also failed", source)
         self.assertIn("Recoverable workspace remains at", source)
+        self.assertIn("journal.failCurrent(with: operationError)", source)
+        self.assertIn("journal.summary", source)
         self.assertIn("FileManager.default.removeItem(at: workspace)", source)
 
     def test_plan_reports_deterministic_stages_and_requirements(self):
