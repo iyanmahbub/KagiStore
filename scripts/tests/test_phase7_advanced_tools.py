@@ -28,7 +28,8 @@ class Phase7AdvancedToolsTests(unittest.TestCase):
         self.assertIn("public func start()", self.runtime)
         self.assertIn("public func stop()", self.runtime)
         self.assertIn("WebManagerView(rootDirectory: rootDirectory)", self.files_ui)
-        self.assertIn("LocalFileTransferRuntime(rootDirectory: rootDirectory, policy: policy)", self.web_ui)
+        self.assertIn("LocalFileTransferRuntime(", self.web_ui)
+        self.assertIn("rootDirectory: rootDirectory, policy: policy", self.web_ui)
         self.assertIn(".onDisappear { stop() }", self.web_ui)
 
     def test_web_manager_is_bounded_and_rejects_unsafe_requests(self) -> None:
