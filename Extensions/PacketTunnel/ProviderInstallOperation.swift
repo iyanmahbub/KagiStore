@@ -121,7 +121,7 @@ actor ProviderInstallOperation {
         progressFraction = 0
         message = nil
         progressStage = "Preparing transfer"
-        task = Task { [weak self] in
+        task = Task { [operation = self] in
             do {
                 let installResult = try await session.installPackage(
                     at: packageURL,
@@ -136,18 +136,18 @@ actor ProviderInstallOperation {
                             ? rawFraction * 0.35
                             : 0.35 + rawFraction * 0.65
                         Task {
-                            await self?.update(
+                            await operation.update(
                                 id: id, stage: stage, fraction: overallFraction)
                         }
                     },
                     stagingPath: { path in
-                        await self?.recordStagingPath(id: id, path: path)
+                        await operation.recordStagingPath(id: id, path: path)
                     })
                 if installResult.stagingFileRemoved {
-                    await self?.clearStagingPath(id: id)
+                    await operation.clearStagingPath(id: id)
                 }
                 try? FileManager.default.removeItem(at: packageURL)
-                await self?.finish(id: id, state: "installed", message: nil)
+                await operation.finish(id: id, state: "installed", message: nil)
             } catch is CancellationError {
                 // Cancelling the host-side stream does not prove that the
                 // device stopped InstallationProxy. Keep any remote staging
@@ -155,7 +155,7 @@ actor ProviderInstallOperation {
                 // be reconciled; never report local task cancellation as a
                 // confirmed device-side terminal state.
                 try? FileManager.default.removeItem(at: packageURL)
-                await self?.finish(
+                await operation.finish(
                     id: id,
                     state: "interrupted",
                     message:
@@ -168,18 +168,18 @@ actor ProviderInstallOperation {
                     // Do not classify a lost post-Install response as terminal
                     // failure: recovery must retain the staging path and block
                     // another install until the user/device resolves the state.
-                    await self?.finish(
+                    await operation.finish(
                         id: id,
                         state: "interrupted",
                         message: "The device install outcome is unknown: \(detail). Verify the app on the device before retrying.")
                 } else {
-                    await self?.finish(
+                    await operation.finish(
                         id: id, state: "failed",
                         message: String(describing: error).prefix(512).description)
                 }
             } catch {
                 try? FileManager.default.removeItem(at: packageURL)
-                await self?.finish(
+                await operation.finish(
                     id: id, state: "failed",
                     message: String(error.localizedDescription.prefix(512)))
             }
@@ -358,7 +358,7 @@ actor ProviderInstallOperation {
     private static func digest(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        var hasher = SHA256()
+        var hasher = CryptoKit.SHA256()
         while let data = try handle.read(upToCount: 1_048_576), !data.isEmpty {
             hasher.update(data: data)
         }
