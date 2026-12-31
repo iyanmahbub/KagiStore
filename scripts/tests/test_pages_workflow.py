@@ -52,11 +52,22 @@ class PagesWorkflowTests(unittest.TestCase):
                                 f"Pages workflow pattern matches no test: {pattern}")
 
     def test_route_and_release_regression_changes_trigger_site_validation(self) -> None:
-        for path in ("scripts/check_installation_routes.py",
-                     "scripts/check_release_automation.py",
-                     "scripts/publish_release.py", "scripts/verify_adhoc_ipa.sh",
-                     "scripts/check_repo.py", "scripts/tests/test_*.py"):
-            self.assertIn(path, self.text)
+        for path in (
+            "scripts/check_installation_routes.py",
+            "scripts/check_release_automation.py",
+            "scripts/publish_release.py",
+            "scripts/verify_adhoc_ipa.sh",
+            "scripts/check_repo.py",
+            "scripts/check_website.py",
+            "scripts/check_release_metadata.py",
+            "scripts/check_site_data.py",
+            "scripts/sync_website_data.py",
+            "scripts/generate_feed.py",
+            "scripts/tests/test_release_workflow.py",
+            "scripts/tests/test_pages_workflow.py",
+        ):
+            self.assertIn(path, self.text, path)
+        self.assertNotIn("scripts/tests/test_*.py", self.text)
 
     def test_every_branch_can_deploy(self) -> None:
         # A deployable branch is a property of the environment, not of a list in
