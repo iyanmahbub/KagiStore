@@ -46,7 +46,7 @@ public enum AnisetteCatalogTrust {
     /// Fingerprints are safe to display in diagnostics; they reveal no private key.
     public static var keyFingerprints: [String: String] {
         trustedPublicKeys.mapValues { key in
-            SHA256.hash(data: key).map { String(format: "%02x", $0) }.joined()
+            SHA256.hash(key).map { String(format: "%02x", $0) }.joined()
         }
     }
 }
