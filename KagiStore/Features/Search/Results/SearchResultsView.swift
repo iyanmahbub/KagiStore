@@ -94,7 +94,7 @@ struct SearchResultsView: View {
                             .accessibilityHidden(true)
                     }
                     .padding(Theme.Spacing.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Theme.Control.minimumHitTarget, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -104,8 +104,20 @@ struct SearchResultsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("\(result.title), \(result.localizedSubtitle)")
+                .accessibilityHint(accessibilityHint(for: result.destination))
                 .accessibilityIdentifier("search.result.\(result.id)")
             }
+        }
+    }
+
+    private func accessibilityHint(for destination: SearchResultDestination) -> String {
+        switch destination {
+        case .app: "Opens this app's details in Apps."
+        case .game: "Opens this game’s details in Games."
+        case .library: "Opens this package in your Library."
+        case .source: "Opens this repository in Sources."
+        case .certificate: "Opens signing certificates in Profile."
+        case .activity: "Opens this activity in Library downloads."
         }
     }
 
