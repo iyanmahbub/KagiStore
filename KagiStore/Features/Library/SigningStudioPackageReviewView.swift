@@ -496,10 +496,10 @@ struct SigningStudioPackageReviewView: View {
                     }
                 }
                 .onAppear(perform: correctUnavailableChannel)
-                Text("Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery needs an authenticated device session, which this build does not ship.")
+                Text("Automatic selects the first currently available route. Export creates a signed artifact; OTA records only that iOS accepted the handoff URL. Neither is device-installation confirmation. Tunnel delivery needs an authenticated device session, which this build does not ship.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let option = targetPlan.channels.first(where: { $0.channel == channel }),
+                if let option = targetPlan.channels.first(where: { $0.channel == resolvedChannel }),
                     let unavailability = option.unavailability
                 {
                     Text(unavailability)
