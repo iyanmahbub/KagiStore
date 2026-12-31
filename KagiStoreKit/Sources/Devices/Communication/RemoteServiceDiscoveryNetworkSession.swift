@@ -128,7 +128,7 @@ public final class NetworkRemoteXPCByteStream: @unchecked Sendable {
         while result.count < count {
             let remaining = count - result.count
             let part: Data = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
                     connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) {
                         content, _, isComplete, error in
                         if let error {
