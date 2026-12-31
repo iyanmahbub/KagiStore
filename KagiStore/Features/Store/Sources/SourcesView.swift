@@ -123,9 +123,15 @@ struct SourcesView: View {
 
                 Section {
                     if visibleRecords.isEmpty {
-                        Text("No favorites yet — tap the star on a source to pin it here.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            favoritesOnly
+                                ? "No favorites yet — tap the star on a source to pin it here."
+                                : "No sources yet. Add a feed URL or discover sources on GitHub."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier(
+                            favoritesOnly ? "sources.empty.favorites" : "sources.empty.all")
                     }
                     ForEach(visibleRecords) { record in
                         SourceRow(record: record, editingSource: $editingSource) {
