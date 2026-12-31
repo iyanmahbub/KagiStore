@@ -24,6 +24,7 @@ on:
       - "project.yml"
       - "Package.swift"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/unsigned-ipa.yml"
   workflow_dispatch:
     inputs:
       swift_base:
@@ -46,6 +47,7 @@ jobs:
   hygiene:
     name: Repository hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,52 +81,13 @@ jobs:
           fi
           python3 scripts/check_commits.py --range "$base" HEAD
           python3 scripts/check_license_headers.py "$base" HEAD
-      - name: Layout, content, and commit checks
-        run: |
-          set +e
-          python3 scripts/check_repo.py 2>&1 | tee /tmp/check-repo.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-repo.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Static site validation
-        run: |
-          set +e
-          python3 scripts/check_website.py 2>&1 | tee /tmp/check-site.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-site.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Feed is up to date
-        run: |
-          set +e
-          python3 scripts/generate_feed.py --check 2>&1 | tee /tmp/check-feed.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-feed.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Script unit tests
-        run: |
-          set +e
-          python3 -m unittest discover -s scripts/tests -v 2>&1 | tee /tmp/script-tests.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            grep -E "FAIL:|Error:|error" /tmp/script-tests.log | head -n 60 | sed 's/^/::error::/' > /tmp/st-annots || true
-            if [ ! -s /tmp/st-annots ]; then tail -n 40 /tmp/script-tests.log | sed 's/^/::error::/' > /tmp/st-annots; fi
-            cat /tmp/st-annots
-            exit "$status"
-          fi
+      - name: Complete repository preflight
+        run: scripts/preflight.sh
 
   javascript:
     name: Website JavaScript
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -142,6 +105,7 @@ jobs:
     # published as annotations so a failure is actionable without the job log.
     name: Swift format (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       SWIFT_BASE: ${{ github.event.inputs.swift_base }}
     steps:
@@ -235,7 +199,9 @@ jobs:
 
   kit-tests:
     name: KagiStoreKit tests
+    needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
+    timeout-minutes: 45
     env:
       SWIFT_BASE: ${{ github.event.inputs.swift_base }}
     steps:
@@ -388,7 +354,9 @@ jobs:
 
   app-build:
     name: App build (simulator)
+    needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
