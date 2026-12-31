@@ -1649,7 +1649,7 @@ final class SigningStore: ObservableObject {
     /// exactly the behaviour that gets an account rate-limited.
     private func portalAction<T: Sendable>(
         session: AppleIDNativeSession,
-        _ operation: @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+        _ operation: @escaping @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
         let accountID = session.grandSlamCredentials.accountIdentifier.adsid
         guard isNativeAppleSessionAvailable(accountID),

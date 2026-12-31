@@ -147,7 +147,6 @@ jobs:
           SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          gh workflow run ci.yml --ref "$SOURCE_BRANCH"
           gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
           gh workflow run pages.yml --ref "$SOURCE_BRANCH"
       - name: Refuse tag builds with stale generated outputs

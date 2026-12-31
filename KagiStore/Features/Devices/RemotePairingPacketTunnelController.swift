@@ -5,10 +5,16 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import CryptoKit
-import CryptoKit
 import Foundation
 import NetworkExtension
 import KagiStoreKit
+
+/// Transfers the NetworkExtension manager collection across its legacy callback boundary.
+/// The managers are only consumed by the main-actor controller after this handoff.
+private final class TunnelProviderManagerSnapshot: @unchecked Sendable {
+    let managers: [NETunnelProviderManager]
+    init(_ managers: [NETunnelProviderManager]) { self.managers = managers }
+}
 
 private final class ProviderMessageContinuation: @unchecked Sendable {
     private let lock = NSLock()
@@ -963,11 +969,17 @@ final class RemotePairingPacketTunnelController {
     }
 
     private static func loadManagers() async throws -> [NETunnelProviderManager] {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[NETunnelProviderManager], Error>) in
+        let snapshot = try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<TunnelProviderManagerSnapshot, Error>) in
             NETunnelProviderManager.loadAllFromPreferences { managers, error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: managers ?? []) }
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: TunnelProviderManagerSnapshot(managers ?? []))
+                }
             }
         }
+        return snapshot.managers
     }
 
     private static func save(_ manager: NETunnelProviderManager) async throws {

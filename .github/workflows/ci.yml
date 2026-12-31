@@ -3,27 +3,8 @@ name: CI
 # Validate the newest implementation revision. Superseded runs are cancelled automatically.
 # Physical-device validation remains a separate release/readiness gate.
 on:
-  pull_request:
-    branches:
-      - dev
-    paths:
-      - "KagiStore/**"
-      - "KagiStoreKit/**"
-      - "config/**"
-      - "scripts/**"
-      - "docs/**"
-      - ".swift-format"
-      - "project.yml"
-      - "Package.swift"
-      - "Package.resolved"
-      - "KagiStoreKit/Package.resolved"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/unsigned-ipa.yml"
-      - ".github/workflows/release.yml"
-      - ".github/workflows/publish-release.yml"
-      - ".github/workflows/pages.yml"
-      - ".github/workflows/enterprise-ota.yml"
-      - ".github/workflows/sign-anisette-catalog.yml"
+  # CI is deliberately manual during the unsigned-IPA repair loop.
+  # Source pushes are validated by the dedicated packaging workflow only.
   workflow_dispatch:
     inputs:
       swift_base:
@@ -105,7 +86,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      actions: write
     outputs:
       formatted: ${{ steps.format_repair.outputs.formatted }}
     env:
@@ -212,10 +192,7 @@ jobs:
       - name: Commit and redispatch after safe formatting
         id: format_repair
         env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
           SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
-          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -226,10 +203,6 @@ jobs:
           mapfile -d '' -t changed < .format-out/changed-files
           if git diff --quiet -- "${changed[@]}"; then
             exit 0
-          fi
-          if [[ "$EVENT_NAME" == "pull_request" && "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
-            echo "::error::Automatic formatting repair cannot push to a fork. Apply the formatter locally."
-            exit 1
           fi
           git config user.name "KagiStore Automation"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -251,8 +224,6 @@ jobs:
             git push origin "HEAD:$SOURCE_BRANCH"
           fi
           echo "formatted=true" >> "$GITHUB_OUTPUT"
-          gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
-          gh workflow run ci.yml --ref "$SOURCE_BRANCH"
 
   kit-tests:
     name: KagiStoreKit tests

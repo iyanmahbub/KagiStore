@@ -21,14 +21,14 @@ def job_block(workflow: str, job_name: str) -> str:
 
 
 class CIWorkflowTests(unittest.TestCase):
-    def test_pull_request_is_the_single_automatic_ci_event(self) -> None:
+    def test_ci_is_manual_only_during_unsigned_ipa_repair(self) -> None:
         triggers = CI.split("permissions:", 1)[0]
-        self.assertIn("pull_request:", triggers)
+        self.assertIn("workflow_dispatch:", triggers)
+        self.assertNotIn("pull_request:", triggers)
         self.assertNotIn("\n  push:", triggers)
 
-    def test_manual_and_pull_request_runs_share_one_concurrency_group(self) -> None:
-        self.assertIn(
-            "group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}", CI)
+    def test_ci_concurrency_is_scoped_to_the_manual_branch(self) -> None:
+        self.assertIn("group: ci-${{ github.ref_name }}", CI)
 
     def test_macos_jobs_run_once_after_fast_checks_and_format_repair(self) -> None:
         for job in ("kit-tests", "app-build"):
@@ -52,6 +52,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("needs.preflight.outputs.stale", block)
         self.assertIn("needs.preflight.outputs.refreshed", block)
         self.assertIn("scripts/preflight.sh --fast", UNSIGNED)
+        self.assertNotIn("gh workflow run ci.yml", UNSIGNED)
 
     def test_unsigned_preflight_only_rejects_newer_build_relevant_commits(self) -> None:
         self.assertIn("Check whether newer commits affect preflight or IPA inputs", UNSIGNED)
@@ -84,11 +85,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("swift-format format --in-place", block)
         self.assertIn("scripts/format-check.sh", block)
         self.assertIn("style(swift): format changed source files", block)
-        self.assertIn("gh workflow run ci.yml", block)
-        self.assertIn("gh workflow run unsigned-ipa.yml", block)
-        self.assertLess(
-            block.index("gh workflow run unsigned-ipa.yml"),
-            block.index("gh workflow run ci.yml"))
+        self.assertNotIn("gh workflow run ci.yml", block)
+        self.assertNotIn("gh workflow run unsigned-ipa.yml", block)
         self.assertIn('git rebase "origin/$SOURCE_BRANCH"', block)
         self.assertIn('git push origin "HEAD:$SOURCE_BRANCH"', block)
         self.assertNotIn("push --force", block)
