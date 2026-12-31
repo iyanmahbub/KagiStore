@@ -6,7 +6,7 @@
 //
 import Foundation
 
-struct PersistentDebDependencyReview {
+struct PersistentDebDependencyReview: Sendable {
     let result: DebDependencyResolver.Result?
     let unreadablePackageNames: [String]
 }
@@ -65,24 +65,26 @@ extension PackageOptionsStore {
 
     /// Dependency findings for the currently enabled, integrity-verified .deb
     /// payloads. No network lookup or package installation is performed.
-    var persistentDebDependencyReview: PersistentDebDependencyReview? {
+    func loadPersistentDebDependencyReview() async -> PersistentDebDependencyReview? {
         let urls = Self.persistentTweakVault
             .verifiedPayloads(for: targetBundleIdentifier)
             .filter { $0.pathExtension.lowercased() == "deb" }
         guard !urls.isEmpty else { return nil }
-        var packages: [DebPackageMetadata] = []
-        var unreadable: [String] = []
-        for url in urls {
-            guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
-                let metadata = try? DebPackageMetadata.read(from: data)
-            else {
-                unreadable.append(url.lastPathComponent)
-                continue
+        return await Task.detached(priority: .utility) {
+            var packages: [DebPackageMetadata] = []
+            var unreadable: [String] = []
+            for url in urls {
+                guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+                    let metadata = try? DebPackageMetadata.read(from: data)
+                else {
+                    unreadable.append(url.lastPathComponent)
+                    continue
+                }
+                packages.append(metadata)
             }
-            packages.append(metadata)
-        }
-        return PersistentDebDependencyReview(
-            result: packages.isEmpty ? nil : DebDependencyResolver.resolve(packages),
-            unreadablePackageNames: unreadable.sorted())
+            return PersistentDebDependencyReview(
+                result: packages.isEmpty ? nil : DebDependencyResolver.resolve(packages),
+                unreadablePackageNames: unreadable.sorted())
+        }.value
     }
 }
