@@ -17,7 +17,14 @@ public struct CoreSigningPlan: Sendable, Equatable {
     public let requiredCapabilities: SigningCapabilities
     public let injectionCount: Int
     public let nestedProfileCount: Int
+    public let profileAssignments: [ProfileAssignment]
     public let stages: [Stage]
+
+    public struct ProfileAssignment: Sendable, Equatable {
+        public let bundleIdentifier: String
+        public let profileUUID: String
+        public let isMainBundle: Bool
+    }
 
     public enum Stage: String, Sendable, Equatable {
         case inspect
@@ -80,6 +87,51 @@ public struct CoreSigningPlan: Sendable, Equatable {
                 "The selected profile does not authorize the inspected bundle identifier and signing team.")
         }
 
+        // Resolve every explicit per-bundle assignment before execution. Core
+        // does not infer a nested target's authorization from the main profile.
+        var availableProfiles = [request.profile] + request.extensionProfiles
+        var plannedAssignments: [ProfileAssignment] = []
+        if request.profileAssignments.isEmpty {
+            plannedAssignments.append(
+                ProfileAssignment(
+                    bundleIdentifier: inspected.bundleIdentifier,
+                    profileUUID: request.profile.uuid,
+                    isMainBundle: true))
+        } else {
+            for bundleIdentifier in request.profileAssignments.keys.sorted() {
+                guard BundleIdentifierPolicy.isValid(bundleIdentifier),
+                    let uuid = request.profileAssignments[bundleIdentifier],
+                    let index = availableProfiles.firstIndex(where: { $0.uuid == uuid })
+                else {
+                    throw StoreError.profileUnavailable(
+                        "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
+                }
+                let selected = availableProfiles.remove(at: index)
+                guard selected.isValid(),
+                    selected.covers(bundleIdentifier: bundleIdentifier),
+                    selected.matches(teamIdentifier: teamIdentifier)
+                else {
+                    throw StoreError.profileUnavailable(
+                        "The selected profile does not authorize \(bundleIdentifier) for the active signing team.")
+                }
+                plannedAssignments.append(
+                    ProfileAssignment(
+                        bundleIdentifier: bundleIdentifier,
+                        profileUUID: selected.uuid,
+                        isMainBundle: bundleIdentifier == inspected.bundleIdentifier))
+            }
+            guard plannedAssignments.contains(where: {
+                $0.isMainBundle && $0.profileUUID == request.profile.uuid
+            }) else {
+                throw StoreError.profileUnavailable(
+                    "The main app must be explicitly assigned its selected provisioning profile.")
+            }
+        }
+
+        // Parse the override payload now so malformed/non-property-list values
+        // are rejected before package staging or signing begins.
+        _ = try request.entitlementOverrides.propertyListValues()
+
         for payload in request.injections {
             try Task.checkCancellation()
             guard payload.isFileURL else {
@@ -104,6 +156,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             requiredCapabilities: SigningCompatibility.required(for: request),
             injectionCount: request.injections.count,
             nestedProfileCount: request.extensionProfiles.count,
+            profileAssignments: plannedAssignments,
             stages: stages)
     }
 }
