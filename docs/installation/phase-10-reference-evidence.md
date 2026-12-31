@@ -30,6 +30,11 @@ Date: 2026-12-31
 - Updated the root-shell quick-action expectation and added guards for truthful JIT wording, Profile Hub dynamic type, shared and Library toolbar touch targets, compact-rail touch targets, Safe Mode exit sizing, source URL field guidance, and Search scope accessibility.
 - Moved the unittest.main() entry point to the end of test_root_shell.py, ensuring all appended test classes are defined before direct test execution begins.
 
+### Profile identity Dynamic Type and text access
+- Removed the one-line truncation and 70% font-shrinking fallback from the Apple ID identity row.
+- The account identifier now wraps vertically at larger text sizes, remains selectable for copying, and exposes a stable accessibility identifier.
+- Updated the compact-rail regression guard to expect the implemented 44×44-point Search and quick-action targets, and added a guard for the Profile identity's wrapping/selectability behavior.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
