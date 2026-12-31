@@ -90,25 +90,25 @@ struct CertificatesView: View {
     }
 
     private var certificatesBaseView: some View {
-            ZStack {
-                screenBackground()
-                content
+        ZStack {
+            screenBackground()
+            content
+        }
+        .navigationTitle("Certificates")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                CertificatesImportToolbarMenu(
+                    onImportCertificate: {
+                        importSheetStartsWithZIP = false
+                        showImportSheet = true
+                    },
+                    onImportArchive: {
+                        importSheetStartsWithZIP = true
+                        showImportSheet = true
+                    },
+                    onAppleID: { showSignIn = true })
             }
-            .navigationTitle("Certificates")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    CertificatesImportToolbarMenu(
-                        onImportCertificate: {
-                            importSheetStartsWithZIP = false
-                            showImportSheet = true
-                        },
-                        onImportArchive: {
-                            importSheetStartsWithZIP = true
-                            showImportSheet = true
-                        },
-                        onAppleID: { showSignIn = true })
-                }
-            }
+        }
     }
 
     private var certificatesImportView: some View {
