@@ -2,29 +2,42 @@
 
 Date: 2026-12-31
 
-## Implemented in this unit
+## Implemented units
 
 ### Truthful JIT quick action
 - Renamed the floating quick-action menu item from “Enable JIT” to “Review JIT readiness”.
-- The action still opens the existing JIT destination, whose UI correctly explains that debugger-attach transport is unavailable and pairing alone cannot enable JIT.
+- The action opens the existing JIT destination, whose UI explains that debugger-attach transport is unavailable and pairing alone cannot enable JIT.
 - This removes a misleading promise without hiding the JIT diagnostics surface or changing the five-tab information architecture.
 
 ### Profile Hub dynamic-type layout
 - Replaced the fixed two-column destination grid with an adaptive grid constrained to readable card widths.
 - Increased destination-card label typography from footnote to subheadline.
-- Removed two-line truncation and text-shrinking fallback; labels can grow vertically when the user's Dynamic Type setting requires it.
+- Removed two-line truncation and text-shrinking fallback; labels can grow vertically when Dynamic Type requires it.
 - Kept all Profile Hub destinations, identifiers, routing, and inline settings intact.
 
+### Root navigation touch targets
+- Increased the shared root header action and Profile avatar hit regions to 44×44 points while retaining the 34×34 avatar glyph.
+- Increased Library Downloads and Library actions controls to 44×44 points.
+- Increased compact-rail Search and quick-action targets to 44×44 points.
+- Added a 44-point minimum height to the Safe Mode exit control.
+
+### Dynamic Type and assistive-technology labels
+- Root header titles can wrap to two lines and grow vertically instead of shrinking aggressively to fit a single line.
+- Added an explicit accessible label and hint to the Source feed URL field.
+- Added a clear label and explanatory hint to the Search scope picker.
+
 ### Regression coverage
-- Updated the root-shell quick-action expectation.
-- Added source-contract checks that prevent the unavailable JIT transport from being described as enabled and protect the Profile Hub adaptive/dynamic-type layout.
+- Updated the root-shell quick-action expectation and added guards for truthful JIT wording, Profile Hub dynamic type, shared and Library toolbar touch targets, compact-rail touch targets, Safe Mode exit sizing, source URL field guidance, and Search scope accessibility.
+- Moved the unittest.main() entry point to the end of test_root_shell.py, ensuring all appended test classes are defined before direct test execution begins.
 
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
+- Search remains centralized in the Search tab; Today and Apps do not gain duplicate search fields.
 - No third-party UI or implementation was ported.
 
 ## Validation boundary
-- Source changes and remote file contents can be inspected.
-- Python tests, Swift compilation, XCTest, UI automation, VoiceOver, Dynamic Type on-device, and physical-device validation have not been executed in this remote-only implementation pass.
-- This is a first Phase 10 implementation unit, not a claim that all final UI/UX work or production validation is complete.
+- Remote source contents and commit/PR references are verified.
+- The new and existing Python tests have not been executed in this remote-only implementation pass.
+- Swift compilation, XCTest, UI automation, VoiceOver, Dynamic Type on-device, contrast testing, and physical-device validation have not been executed.
+- This evidence records completed source-level implementation units; it does not claim device-level or production validation.
