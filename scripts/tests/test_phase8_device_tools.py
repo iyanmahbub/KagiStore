@@ -50,6 +50,16 @@ class Phase8DeviceToolsTests(unittest.TestCase):
         self.assertIn("invalidLaunchRequest", source)
         self.assertIn("outputLimitExceeded", source)
 
+    def test_jit_retryable_failures_can_restart_but_terminal_failures_cannot(self) -> None:
+        source = self.read(
+            "KagiStoreKit/Sources/JIT/Sessions/JITSessionEngine.swift"
+        )
+        self.assertIn("case .failed:", source)
+        self.assertIn("mayStart = canRetryWithAnotherMode", source)
+        tests = self.read("KagiStoreKit/Tests/JIT/JITBatch2Tests.swift")
+        self.assertIn("testRetryableAttachFailureCanStartAnotherMode", tests)
+        self.assertIn("testNonRetryableFailureCannotRestartSession", tests)
+
     def test_jit_runner_regression_tests_cover_limits(self) -> None:
         source = self.read("KagiStoreKit/Tests/JIT/JITScriptRunnerSafetyTests.swift")
         self.assertIn("testOversizedSourceIsRejectedBeforeRuntimeCreation", source)
