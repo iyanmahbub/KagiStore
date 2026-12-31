@@ -72,9 +72,22 @@ public struct AutoSigningPlan: Sendable, Equatable {
         let shape = Shape(
             hasPayloads: !request.injections.isEmpty
                 || required.contains(.tweakInjection),
-            hasNestedTargets: !request.extensionProfiles.isEmpty
-                || !request.profileAssignments.isEmpty)
+            hasNestedTargets: hasNestedTargets(
+                profileAssignmentCount: request.profileAssignments.count,
+                extensionProfileCount: request.extensionProfiles.count))
         return plan(for: shape, required: required)
+    }
+
+    /// A complete explicit assignment map includes the main app. One
+    /// assignment therefore does not imply nested signing. Legacy requests
+    /// without an assignment map still signal nested work through their
+    /// additional profile set.
+    static func hasNestedTargets(
+        profileAssignmentCount: Int,
+        extensionProfileCount: Int
+    ) -> Bool {
+        profileAssignmentCount > 1
+            || (profileAssignmentCount == 0 && extensionProfileCount > 0)
     }
 
     /// Decide for one package shape.
