@@ -667,4 +667,25 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertNil(defaults.stringArray(forKey: "terms"))
     }
 
+    func testSearchResultIdentitySeparatesEveryDestinationType() {
+        let bundleID = "org.example.shared"
+        let sourceURL = URL(string: "https://search-identity.test/feed.json")!
+        let results = [
+            SearchResult(title: "App", subtitle: "App", destination: .app(bundleIdentifier: bundleID)),
+            SearchResult(title: "Game", subtitle: "Game", destination: .game(bundleIdentifier: bundleID)),
+            SearchResult(title: "Library", subtitle: "Library", destination: .library(bundleIdentifier: bundleID)),
+            SearchResult(title: "Source", subtitle: "Source", destination: .source(sourceURL)),
+            SearchResult(title: "Certificate", subtitle: "Certificate", destination: .certificate("Developer")),
+            SearchResult(title: "Activity", subtitle: "Activity", destination: .activity("activity-1"))
+        ]
+
+        XCTAssertEqual(Set(results.map(\\.id)).count, results.count)
+        XCTAssertEqual(results[0].id, "app:\\(bundleID)")
+        XCTAssertEqual(results[1].id, "game:\\(bundleID)")
+        XCTAssertEqual(results[2].id, "library:\\(bundleID)")
+        XCTAssertEqual(results[3].id, "source:\\(sourceURL.absoluteString)")
+        XCTAssertEqual(results[4].id, "certificate:Developer")
+        XCTAssertEqual(results[5].id, "activity:activity-1")
+    }
+
 }
