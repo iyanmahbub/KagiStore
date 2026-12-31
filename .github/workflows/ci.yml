@@ -39,7 +39,7 @@ permissions:
 # A PR push is validated once by pull_request; omitting a second push event
 # avoids running the fast and full lanes concurrently for the same commit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
