@@ -114,7 +114,8 @@ public enum RemoteXPCObjectCodec {
     }
 
     public static func decodeMessage(_ bytes: Data) throws
-        -> (flags: UInt32, messageIdentifier: UInt64, value: RemoteXPCValue) {
+        -> (flags: UInt32, messageIdentifier: UInt64, value: RemoteXPCValue)
+    {
         let envelope = try RemoteXPCMessageCodec.decode(bytes)
         return (
             envelope.flags,
@@ -266,12 +267,13 @@ public enum RemoteXPCObjectCodec {
             return .string(value)
         case .uuid:
             let bytes = try reader.readBytes(count: 16)
-            let value = UUID(uuid: (
-                bytes[0], bytes[1], bytes[2], bytes[3],
-                bytes[4], bytes[5], bytes[6], bytes[7],
-                bytes[8], bytes[9], bytes[10], bytes[11],
-                bytes[12], bytes[13], bytes[14], bytes[15]
-            ))
+            let value = UUID(
+                uuid: (
+                    bytes[0], bytes[1], bytes[2], bytes[3],
+                    bytes[4], bytes[5], bytes[6], bytes[7],
+                    bytes[8], bytes[9], bytes[10], bytes[11],
+                    bytes[12], bytes[13], bytes[14], bytes[15]
+                ))
             return .uuid(value)
         case .array:
             let encodedObjectsLength = Int(try reader.readUInt32())
@@ -286,8 +288,9 @@ public enum RemoteXPCObjectCodec {
             var values: [RemoteXPCValue] = []
             values.reserveCapacity(Int(count))
             for _ in 0..<count {
-                values.append(try decodeValue(
-                    from: &payload, depth: depth + 1, objectCount: &objectCount))
+                values.append(
+                    try decodeValue(
+                        from: &payload, depth: depth + 1, objectCount: &objectCount))
             }
             guard payload.isAtEnd else { throw CodecError.containerLengthMismatch }
             return .array(values)
@@ -315,8 +318,9 @@ public enum RemoteXPCObjectCodec {
             return .dictionary(values)
         case .fileTransfer:
             let identifier = try reader.readUInt64()
-            guard case .dictionary(let metadata) = try decodeValue(
-                from: &reader, depth: depth + 1, objectCount: &objectCount),
+            guard
+                case .dictionary(let metadata) = try decodeValue(
+                    from: &reader, depth: depth + 1, objectCount: &objectCount),
                 case .uint64(let byteCount)? = metadata["s"]
             else {
                 throw CodecError.invalidLength
@@ -364,7 +368,8 @@ public enum RemoteXPCObjectCodec {
 
         mutating func readUInt32() throws -> UInt32 {
             let bytes = try readBytes(count: 4)
-            return (UInt32(bytes[0]) | (UInt32(bytes[1]) << 8)
+            return
+                (UInt32(bytes[0]) | (UInt32(bytes[1]) << 8)
                 | (UInt32(bytes[2]) << 16) | (UInt32(bytes[3]) << 24))
         }
 
