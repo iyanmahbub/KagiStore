@@ -7158,9 +7158,9 @@ SECURITY = """
       <article class="card">
         <h3>An anisette server, if you configured one</h3>
         <p>
-          A machine identity relay you added yourself. KagiStore ships no default
-          endpoint, so there is nothing here to forget about — see
-          <a href="data/anisette.json">anisette.json</a>.
+          A machine identity relay you added yourself. The selected provider receives
+          the request data required by its protocol, so use only a provider you trust.
+          KagiStore ships no default endpoint; see <a href="data/anisette.json">anisette.json</a>.
         </p>
       </article>
     </div>
