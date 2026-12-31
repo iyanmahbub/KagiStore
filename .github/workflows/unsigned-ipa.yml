@@ -13,7 +13,6 @@ on:
       - "KagiStore/**"
       - "Extensions/**"
       - "KagiStoreKit/Sources/**"
-      - "docs/website/build.py"
       - "KagiStoreKit/Package.swift"
       - "KagiStoreKit/Package.resolved"
       - "config/**"
@@ -43,11 +42,10 @@ on:
       - ".github/workflows/unsigned-ipa.yml"
       - ".github/workflows/ci.yml"
 
-# New pushes supersede stale push builds. Manual dispatches never cancel an
-# already-running build, so an operator cannot accidentally cancel their own run.
+# Keep only the newest build request for this branch, including manual retries.
 concurrency:
   group: unsigned-ipa-${{ github.ref_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
