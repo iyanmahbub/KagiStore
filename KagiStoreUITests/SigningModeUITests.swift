@@ -28,5 +28,12 @@ final class SigningModeUITests: XCTestCase {
         XCTAssertTrue(
             app.navigationBars["Signing Mode"]
                 .waitForExistence(timeout: 10))
+
+        let auto = app.buttons["signing.engine.auto"]
+        XCTAssertTrue(auto.waitForExistence(timeout: 10))
+        XCTAssertTrue(auto.isSelected)
+        XCTAssertTrue(app.buttons["signing.engine.core"].exists)
+        XCTAssertTrue(app.buttons["signing.engine.native"].exists)
+        XCTAssertTrue(app.buttons["signing.engine.standard"].exists)
     }
 }
