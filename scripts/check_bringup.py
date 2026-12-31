@@ -9,10 +9,12 @@ The rules:
 
 * one bundle identifier, defined once, with the extensions deriving from it;
 * one App Group, spelled the same in every entitlement and every Info.plist;
-* extensions carry no keychain group of their own;
+* extensions carry no keychain group of their own; the app may declare its
+  app-scoped keychain group;
 * the shared container holds catalogue snapshots and staged packages, never a
   credential, a profile or a pairing record;
-* no extension source mentions credential material at all.
+* extension source does not embed credential values or credential files. A
+  secure pairing-record type reference is allowed for authenticated transport.
 """
 
 from __future__ import annotations
