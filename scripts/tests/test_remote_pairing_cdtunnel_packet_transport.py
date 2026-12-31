@@ -10,7 +10,7 @@ class RemotePairingCDTunnelPacketTransportContractTests(unittest.TestCase):
         source = SOURCE.read_text()
         self.assertIn("func sendPacket(_ packet: Data) async throws", source)
         self.assertIn("func receivePacket() async throws -> Data?", source)
-        self.assertIn("preserve datagram boundaries", source)
+        self.assertIn("preserve datagram boundaries", " ".join(source.split()))
 
     def test_ipv6_header_and_mtu_are_validated(self):
         source = SOURCE.read_text()
