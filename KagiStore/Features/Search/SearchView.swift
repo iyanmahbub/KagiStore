@@ -358,7 +358,7 @@ struct SearchView: View {
                     SearchResultsView(
                         results: Array(searchResults.prefix(resultLimit)),
                         query: searchText,
-                        hasActiveFilters: hasActiveCatalogFilters
+                        hasActiveFilters: scope.supportsCatalogFilters && hasActiveCatalogFilters
                     ) { result in
                         recents.record(searchText)
                         open(result)
