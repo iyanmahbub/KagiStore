@@ -344,3 +344,20 @@ class EmptyStateOffersTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class RootHeaderAccessibilityTests(unittest.TestCase):
+    """Root navigation controls retain a comfortable minimum touch target."""
+
+    def test_shared_header_controls_have_44_point_hit_targets(self):
+        source = read("DesignSystem/Components/StoreTabHeader.swift")
+        self.assertIn(".frame(width: 44, height: 44)", source)
+        self.assertIn(".contentShape(Circle())", source)
+        self.assertNotIn("/// same 34-point control", source)
+
+    def test_library_corner_controls_have_44_point_hit_targets(self):
+        source = read("Features/Library/LibraryView.swift")
+        self.assertIn(".frame(width: 44, height: 44)", source)
+        self.assertIn('.accessibilityIdentifier("library.downloads")', source)
+        self.assertIn('.accessibilityIdentifier("library.actions")', source)
