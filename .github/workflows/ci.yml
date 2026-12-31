@@ -20,6 +20,11 @@ on:
       - "KagiStoreKit/Package.resolved"
       - ".github/workflows/ci.yml"
       - ".github/workflows/unsigned-ipa.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/publish-release.yml"
+      - ".github/workflows/pages.yml"
+      - ".github/workflows/enterprise-ota.yml"
+      - ".github/workflows/sign-anisette-catalog.yml"
   pull_request:
     branches:
       - dev
