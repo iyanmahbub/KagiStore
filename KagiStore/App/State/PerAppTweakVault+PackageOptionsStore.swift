@@ -57,4 +57,20 @@ extension PackageOptionsStore {
         guard !bundleIdentifier.isEmpty else { return [] }
         return injections + Self.persistentTweakVault.verifiedPayloads(for: bundleIdentifier)
     }
+
+    /// Dependency findings for the currently enabled, integrity-verified .deb
+    /// payloads. No network lookup or package installation is performed.
+    var persistentDebDependencyReview: DebDependencyResolver.Result? {
+        let packages = Self.persistentTweakVault
+            .verifiedPayloads(for: targetBundleIdentifier)
+            .filter { $0.pathExtension.lowercased() == "deb" }
+            .compactMap { url -> DebPackageMetadata? in
+                guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+                    let metadata = try? DebPackageMetadata.read(from: data)
+                else { return nil }
+                return metadata
+            }
+        guard !packages.isEmpty else { return nil }
+        return DebDependencyResolver.resolve(packages)
+    }
 }
