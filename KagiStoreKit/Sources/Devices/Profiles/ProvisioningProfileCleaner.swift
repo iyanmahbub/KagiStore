@@ -82,7 +82,7 @@ public struct ProvisioningProfileCleaner: Sendable {
         /// Keep it, and why.
         case keep(KeepReason)
         /// Remove it, and why.
-        case remove(Reason)
+        case remove(RemovalReason)
 
         public var isRemoval: Bool {
             if case .remove = self { return true }
