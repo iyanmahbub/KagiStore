@@ -50,6 +50,12 @@ Date: 2026-12-31
 - Combined the certificate summary into a coherent VoiceOver element with the certificate label, lifecycle summary, validity state, and a hint that it opens Certificates and Profiles.
 - Added source-level regression guards for wrapping and the spoken summary.
 
+### Settings storage cleanup confirmation
+- All four storage cleanup actions now require an explicit destructive confirmation before any file removal begins.
+- Each confirmation explains the scope: exports, source cache, completed downloads, or only unreferenced packages. Active downloads and Library-referenced package files are explicitly protected by the copy.
+- Cancellation leaves storage untouched; confirmed actions retain the existing cleanup implementation and refresh the displayed storage totals afterwards.
+- Added source-level regression guards for all four confirmation paths.
+
 ## Preserved architecture
 - The root navigation remains exactly five tabs: Today, Games, Apps, Library, Search.
 - Profile Hub remains the entry point for Settings, Sources, Devices, Certificates, and Tools.
