@@ -356,6 +356,9 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier("settings.category.\(title)")
+        .simultaneousGesture(
+            TapGesture().onEnded { AppHaptics.selection() }
+        )
     }
 
     private func matchesSettingsSearch(_ keywords: String) -> Bool {
