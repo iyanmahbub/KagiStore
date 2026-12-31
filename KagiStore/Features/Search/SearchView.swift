@@ -345,31 +345,57 @@ struct SearchView: View {
                     }
                 }
                 if isSearching {
-                    HStack(spacing: Theme.Spacing.small) {
-                        ProgressView()
-                        Text("Searching apps, sources, Library, and activity…")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.secondary)
+                    Section {
+                        HStack(spacing: Theme.Spacing.medium) {
+                            ProgressView()
+                                .controlSize(.regular)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
+                                Text("Searching")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Theme.primary)
+                                Text("Searching apps, sources, Library, and activity…")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Searching")
+                        .accessibilityValue(searchText.trimmed.isEmpty ? scope.label : searchText)
+                        .accessibilityIdentifier("search.progress")
+                    } header: {
+                        Text("Results")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("search.progress")
                 } else {
-                    SearchResultsView(
-                        results: Array(searchResults.prefix(resultLimit)),
-                        query: searchText,
-                        hasActiveFilters: scope.supportsCatalogFilters && hasActiveCatalogFilters
-                    ) { result in
-                        recents.record(searchText)
-                        open(result)
-                    } onResetFilters: {
-                        installedOnly = false
-                        sourceFilter = nil
-                        categoryFilter = nil
-                        developerFilter = nil
-                        releaseTrackFilter = nil
-                        compatibilityFilter = .all
-                        sortOrder = .relevance
+                    Section {
+                        SearchResultsView(
+                            results: Array(searchResults.prefix(resultLimit)),
+                            query: searchText,
+                            hasActiveFilters: scope.supportsCatalogFilters && hasActiveCatalogFilters
+                        ) { result in
+                            recents.record(searchText)
+                            open(result)
+                        } onResetFilters: {
+                            installedOnly = false
+                            sourceFilter = nil
+                            categoryFilter = nil
+                            developerFilter = nil
+                            releaseTrackFilter = nil
+                            compatibilityFilter = .all
+                            sortOrder = .relevance
+                        }
+                    } header: {
+                        HStack {
+                            Text("Results")
+                            Spacer()
+                            Text(searchResults.count.formatted())
+                                .foregroundStyle(Theme.secondary)
+                                .monospacedDigit()
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("search.results.header")
                     }
                 }
                 if !isSearching && searchResults.count > resultLimit {
