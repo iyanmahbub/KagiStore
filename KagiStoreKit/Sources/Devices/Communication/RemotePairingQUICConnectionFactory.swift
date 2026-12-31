@@ -69,7 +69,14 @@ import Foundation
                         complete(false)
                         return
                     }
-                    let actualPublicKey = peerKey.withUnsafeBytes { Data($0) }
+                    // Security.framework returns dispatch_data_t. Its documented
+                    // 64-bit Objective-C bridge is NSData; retain it through Data
+                    // so the comparison owns a stable view of the peer key bytes.
+                    guard let peerData = peerKey as AnyObject as? NSData else {
+                        complete(false)
+                        return
+                    }
+                    let actualPublicKey = Data(referencing: peerData)
                     complete(
                         Self.matchesPeerPublicKey(
                             actual: actualPublicKey,
