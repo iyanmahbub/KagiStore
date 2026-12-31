@@ -1,11 +1,21 @@
 name: Unsigned IPA
 
-# Builds an unsigned testing IPA only when explicitly dispatched. One job,
-# no test duplication (CI owns tests). Use the widely available macOS 15 Intel
-# runner with its latest stable Xcode 26 image while macOS 26 arm64 capacity is constrained.
+# Builds an unsigned testing IPA on explicit dispatch and on relevant pushes
+# to the active implementation branch. CI owns the test suites.
+# Use macOS 15 with its stable Xcode 26 image.
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - arena/a12cfe26-kagistore
+    paths:
+      - "KagiStore/**"
+      - "KagiStoreKit/**"
+      - "config/**"
+      - "scripts/**"
+      - "project.yml"
+      - ".github/workflows/unsigned-ipa.yml"
 
 # One build per ref, queued rather than cancelled. A dispatch that arrives while
 # another build of this ref is running used to cancel it, and repeated dispatches
