@@ -725,4 +725,33 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertTrue(queryMatches.isEmpty)
     }
 
+    func testEmptyAllScopeCatalogFacetsDoNotLeakOtherSearchDomains() async {
+        let catalog = SourceCatalog(sources: [AppSource(
+            id: URL(string: "https://facet-isolation.example/feed.json")!,
+            name: "Facet Isolation",
+            apps: [
+                StoreApp(bundleIdentifier: "org.example.utility", name: "Utility", category: .utilities, versions: []),
+                StoreApp(bundleIdentifier: "org.example.game", name: "Game", category: .games, versions: [])
+            ])])
+        let library = [LibraryEntry(
+            bundleIdentifier: "org.example.local", name: "Local Package",
+            versionString: "1.0", origin: .file)]
+        let sources = [SourceRecord(
+            feedURL: URL(string: "https://other-source.example/feed.json")!,
+            displayName: "Other Source")]
+        let activity = [SearchActivityRecord(
+            id: "activity-empty-facet", title: "Old Download",
+            searchableText: "download", status: "Completed", updatedAt: nil)]
+        let results = await SearchQueryService().results(
+            term: "", scope: .all, sortOrder: .name, installedOnly: false,
+            catalog: catalog, library: library, sources: sources,
+            certificateNames: ["Signing Certificate"],
+            catalogRevision: 1301, recordsRevision: 1301,
+            libraryRevision: 1301, identityRevision: 1301,
+            categoryFilter: .utilities, activityRecords: activity,
+            activityRevision: "facet-isolation")
+
+        XCTAssertEqual(results.map(\.destination), [.app(bundleIdentifier: "org.example.utility")])
+    }
+
 }
