@@ -498,6 +498,7 @@ PROVENANCE_DOCUMENTS = {
     Path("docs/installation/phase-4-reference-evidence.md"),
     Path("docs/research/apple-account-anisette-lifecycle.md"),
     Path("docs/signing/phase-3-reference-evidence.md"),
+    Path("docs/engineering/implementation/reference-parity.md"),
 }
 
 
