@@ -237,18 +237,57 @@ struct CoreSigningExecutor: Sendable {
                 )
             } catch {
                 let operationError = error
-                guard FileManager.default.fileExists(atPath: workspace.path) else {
-                    throw operationError
+                journal.failCurrent(with: operationError)
+                if let transaction = operationError as? SigningOutput.TransactionError,
+                    let recoveryURL = transaction.recoveryArtifactURL
+                {
+                    journal.recordArtifact(
+                        recoveryURL,
+                        role: "staged output recovery artifact",
+                        state: .cleanupFailed,
+                        detail: transaction.localizedDescription)
                 }
-                do {
-                    try FileManager.default.removeItem(at: workspace)
-                } catch {
-                    Self.log.error(
-                        "signing",
-                        "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription)")
-                    throw StoreError.signingFailed(
-                        "Core signing failed (\(operationError.localizedDescription)); workspace cleanup also failed (\(error.localizedDescription)). Recoverable workspace remains at \(workspace.path).")
+
+                if FileManager.default.fileExists(atPath: workspace.path) {
+                    do {
+                        try FileManager.default.removeItem(at: workspace)
+                        journal.updateArtifact(
+                            workspace, role: "Core temporary workspace", state: .removed)
+                    } catch {
+                        journal.updateArtifact(
+                            workspace,
+                            role: "Core temporary workspace",
+                            state: .cleanupFailed,
+                            detail: error.localizedDescription)
+                        Self.log.error(
+                            "signing",
+                            "Could not clean temporary signing workspace \(workspace.lastPathComponent): \(error.localizedDescription); \(journal.summary)")
+                        throw StoreError.signingFailed(
+                            "Core signing failed (\(operationError.localizedDescription)); workspace cleanup also failed (\(error.localizedDescription)). Recoverable workspace remains at \(workspace.path). Journal: \(journal.summary)")
+                    }
+                } else {
+                    journal.updateArtifact(
+                        workspace, role: "Core temporary workspace", state: .removed)
                 }
+
+                if FileManager.default.fileExists(atPath: request.outputURL.path) {
+                    journal.updateArtifact(
+                        request.outputURL,
+                        role: "signed output destination",
+                        state: outputWasPresent ? .preserved : .created,
+                        detail: outputWasPresent
+                            ? "The pre-existing destination was preserved."
+                            : "The destination exists after a failed commit; inspect it before use.")
+                } else {
+                    journal.updateArtifact(
+                        request.outputURL,
+                        role: "signed output destination",
+                        state: .removed,
+                        detail: "No committed destination remains.")
+                }
+                Self.log.error(
+                    "signing",
+                    "Core execution failed: \(operationError.localizedDescription); \(journal.summary)")
                 throw operationError
             }
         #else
