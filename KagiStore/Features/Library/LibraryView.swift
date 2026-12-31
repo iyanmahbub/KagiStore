@@ -859,7 +859,7 @@ struct LibraryView: View {
                     .scrollContentBackground(.hidden)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: Theme.Spacing.xSmall, leading: Theme.Layout.horizontalScreenInset, bottom: Theme.Spacing.xSmall, trailing: Theme.Layout.horizontalScreenInset))
                     .contentMargins(.bottom, 76, for: .scrollContent)
                     .refreshable {
                         await sourceStore.refreshCatalogFromCache()
@@ -873,30 +873,33 @@ struct LibraryView: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Theme.Spacing.controlGap) {
                 ForEach(LibraryListFilter.allCases) { filter in
                     Button {
                         selectedFilter = filter
                     } label: {
-                        Label { Text(LocalizedStringKey(filter.title)) } icon: { Image(systemName: filter.systemImage) }
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                selectedFilter == filter
-                                    ? Theme.accent.opacity(0.16)
-                                    : Theme.cardBackground,
-                                in: Capsule())
-                            .foregroundStyle(
-                                selectedFilter == filter ? Theme.accent : Color.primary)
+                        Label {
+                            Text(LocalizedStringKey(filter.title))
+                        } icon: {
+                            Image(systemName: filter.systemImage)
+                        }
+                        .font(.subheadline.weight(selectedFilter == filter ? .semibold : .medium))
+                        .padding(.horizontal, Theme.Spacing.medium)
+                        .padding(.vertical, Theme.Spacing.small)
+                        .background(
+                            selectedFilter == filter ? Theme.tintSoft : Theme.cardBackground,
+                            in: Capsule())
+                        .foregroundStyle(selectedFilter == filter ? Theme.accent : Color.primary)
+                        .frame(minHeight: Theme.Control.minimumHitTarget)
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selectedFilter == filter ? .isSelected : [])
-                    .accessibilityIdentifier("library.filter.\(filter.rawValue)")
+                    .accessibilityIdentifier("library.filter.\\(filter.rawValue)")
                 }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.horizontal, Theme.Layout.horizontalScreenInset)
+            .padding(.vertical, Theme.Spacing.xSmall)
         }
     }
 
@@ -977,6 +980,33 @@ struct LibraryView: View {
                     Label("Details", systemImage: "info.circle")
                 }
                 .tint(Theme.accent)
+            }
+            .contextMenu {
+                Button {
+                    selectedLibraryID = entry.bundleIdentifier
+                    showLibraryDetail = presentsDetail
+                } label: {
+                    Label("App details", systemImage: "info.circle")
+                }
+                Button {
+                    libraryStore.toggleFavorite(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label(
+                        entry.isFavorite ? "Remove from Favorites" : "Add to Favorites",
+                        systemImage: entry.isFavorite ? "star.slash" : "star")
+                }
+                Button {
+                    libraryStore.togglePinned(bundleIdentifier: entry.bundleIdentifier)
+                } label: {
+                    Label(entry.isPinned ? "Unpin from top" : "Pin to top", systemImage: "pin")
+                }
+                if safeLocalPackageURL(for: entry) != nil {
+                    Button {
+                        openPackageComparison(for: entry)
+                    } label: {
+                        Label("Compare package", systemImage: "arrow.left.arrow.right")
+                    }
+                }
             }
         }
     }
