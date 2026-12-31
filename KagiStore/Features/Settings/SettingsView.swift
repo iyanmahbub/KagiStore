@@ -46,7 +46,7 @@ struct SettingsView: View {
             switch self {
             case .exports: "Clear exports?"
             case .sourceCache: "Clear source cache?"
-            case .finishedDownloads: "Clear finished downloads?"
+            case .finishedDownloads: "Clear finished download history?"
             case .unusedPackages: "Remove unused packages?"
             }
         }
@@ -55,7 +55,7 @@ struct SettingsView: View {
             switch self {
             case .exports: "Exported files in the KagiStore workspace will be deleted. This cannot be undone."
             case .sourceCache: "Cached source data will be deleted and fetched again on the next refresh."
-            case .finishedDownloads: "Completed download files will be deleted. Active downloads are not affected."
+            case .finishedDownloads: "Finished, failed, and cancelled download records will be removed. Downloaded package files remain available; active transfers are not affected."
             case .unusedPackages: "Only package files not referenced by any Library entry will be removed."
             }
         }
@@ -64,7 +64,7 @@ struct SettingsView: View {
             switch self {
             case .exports: "Clear exports"
             case .sourceCache: "Clear source cache"
-            case .finishedDownloads: "Clear finished downloads"
+            case .finishedDownloads: "Clear finished download history"
             case .unusedPackages: "Remove unused packages"
             }
         }
@@ -542,7 +542,7 @@ struct SettingsView: View {
             Button("Clear source cache", role: .destructive) {
                 pendingStorageAction = .sourceCache
             }
-            Button("Clear finished downloads", role: .destructive) {
+            Button("Clear finished download history", role: .destructive) {
                 pendingStorageAction = .finishedDownloads
             }
             Button("Remove unused packages", role: .destructive) {
@@ -575,7 +575,7 @@ struct SettingsView: View {
             // active transfers. Clear through the queue owner so only terminal
             // rows and their completed files are removed.
             downloadStore.clearFinished()
-            statusMessage = "Finished downloads cleared. Active downloads were kept."
+            statusMessage = "Finished download history cleared. Downloaded package files were kept."
         case .unusedPackages:
             let removed = removeUnusedPackages()
             statusMessage = removed == 0
