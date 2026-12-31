@@ -753,6 +753,11 @@ public actor InstallQueue {
             evidence = .prepared(url)
         case .otaHandoffOpened:
             evidence = .handedOff(.otaLink)
+        case .otaFallbackExported(let url, _, _):
+            evidence = .prepared(url)
+        case .deviceInstalled(let deviceUDID, let sha256):
+            evidence = .installationProxyCompleted(
+                deviceUDID: deviceUDID, sha256: sha256)
         case .none:
             evidence = .prepared(result.outputURL)
         }
