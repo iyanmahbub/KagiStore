@@ -221,6 +221,53 @@ class ArtifactGateTests(unittest.TestCase):
             shutil.rmtree(target.parent)
         self.assertTrue(any("faq.html" in problem for problem in problems))
 
+
+    def test_a_parent_directory_link_cannot_escape_the_published_root(self) -> None:
+        target = self._copy()
+        page = target / "faq.html"
+        page.write_text(page.read_text(encoding="utf-8").replace(
+            "</body>", '<a href="../../README.md">x</a></body>'), encoding="utf-8")
+        original = artifacts.SITE_ROOT
+        artifacts.SITE_ROOT = target
+        try:
+            problems = artifacts.check_links()
+        finally:
+            artifacts.SITE_ROOT = original
+            shutil.rmtree(target.parent)
+        self.assertTrue(any("outside the published website" in problem for problem in problems))
+
+    def test_a_symlink_is_never_publishable(self) -> None:
+        target = self._copy()
+        outside = target.parent / "outside.txt"
+        outside.write_text("not part of the site", encoding="utf-8")
+        (target / "leak.txt").symlink_to(outside)
+        original = artifacts.SITE_ROOT
+        artifacts.SITE_ROOT = target
+        try:
+            problems = artifacts.check_stray_files()
+        finally:
+            artifacts.SITE_ROOT = original
+            shutil.rmtree(target.parent)
+        self.assertTrue(any("symbolic link" in problem for problem in problems))
+
+    def test_a_link_through_an_internal_symlink_is_rejected(self) -> None:
+        target = self._copy()
+        outside = target.parent / "outside"
+        outside.mkdir()
+        (outside / "secret.html").write_text("<h1>outside</h1>", encoding="utf-8")
+        (target / "alias").symlink_to(outside, target_is_directory=True)
+        page = target / "faq.html"
+        page.write_text(page.read_text(encoding="utf-8").replace(
+            "</body>", '<a href="alias/secret.html">x</a></body>'), encoding="utf-8")
+        original = artifacts.SITE_ROOT
+        artifacts.SITE_ROOT = target
+        try:
+            problems = artifacts.check_links()
+        finally:
+            artifacts.SITE_ROOT = original
+            shutil.rmtree(target.parent)
+        self.assertTrue(any("outside the published website" in problem for problem in problems))
+
     def test_a_malformed_digest_is_reported(self) -> None:
         # The site ships no verified digest yet, so the fixture states one.
         target = self._copy()
