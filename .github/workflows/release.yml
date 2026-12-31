@@ -48,6 +48,11 @@ jobs:
             echo "::notice title=Build only::This run is not on a tag, so no release, asset or metadata change is published."
           fi
 
+      - name: Run full release readiness gate
+        run: |
+          set -euo pipefail
+          scripts/preflight.sh
+
       - name: Prepare the signing identity
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
