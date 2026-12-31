@@ -82,142 +82,142 @@ struct CoreSigningExecutor: Sendable {
                     appGroups: request.appGroups)
                 journal.complete(.reconcileProfiles)
 
-                    request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
-                    try archive.extract(prefix: "Payload/", to: workspace)
-                    journal.updateArtifact(
-                        workspace, role: "Core temporary workspace", state: .created)
-                    let digestAfterExtraction = try InstallPipeline.artifactSHA256(
-                        at: request.inputURL).lowercased()
-                    guard digestAfterExtraction == plan.inputSHA256 else {
+                request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
+                try archive.extract(prefix: "Payload/", to: workspace)
+                journal.updateArtifact(
+                    workspace, role: "Core temporary workspace", state: .created)
+                let digestAfterExtraction = try InstallPipeline.artifactSHA256(
+                    at: request.inputURL).lowercased()
+                guard digestAfterExtraction == plan.inputSHA256 else {
+                    throw StoreError.signingFailed(
+                        "The input package changed while Core was staging its archive.")
+                }
+                request.report(.preparing, 0.2)
+                let appDirectory = workspace.appendingPathComponent(
+                    String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
+
+                // Modify: metadata edits, then injection — both land before
+                // anything is hashed.
+                var signedIdentifier = appInfo.bundleIdentifier
+                if let edits = request.edits, !edits.isEmpty {
+                    journal.begin(.preparePackageEdits)
+                    do {
+                        signedIdentifier = try PackageEditor().apply(edits, to: appDirectory)
+                        journal.complete(.preparePackageEdits)
+                    } catch {
+                        throw StoreError.signingFailed("package edits failed: \(error.localizedDescription)")
+                    }
+                }
+                request.report(
+                    .preparing, 0.23,
+                    detail: request.edits?.isEmpty == false
+                        ? "Package edits applied to staged copy"
+                        : "No package edits requested")
+                if !request.injections.isEmpty {
+                    journal.begin(.prepareInjections)
+                    do {
+                        let injector = PackageInjector(options: request.injectionOptions)
+                        let review = try injector.review(payloads: request.injections, into: appDirectory)
+                        let warningDetail: String
+                        if review.dependencyWarnings.isEmpty {
+                            warningDetail = "Static dependency scan found no non-system libraries; runtime compatibility is not guaranteed."
+                        } else {
+                            let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
+                            let omittedCount = max(0, review.dependencyWarnings.count - 20)
+                            warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
+                                + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
+                        }
+                        request.report(.injecting, 0.25, detail: warningDetail)
+                        try injector.inject(payloads: request.injections, into: appDirectory)
+                        journal.complete(.prepareInjections)
+                    } catch {
+                        throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
+                    }
+                }
+                guard BundleIdentifierPolicy.isValid(signedIdentifier) else {
+                    throw StoreError.profileUnavailable(
+                        "the edited bundle identifier is invalid: \(signedIdentifier)")
+                }
+                try BundleIdentifierPolicy.validateCodeDirectoryOverride(
+                    request.identifierOverride, bundleIdentifier: signedIdentifier)
+                guard request.profile.isValid(),
+                    request.profile.covers(bundleIdentifier: signedIdentifier),
+                    request.profile.matches(teamIdentifier: request.identity.teamIdentifier ?? "")
+                else {
+                    throw StoreError.profileUnavailable(
+                        "the verified profile, identity team, and edited bundle identifier do not match")
+                }
+
+                // Validate all retained nested code identities before profile embedding.
+                try BundleSigningSupport.validateCodeBundleMetadata(
+                    in: appDirectory, signedIdentifier: signedIdentifier)
+                let expectedNestedBundleIdentifiers = try BundleSigningSupport.nestedAppBundleIdentifiers(
+                    in: appDirectory)
+                try SigningEligibility.validateEditedTargets(
+                    appInfo: appInfo, edits: request.edits, signedIdentifier: signedIdentifier,
+                    nestedIdentifiers: expectedNestedBundleIdentifiers)
+                journal.begin(.executeSigning)
+                let plannedProfileAssignments = Dictionary(
+                    uniqueKeysWithValues: plan.profileAssignments.map {
+                        ($0.bundleIdentifier, $0.profileUUID)
+                    })
+                let embeddedProfiles = try BundleSigningSupport.embedProfiles(
+                    in: appDirectory, mainProfile: request.profile,
+                    extensionProfiles: request.extensionProfiles,
+                    identity: request.identity, deviceUDID: request.deviceUDID,
+                    profileAssignments: plannedProfileAssignments)
+
+                // Sign every Mach-O image.
+                let images = try BundleSigningSupport.collectMachOImages(in: workspace)
+                guard !images.isEmpty else {
+                    throw StoreError.signingFailed("No Mach-O images found in the package.")
+                }
+
+                let signedCount = try BundleSigningSupport.signImages(
+                    workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
+                    signedIdentifier: signedIdentifier, profile: request.profile,
+                    request: request)
+                let warnings = try SigningWarnings.collect(for: request)
+                journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
+
+                // Repack.
+                try Task.checkCancellation()
+                request.report(.repacking, 0.9)
+                journal.begin(.verifyOutput)
+                var writer = ZipArchiveWriter()
+                try writer.addDirectory(workspace)
+                try await SigningOutput.stageAndCommit(to: request.outputURL) { stagedOutput in
+                    try writer.write(to: stagedOutput)
+                    do {
+                        try FileManager.default.removeItem(at: workspace)
+                    } catch {
                         throw StoreError.signingFailed(
-                            "The input package changed while Core was staging its archive.")
+                            "Could not clean the staged signing workspace: \(error.localizedDescription)")
                     }
-                    request.report(.preparing, 0.2)
-                    let appDirectory = workspace.appendingPathComponent(
-                        String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
-
-                    // Modify: metadata edits, then injection — both land before
-                    // anything is hashed.
-                    var signedIdentifier = appInfo.bundleIdentifier
-                    if let edits = request.edits, !edits.isEmpty {
-                        journal.begin(.preparePackageEdits)
-                        do {
-                            signedIdentifier = try PackageEditor().apply(edits, to: appDirectory)
-                            journal.complete(.preparePackageEdits)
-                        } catch {
-                            throw StoreError.signingFailed("package edits failed: \(error.localizedDescription)")
-                        }
-                    }
-                    request.report(
-                        .preparing, 0.23,
-                        detail: request.edits?.isEmpty == false
-                            ? "Package edits applied to staged copy"
-                            : "No package edits requested")
-                    if !request.injections.isEmpty {
-                        journal.begin(.prepareInjections)
-                        do {
-                            let injector = PackageInjector(options: request.injectionOptions)
-                            let review = try injector.review(payloads: request.injections, into: appDirectory)
-                            let warningDetail: String
-                            if review.dependencyWarnings.isEmpty {
-                                warningDetail = "Static dependency scan found no non-system libraries; runtime compatibility is not guaranteed."
-                            } else {
-                                let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
-                                let omittedCount = max(0, review.dependencyWarnings.count - 20)
-                                warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
-                                    + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
-                            }
-                            request.report(.injecting, 0.25, detail: warningDetail)
-                            try injector.inject(payloads: request.injections, into: appDirectory)
-                            journal.complete(.prepareInjections)
-                        } catch {
-                            throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
-                        }
-                    }
-                    guard BundleIdentifierPolicy.isValid(signedIdentifier) else {
-                        throw StoreError.profileUnavailable(
-                            "the edited bundle identifier is invalid: \(signedIdentifier)")
-                    }
-                    try BundleIdentifierPolicy.validateCodeDirectoryOverride(
-                        request.identifierOverride, bundleIdentifier: signedIdentifier)
-                    guard request.profile.isValid(),
-                        request.profile.covers(bundleIdentifier: signedIdentifier),
-                        request.profile.matches(teamIdentifier: request.identity.teamIdentifier ?? "")
-                    else {
-                        throw StoreError.profileUnavailable(
-                            "the verified profile, identity team, and edited bundle identifier do not match")
-                    }
-
-                    // Validate all retained nested code identities before profile embedding.
-                    try BundleSigningSupport.validateCodeBundleMetadata(
-                        in: appDirectory, signedIdentifier: signedIdentifier)
-                    let expectedNestedBundleIdentifiers = try BundleSigningSupport.nestedAppBundleIdentifiers(
-                        in: appDirectory)
-                    try SigningEligibility.validateEditedTargets(
-                        appInfo: appInfo, edits: request.edits, signedIdentifier: signedIdentifier,
-                        nestedIdentifiers: expectedNestedBundleIdentifiers)
-                    journal.begin(.executeSigning)
-                    let plannedProfileAssignments = Dictionary(
-                        uniqueKeysWithValues: plan.profileAssignments.map {
-                            ($0.bundleIdentifier, $0.profileUUID)
-                        })
-                    let embeddedProfiles = try BundleSigningSupport.embedProfiles(
-                        in: appDirectory, mainProfile: request.profile,
-                        extensionProfiles: request.extensionProfiles,
-                        identity: request.identity, deviceUDID: request.deviceUDID,
-                        profileAssignments: plannedProfileAssignments)
-
-                    // Sign every Mach-O image.
-                    let images = try BundleSigningSupport.collectMachOImages(in: workspace)
-                    guard !images.isEmpty else {
-                        throw StoreError.signingFailed("No Mach-O images found in the package.")
-                    }
-
-                    let signedCount = try BundleSigningSupport.signImages(
-                        workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
-                        signedIdentifier: signedIdentifier, profile: request.profile,
-                        request: request)
-                    let warnings = try SigningWarnings.collect(for: request)
-                    journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
-
-                    // Repack.
                     try Task.checkCancellation()
-                    request.report(.repacking, 0.9)
-                    journal.begin(.verifyOutput)
-                    var writer = ZipArchiveWriter()
-                    try writer.addDirectory(workspace)
-                    try await SigningOutput.stageAndCommit(to: request.outputURL) { stagedOutput in
-                        try writer.write(to: stagedOutput)
-                        do {
-                            try FileManager.default.removeItem(at: workspace)
-                        } catch {
-                            throw StoreError.signingFailed(
-                                "Could not clean the staged signing workspace: \(error.localizedDescription)")
-                        }
-                        try Task.checkCancellation()
 
-                        // Verify staged bytes before replacing any existing output.
-                        try StructuralVerifier.verify(
+                    // Verify staged bytes before replacing any existing output.
+                    try StructuralVerifier.verify(
+                        outputURL: stagedOutput,
+                        expectedIdentifier: signedIdentifier,
+                        expectedImageCount: signedCount,
+                        expectedNestedBundleIdentifiers: expectedNestedBundleIdentifiers,
+                        expectedEmbeddedProfiles: embeddedProfiles,
+                        expectedIdentityCertificateDER: request.identity.certificateDER,
+                        expectedTeamIdentifier: request.identity.teamIdentifier,
+                        expectedDeviceUDID: request.deviceUDID)
+                    do {
+                        try SignatureVerifier.verify(
                             outputURL: stagedOutput,
-                            expectedIdentifier: signedIdentifier,
-                            expectedImageCount: signedCount,
-                            expectedNestedBundleIdentifiers: expectedNestedBundleIdentifiers,
-                            expectedEmbeddedProfiles: embeddedProfiles,
-                            expectedIdentityCertificateDER: request.identity.certificateDER,
-                            expectedTeamIdentifier: request.identity.teamIdentifier,
-                            expectedDeviceUDID: request.deviceUDID)
-                        do {
-                            try SignatureVerifier.verify(
-                                outputURL: stagedOutput,
-                                expectedCertificateDER: request.identity.certificateDER,
-                                cancellationCheck: { try Task.checkCancellation() })
-                        } catch is CancellationError {
-                            throw CancellationError()
-                        } catch {
-                            throw StoreError.signingFailed(
-                                "Deep signature verification failed: \(error.localizedDescription)")
-                        }
+                            expectedCertificateDER: request.identity.certificateDER,
+                            cancellationCheck: { try Task.checkCancellation() })
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        throw StoreError.signingFailed(
+                            "Deep signature verification failed: \(error.localizedDescription)")
                     }
+                }
 
                 journal.complete(.verifyOutput, detail: "Structural and deep signature verification passed")
                 journal.updateArtifact(
