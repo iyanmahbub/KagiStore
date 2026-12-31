@@ -79,6 +79,21 @@ class ReleaseWorkflowTests(unittest.TestCase):
         upload = self.text[self.text.index("gh release upload"):]
         self.assertIn("build/checksums.txt", upload)
 
+    def test_polished_notes_are_generated_from_the_changelog_before_publication(self):
+        names = step_names(self.text)
+        self.assertIn("Generate polished release notes", names)
+        self.assertLess(
+            names.index("Generate polished release notes"),
+            names.index("Write checksum statement and release metadata"))
+        self.assertIn("scripts/render_release_notes.py", self.text)
+        self.assertIn("--notes-file build/release-notes.md", self.text)
+        self.assertIn('gh release edit "$TAG" --notes-file build/release-notes.md', self.text)
+        self.assertIn('build/release-notes.md \\', self.text)
+
+    def test_release_publication_is_serialized_across_tags(self):
+        self.assertIn("group: kagistore-release-publication", self.text)
+        self.assertIn("cancel-in-progress: false", self.text)
+
     def test_the_manifest_asset_is_uploaded_with_the_package(self):
         upload = self.text[self.text.index("gh release upload"):]
         self.assertIn("build/manifest.plist", upload)
