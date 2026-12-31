@@ -101,7 +101,7 @@ import XCTest
                 try response(port: 65_536),
                 try response(port: 12.5),
                 try response(port: "1234"),
-                try response(includePort: false),
+                try response(port: nil, includePort: false),
             ]
             for data in invalid {
                 XCTAssertThrowsError(
