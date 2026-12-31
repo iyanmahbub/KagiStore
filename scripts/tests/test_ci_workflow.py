@@ -26,6 +26,10 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("pull_request:", triggers)
         self.assertNotIn("\n  push:", triggers)
 
+    def test_manual_and_pull_request_runs_share_one_concurrency_group(self) -> None:
+        self.assertIn(
+            "group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}", CI)
+
     def test_macos_jobs_run_once_after_fast_checks_and_format_repair(self) -> None:
         for job in ("kit-tests", "app-build"):
             block = job_block(CI, job)
@@ -82,6 +86,9 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("style(swift): format changed source files", block)
         self.assertIn("gh workflow run ci.yml", block)
         self.assertIn("gh workflow run unsigned-ipa.yml", block)
+        self.assertLess(
+            block.index("gh workflow run unsigned-ipa.yml"),
+            block.index("gh workflow run ci.yml"))
         self.assertIn('git rebase "origin/$SOURCE_BRANCH"', block)
         self.assertIn('git push origin "HEAD:$SOURCE_BRANCH"', block)
         self.assertNotIn("push --force", block)
