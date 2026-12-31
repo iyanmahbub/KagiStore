@@ -145,13 +145,12 @@ class AppearanceAndLanguageTests(unittest.TestCase):
 class InstallHubTests(unittest.TestCase):
     def test_the_four_step_hub_is_sequenced(self):
         page = read("install.html")
-        self.assertIn('id="step-1"', page)
-        for marker in ("A. Direct over-the-air install", "B. Terminal bootstrapper",
-                       "C. Manual packages", "D. Certificate and OTA signer"):
+        self.assertIn('<ol class="steps">', page)
+        for marker in ("Get the apps and switch on the loopback bridge",
+                       "Turn on Developer Mode", "Run kagiboot in a-Shell mini",
+                       "Trust the developer, then open KagiStore"):
             self.assertIn(marker, page)
-        for marker in ("Step 2 — pair and connect", "Step 3 — sources, signing, containers",
-                       "Step 4 — refresh, JIT and automation"):
-            self.assertIn(marker, page)
+        self.assertIn("Apple ID sign-in inside KagiStore is available only after KagiStore has been installed and launched.", page)
 
     def test_the_hero_has_the_three_actions_and_a_code(self):
         page = read("index.html")
