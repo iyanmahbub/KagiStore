@@ -210,7 +210,7 @@ struct TodayView: View {
     }
 
     private var browseSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.small) {
             SectionHeader(title: "Browse")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Theme.Spacing.small) {
@@ -295,7 +295,7 @@ struct TodayView: View {
 
     private var categoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Theme.Spacing.small) {
                 CategoryChip(
                     title: "All",
                     isSelected: selectedCategory == nil,
