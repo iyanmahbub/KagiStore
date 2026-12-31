@@ -69,12 +69,24 @@ import Foundation
                         complete(false)
                         return
                     }
-                    let actualPublicKey = Data(peerKey)
-                    complete(
-                        Self.matchesPeerPublicKey(
-                            actual: actualPublicKey,
-                            expected: expectedPublicKey
-                        ))
+                    var mappedBytes: UnsafePointer<UInt8>?
+                    var mappedLength = 0
+                    guard let mappedKey = dispatch_data_create_map(
+                        peerKey,
+                        &mappedBytes,
+                        &mappedLength
+                    ), let mappedBytes else {
+                        complete(false)
+                        return
+                    }
+                    let actualPublicKey = Data(bytes: mappedBytes, count: mappedLength)
+                    withExtendedLifetime(mappedKey) {
+                        complete(
+                            Self.matchesPeerPublicKey(
+                                actual: actualPublicKey,
+                                expected: expectedPublicKey
+                            ))
+                    }
                 },
                 verificationQueue
             )
