@@ -82,6 +82,13 @@ class CoreSigningPlanTests(unittest.TestCase):
         self.assertIn("plannedProfileAssignments", source)
         self.assertIn("KagiStore-core-", source)
 
+    def test_core_surfaces_workspace_cleanup_failure_and_recovery_path(self):
+        source = read(
+            "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningExecutor.swift")
+        self.assertIn("workspace cleanup also failed", source)
+        self.assertIn("Recoverable workspace remains at", source)
+        self.assertIn("FileManager.default.removeItem(at: workspace)", source)
+
     def test_plan_reports_deterministic_stages_and_requirements(self):
         source = read(
             "KagiStoreKit/Sources/Signing/Engines/Core/Signing/CoreSigningPlan.swift")
