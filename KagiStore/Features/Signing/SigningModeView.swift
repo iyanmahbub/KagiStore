@@ -106,28 +106,67 @@ struct SigningModeView: View {
     @ViewBuilder
     private var modeSection: some View {
         Section {
-            Picker(
-                "Mode",
-                selection: Binding(
-                    get: { settingsStore.configuration.signingMode },
-                    set: { settingsStore.setSigningMode($0) })) {
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                spacing: 10
+            ) {
                 ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(selection.displayName)
-                        Text(selection.summary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    let isSelected = settingsStore.configuration.signingMode == selection
+                    Button {
+                        settingsStore.setSigningMode(selection)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .center, spacing: 6) {
+                                Text(selection.displayName)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Spacer(minLength: 2)
+                                if isSelected {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Color.accentColor)
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            Text(selection.summary)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if selection == .auto {
+                                Text("RECOMMENDED · DEFAULT")
+                                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                                    .tracking(0.35)
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? Color.accentColor : Color.secondary.opacity(0.18),
+                                    lineWidth: isSelected ? 1.5 : 0.75)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
-                    .tag(selection)
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(
+                        "\(selection.displayName). \(selection.summary). "
+                            + (isSelected ? "Selected." : "Not selected."))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .frame(minHeight: 44)
                 }
             }
-            .pickerStyle(.inline)
         } header: {
-            Text("Signing backend")
+            Text("Signing engine")
         } footer: {
             Text(
-                "Auto is the default: it chooses Core, Native or Standard for each package and names the choice in the signing log before anything is written. Core runs Native first and may use Standard only when capability fallback is enabled explicitly; Standard and Native can also be selected directly. A backend that has started is never replaced mid-run."
-            )
+                "Auto is the default coordinator. It selects Core, Native or Standard from the package requirements and records the selected and executed backend. Core is a composite route, not an independent fourth engine. Fallback is allowed only after an explicit pre-execution capability rejection; authorization, signing and verification failures remain terminal.")
         }
     }
 
