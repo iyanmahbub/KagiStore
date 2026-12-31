@@ -391,12 +391,12 @@ final class StorefrontCatalogTests: XCTestCase {
         let betaURL = URL(string: "https://beta.example/app.ipa")!
         let checksum = String(repeating: "a", count: 64)
         let stable = AppVersion(
-            versionString: "5.0", channel: nil,
+            versionString: "5.0",
             links: [
                 AppDownloadLink(url: stableURL, size: 80, checksum: checksum),
                 AppDownloadLink(url: rotatedURL, size: 80, checksum: checksum),
                 AppDownloadLink(url: URL(string: "https://cdn.example/app.ipa?token=no-checksum")!, size: 80),
-            ])
+            ], channel: nil)
         let beta = AppVersion(
             versionString: "5.0",
             links: [
