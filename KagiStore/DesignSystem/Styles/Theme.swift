@@ -188,10 +188,34 @@ enum Theme {
         static let medium: CGFloat = 12
         static let compactCard: CGFloat = 12
         static let control: CGFloat = 10
+        static let controlGap: CGFloat = 12
         static let storeRow: CGFloat = 10
         static let cardPadding: CGFloat = 16
         static let section: CGFloat = 24
         static let large: CGFloat = 32
+    }
+
+    /// Minimum interactive dimensions and layout limits shared by native
+    /// controls. Keep these separate from visual padding: hit targets should
+    /// remain usable even when a control's glyph or surface is compact.
+    enum Control {
+        static let minimumHitTarget: CGFloat = 44
+        static let compactHitTarget: CGFloat = 36
+        static let iconPointSize: CGFloat = 20
+    }
+
+    /// Shared scroll thresholds prevent headers and navigation chrome from
+    /// developing subtly different motion rules between root tabs.
+    enum Motion {
+        static let headerCondenseDistance: CGFloat = 28
+        static let tabRailSplitThreshold: CGFloat = 56
+        static let tabRailSplitDeadBand: CGFloat = 16
+    }
+
+    enum Layout {
+        static let regularContentMaximumWidth: CGFloat = 900
+        static let sheetMaximumWidth: CGFloat = 560
+        static let horizontalScreenInset: CGFloat = 16
     }
 
     // MARK: - Shadows
