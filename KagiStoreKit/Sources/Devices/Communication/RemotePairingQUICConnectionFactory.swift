@@ -69,7 +69,7 @@ import Foundation
                         complete(false)
                         return
                     }
-                    let actualPublicKey = peerKey as NSData as Data
+                    let actualPublicKey = Data(peerKey)
                     complete(
                         Self.matchesPeerPublicKey(
                             actual: actualPublicKey,
