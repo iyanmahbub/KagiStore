@@ -82,6 +82,6 @@ Date: 2026-12-31
 ## Signing Workspace presentation follow-up
 
 - Added an inline four-choice engine selector to the package Signing Workspace, preserving the existing shared SettingsStore signing preference and fallback policy. Auto remains the recommended default.
-- Added the compact Quick Signing sheet to the package preparation screen. It exposes the shared engine preference and actual delivery-channel availability, then routes to the full strict Signing Workspace. It deliberately does not queue signing itself.
+- Added the compact Quick Signing sheet to the package preparation screen. Auto is the quick-flow default; it resolves a usable pinned/preferred identity and compatible per-bundle profiles, exposes actual delivery-channel availability, rechecks the inspected package digest before queueing, and submits through the existing strict install/signing queue. If safe automatic resolution is impossible, Quick Sign remains disabled and the full review is available.
 - Full Signing Workspace retains the package digest check, identity selection, per-bundle provisioning assignments, entitlement review, package edits/injections, delivery selection, and explicit queue confirmation.
 - Added source-level regression guards for the compact-to-full route and the retained safety gates. SwiftUI rendering, Xcode compilation and VoiceOver/device behavior remain unverified in this environment.
