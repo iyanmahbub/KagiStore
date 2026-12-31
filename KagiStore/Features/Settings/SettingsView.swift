@@ -56,7 +56,8 @@ struct SettingsView: View {
             switch self {
             case .exports: "Exported files in the KagiStore workspace will be deleted. This cannot be undone."
             case .sourceCache: "Cached source data will be deleted and fetched again on the next refresh."
-            case .finishedDownloads: "Finished, failed, and cancelled download records will be removed. Downloaded package files remain available; active transfers are not affected."
+            case .finishedDownloads:
+                "Finished, failed, and cancelled download records will be removed. Downloaded package files remain available; active transfers are not affected."
             case .unusedPackages: "Only package files not referenced by any Library entry will be removed."
             }
         }
@@ -563,10 +564,12 @@ struct SettingsView: View {
                 value: RemotePairingPacketTunnelController.providerExtensionIsEmbedded
                     ? "Packet Tunnel Provider embedded"
                     : "Provider extension missing")
-            Text("Direct installation requires a saved RemotePairing device record, a user-confirmed peer fingerprint, a nearby device advertisement, and a live authenticated provider session. The provider and Apple entitlement must be accepted by the signed build before connection can succeed.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("settings.install.transportUnavailable")
+            Text(
+                "Direct installation requires a saved RemotePairing device record, a user-confirmed peer fingerprint, a nearby device advertisement, and a live authenticated provider session. The provider and Apple entitlement must be accepted by the signed build before connection can succeed."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("settings.install.transportUnavailable")
             Toggle(
                 "Local install server",
                 isOn: Binding(
