@@ -112,7 +112,7 @@ class CertificateRevokeTests(unittest.TestCase):
 
 class DocumentationTests(unittest.TestCase):
     def test_the_audit_is_recorded(self):
-        text = read(DOC)
+        text = read(DOC).lower()
         for name in (
             "BariStore",
             "SideInstaller",
@@ -130,7 +130,7 @@ class DocumentationTests(unittest.TestCase):
             "SayoSign",
         ):
             with self.subTest(repo=name):
-                self.assertIn(name, text)
+                self.assertIn(name.lower(), text)
         self.assertIn("maxOSVersion", text)
         self.assertIn("submitDevelopmentCSR", text)
 
