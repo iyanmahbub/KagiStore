@@ -68,7 +68,7 @@ public enum RemotePairingQUICConnectionFactory {
                     complete(false)
                     return
                 }
-                let actualPublicKey = peerKey.withUnsafeBytes { Data($0) }
+                let actualPublicKey = peerKey as NSData as Data
                 complete(Self.matchesPeerPublicKey(
                     actual: actualPublicKey,
                     expected: expectedPublicKey
