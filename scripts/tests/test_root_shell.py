@@ -277,7 +277,7 @@ class QuickActionRailTests(unittest.TestCase):
         self.assertIn("Spacer(minLength: 12)", rail)
         # The quick action is the real button at the size asked for, not a
         # 54-point circle shrunk into a smaller square frame.
-        self.assertIn("quickActionButton(size: 40)", rail)
+        self.assertIn("quickActionButton(size: 44)", rail)
         self.assertNotIn("scaleEffect(0.8", rail)
 
     def test_the_rail_is_pinned_to_the_bottom_safe_area(self):
@@ -381,3 +381,17 @@ class DynamicTypeAndFormAccessibilityTests(unittest.TestCase):
         source = read("Features/Search/SearchView.swift")
         self.assertIn('.accessibilityLabel("Search scope")', source)
         self.assertIn('.accessibilityHint("Choose which parts of KagiStore search should include.")', source)
+
+
+class CompactRailAccessibilityTests(unittest.TestCase):
+    """Compact navigation keeps touch targets usable without enlarging glyphs."""
+
+    def test_compact_search_and_quick_actions_have_44_point_targets(self):
+        source = read("App/Navigation/RootTabView.swift")
+        self.assertIn(".frame(width: 36, height: 36)\n                        .frame(width: 44, height: 44)", source)
+        self.assertIn("quickActionButton(size: 44)", source)
+
+    def test_safe_mode_exit_has_minimum_touch_height(self):
+        source = read("App/Navigation/RootTabView.swift")
+        self.assertIn('.accessibilityIdentifier("safety.leaveSafeMode")', source)
+        self.assertIn(".frame(minHeight: 44)", source)
