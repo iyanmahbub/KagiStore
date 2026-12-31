@@ -355,6 +355,7 @@ struct SettingsView: View {
             .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
+        .accessibilityIdentifier("settings.category.\\(title)")
     }
 
     private func matchesSettingsSearch(_ keywords: String) -> Bool {
