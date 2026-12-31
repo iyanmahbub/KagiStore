@@ -49,6 +49,16 @@ struct QuickSigningSheet: View {
         InstallTargetResolver.plan(environment: environment)
     }
 
+    private var engineSummary: String {
+        guard engineSelection == .auto else { return engineSelection.summary }
+        let payloads = packageOptionsStore.injections(
+            forBundleIdentifier: context.report.bundleIdentifier)
+        return AutoSigningPlan.plan(
+            for: .init(
+                hasPayloads: !payloads.isEmpty,
+                hasNestedTargets: targetIdentifiers.count > 1)).summary
+    }
+
     private var selectedIdentity: PKCS12Identity? {
         let assessments = SigningPreparationDiagnostics.assessIdentities(
             SigningPreparationDiagnostics.identityInputs(signingStore.identities))
@@ -167,9 +177,7 @@ struct QuickSigningSheet: View {
                             }
                             .pickerStyle(.menu)
                             .disabled(isQueueing || isVerifyingPackage)
-                            Text(engineSelection == .auto
-                                ? "Auto selects a compatible engine from package requirements. Core is preferred when advanced package operations are needed."
-                                : engineSelection.summary)
+                            Text(engineSummary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
