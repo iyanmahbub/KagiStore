@@ -717,9 +717,12 @@ final class SearchAndLibraryQueryTests: XCTestCase {
                 libraryRevision: revision, identityRevision: revision)
         }
 
-        XCTAssertEqual((await search("private-search.example", revision: 1201)).map(\.title), ["Private Feed"])
-        XCTAssertTrue((await search("secret-path-token", revision: 1202)).isEmpty)
-        XCTAssertTrue((await search("secret-query-token", revision: 1203)).isEmpty)
+        let hostMatches = await search("private-search.example", revision: 1201)
+        let pathMatches = await search("secret-path-token", revision: 1202)
+        let queryMatches = await search("secret-query-token", revision: 1203)
+        XCTAssertEqual(hostMatches.map(\.title), ["Private Feed"])
+        XCTAssertTrue(pathMatches.isEmpty)
+        XCTAssertTrue(queryMatches.isEmpty)
     }
 
 }
