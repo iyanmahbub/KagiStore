@@ -81,6 +81,7 @@ struct CoreSigningExecutor: Sendable {
                     increaseMemoryLimit: request.increaseMemoryLimit,
                     appGroups: request.appGroups)
                 journal.complete(.reconcileProfiles)
+                journal.begin(.stageArchive)
 
                 request.report(.unpacking, 0.0, detail: "Core execution plan accepted · \(plan.stages.count) planned stages")
                 try archive.extract(prefix: "Payload/", to: workspace)
@@ -92,6 +93,7 @@ struct CoreSigningExecutor: Sendable {
                     throw StoreError.signingFailed(
                         "The input package changed while Core was staging its archive.")
                 }
+                journal.complete(.stageArchive, detail: "Payload extracted and source digest revalidated")
                 request.report(.preparing, 0.2)
                 let appDirectory = workspace.appendingPathComponent(
                     String(appInfo.appDirectory.dropFirst("Payload/".count)), isDirectory: true)
