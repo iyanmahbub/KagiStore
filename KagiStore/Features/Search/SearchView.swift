@@ -267,15 +267,42 @@ struct SearchView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.warning)
             }
-            Picker("Scope", selection: scopeSelection) {
-                ForEach(SearchScope.allCases) { scope in
-                    Text(LocalizedStringKey(scope.label)).tag(scope)
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Theme.Spacing.small) {
+                        ForEach(SearchScope.allCases) { option in
+                            let isSelected = scope == option
+                            Button {
+                                scopeSelection.wrappedValue = option
+                            } label: {
+                                Text(LocalizedStringKey(option.label))
+                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? Theme.accent : Theme.primary)
+                                    .padding(.horizontal, Theme.Spacing.medium)
+                                    .frame(minHeight: Theme.Control.minimumHitTarget)
+                                    .background(
+                                        isSelected ? Theme.tintSoft : Theme.card,
+                                        in: Capsule())
+                                    .overlay {
+                                        Capsule().strokeBorder(
+                                            isSelected ? Theme.accent.opacity(0.34) : Theme.separator.opacity(0.55),
+                                            lineWidth: 1)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("search.scope.\(option.id)")
+                        }
+                    }
+                    .padding(.vertical, Theme.Spacing.xSmall)
                 }
+                .contentMargins(.horizontal, 1, for: .scrollContent)
+                .accessibilityLabel("Search scope")
+                .accessibilityHint("Choose which content area to search.")
+                .accessibilityIdentifier("search.scope")
+            } header: {
+                Text("Search in")
             }
-            .pickerStyle(.menu)
-            .accessibilityLabel("Search scope")
-            .accessibilityHint("Choose the content area to search.")
-            .accessibilityIdentifier("search.scope")
             if scope == .sources {
                 Section {
                     Button {
