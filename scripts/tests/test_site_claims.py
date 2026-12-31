@@ -119,5 +119,24 @@ class PairingTests(unittest.TestCase):
         self.assertIn(data["ios"]["minimum"], floors)
 
 
+class WebsitePrivacyDisclosureTests(unittest.TestCase):
+    def test_static_host_request_metadata_is_disclosed(self) -> None:
+        security = read("security.html")
+        terms = read("terms.html")
+        policy = "https://docs.github.com/en/site-policy/privacy-policies/github-privacy-statement"
+        for page in (security, terms):
+            self.assertIn(policy, page)
+            self.assertIn("GitHub Pages", page)
+            self.assertIn("request metadata", page.lower())
+        self.assertIn("no tracking cookies", terms.lower())
+        self.assertIn("no analytics", security.lower())
+
+    def test_website_does_not_claim_there_are_no_external_servers(self) -> None:
+        for name in ("security.html", "terms.html"):
+            page = read(name)
+            self.assertNotIn("Zero External Servers", page)
+            self.assertNotIn("nothing is uploaded", page.lower())
+
+
 if __name__ == "__main__":
     unittest.main()
