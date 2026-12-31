@@ -71,7 +71,7 @@ jobs:
           python-version: "3.14"
       - name: Install pinned preflight dependency
         run: python -m pip install --disable-pip-version-check cryptography==46.0.3
-      - name: Reject superseded preflight revisions
+      - name: Check whether newer commits affect preflight or IPA inputs
         id: latest
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -80,10 +80,17 @@ jobs:
           set -euo pipefail
           echo "stale=false" >> "$GITHUB_OUTPUT"
           if [ "$EVENT_NAME" = "push" ]; then
-            LATEST_SHA=$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | awk 'NR == 1 { print $1 }')
-            if [ -z "$LATEST_SHA" ] || [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            LATEST_SHA=$(git rev-parse FETCH_HEAD)
+            set +e
+            python3 scripts/check_latest_build_revision.py --base "$GITHUB_SHA" --latest "$LATEST_SHA"
+            CHECK_STATUS=$?
+            set -e
+            if [ "$CHECK_STATUS" -eq 10 ]; then
               echo "stale=true" >> "$GITHUB_OUTPUT"
-              echo "::notice title=Superseded preflight::Skipping $GITHUB_SHA because branch head is ${LATEST_SHA:-unavailable}."
+              echo "::notice title=Superseded preflight::Newer commits change build or preflight inputs."
+            elif [ "$CHECK_STATUS" -ne 0 ]; then
+              exit "$CHECK_STATUS"
             fi
           fi
       - name: Regenerate deterministic branding outputs
@@ -144,7 +151,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify checkout revision and reject superseded pushes
+      - name: Verify checkout and build-relevant revision
         env:
           EVENT_NAME: ${{ github.event_name }}
           SOURCE_BRANCH: ${{ github.ref_name }}
@@ -156,14 +163,21 @@ jobs:
             exit 1
           fi
           if [ "$EVENT_NAME" = "push" ]; then
-            LATEST_SHA=$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | awk 'NR == 1 { print $1 }')
-            if [ -z "$LATEST_SHA" ] || [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
-              echo "Superseded commit $GITHUB_SHA; latest branch head is ${LATEST_SHA:-unavailable}. Skipping IPA build."
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            LATEST_SHA=$(git rev-parse FETCH_HEAD)
+            set +e
+            python3 scripts/check_latest_build_revision.py --base "$GITHUB_SHA" --latest "$LATEST_SHA"
+            CHECK_STATUS=$?
+            set -e
+            if [ "$CHECK_STATUS" -eq 10 ]; then
+              echo "A newer build-relevant revision superseded $GITHUB_SHA. Skipping IPA build."
               exit 0
+            elif [ "$CHECK_STATUS" -ne 0 ]; then
+              exit "$CHECK_STATUS"
             fi
           fi
-          echo "Building latest commit $ACTUAL_SHA"
-          echo "::notice title=Unsigned IPA source::Building latest commit $ACTUAL_SHA"
+          echo "Building app source from $ACTUAL_SHA"
+          echo "::notice title=Unsigned IPA source::Building app source from $ACTUAL_SHA"
 
       - name: Select latest stable Xcode on macOS 15
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app
