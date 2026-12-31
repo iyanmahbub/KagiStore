@@ -168,6 +168,10 @@ class SigningWorkspaceTests(unittest.TestCase):
         self.assertIn("automaticProfileAssignments", source)
         self.assertIn("Automatic (recommended)", source)
         self.assertIn("selectedIdentity", source)
+        self.assertIn("let selectedEngine = engineSelection", source)
+        self.assertIn("let selectedChannel = resolvedChannel", source)
+        self.assertIn("settingsStore.setSigningMode(selectedEngine)", source)
+        self.assertIn(".disabled(isQueueing || isVerifyingPackage)", source)
 
     def test_package_preparation_exposes_quick_and_full_entry_points(self):
         source = read("KagiStore/Features/Library/SigningPreparationSummaryView.swift")
