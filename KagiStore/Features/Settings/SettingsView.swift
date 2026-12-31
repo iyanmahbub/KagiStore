@@ -18,6 +18,7 @@ struct SettingsView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var appearance: AppearanceStore
 
+    @State private var searchText = ""
     @State private var showResetConfirm = false
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
@@ -73,7 +74,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                SettingsHomeView()
+                if matchesSettingsSearch("home quick actions devices build version feature flags") {
+                    SettingsHomeView()
+                }
                 if let persistenceError = settingsStore.persistenceError {
                     Section {
                         Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
@@ -81,29 +84,32 @@ struct SettingsView: View {
                             .foregroundStyle(Theme.danger)
                     }
                 }
-                appearanceSection
-                refreshSection
-                downloadsSection
-                signingSection
-                installSection
-                LoopbackResponderSection()
-                guidesSection
-                Section {
+                if matchesSettingsSearch("appearance theme font tint oled haptics") { appearanceSection }
+                if matchesSettingsSearch("sources refresh automatic manual news repository") { refreshSection }
+                if matchesSettingsSearch("downloads cellular sha-256 checksum signed packages auto sign size guard clipboard") { downloadsSection }
+                if matchesSettingsSearch("signing mode certificates profiles anisette apple account api key") { signingSection }
+                if matchesSettingsSearch("install installation tunnel ota export local server trust profile") { installSection }
+                if matchesSettingsSearch("connectivity loopback responder server") { LoopbackResponderSection() }
+                if matchesSettingsSearch("guides help documentation instructions") { guidesSection }
+                if matchesSettingsSearch("connection network pairing tunnel anisette fix") {
+                    Section {
                     FixConnectionEntryRow()
                 } header: {
                     Text("Connection")
-                } footer: {
-                    Text(
-                        "Checks the network, the pairing record, the loopback tunnel and the Anisette server, and fixes whichever one is failing."
-                    )
+                    } footer: {
+                        Text(
+                            "Checks the network, the pairing record, the loopback tunnel and the Anisette server, and fixes whichever one is failing."
+                        )
+                    }
                 }
-                backupSection
-                storageSection
-                githubSection
-                diagnosticsSection
-                infoSection
+                if matchesSettingsSearch("backup restore encrypted passphrase files") { backupSection }
+                if matchesSettingsSearch("storage exports cache downloads packages cleanup") { storageSection }
+                if matchesSettingsSearch("github token credential repository") { githubSection }
+                if matchesSettingsSearch("diagnostics logs self test errors report") { diagnosticsSection }
+                if matchesSettingsSearch("about version update reset app information") { infoSection }
             }
             .navigationTitle("Settings")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search Settings")
             .onAppear {
                 if updateNotice == nil {
                     Task { await checkForUpdate() }
@@ -181,6 +187,11 @@ struct SettingsView: View {
         // UIKit tab bridge, and a stack built there starts with whatever the
         // boundary handed it. Its destinations then push into that same copy.
         .kagiEnvironment()
+    }
+
+    private func matchesSettingsSearch(_ keywords: String) -> Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || keywords.localizedStandardContains(query)
     }
 
     private var appearanceSection: some View {
