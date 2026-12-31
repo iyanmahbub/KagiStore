@@ -43,7 +43,7 @@ struct CoreSigningExecutor: Sendable {
                     throw StoreError.signingFailed(
                         "The input package size changed after Core completed its preflight plan.")
                 }
-                let currentDigest = try InstallPipeline.artifactSHA256(at: request.inputURL).lowercased()
+                let currentDigest = try ArtifactDigest.sha256(at: request.inputURL).lowercased()
                 guard currentDigest == plan.inputSHA256 else {
                     throw StoreError.signingFailed(
                         "The input package contents changed after Core completed its preflight plan.")
