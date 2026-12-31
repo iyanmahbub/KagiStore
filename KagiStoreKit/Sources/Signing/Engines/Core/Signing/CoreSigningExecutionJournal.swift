@@ -12,7 +12,7 @@ import Foundation
 /// temporary/output artifacts. It contains paths and operation states only;
 /// it never stores certificate, private-key, profile, or package contents.
 struct CoreSigningExecutionJournal: Sendable {
-    enum StageState: String, Sendable {
+    enum StageState: String, Sendable, Equatable {
         case planned
         case running
         case completed
@@ -20,7 +20,7 @@ struct CoreSigningExecutionJournal: Sendable {
         case cancelled
     }
 
-    enum ArtifactState: String, Sendable {
+    enum ArtifactState: String, Sendable, Equatable {
         case planned
         case created
         case committed
