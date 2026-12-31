@@ -1,8 +1,8 @@
 name: Unsigned IPA
 
-# Builds an unsigned testing IPA on explicit dispatch and on relevant pushes
-# to the active implementation branch. CI owns the test suites.
-# Use macOS 15 with its stable Xcode 26 image.
+# Builds an unsigned IPA for the newest relevant implementation commit.
+# Older in-flight builds are cancelled when a newer commit arrives.
+# CI owns the test suites; this workflow owns packaging.
 
 on:
   workflow_dispatch:
@@ -22,8 +22,8 @@ on:
 # of the same commit therefore took turns cancelling each other and never uploaded
 # an artifact. Waiting costs runner minutes; cancelling costs the build.
 concurrency:
-  group: unsigned-ipa-${{ github.ref }}
-  cancel-in-progress: false
+  group: unsigned-ipa-${{ github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -36,7 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify checkout revision
+      - name: Verify checkout revision and reject superseded pushes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           ACTUAL_SHA=$(git rev-parse HEAD)
@@ -44,8 +47,15 @@ jobs:
             echo "checkout revision $ACTUAL_SHA does not match workflow revision $GITHUB_SHA" >&2
             exit 1
           fi
-          echo "Building commit $ACTUAL_SHA"
-          echo "::notice title=Unsigned IPA source::Building commit $ACTUAL_SHA"
+          if [ "$EVENT_NAME" = "push" ]; then
+            LATEST_SHA=$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | awk 'NR == 1 { print $1 }')
+            if [ -z "$LATEST_SHA" ] || [ "$LATEST_SHA" != "$GITHUB_SHA" ]; then
+              echo "Superseded commit $GITHUB_SHA; latest branch head is ${LATEST_SHA:-unavailable}. Skipping IPA build."
+              exit 0
+            fi
+          fi
+          echo "Building latest commit $ACTUAL_SHA"
+          echo "::notice title=Unsigned IPA source::Building latest commit $ACTUAL_SHA"
 
       - name: Select latest stable Xcode on macOS 15
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app
