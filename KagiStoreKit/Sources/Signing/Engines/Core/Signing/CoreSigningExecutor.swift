@@ -177,8 +177,8 @@ struct CoreSigningExecutor: Sendable {
                     workspace: workspace, appDirectory: appDirectory, appInfo: appInfo,
                     signedIdentifier: signedIdentifier, profile: request.profile,
                     request: request)
-                journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
                 let warnings = try SigningWarnings.collect(for: request)
+                journal.complete(.executeSigning, detail: "\(signedCount) Mach-O image(s)")
 
                 // Repack.
                 try Task.checkCancellation()
@@ -282,7 +282,7 @@ struct CoreSigningExecutor: Sendable {
                     journal.updateArtifact(
                         request.outputURL,
                         role: "signed output destination",
-                        state: .removed,
+                        state: .absent,
                         detail: "No committed destination remains.")
                 }
                 Self.log.error(
