@@ -105,6 +105,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertNotIn('KagiStoreKit/**', triggers)
         self.assertNotIn('scripts/tests/**', triggers)
         self.assertNotIn('"docs/website/build.py"', triggers)
+        self.assertNotIn('.github/workflows/ci.yml', triggers)
 
     def test_unsigned_ipa_is_uploaded_with_its_uuid_inventory(self) -> None:
         self.assertIn("name: KagiStore-unsigned-ipa", UNSIGNED)
