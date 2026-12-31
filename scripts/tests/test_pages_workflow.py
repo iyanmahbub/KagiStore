@@ -44,10 +44,9 @@ class PagesWorkflowTests(unittest.TestCase):
 
 
     def test_every_explicit_regression_pattern_matches_a_test_file(self) -> None:
-        block = self.text.split("for pattern in \\\", 1)[1].split("do\\n", 1)[0]
-        patterns = re.findall(r"^\\s+(test_[A-Za-z0-9_*.-]+\\.py)\\s*$", block, re.MULTILINE)
-        self.assertTrue(patterns, "the Pages workflow test loop has no discoverable patterns")
-        for pattern in patterns:
+        patterns = set(re.findall(r"test_[A-Za-z0-9_*.-]+\\.py", self.text))
+        self.assertTrue(patterns, "the Pages workflow has no regression-test patterns")
+        for pattern in sorted(patterns):
             with self.subTest(pattern=pattern):
                 self.assertTrue(list((REPO_ROOT / "scripts" / "tests").glob(pattern)),
                                 f"Pages workflow pattern matches no test: {pattern}")
