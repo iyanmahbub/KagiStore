@@ -182,7 +182,7 @@ class SecretTests(unittest.TestCase):
         self.assertTrue(any("credential-looking" in problem for problem in problems))
 
     def test_password_and_token_assignments_are_rejected(self):
-        for note in ("password: hunter2", "api_key = abc", "apple_id: someone@example.com"):
+        for note in ("password: example-placeholder", "api_key = abc", "apple_id: someone@example.com"):
             problems = metadata.check_metadata(document(release(notes=[note])))
             self.assertTrue(problems, note)
 
