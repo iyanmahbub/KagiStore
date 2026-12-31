@@ -136,6 +136,7 @@ function click(window, node) {
 
   const installWindow = open("install.html");
   const installDoc = installWindow.document;
+  await new Promise((resolve) => setTimeout(resolve, 15));
   const old = installDoc.querySelector('[data-ios-band="old"]');
   const oldPanel = installDoc.querySelector('[data-band-panel="old"]');
   click(installWindow, old);
@@ -174,8 +175,8 @@ function click(window, node) {
   check("the primary call to action points at the install steps", Boolean(cta),
     cta ? cta.textContent.trim() : "no CTA");
 
-  const steps = Array.from(doc.querySelectorAll("#steps .steps > li"));
-  check("the install flow is four step cards", steps.length === 4, `${steps.length} steps`);
+  const steps = Array.from(installDoc.querySelectorAll(".steps > li"));
+  check("the install guide is a four-step sequence", steps.length === 4, `${steps.length} steps`);
   const cards = Array.from(doc.querySelectorAll(".bento-card"));
   const tagged = cards.filter((card) => card.querySelector(".bento-tag"));
   check("the feature grid is a tagged bento", cards.length >= 8 && tagged.length === cards.length,
