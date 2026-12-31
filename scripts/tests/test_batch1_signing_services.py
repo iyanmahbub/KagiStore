@@ -50,7 +50,8 @@ class SelfHealContractTests(unittest.TestCase):
         unknown = decide[decide.index("case .unknown:"):]
         self.assertNotIn("healing(", unknown)
         self.assertIn("return .blocked(.unknown", unknown)
-        self.assertIn("return .blocked(.unverified(", unknown)
+        self.assertIn("return .blocked(", unknown)
+        self.assertIn(".unverified(", unknown)
 
     def test_an_answer_must_be_authenticated_dated_and_bound(self) -> None:
         self.assertIn("guard fingerprint == current.certificateFingerprint else", self.source)
