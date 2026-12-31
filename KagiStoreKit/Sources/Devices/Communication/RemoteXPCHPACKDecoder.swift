@@ -1,3 +1,9 @@
+//
+//  RemoteXPCHPACKDecoder.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
 import Foundation
 
 /// Bounded HPACK decoder for HTTP/2 response header blocks.
