@@ -98,8 +98,8 @@
   <h1>What leaves this device, and what never does</h1>
   <p class="lead">
     Sideloading involves credentials, so the honest version of this page is short:
-    your Apple ID password goes to Apple, the certificate stays in the keychain, and
-    this website has no server that could accept either.
+    your Apple ID authentication is verified directly with Apple, the certificate stays
+    in the device-only keychain, and this static site is hosted by GitHub Pages.
   </p>
 </section>
 
@@ -125,9 +125,9 @@
       <article class="card">
         <h3>An anisette server, if you configured one</h3>
         <p>
-          A machine identity relay you added yourself. KagiStore ships no default
-          endpoint, so there is nothing here to forget about — see
-          <a href="data/anisette.json">anisette.json</a>.
+          A machine identity relay you added yourself. The selected provider receives
+          the request data required by its protocol, so use only a provider you trust.
+          KagiStore ships no default endpoint; see <a href="data/anisette.json">anisette.json</a>.
         </p>
       </article>
     </div>
