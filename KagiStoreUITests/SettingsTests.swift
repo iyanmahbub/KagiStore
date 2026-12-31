@@ -107,4 +107,32 @@ final class SettingsTests: XCTestCase {
             app.staticTexts["Home"].waitForExistence(timeout: 10),
             "A Profile Hub destination should still receive its shared stores")
     }
+    @MainActor
+    func testSettingsCategoryOpensItsOwnDetailPage() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 15))
+        today.tap()
+
+        let profile = app.buttons["profile.open"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 10))
+        profile.tap()
+
+        let settings = app.buttons["profile.row.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+
+        let appearance = app.buttons["settings.category.Appearance"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: 10))
+        appearance.tap()
+
+        XCTAssertTrue(
+            app.navigationBars["Appearance"].waitForExistence(timeout: 10),
+            "Appearance should open as a separate Settings detail page"
+        )
+        XCTAssertTrue(app.staticTexts["Theme, font & tint"].exists)
+    }
+
 }
