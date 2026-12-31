@@ -298,7 +298,8 @@ class StorageCleanupConfirmationTests(unittest.TestCase):
         self.assertIn('case .sourceCache: "Cached source data will be deleted', source)
         self.assertIn("case .finishedDownloads:", source)
         self.assertIn("Finished, failed, and cancelled download records will be removed.", source)
-        cleanup = source.split("case .finishedDownloads:", 1)[1].split("case .unusedPackages:", 1)[0]
+        cleanup = source.split("private func clearStorage(_ action: StorageAction)", 1)[1]
+        cleanup = cleanup.split("case .unusedPackages:", 1)[0]
         self.assertIn("downloadStore.clearFinished()", cleanup)
         self.assertNotIn('appendingPathComponent("Downloads", isDirectory: true)', cleanup)
         self.assertIn('case .unusedPackages: "Only package files not referenced by any Library entry', source)
