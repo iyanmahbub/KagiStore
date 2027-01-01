@@ -18,6 +18,29 @@ extension AppEnvironment {
             .appendingPathComponent("IncomingCertificates", isDirectory: true)
     }
 
+    /// Replaces the transient certificate handoff as one state transition.
+    /// Only files inside KagiStore-managed import directories may be removed.
+    func replacePendingCertificateHandoff(
+        with p12URL: URL,
+        profileData: Data?,
+        password: String?
+    ) {
+        if let previous = pendingP12URL, previous.standardizedFileURL != p12URL.standardizedFileURL {
+            let managedRoots = [
+                incomingCredentialsDirectory,
+                Self.workspaceDirectory.appendingPathComponent("Imports", isDirectory: true),
+            ].map { $0.standardizedFileURL.resolvingSymlinksInPath() }
+            let candidate = previous.standardizedFileURL.resolvingSymlinksInPath()
+            if managedRoots.contains(where: { candidate.deletingLastPathComponent() == $0 }) {
+                try? FileManager.default.removeItem(at: candidate)
+            }
+        }
+        pendingP12URL = p12URL
+        pendingProvisionData = profileData
+        pendingP12Password = password
+        pendingRoute = .certificates
+    }
+
     /// Saves a provisioning profile for later pairing and captures the
     /// device identifier when the profile provisions exactly one device.
     func saveIncomingProvision(_ data: Data) async throws -> String {
@@ -143,22 +166,21 @@ extension AppEnvironment {
                 withIntermediateDirectories: true)
             try data.write(to: destination, options: [.atomic, .completeFileProtection])
         }.value
-        pendingProvisionData = nil
         if let password {
             let imported = signingStore.importP12(contentsOf: destination, password: password)
             if imported, signingStore.lastError == nil {
+                try? FileManager.default.removeItem(at: destination)
                 return "Password-protected certificate handoff imported."
             }
             // Keep a failed handoff available for the Certificates review
             // sheet instead of losing the file or reporting a false success.
-            pendingP12URL = destination
-            pendingP12Password = password
-            pendingRoute = .certificates
+            replacePendingCertificateHandoff(
+                with: destination, profileData: nil, password: password)
             return "Certificate saved for review. The automatic import did not complete: "
                 + (signingStore.lastError ?? "Check the password and certificate pairing.")
         }
-        pendingP12URL = destination
-        pendingRoute = .certificates
+        replacePendingCertificateHandoff(
+            with: destination, profileData: nil, password: nil)
         return "Certificate file saved for review in \(destination.lastPathComponent)."
     }
 }
