@@ -54,5 +54,27 @@ class CertificateBackupRestoreTransactionTests(unittest.TestCase):
         self.assertIn("identityRevision &+= 1", self.restore)
 
 
+    def test_existing_identity_is_replaced_in_memory_after_index_commit(self):
+        commit = self.restore.index("try vault.store(string: nextString")
+        memory = self.restore.index("// The durable index now contains exactly one refreshed record")
+        replace = self.restore.index("identities.removeAll", memory)
+        append = self.restore.index("identities.append(item.identity)", memory)
+        self.assertLess(commit, memory)
+        self.assertLess(memory, replace)
+        self.assertLess(replace, append)
+        self.assertIn("$0.stableReference == item.identity.stableReference", self.restore)
+
+    def test_profile_memory_is_reconciled_by_case_insensitive_uuid(self):
+        memory = self.restore.index("// UUID is the profile's stable identity")
+        self.assertIn("restoredUUIDs.contains($0.uuid.lowercased())", self.restore)
+        self.assertIn("profiles.append(contentsOf: restoredProfiles)", self.restore)
+        self.assertIn("profiles.sort { $0.expirationDate < $1.expirationDate }", self.restore)
+        self.assertGreater(memory, self.restore.index("try vault.store(string: nextString"))
+
+    def test_restore_replaces_stale_in_memory_entries_instead_of_skipping_them(self):
+        self.assertNotIn("if !identities.contains(where:", self.restore)
+        self.assertNotIn("!profiles.contains(where: { $0.uuid == profile.uuid })", self.restore)
+
+
 if __name__ == "__main__":
     unittest.main()
