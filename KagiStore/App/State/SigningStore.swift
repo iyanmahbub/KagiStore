@@ -291,6 +291,9 @@ final class SigningStore: ObservableObject {
         let vault = self.vault
         let profilesDirectory = self.profilesDirectory
         let identityIndexKey = self.identityIndexKey
+        // Reconcile a prior interrupted restore before enumerating profiles so
+        // removed orphan files cannot remain in this launch's in-memory inventory.
+        recoverCertificateRestoreJournal()
         let snapshot = await Task.detached(priority: .utility) {
             var warnings: [String] = []
             var restoredProfiles: [ProvisioningProfile] = []
@@ -644,7 +647,6 @@ final class SigningStore: ObservableObject {
         }.value
 
         identities = snapshot.identities
-        recoverCertificateRestoreJournal()
         if let blob = try? vault.readString(forKey: Self.pendingCertificateRequestKey),
             let data = blob.data(using: .utf8),
             data.count <= 128 * 1_024,
