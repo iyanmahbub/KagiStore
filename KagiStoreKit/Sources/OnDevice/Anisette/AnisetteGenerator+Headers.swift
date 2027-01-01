@@ -121,7 +121,8 @@ extension AnisetteGenerator {
             bundle: AnisetteHeaderBundle(
                 clientInfo: context.clientInfo.clientInfo,
                 userAgent: context.clientInfo.userAgent,
-                headers: values
+                headers: values,
+                serverURL: context.baseURL
             ),
             record: AnisetteProvisioningRecord(
                 identifierBase64: context.identifier.base64EncodedString(),
@@ -224,7 +225,8 @@ extension AnisetteGenerator {
             bundle: AnisetteHeaderBundle(
                 clientInfo: values["X-MMe-Client-Info"] as? String ?? Self.fallbackClientInfo,
                 userAgent: values["User-Agent"] as? String ?? Self.fallbackUserAgent,
-                headers: headers
+                headers: headers,
+                serverURL: baseURL
             ),
             record: AnisetteProvisioningRecord(
                 identifierBase64: identifier.base64EncodedString(),
