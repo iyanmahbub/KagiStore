@@ -570,15 +570,30 @@ final class SigningStore: ObservableObject {
                 throw ProvisioningProfile.ProfileError.tooLarge
             }
             let identity = try PKCS12Identity.importFrom(data, password: password)
+            // Treat the parsed leaf certificate—not the PKCS#12 container bytes,
+            // filename, or display label—as the identity. Refuse an incomplete
+            // or internally inconsistent identity before changing the vault.
+            let fingerprint = identity.stableReference
+            guard identity.certificateKeyMatchVerified,
+                !identity.certificateDER.isEmpty,
+                fingerprint.count == 64,
+                fingerprint.unicodeScalars.allSatisfy({
+                    CharacterSet(charactersIn: "0123456789abcdef").contains($0)
+                })
+            else {
+                throw StoreError.preconditionFailed(
+                    "The PKCS#12 certificate and private key could not be verified as one signing identity.")
+            }
             if let profileData {
                 let profile = try ProvisioningProfile.parse(profileData)
                 guard profile.isValid() else {
                     throw StoreError.profileUnavailable(
                         "The provisioning profile is expired, not yet valid, or has an unverified Apple signature.")
                 }
-                guard try DeveloperCertificateAuthorizer.authorizes(
-                    certificateDER: identity.certificateDER,
-                    in: profileData)
+                guard profile.developerCertificates.contains(identity.certificateDER),
+                    try DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER,
+                        in: profileData)
                 else {
                     throw StoreError.profileUnavailable(
                         "The .p12 certificate is not authorized by the selected provisioning profile.")
@@ -603,11 +618,14 @@ final class SigningStore: ObservableObject {
             } catch VaultError.notFound {
                 stored = []
             }
-            let matchingEntry = stored.first {
-                certificateFingerprint(for: $0) == identity.stableReference
+            let matchingEntries = stored.filter {
+                certificateFingerprint(for: $0) == fingerprint
             }
+            let matchingEntry = matchingEntries.first
+            // Collapse any legacy duplicate records for the same leaf
+            // certificate, including P12 files re-exported with new salts.
             stored.removeAll {
-                certificateFingerprint(for: $0) == identity.stableReference
+                certificateFingerprint(for: $0) == fingerprint
             }
             let p12Base64 = data.base64EncodedString()
             stored.append(
@@ -618,7 +636,7 @@ final class SigningStore: ObservableObject {
                     profileBase64: (profileData?.base64EncodedString()
                         ?? matchingEntry?.profileBase64
                         ?? Data().base64EncodedString()),
-                    certificateFingerprint: identity.stableReference,
+                    certificateFingerprint: fingerprint,
                     issuedCertificateDERBase64: nil,
                     issuedChainDERBase64: nil,
                     issuedKeychainTagBase64: nil))
@@ -657,6 +675,11 @@ final class SigningStore: ObservableObject {
             }
             lastError = profileImportError.map {
                 "Certificate imported, but its provisioning profile was not imported: \($0)"
+            }
+            if !matchingEntries.isEmpty, importNotice == nil {
+                importNotice = matchingEntries.count > 1
+                    ? "Duplicate entries for this certificate were consolidated into one signing identity."
+                    : "This signing certificate was already imported. Its credential entry was refreshed without creating a duplicate."
             }
             log.info("signing", "Imported certificate \(identity.label)")
             return true
