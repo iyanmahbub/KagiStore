@@ -22,6 +22,7 @@ struct CertificatesView: View {
     @State private var showImportSheet = false
     @State private var importSheetStartsWithZIP = false
     @State private var pendingP12: URL?
+    @State private var pendingP12Password = ""
     @State private var exportedIdentity: ExportedPKCS12Document?
     @State private var pendingExportP12: Data?
     @State private var pendingExportPassword = ""
@@ -229,12 +230,14 @@ struct CertificatesView: View {
                     set: {
                         if !$0 {
                             pendingP12 = nil
+                            pendingP12Password = ""
+                            environment.pendingP12Password = nil
                             environment.pendingProvisionData = nil
                         }
                     }
                 )
             ) {
-                PasswordPromptSheet { password in
+                PasswordPromptSheet(initialPassword: pendingP12Password) { password in
                     if let url = pendingP12 {
                         do {
                             let p12Data = try readCredentialFile(
@@ -252,6 +255,8 @@ struct CertificatesView: View {
                         }
                     }
                     environment.pendingProvisionData = nil
+                    environment.pendingP12Password = nil
+                    pendingP12Password = ""
                     pendingP12 = nil
                 }
             }
@@ -270,6 +275,8 @@ struct CertificatesView: View {
             .onChange(of: environment.pendingP12URL, initial: true) { _, staged in
                 guard let staged else { return }
                 pendingP12 = staged
+                pendingP12Password = environment.pendingP12Password ?? ""
+                environment.pendingP12Password = nil
                 environment.pendingP12URL = nil
             }
     }
@@ -2031,9 +2038,13 @@ struct CertificatesView: View {
 private struct PasswordPromptSheet: View {
     let onSubmit: (String) -> Void
 
-    @State private var password = ""
+    @State private var password: String
     @Environment(\.dismiss) private var dismiss
 
+    init(initialPassword: String = "", onSubmit: @escaping (String) -> Void) {
+        self.onSubmit = onSubmit
+        _password = State(initialValue: initialPassword)
+    }
     var body: some View {
         NavigationStack {
             Form {
