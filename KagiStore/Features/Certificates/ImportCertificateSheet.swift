@@ -359,9 +359,14 @@ struct ImportCertificateSheet: View {
                 let authorized =
                     (try? DeveloperCertificateAuthorizer.authorizes(
                         certificateDER: identity.certificateDER, in: profileData)) ?? false
-                let teamMatched =
-                    profile.teamIdentifiers.isEmpty
-                    || profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
+                let teamMatched: Bool
+                if let team = identity.teamIdentifier, !team.isEmpty,
+                    !profile.teamIdentifiers.isEmpty
+                {
+                    teamMatched = profile.matches(teamIdentifier: team)
+                } else {
+                    teamMatched = false
+                }
                 let matched = authorized && teamMatched && profile.isValid()
                 let included: Bool
                 if !selectedDeviceUDID.isEmpty {
