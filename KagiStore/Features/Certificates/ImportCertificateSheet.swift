@@ -38,6 +38,8 @@ struct ImportCertificateSheet: View {
     @State private var profileMatched: Bool?
     @State private var deviceIncluded: Bool?
     @State var validationGeneration = CertificateImportValidationGeneration()
+    /// Prevents an older ZIP extraction from replacing a newer file selection.
+    @State var zipImportGeneration: UInt64 = 0
 
     enum PickerTarget: Identifiable, Equatable {
         case p12
