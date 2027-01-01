@@ -185,6 +185,17 @@ class SwiftContractTests(unittest.TestCase):
                 self.assertIn('context: "' + context + '"', source)
         self.assertGreaterEqual(source.count("StoreLog.shared.capture("), 8)
 
+    def test_account_certificate_and_profile_workflows_capture_failures(self):
+        source = (REPO_ROOT / "KagiStore/App/State/SigningStore.swift").read_text(encoding="utf-8")
+        for context in (
+            "Issue Apple development certificate",
+            "Revoke Apple development certificate",
+            "Provision development profile",
+            "Sign in or verify Apple Account",
+        ):
+            with self.subTest(context=context):
+                self.assertIn('context: "' + context + '"', source)
+
     def test_developer_portal_transport_and_response_failures_are_visible(self):
         source = PORTAL.read_text(encoding="utf-8")
         for fragment in (
