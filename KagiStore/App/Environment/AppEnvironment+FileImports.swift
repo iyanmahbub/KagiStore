@@ -349,24 +349,31 @@ extension AppEnvironment {
     /// Hands a ZIP that pairs exactly one identity with exactly one
     /// provisioning profile to the Certificates screen for review.
     private func importCertificateBundle(identity: URL, profile: URL) -> Bool {
-        guard let profileData = try? Data(contentsOf: profile),
-            let identityData = try? Data(contentsOf: identity)
-        else {
-            importStatus = "The certificate bundle could not be read."
-            return false
-        }
-        signingStore.importProfile(data: profileData)
-        let stored = uniqueImportDestination(named: identity.lastPathComponent)
         do {
-            try identityData.write(to: stored, options: .atomic)
+            let profileData = try UniversalImportRouter.readBoundedData(
+                of: profile,
+                maximumSize: Int64(ProvisioningProfile.maximumImportSize))
+            let parsedProfile = try ProvisioningProfile.parse(profileData)
+            guard parsedProfile.isValid() else {
+                throw StoreError.profileUnavailable(
+                    "The certificate bundle contains an expired, not-yet-valid, or unverified provisioning profile.")
+            }
+            let identityData = try UniversalImportRouter.readBoundedData(
+                of: identity,
+                maximumSize: Int64(PKCS12Identity.maximumImportSize))
+            let stored = uniqueImportDestination(named: identity.lastPathComponent)
+            try identityData.write(to: stored, options: [.atomic, .completeFileProtection])
+            // Keep the profile paired with this exact pending identity. The
+            // password prompt validates the certificate DER, Team ID and
+            // profile signature before SigningStore persists either one.
+            pendingProvisionData = profileData
             pendingP12URL = stored
             pendingRoute = .certificates
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
         } catch {
-            importStatus =
-                "The certificate identity could not be saved: "
-                + error.localizedDescription
+            pendingProvisionData = nil
+            importStatus = "The certificate bundle could not be validated: " + error.localizedDescription
             return false
         }
     }
