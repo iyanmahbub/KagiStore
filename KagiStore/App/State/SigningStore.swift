@@ -1318,7 +1318,8 @@ final class SigningStore: ObservableObject {
     var nativeAppleReadiness: NativeAppleAccountReadiness {
         NativeAppleAccountReadiness.evaluate(
             authorizer: nativeAppleAuthorizer,
-            anisetteServerURL: SettingsStore.snapshot.anisetteServerURL)
+            anisetteServerURL: SettingsStore.snapshot.anisetteServerURL,
+            savedAnisetteEndpoints: AnisetteServerCatalog.savedUserEndpoints())
     }
 
     /// Team IDs already present in imported signing artifacts are useful
