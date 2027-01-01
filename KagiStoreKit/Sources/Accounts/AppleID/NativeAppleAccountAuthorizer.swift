@@ -123,17 +123,22 @@ public struct AppleIDNativeSession: Codable, Equatable, Sendable, CustomStringCo
     public let grandSlamCredentials: AppleIDGrandSlamCredentials
     public let portalCredentials: AppleDeveloperPortalCredentials
     public let serviceURL: URL
+    /// The Anisette identity endpoint used at sign-in. Optional for sessions
+    /// created by older app versions; never inferred from the GrandSlam URL.
+    public let anisetteServerURL: URL?
     public let sessionHeaders: [String: String]
     public let updatedAt: Date
 
     public init(
         email: String, grandSlamCredentials: AppleIDGrandSlamCredentials,
         portalCredentials: AppleDeveloperPortalCredentials, serviceURL: URL,
+        anisetteServerURL: URL? = nil,
         sessionHeaders: [String: String], updatedAt: Date = .now
     ) throws {
         guard email.contains("@"),
             portalCredentials.accountIdentifier == grandSlamCredentials.accountIdentifier,
-            AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil
+            AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil,
+            anisetteServerURL.map({ AnisetteServerURL.validatedServerURL($0.absoluteString) != nil }) ?? true
         else {
             throw AppleIDServiceError.invalidInput("Apple session identity or service endpoint was invalid.")
         }
@@ -141,6 +146,7 @@ public struct AppleIDNativeSession: Codable, Equatable, Sendable, CustomStringCo
         self.grandSlamCredentials = grandSlamCredentials
         self.portalCredentials = portalCredentials
         self.serviceURL = serviceURL
+        self.anisetteServerURL = anisetteServerURL
         self.sessionHeaders = AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders)
         self.updatedAt = updatedAt
     }
