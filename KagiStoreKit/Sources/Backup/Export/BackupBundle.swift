@@ -20,6 +20,9 @@ public enum BackupBundle {
         case missingEntry(String)
         case undecodable(String)
         case unsupportedFormat(Int)
+        case archiveLimitExceeded
+        case duplicateArchiveEntry(String)
+        case unexpectedArchiveEntry(String)
     }
 
     /// Format 2 uses explicit archive paths in the certificate index.
@@ -91,6 +94,10 @@ public enum BackupBundle {
     private static let sourcesName = "sources.json"
     private static let settingsName = "settings.json"
     private static let certificatesPrefix = "certificates/"
+    private static let maximumArchiveEntries = 128
+    private static let maximumExpandedArchiveBytes: Int64 = 64 * 1_048_576
+    private static let maximumManifestBytes: Int64 = 64 * 1_024
+    private static let maximumIndexBytes: Int64 = 1 * 1_048_576
 
     /// Builds the zip archive.
     public static func encode(_ contents: Contents) throws -> Data {
@@ -140,10 +147,12 @@ public enum BackupBundle {
     /// Reads a bundle produced by `encode`.
     public static func decode(_ data: Data) throws -> Contents {
         let reader = try ZipArchiveReader(data: data)
+        try validateArchiveDirectory(reader)
         guard let manifestEntry = reader.entry(named: manifestName) else {
             throw BackupError.missingEntry(manifestName)
         }
-        let manifestData = try reader.extract(manifestEntry)
+        let manifestData = try reader.extract(
+            manifestEntry, maximumUncompressedBytes: maximumManifestBytes)
         guard
             let manifest = try? JSONDecoder().decode(
                 Manifest.self,
@@ -165,7 +174,9 @@ public enum BackupBundle {
         }
         var certificates: [SavedCertificate] = []
         if reader.entry(named: certificatesPrefix + "index.json") != nil {
-            let indexData = try reader.extract(name: certificatesPrefix + "index.json")
+            let indexData = try reader.extract(
+                name: certificatesPrefix + "index.json",
+                maximumUncompressedBytes: maximumIndexBytes)
             switch manifest.format {
             case 1:
                 let legacy: LegacyV1CertificateIndex
@@ -176,7 +187,9 @@ public enum BackupBundle {
                 } catch {
                     throw BackupError.undecodable("format 1 certificate index")
                 }
+                guard legacy.items.count <= 64 else { throw BackupError.archiveLimitExceeded }
                 for (position, item) in legacy.items.enumerated() {
+                    try validateCertificateMetadata(label: item.label, password: item.password)
                     let stem = certificatesPrefix + String(format: "%02d", position)
                     certificates.append(
                         try decodeCertificate(
@@ -193,7 +206,9 @@ public enum BackupBundle {
                 } catch {
                     throw BackupError.undecodable("certificate index")
                 }
+                guard index.items.count <= 64 else { throw BackupError.archiveLimitExceeded }
                 for (position, item) in index.items.enumerated() {
+                    try validateCertificateMetadata(label: item.label, password: item.password)
                     let stem = certificatesPrefix + String(format: "%02d", position)
                     let expectedPackage = stem + ".p12"
                     let expectedProfile = stem + ".mobileprovision"
@@ -218,9 +233,62 @@ public enum BackupBundle {
         else {
             throw BackupError.emptyBundle
         }
+        var expectedNames: Set<String> = [manifestName]
+        if reader.entry(named: sourcesName) != nil { expectedNames.insert(sourcesName) }
+        if reader.entry(named: settingsName) != nil { expectedNames.insert(settingsName) }
+        if reader.entry(named: certificatesPrefix + "index.json") != nil {
+            expectedNames.insert(certificatesPrefix + "index.json")
+        }
+        for position in certificates.indices {
+            let stem = certificatesPrefix + String(format: "%02d", position)
+            expectedNames.insert(stem + ".p12")
+            if certificates[position].profile != nil {
+                expectedNames.insert(stem + ".mobileprovision")
+            }
+        }
+        for entry in reader.allEntries where !expectedNames.contains(entry.name) {
+            throw BackupError.unexpectedArchiveEntry(entry.name)
+        }
         return Contents(
             sourcesJSON: sourcesJSON, settingsJSON: settingsJSON,
             certificates: certificates)
+    }
+
+    private static func validateArchiveDirectory(_ reader: ZipArchiveReader) throws {
+        let entries = reader.allEntries
+        guard !entries.isEmpty, entries.count <= maximumArchiveEntries else {
+            throw BackupError.archiveLimitExceeded
+        }
+        var names = Set<String>()
+        var expanded: Int64 = 0
+        for entry in entries {
+            guard names.insert(entry.name).inserted else {
+                throw BackupError.duplicateArchiveEntry(entry.name)
+            }
+            guard !entry.isDirectory, !entry.isSymlink,
+                !entry.name.isEmpty, !entry.name.hasPrefix("/"),
+                !entry.name.split(separator: "/").contains(".."),
+                !entry.name.contains("\\\\")
+            else {
+                throw BackupError.unexpectedArchiveEntry(entry.name)
+            }
+            guard entry.uncompressedSize >= 0,
+                entry.uncompressedSize <= maximumExpandedArchiveBytes
+            else { throw BackupError.archiveLimitExceeded }
+            let (next, overflow) = expanded.addingReportingOverflow(entry.uncompressedSize)
+            guard !overflow, next <= maximumExpandedArchiveBytes else {
+                throw BackupError.archiveLimitExceeded
+            }
+            expanded = next
+        }
+    }
+
+    private static func validateCertificateMetadata(label: String, password: String) throws {
+        guard !label.isEmpty, label.utf8.count <= 512,
+            !password.isEmpty, password.utf8.count <= 4_096
+        else {
+            throw BackupError.undecodable("invalid certificate metadata")
+        }
     }
 
     private static func decodeCertificate(
@@ -233,13 +301,23 @@ public enum BackupBundle {
         guard let packageEntry = reader.entry(named: packagePath) else {
             throw BackupError.missingEntry(packagePath)
         }
-        let package = try reader.extract(packageEntry)
+        let package = try reader.extract(
+            packageEntry,
+            maximumUncompressedBytes: Int64(PKCS12Identity.maximumImportSize))
+        guard !package.isEmpty else {
+            throw BackupError.undecodable("empty PKCS#12 certificate")
+        }
         let profile: Data?
         if let profilePath {
             guard let profileEntry = reader.entry(named: profilePath) else {
                 throw BackupError.missingEntry(profilePath)
             }
-            profile = try reader.extract(profileEntry)
+            profile = try reader.extract(
+                profileEntry,
+                maximumUncompressedBytes: Int64(ProvisioningProfile.maximumImportSize))
+            guard !(profile?.isEmpty ?? true) else {
+                throw BackupError.undecodable("empty provisioning profile")
+            }
         } else {
             profile = nil
         }
