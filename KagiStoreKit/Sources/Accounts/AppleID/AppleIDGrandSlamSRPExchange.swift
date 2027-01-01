@@ -56,8 +56,10 @@ struct AppleIDGrandSlamSRPExchange {
         guard let serviceURL = AnisetteGenerator.secureHTTPSURL(request.serviceURL.absoluteString) else {
             throw AppleIDServiceError.invalidInput("Apple GrandSlam endpoint must be an Apple HTTPS URL.")
         }
-        guard !request.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !request.password.isEmpty
+        let normalizedEmail = request.email
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !normalizedEmail.isEmpty, !request.password.isEmpty
         else {
             throw AppleIDServiceError.invalidInput("Apple ID email and password are required.")
         }
@@ -68,7 +70,7 @@ struct AppleIDGrandSlamSRPExchange {
         let clientPublic = cryptoSession.clientPublic
         let clientParameters = Self.clientParameters(for: request.anisette)
         let initPayload = GrandSlamSRPFrame.initial(
-            email: request.email,
+            email: normalizedEmail,
             publicKey: clientPublic,
             clientParameters: clientParameters)
         let initResult = try await send(
@@ -115,12 +117,12 @@ struct AppleIDGrandSlamSRPExchange {
         let hashN = [UInt8](CryptoKit.SHA256.hash(data: modulus))
         let hashG = [UInt8](CryptoKit.SHA256.hash(data: generator))
         let xorNG = Data(zip(hashN, hashG).map { $0.0 ^ $0.1 })
-        let hashUser = Data(CryptoKit.SHA256.hash(data: Data(request.email.utf8)))
+        let hashUser = Data(CryptoKit.SHA256.hash(data: Data(normalizedEmail.utf8)))
         let clientProof = Data(
             CryptoKit.SHA256.hash(
                 data: xorNG + hashUser + salt + clientPublic + serverPublic + sessionKey))
         let completePayload = GrandSlamSRPFrame.completion(
-            email: request.email,
+            email: normalizedEmail,
             proof: clientProof,
             cookie: cookie,
             clientParameters: clientParameters)
