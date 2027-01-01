@@ -106,7 +106,7 @@ jobs:
           git add -u
           git add -A docs/engineering/page-audit.md
           git commit -m "chore(generated): refresh derived project outputs" \
-            -m "Regenerate branding assets, website pages, capability data and the app feed from their canonical sources."
+            -m "Regenerate app branding settings, asset metadata and eligible source headers from canonical configuration."
           # The source branch can move while the generators run. Rebase the
           # generated commit onto the newest remote tip and retry one rejected
           # push; never force-push or overwrite a concurrent implementation.
