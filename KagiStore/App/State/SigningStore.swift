@@ -1340,8 +1340,7 @@ final class SigningStore: ObservableObject {
             }
 
             let profile: Data?
-            if let profileText = entry.profileBase64,
-                let profileData = Data(base64Encoded: profileText),
+            if let profileData = Data(base64Encoded: entry.profileBase64),
                 !profileData.isEmpty
             {
                 guard profileData.count <= ProvisioningProfile.maximumImportSize else {
