@@ -177,7 +177,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             }
         }
         let state = currentState()
-        let supported = await capabilities.contains(.listInstalledApps)
+        let supported = (await capabilities).contains(.listInstalledApps)
         // This adapter has no wire implementation, so there is nothing to ask.
         // It must not answer with an empty list: that would read as "the device
         // has no apps".
