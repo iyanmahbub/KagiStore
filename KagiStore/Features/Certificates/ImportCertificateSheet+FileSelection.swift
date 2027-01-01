@@ -30,8 +30,8 @@ extension ImportCertificateSheet {
     @MainActor
     func handlePickerResult(_ result: Result<[URL], Error>) {
         defer { isPickerPresented = false; pickingTarget = nil }
-        guard let target = pickingTarget else { return }
         guard case .success(let urls) = result, !urls.isEmpty else { return }
+        let target = pickingTarget
         if target == nil
             || (urls.count == 1
                 && urls[0].pathExtension.lowercased() == "zip")
@@ -39,6 +39,7 @@ extension ImportCertificateSheet {
             stageAndImportCertificateBundle(from: urls[0])
             return
         }
+        guard let target else { return }
         if urls.count == 1, let selected = urls.first,
             detectedTarget(for: selected) == nil
         {
