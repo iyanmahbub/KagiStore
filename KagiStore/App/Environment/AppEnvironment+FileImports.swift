@@ -396,7 +396,10 @@ extension AppEnvironment {
             let identityData = try UniversalImportRouter.readBoundedData(
                 of: identity,
                 maximumSize: Int64(PKCS12Identity.maximumImportSize))
-            let stored = uniqueImportDestination(named: identity.lastPathComponent)
+            let incoming = AppEnvironment.workspaceDirectory
+                .appendingPathComponent("IncomingCertificates", isDirectory: true)
+            let stored = incoming.appendingPathComponent(
+                "Certificate-\(UUID().uuidString).p12")
             stagedIdentity = stored
             try FileManager.default.createDirectory(
                 at: stored.deletingLastPathComponent(),
