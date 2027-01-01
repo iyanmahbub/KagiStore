@@ -23,7 +23,7 @@ class CertificateProfileCleanupSafetyTests(unittest.TestCase):
             "/// Convenience for a Files import", 1
         )[0]
         self.assertIn("let retainedProfileUUIDs", removal)
-        self.assertIn("retained.contains", removal)
+        self.assertIn("retained.compactMap", removal)
         self.assertIn("!retainedProfileUUIDs.contains($0.lowercased())", removal)
 
     def test_profile_cleanup_runs_only_after_identity_index_and_memory_commit(self) -> None:
