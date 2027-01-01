@@ -920,6 +920,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         isIOSAction: Bool = true
     ) async throws -> [String: Any] {
         guard !session.portalCredentials.isExpired() else {
+            StoreLog.shared.notice("portal.session", "Developer portal request blocked because the saved session is expired.")
             throw Failure.sessionExpired
         }
         let servicePath = isIOSAction ? "ios/\(action)" : action
@@ -955,6 +956,7 @@ public struct AppleDeveloperPortalClient: Sendable {
         // during the pause is what keeps a shed in place, so it is refused here
         // before the network is touched at all.
         if let deadline = await ServiceBusyCooldown.shared.deadline() {
+            StoreLog.shared.notice("portal.cooldown", "Developer portal request deferred by the active service cooldown.")
             throw Failure.serviceBusy(until: deadline)
         }
 
@@ -964,6 +966,8 @@ public struct AppleDeveloperPortalClient: Sendable {
             (data, response) = try await client.data(
                 for: request, maximumSize: maximumResponseBytes)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "apple-account.portal.network", context: "Developer Portal HTTP transport")
             throw Failure.transport(error.localizedDescription)
         }
         // The diagnostic screen shows these two facts for every call: the status
@@ -978,6 +982,7 @@ public struct AppleDeveloperPortalClient: Sendable {
                 StoreLog.shared.notice("portal", "\(action) → HTTP \(response.statusCode); paused until \(deadline)")
                 throw Failure.serviceBusy(until: deadline)
             }
+            StoreLog.shared.error("portal.http", "\(action) → rejected HTTP \(response.statusCode)")
             throw Failure.rejected(
                 "The developer portal answered HTTP \(response.statusCode) for \(action).")
         }
@@ -987,9 +992,12 @@ public struct AppleDeveloperPortalClient: Sendable {
         do {
             parsed = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "apple-account.portal.response", context: "Decode Developer Portal property list")
             throw Failure.malformed("the answer was not a property list")
         }
         guard let dictionary = parsed as? [String: Any] else {
+            StoreLog.shared.error("portal.response", "Developer Portal response was not a dictionary.")
             throw Failure.malformed("the answer was not a dictionary")
         }
         let resultCode = dictionary["resultCode"] as? Int
