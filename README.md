@@ -37,8 +37,9 @@ test. Known operational limits are listed separately below.
 - Add, edit, refresh, import and export source definitions.
 - View app details, source information, versions and package metadata.
 - Browse editorial sections, categories, collections and charts.
-- Search across apps, sources, library items, certificates and activity, with
-  category scopes, filters and suggestions.
+- Search across apps, games, sources, library items, certificates and activity.
+- Narrow catalog results by source, category, developer, release track and iOS
+  compatibility; use recent searches, suggestions, sorting and paginated results.
 - Review source news and cached catalogue data.
 
 ### Package workspace
@@ -54,21 +55,33 @@ test. Known operational limits are listed separately below.
 
 ### Signing and credentials
 
-- Import PKCS#12 signing identities and provisioning profiles.
+- Import PKCS#12 signing identities and provisioning profiles individually or from
+  supported certificate ZIP bundles; export portable certificate identities.
 - Generate local signing keys and certificate signing requests.
+- Review identity/profile lifecycle, expiry, validity, team and certificate matching;
+  resolve stale per-app certificate references and protect shared profiles on removal.
 - Validate certificate material, profile coverage, expiry and signing entitlements.
 - Use the Auto, Core, Native and Standard signing routes exposed by the signing
   architecture.
 - Apply supported bundle metadata and entitlement changes before signing.
 - Build and verify code-signing resources and inspect signing output.
 - Run batch signing jobs and review signing history and diagnostics.
+- Use the dedicated Quick Sign flow as a streamlined entry into the shared signing
+  pipeline, alongside the full Signing Studio review workflow.
+- Review signing preparation, certificate/profile eligibility, bundle and extension
+  assignments, entitlement changes, verification results and actionable diagnostics.
 - Store tweak payloads by target bundle identifier and resolve them for the
   corresponding signing operation.
+- Select signing identities by stable certificate fingerprint and manage saved
+  per-app signing preferences without silently switching a pinned identity.
 
 ### Apple Account and developer services
 
-- Manage Apple Account sign-in state, two-factor challenges and Anisette settings.
-- Configure Anisette service endpoints and inspect their readiness.
+- Manage Apple Account sign-in state, two-factor challenges, saved account sessions
+  and developer-team selection.
+- Configure user-managed Anisette endpoints, inspect readiness and review endpoint
+  health/failover state. Remote catalog endpoints require a separately pinned trust key;
+  no unverified public endpoint is enabled by default.
 - Manage App Store Connect API key configuration.
 - Prepare certificate signing requests using locally generated keys.
 
@@ -83,8 +96,10 @@ implemented. Existing certificates and profiles can be imported and validated.
 - Export signed IPA files with integrity verification.
 - Prepare an OTA installation manifest and serve a package through the local HTTPS
   installation handoff when the local trust requirements are satisfied.
-- Import and manage pairing records and maintain a device registry.
-- Inspect device and transport diagnostics.
+- Import and manage pairing records, audit pairing-key material and maintain a
+  credential-backed device registry.
+- Inspect device and transport capability diagnostics; unsupported operations remain
+  unavailable rather than being reported as successful.
 
 **Not available:** direct installation to a second device, live installed-app listing,
 and remote profile renewal are not operational. The current tunnel device adapter
@@ -95,14 +110,32 @@ in the source tree are not, by themselves, a working device connection.
 
 - Provide JIT-related tools and session/handoff interfaces.
 - Manage guest-container metadata and supported app-container workflows.
-- Create and restore encrypted KagiStore backup archives containing supported
-  configuration and signing material.
+- Create and restore passphrase-encrypted backups and `.kagivault` archives containing
+  supported sources, settings, signing identities, profiles, pairing records and
+  appearance preferences.
+- Validate archive contents and signing material before restore; retain failed restore
+  payloads for an in-app retry, and recover staged certificate handoffs after relaunch.
 - Run source refresh and other supported background tasks.
-- Expose supported actions through Shortcuts and App Intents.
-- Show supported library, download and expiry information through widgets.
-- Use activity history, diagnostics, GPX route utilities and package-inspection tools.
+- Expose supported refresh, download, signing and installation-queue status actions
+  through Shortcuts and App Intents.
+- Show supported library, download and certificate-expiry information through widgets.
+- Pause, resume and cancel supported downloads and staged file imports; inspect their
+  progress and failure history.
+- Use activity history, app-wide diagnostics/logs, GPX route utilities and package-
+  inspection tools.
 
 JIT activation and guest-app execution on a real device are not claimed as verified.
+
+### Library and app lifecycle
+
+- Organize imported packages with lifecycle filters, sorting, search, per-app notes
+  and app detail views.
+- Validate packages in batches, compare replacement candidates, replace packages
+  with confirmation, share/export selected packages and remove entries in batches.
+- Review source-backed update candidates, choose a release explicitly, pin a preferred
+  publisher for equivalent releases and inspect available rollback snapshots.
+- Access supported JIT and guest-container management surfaces; real-device JIT
+  activation and guest execution are not claimed as operational.
 
 ### Native application foundation
 
