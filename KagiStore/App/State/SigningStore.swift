@@ -1557,6 +1557,21 @@ final class SigningStore: ObservableObject {
         }
         guard let session = nativeAppleSession else {
             portalUsageError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            portalAppIDs = []
+            portalDevices = []
+            portalCertificates = []
+            portalAppGroups = []
+            portalUsageUpdatedAt = nil
+            return
+        }
+        guard nativeAppleTeamIdentifier(for: session) == normalizedTeam else {
+            portalUsageError = "Select and verify this Developer Program team for the active Apple Account before refreshing its inventory."
+            portalAppIDs = []
+            portalDevices = []
+            portalCertificates = []
+            portalAppGroups = []
+            portalUsageUpdatedAt = nil
+            log.notice("apple-account.teams", "Rejected Developer Portal inventory refresh for a team not selected by the active Apple Account.")
             return
         }
         isRefreshingPortalUsage = true
