@@ -125,6 +125,8 @@ extension AppEnvironment {
             }
             return nil
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.library", context: "Stage Library package replacement")
             return "The replacement could not be staged: \(error.localizedDescription)"
         }
     }
