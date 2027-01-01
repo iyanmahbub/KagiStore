@@ -895,6 +895,9 @@ final class SigningStore: ObservableObject {
             lastError = nil
             return true
         } catch {
+            log.capture(
+                error, category: "apple-account.certificates",
+                context: "Issue Apple development certificate")
             lastError = "Could not issue an Apple development certificate: " + error.localizedDescription
             log.error("signing", lastError ?? "")
             return false
@@ -2262,10 +2265,16 @@ final class SigningStore: ObservableObject {
             log.info("signing", "provisioned development profile for \(bundleIdentifier)")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
+            log.capture(
+                failure, category: "apple-account.profile",
+                context: "Provision development profile")
             lastError = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(session) }
             return false
         } catch {
+            log.capture(
+                error, category: "apple-account.profile",
+                context: "Provision development profile")
             lastError = error.localizedDescription
             return false
         }
@@ -2330,6 +2339,9 @@ final class SigningStore: ObservableObject {
                 expiredAppleAccountEmail = nil
             }
         } catch {
+            log.capture(
+                error, category: "apple-account.authentication",
+                context: "Sign in or verify Apple Account")
             lastError = error.localizedDescription
             if let serviceError = error as? AppleIDServiceError,
                 case .verificationCompleted = serviceError
