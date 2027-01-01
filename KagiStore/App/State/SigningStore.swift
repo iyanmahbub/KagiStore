@@ -1375,7 +1375,7 @@ final class SigningStore: ObservableObject {
     /// Resolves one exact certificate by DER fingerprint, never by its
     /// potentially duplicated display name.
     func exportableCertificate(for stableReference: String) -> BackupBundle.SavedCertificate? {
-        exportableCertificates().first { saved in
+        (try? exportableCertificates())?.first { saved in
             guard
                 let identity = try? PKCS12Identity.importFrom(
                     saved.p12, password: saved.password)
