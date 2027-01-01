@@ -325,7 +325,7 @@ final class SigningStore: ObservableObject {
             restoredProfiles.sort { $0.expirationDate < $1.expirationDate }
 
             var restoredIdentities: [PKCS12Identity] = []
-            var restoredIdentityBackups: [(entry: StoredSigningIdentity, identity: PKCS12Identity)] = []
+            var restoredIdentityBackups: [(index: Int, entry: StoredSigningIdentity, identity: PKCS12Identity)] = []
             do {
                 let blob = try vault.readString(forKey: identityIndexKey)
                 let indexData = Data(blob.utf8)
@@ -335,7 +335,7 @@ final class SigningStore: ObservableObject {
                 let entries = try JSONDecoder().decode(
                     [StoredSigningIdentity].self, from: indexData)
                 guard entries.count <= 64 else { throw VaultError.unexpectedData }
-                for entry in entries {
+                for (entryIndex, entry) in entries.enumerated() {
                     do {
                         let identity: PKCS12Identity
                         if let p12Text = entry.p12Base64,
@@ -379,7 +379,7 @@ final class SigningStore: ObservableObject {
                             continue
                         }
                         restoredIdentities.append(identity)
-                        restoredIdentityBackups.append((entry: entry, identity: identity))
+                        restoredIdentityBackups.append((index: entryIndex, entry: entry, identity: identity))
                     } catch {
                         warnings.append("A saved signing identity could not be restored.")
                     }
@@ -390,16 +390,65 @@ final class SigningStore: ObservableObject {
                 warnings.append("The saved signing identity index could not be read.")
             }
 
+            // Migrate legacy records that predate the stable leaf fingerprint.
+            // Only successfully restored identities are normalized; malformed
+            // or unavailable records remain untouched for later recovery.
+            if !restoredIdentityBackups.isEmpty {
+                var migratedEntries: [StoredSigningIdentity]?
+                do {
+                    let blob = try vault.readString(forKey: identityIndexKey)
+                    let data = Data(blob.utf8)
+                    guard data.count <= 16 * 1_048_576 else {
+                        throw VaultError.unexpectedData
+                    }
+                    var entries = try JSONDecoder().decode(
+                        [StoredSigningIdentity].self, from: data)
+                    guard entries.count <= 64 else { throw VaultError.unexpectedData }
+                    for backup in restoredIdentityBackups
+                    where entries.indices.contains(backup.index)
+                        && entries[backup.index].certificateFingerprint == nil
+                    {
+                        let old = entries[backup.index]
+                        entries[backup.index] = StoredSigningIdentity(
+                            label: old.label,
+                            p12Base64: old.p12Base64,
+                            password: old.password,
+                            profileBase64: old.profileBase64,
+                            certificateFingerprint: backup.identity.stableReference,
+                            issuedCertificateDERBase64: old.issuedCertificateDERBase64,
+                            issuedChainDERBase64: old.issuedChainDERBase64,
+                            issuedKeychainTagBase64: old.issuedKeychainTagBase64)
+                    }
+                    migratedEntries = entries
+                    let encoded = try JSONEncoder().encode(entries)
+                    guard encoded.count <= 16 * 1_048_576,
+                        let text = String(data: encoded, encoding: .utf8)
+                    else { throw VaultError.unexpectedData }
+                    if entries.contains(where: { $0.certificateFingerprint != nil }) {
+                        try vault.store(string: text, forKey: identityIndexKey)
+                    }
+                } catch {
+                    warnings.append("Legacy signing identity metadata could not be migrated; existing records were retained.")
+                }
+            }
+
             // A missing profile file may be recovered from the backup attached
             // to the exact restored leaf certificate. Never bind by label,
             // team alone, or UUID alone.
             for backup in restoredIdentityBackups {
                 let entry = backup.entry
                 let identity = backup.identity
-                guard let encoded = Data(base64Encoded: entry.profileBase64),
-                    !encoded.isEmpty,
-                    encoded.count <= ProvisioningProfile.maximumImportSize
-                else { continue }
+                guard let encoded = Data(base64Encoded: entry.profileBase64) else {
+                    if !entry.profileBase64.isEmpty {
+                        warnings.append("A saved profile backup was not valid Base64 and was ignored.")
+                    }
+                    continue
+                }
+                guard !encoded.isEmpty else { continue }
+                guard encoded.count <= ProvisioningProfile.maximumImportSize else {
+                    warnings.append("A saved profile backup exceeded the import size limit and was ignored.")
+                    continue
+                }
                 do {
                     let profile = try ProvisioningProfile.parse(encoded)
                     guard profile.isValid(),
