@@ -21,6 +21,19 @@ class IssuedCertificateProfileValidationTests(unittest.TestCase):
         self.assertIn("DeveloperCertificateAuthorizer.authorizes(", implementation)
         self.assertIn("profile.matches(teamIdentifier: request.teamIdentifier)", implementation)
 
+    def test_free_team_issuance_checks_inventory_before_creating_a_csr(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index("func issueDevelopmentCertificateForActiveTeam()")
+        end = source.index("\n    /// Restores a validated certificate batch", start)
+        implementation = source[start:end]
+
+        self.assertIn("pendingCertificateRequest?.submissionAttempted != true", implementation)
+        self.assertIn("selected.membership", implementation)
+        self.assertIn("if membership == .free", implementation)
+        self.assertIn("developmentCertificates(", implementation)
+        self.assertIn("No new certificate was requested", implementation)
+        self.assertIn("Check existing development certificates before issuance", implementation)
+
 
 if __name__ == "__main__":
     unittest.main()
