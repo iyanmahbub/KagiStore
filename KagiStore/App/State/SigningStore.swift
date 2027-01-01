@@ -2873,12 +2873,20 @@ final class SigningStore: ObservableObject {
                 error, category: "apple-account.authentication",
                 context: "Sign in or verify Apple Account")
             lastError = error.localizedDescription
-            if let serviceError = error as? AppleIDServiceError,
-                case .verificationCompleted = serviceError
-            {
-                pendingNativeChallenge = nil
-                nativeVerificationDelivery = nil
-                verificationCodeRequired = false
+            if let serviceError = error as? AppleIDServiceError {
+                switch serviceError {
+                case .verificationCompleted, .verificationChallengeExpired:
+                    // An accepted or expired challenge cannot be submitted again.
+                    // Return the user to password sign-in instead of leaving a dead
+                    // verification screen with no usable challenge behind it.
+                    pendingNativeChallenge = nil
+                    nativeVerificationDelivery = nil
+                    verificationCodeRequired = false
+                default:
+                    if pendingNativeChallenge != nil {
+                        verificationCodeRequired = true
+                    }
+                }
             } else if pendingNativeChallenge != nil {
                 verificationCodeRequired = true
             }
@@ -2959,6 +2967,13 @@ final class SigningStore: ObservableObject {
                 error, category: "apple-account.two-factor",
                 context: "Resend Apple verification code")
             lastError = error.localizedDescription
+            if let serviceError = error as? AppleIDServiceError,
+                serviceError == .verificationChallengeExpired
+            {
+                pendingNativeChallenge = nil
+                nativeVerificationDelivery = nil
+                verificationCodeRequired = false
+            }
         }
     }
 
