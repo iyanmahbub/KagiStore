@@ -318,7 +318,9 @@ extension AppEnvironment {
         if extensions.filter({ ["p12", "pfx"].contains($0) }).count == 1,
             extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1
         {
-            return importCertificateBundle(identity: identities[0], profile: profiles[0])
+            return importCertificateBundle(
+                identity: identities[0], profile: profiles[0],
+                password: CertificateArchivePasswordDiscovery.discover(in: files))
         }
         let destination = try moveStagedFileToInbox(archive)
         importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
@@ -352,7 +354,9 @@ extension AppEnvironment {
 
     /// Hands a ZIP that pairs exactly one identity with exactly one
     /// provisioning profile to the Certificates screen for review.
-    private func importCertificateBundle(identity: URL, profile: URL) -> Bool {
+    private func importCertificateBundle(
+        identity: URL, profile: URL, password: String?
+    ) -> Bool {
         do {
             let profileData = try UniversalImportRouter.readBoundedData(
                 of: profile,
@@ -371,12 +375,14 @@ extension AppEnvironment {
             // password prompt validates the certificate DER, Team ID and
             // profile signature before SigningStore persists either one.
             pendingProvisionData = profileData
+            pendingP12Password = password
             pendingP12URL = stored
             pendingRoute = .certificates
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
         } catch {
             pendingProvisionData = nil
+            pendingP12Password = nil
             importStatus = "The certificate bundle could not be validated: " + error.localizedDescription
             return false
         }
