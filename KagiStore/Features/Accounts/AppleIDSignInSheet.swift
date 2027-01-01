@@ -205,6 +205,26 @@ struct AppleIDSignInSheet: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+            Button {
+                Task {
+                    await signingStore.resendNativeAppleVerification()
+                    errorMessage = signingStore.lastError
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if signingStore.isResendingNativeAppleVerification {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(
+                        signingStore.isResendingNativeAppleVerification
+                            ? "Sending another code…"
+                            : "Resend verification code"
+                    )
+                }
+                .font(.subheadline.weight(.medium))
+            }
+            .disabled(isSigningIn || signingStore.isResendingNativeAppleVerification)
+
             if let errorMessage {
                 VStack(alignment: .leading, spacing: 4) {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
