@@ -16,67 +16,105 @@
 
 ## Overview
 
-KagiStore brings app discovery, package management, signing credentials and installation handoff together in one iPhone and iPad app.
+KagiStore brings app discovery, package management, signing credentials and installation tools together in one iPhone and iPad app.
 
 The five main tabs are **Today, Games, Apps, Library and Search**. Settings and advanced tools are available through the Profile Hub.
 
 ## Features
 
 ### Storefront & Sources
-- Browse apps, games, categories, collections and charts.
-- Add, manage, refresh, import and export app sources.
+- Browse featured apps, games, categories, collections, charts and app details.
+- Discover, add, edit, refresh, import and export app sources.
+- Browse source news and recommendations.
 - Search and filter catalogues by source, developer, category and compatibility.
+- Install supported packages from repositories and GitHub releases.
 
 ### IPA & Package Management
-- Import IPA files through Files, share sheet and supported app routes.
+- Import IPA files through Files, share sheet, clipboard prompts and supported app routes.
 - Inspect package metadata, Mach-O binaries, dependencies, entitlements and provisioning profiles.
-- Validate, extract, edit supported metadata, clone and export packages.
+- Validate, extract, modify supported package metadata, clone and export packages.
+- Review package manifests, dependency graphs and compatibility information.
+- Track durable extraction jobs and recover supported interrupted operations.
 
 ### Signing Studio
-- Use **Quick Sign** or the full **Signing Studio** with a shared signing pipeline.
+- Use **Quick Sign**, batch signing or the full **Signing Studio**.
 - Review signing identities, provisioning profiles, bundle assignments and entitlements.
 - Run supported Native, Standard, Core and automatic signing routes.
-- Verify signed output and review signing history and diagnostics.
+- Apply supported package modifications and tweak injection workflows.
+- Verify signed output and review signing history, live logs and diagnostics.
 - Save per-app signing preferences with fingerprint-based identity selection.
 
 ### Certificates & Apple Account
 - Import and export P12 identities, provisioning profiles and supported certificate ZIP bundles.
 - Check certificate validity, expiry, fingerprints, team matching and profile compatibility.
+- Manage certificate lifecycle, duplicate identities and saved signing references.
 - Manage Apple Account sessions, two-factor challenges and developer-team selection.
 - Configure user-managed Anisette endpoints and inspect endpoint readiness and health.
+- Configure App Store Connect API credentials and review Developer Portal readiness.
 
-### App Library
-- Organize imported apps with search, sorting, lifecycle filters and app details.
-- Validate, compare, replace, share, export and remove packages.
-- Review source-backed update candidates and available rollback snapshots.
+### App Library & Updates
+- Organize imported apps with search, sorting, lifecycle filters, notes and app details.
+- Validate, compare, replace, share, export and remove packages, including supported batch actions.
+- Review source-backed update candidates and choose available releases.
+- Keep supported rollback snapshots and inspect app compatibility information.
+- Track download queues, progress, retryable failures and download history.
 
 ### Installation & Device Tools
-- Review installation readiness, device capabilities and operation status.
-- Export verified signed IPAs and prepare supported OTA installation handoffs.
-- Import and manage pairing records and inspect connection diagnostics.
+- Review first-install setup, installation readiness, route plans and target capabilities.
+- Manage paired devices and pairing records, and inspect connection and transport diagnostics.
+- Use connection repair guidance and supported device discovery workflows.
+- Export verified signed IPAs and prepare supported OTA or external installer handoffs.
+- Access on-device installation, local HTTPS and LiveContainer handoff surfaces where supported.
 
-### Backup, Automation & Diagnostics
-- Create and restore encrypted backups and `.kagivault` archives.
-- Validate backup contents and recover or retry interrupted restore operations.
-- Use supported Shortcuts, App Intents and widgets for app and download workflows.
-- Review app-wide logs, activity history, download status and package diagnostics.
-- Access GPX route utilities and supported JIT/guest-container management surfaces.
+### Files, On-Device & Containers
+- Browse the app's managed file workspace and use supported local web/file management tools.
+- Inspect on-device services, local connectivity and installation handoff status.
+- Manage guest-app/container records and related configuration surfaces.
+- Review JIT session readiness and supported handoff tools.
+
+### Tweaks & Package Customization
+- Browse and manage supported tweak packages, presets and per-app options.
+- Inspect package compatibility and dependency information.
+- Use supported injection, persistence and recovery workflows.
+
+### Automation & Widgets
+- Use Shortcuts and App Intents for supported source refresh, downloads, signing and install-queue status.
+- Access widgets for library, downloads, source refresh and certificate expiry.
+- View download progress and supported Live Activity and Control Centre actions.
+- Configure supported automation rules and background refresh behaviour.
+
+### Diagnostics & Utilities
+- Review app-wide diagnostic logs, activity history, self-tests and suggested remedies.
+- Inspect device, signing, package, installation and certificate health.
+- Use batch cloning, URL scheme testing, location and GPX route utilities.
+- Review system status and troubleshoot supported connection workflows.
 
 ### Native iOS Experience
-- Five-tab navigation and a Profile Hub for settings and account tools.
-- Shared design tokens, adaptive layouts and system file/share integrations.
-- English and Bengali localisations, Share Extension and widgets.
+- Five-tab navigation and a Profile Hub for settings, sources and account tools.
+- Onboarding and first-install setup flows.
+- App Lock with supported device authentication.
+- Appearance preferences, adaptive layouts and shared design components.
+- English and Bengali localisations, Share Extension, widgets and Spotlight library indexing.
+- Certificate-expiry notifications and supported background tasks.
+
+### Backup & Recovery
+- Create and restore encrypted backups and `.kagivault` archives.
+- Back up supported app data, settings, sources, signing identities, profiles and pairing records.
+- Validate backup contents and recover or retry interrupted restore operations.
+- Use protected credential storage and supported migration/recovery workflows.
 
 ## Limitations
 
-Some advanced capabilities are not yet operational or device-verified:
+The presence of an interface or implementation component does not mean every workflow is available on every device. Some advanced capabilities are not yet operational or device-verified:
 
-- Apple Developer Portal certificate issuance and provisioning-profile creation.
-- Direct paired-device installation, live installed-app listing and remote profile renewal.
-- Real-device JIT activation and guest-app execution.
+- Apple Developer Portal certificate issuance and provisioning-profile creation may be unavailable depending on account access and service support.
+- Direct paired-device installation and live installed-app listing require a compatible, authenticated device transport and have not been fully device-verified.
+- Remote provisioning-profile renewal is not supported through the current device transport.
+- Real-device JIT activation and guest-app execution are not claimed as fully operational.
+- Apple Account authentication may require a correctly configured Anisette service.
 - End-to-end Xcode build and real-device acceptance are not claimed by this README.
 
-KagiStore reports unsupported operations as unavailable rather than presenting them as successful. Signing code, tests and UI surfaces do not by themselves prove a complete device workflow.
+KagiStore reports unsupported operations as unavailable rather than presenting them as successful. Feature availability depends on iOS version, device capabilities, account permissions and external services.
 
 ## Installation
 
@@ -107,14 +145,14 @@ The Xcode project is generated from **project.yml**. The deployment target is iO
 
 - **KagiStore/** — SwiftUI app, navigation and feature screens.
 - **KagiStoreKit/** — domain models and core services.
-- **Extensions/** — Share and Widget extensions.
+- **Extensions/** — Share, Packet Tunnel, App Intents and Widget extensions.
 - **KagiStoreTests/** and **KagiStoreUITests/** — app and UI tests.
 - **KagiStoreKit/Tests/** — domain-package tests.
 - **docs/** — project, installation and website documentation.
 
 ## Security
 
-Credentials and signing identities use Keychain-backed storage. Package imports and archive extraction are validated, and backup archives use an encrypted format.
+Credentials and signing identities use Keychain-backed storage. Package imports and archive extraction are validated, backup archives use an encrypted format, and diagnostic logging includes sensitive-data protections.
 
 Report security issues according to **SECURITY.md**.
 
