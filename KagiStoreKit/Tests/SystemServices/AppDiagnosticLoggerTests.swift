@@ -105,8 +105,24 @@ final class AppDiagnosticLoggerTests: XCTestCase {
     func testSecretsAreRedactedBeforeStorage() async {
         let logger = AppDiagnosticLogger(capacity: 64)
         let record = await logger.record(
-            .info, "apple", "signed in as person@example.com with token abcdef0123456789")
+            .info, "apple",
+            "signed in as person@example.com with token abcdef0123456789 and private-key: PEMDATA")
         XCTAssertFalse(record.message.contains("person@example.com"))
+        XCTAssertFalse(record.message.contains("abcdef0123456789"))
+        XCTAssertFalse(record.message.contains("PEMDATA"))
+    }
+
+    func testIngestRemainsIdempotentForImmediateSinkAndScreenRefresh() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        let date = Date(timeIntervalSince1970: 1_700_000_123)
+        let entry = StoreLog.Entry(
+            date: date, level: .error, category: "imports", message: "archive rejected")
+        let first = await logger.ingest([entry])
+        let second = await logger.ingest([entry])
+        let snapshot = await logger.snapshot()
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(second, 0)
+        XCTAssertEqual(snapshot.first?.message, "archive rejected")
     }
 
     func testRelaunchReadsTheLinesThePreviousLaunchWrote() async throws {

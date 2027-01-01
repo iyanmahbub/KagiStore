@@ -152,6 +152,8 @@ public actor AppDiagnosticLogger {
     public func configure(storageURL: URL) {
         self.storageURL = storageURL
         loadIfNeeded()
+        // Persist entries emitted before the application support URL was known.
+        flush()
     }
 
     /// Records one line. Secrets are redacted before the line is stored, so an
