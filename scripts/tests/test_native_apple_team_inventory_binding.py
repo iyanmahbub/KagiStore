@@ -31,6 +31,20 @@ class NativeAppleTeamInventoryBindingTests(unittest.TestCase):
         self.assertIn("nativeAppleTeams[accountID] = teams", SOURCE)
         self.assertIn("nativeAppleTeamIdentifiers[accountIdentifier.adsid] = inventory.teamIdentifier", SOURCE)
 
+    def test_provisioned_profile_is_verified_before_it_is_persisted(self):
+        start = SOURCE.index("func provisionDevelopmentProfile(")
+        end = SOURCE.index("\n    func signIn(email:", start)
+        implementation = SOURCE[start:end]
+        checks = [
+            "profile.isValid()",
+            "profile.signatureVerified",
+            "profile.matches(teamIdentifier: teamIdentifier)",
+            "profile.covers(bundleIdentifier: bundleIdentifier)",
+        ]
+        for check in checks:
+            self.assertIn(check, implementation)
+        self.assertLess(implementation.index("profile.covers(bundleIdentifier:"), implementation.index("importProfile(data: profile.rawData)"))
+
 
 if __name__ == "__main__":
     unittest.main()
