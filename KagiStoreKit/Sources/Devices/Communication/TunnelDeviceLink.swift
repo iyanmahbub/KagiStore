@@ -29,10 +29,10 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     public var capabilities: DeviceLinkCapabilities {
-        lock.lock()
-        defer { lock.unlock() }
-        guard activeSession != nil else { return [] }
-        return [.installPackage, .listInstalledApps, .removeApplication]
+        get async {
+            guard let session = currentSession() else { return [] }
+            return await session.negotiatedCapabilities()
+        }
     }
 
     public var sessionIdentifier: String? {
@@ -102,7 +102,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             storedDiagnostics = .unavailable
             return current
         }
-        await session?.close()
+        await session?.closeAndRevokeRoute()
     }
 
     /// Reads the state without holding the lock across an await: the async
@@ -115,7 +115,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
 
     public func installPackage(at url: URL) async throws {
         guard let session = currentSession() else {
-            try requireAuthenticated(.installPackage, name: "app installation")
+            try await requireAuthenticated(.installPackage, name: "app installation")
             throw DeviceLinkError.transportUnavailable
         }
         do {
@@ -156,7 +156,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             }
         }
         let state = currentState()
-        let supported = capabilities.contains(.listInstalledApps)
+        let supported = await capabilities.contains(.listInstalledApps)
         // This adapter has no wire implementation, so there is nothing to ask.
         // It must not answer with an empty list: that would read as "the device
         // has no apps".
@@ -175,7 +175,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     public func renewProfile(bundleIdentifier: String) async throws -> Date {
-        try requireAuthenticated(.renewProvisioningProfile, name: "profile renewal")
+        try await requireAuthenticated(.renewProvisioningProfile, name: "profile renewal")
         throw DeviceLinkError.unsupportedCapability(
             "profile renewal requires Apple Developer Portal issuance, not device Misagent"
         )
@@ -245,17 +245,19 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         return .deviceRejected
     }
 
-    private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) throws {
+    private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) async throws {
+        let session = currentSession()
         lock.lock()
-        let authenticated = storedState.isReady && activeSession != nil
-        let supported =
-            activeSession != nil
-            && (capability == .installPackage
-                || capability == .listInstalledApps
-                || capability == .removeApplication)
+        let authenticated = storedState.isReady && session != nil
         lock.unlock()
-        guard authenticated else { throw DeviceLinkError.unauthenticated }
-        guard supported else { throw DeviceLinkError.unsupportedCapability(name) }
+        guard authenticated, let session else { throw DeviceLinkError.unauthenticated }
+
+        // Capability is derived from the authenticated RSD catalogue and a live
+        // route lease, never from the mere existence of a session object.
+        let negotiated = await session.negotiatedCapabilities()
+        guard negotiated.contains(capability) else {
+            throw DeviceLinkError.unsupportedCapability(name)
+        }
     }
 
     private func setFailure(_ message: String, diagnostic: DeviceLinkDiagnostics) {
