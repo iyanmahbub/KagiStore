@@ -325,6 +325,7 @@ final class SigningStore: ObservableObject {
             restoredProfiles.sort { $0.expirationDate < $1.expirationDate }
 
             var restoredIdentities: [PKCS12Identity] = []
+            var restoredIdentityBackups: [(entry: StoredSigningIdentity, identity: PKCS12Identity)] = []
             do {
                 let blob = try vault.readString(forKey: identityIndexKey)
                 let indexData = Data(blob.utf8)
@@ -378,6 +379,7 @@ final class SigningStore: ObservableObject {
                             continue
                         }
                         restoredIdentities.append(identity)
+                        restoredIdentityBackups.append((entry: entry, identity: identity))
                     } catch {
                         warnings.append("A saved signing identity could not be restored.")
                     }
@@ -387,6 +389,65 @@ final class SigningStore: ObservableObject {
             } catch {
                 warnings.append("The saved signing identity index could not be read.")
             }
+
+            // A missing profile file may be recovered from the backup attached
+            // to the exact restored leaf certificate. Never bind by label,
+            // team alone, or UUID alone.
+            for backup in restoredIdentityBackups {
+                let entry = backup.entry
+                let identity = backup.identity
+                guard let encoded = Data(base64Encoded: entry.profileBase64),
+                    !encoded.isEmpty,
+                    encoded.count <= ProvisioningProfile.maximumImportSize
+                else { continue }
+                do {
+                    let profile = try ProvisioningProfile.parse(encoded)
+                    guard profile.isValid(),
+                        profile.signatureVerified,
+                        profile.developerCertificates.contains(identity.certificateDER),
+                        let team = identity.teamIdentifier,
+                        !team.isEmpty,
+                        profile.matches(teamIdentifier: team)
+                    else {
+                        warnings.append("A certificate's saved profile backup failed certificate, team, or signature checks and was not restored.")
+                        continue
+                    }
+                    let key = profile.uuid.lowercased()
+                    guard !conflictedProfileUUIDs.contains(key) else {
+                        warnings.append("A saved profile backup conflicted with another profile using the same UUID and was not restored.")
+                        continue
+                    }
+                    if let existing = restoredProfiles.first(where: {
+                        $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+                    }) {
+                        guard existing.rawData == encoded else {
+                            warnings.append("A saved profile backup did not match the profile already restored for its UUID.")
+                            continue
+                        }
+                        continue
+                    }
+
+                    let directoryValues = try? profilesDirectory.resourceValues(
+                        forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    guard directoryValues?.isDirectory == true,
+                        directoryValues?.isSymbolicLink != true
+                    else {
+                        warnings.append("A saved profile backup could not be recovered because the profile directory was unavailable or unsafe.")
+                        continue
+                    }
+                    let destination = profilesDirectory
+                        .appendingPathComponent("\(profile.uuid).mobileprovision")
+                    guard !FileManager.default.fileExists(atPath: destination.path) else {
+                        warnings.append("A saved profile backup was not restored because a file already occupies its UUID.")
+                        continue
+                    }
+                    try encoded.write(to: destination, options: .atomic)
+                    restoredProfiles.append(profile)
+                } catch {
+                    warnings.append("A saved certificate profile backup could not be parsed or recovered.")
+                }
+            }
+            restoredProfiles.sort { $0.expirationDate < $1.expirationDate }
 
             var restoredAccounts: [AccountSession] = []
             var activeAccountID: String?
