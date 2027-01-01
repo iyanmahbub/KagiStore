@@ -2211,10 +2211,16 @@ final class SigningStore: ObservableObject {
             }
             return revoked
         } catch let failure as AppleDeveloperPortalClient.Failure {
+            log.capture(
+                failure, category: "apple-account.certificates",
+                context: "Revoke Apple development certificate")
             lastError = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(session) }
             return false
         } catch {
+            log.capture(
+                error, category: "apple-account.certificates",
+                context: "Revoke Apple development certificate")
             lastError = error.localizedDescription
             return false
         }
