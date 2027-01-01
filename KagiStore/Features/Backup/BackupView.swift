@@ -591,8 +591,10 @@ struct BackupView: View {
                 contents.certificates.isEmpty ? nil : "\(imported)/\(contents.certificates.count) identities",
             ].compactMap { $0 }
             statusMessage = "Restored \(restoredParts.joined(separator: ", ")). Existing certificate records were retained."
+            return true
         } catch {
             statusMessage = "Restore stopped before completion: \(error.localizedDescription)"
+            return false
         }
     }
  The exported `.kagivault` as a `FileDocument`.
