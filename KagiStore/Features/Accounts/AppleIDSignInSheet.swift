@@ -209,6 +209,10 @@ struct AppleIDSignInSheet: View {
                 Task {
                     await signingStore.resendNativeAppleVerification()
                     errorMessage = signingStore.lastError
+                    if !signingStore.verificationCodeRequired {
+                        code = ""
+                        currentStep = 1
+                    }
                 }
             } label: {
                 HStack(spacing: 8) {
