@@ -52,7 +52,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         }
         activeSignInAttempts += 1
         defer { activeSignInAttempts -= 1 }
-        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard cleanEmail.contains("@"), !password.isEmpty,
             let configuredService = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString)
         else {
