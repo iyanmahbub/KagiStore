@@ -122,9 +122,10 @@ extension ImportCertificateSheet {
         var profileStaged: URL?
         var committed = false
         defer {
-            guard !committed else { return }
-            if let identityStaged { try? FileManager.default.removeItem(at: identityStaged) }
-            if let profileStaged { try? FileManager.default.removeItem(at: profileStaged) }
+            if !committed {
+                if let identityStaged { try? FileManager.default.removeItem(at: identityStaged) }
+                if let profileStaged { try? FileManager.default.removeItem(at: profileStaged) }
+            }
         }
 
         do {
