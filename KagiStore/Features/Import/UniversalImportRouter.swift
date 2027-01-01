@@ -47,7 +47,7 @@ enum UniversalImportRouter {
         switch url.pathExtension.lowercased() {
         case "ipa", "tipa", "zip":
             return .package
-        case "p12", "bscert", "cer":
+        case "p12", "bscert":
             return .certificate
         case "mobileprovision":
             return .provisioningProfile
