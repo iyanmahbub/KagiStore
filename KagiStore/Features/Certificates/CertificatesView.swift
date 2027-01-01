@@ -23,6 +23,7 @@ struct CertificatesView: View {
     @State private var importSheetStartsWithZIP = false
     @State private var pendingP12: URL?
     @State private var pendingP12Password = ""
+    @State private var isSubmittingPendingP12 = false
     @State private var exportedIdentity: ExportedPKCS12Document?
     @State private var pendingExportP12: Data?
     @State private var pendingExportPassword = ""
@@ -229,33 +230,42 @@ struct CertificatesView: View {
                     get: { pendingP12 != nil },
                     set: {
                         if !$0 {
+                            if !isSubmittingPendingP12 {
+                                environment.clearPendingCertificateHandoff()
+                            }
+                            isSubmittingPendingP12 = false
                             pendingP12 = nil
                             pendingP12Password = ""
-                            environment.pendingP12Password = nil
-                            environment.pendingProvisionData = nil
                         }
                     }
                 )
             ) {
                 PasswordPromptSheet(initialPassword: pendingP12Password) { password in
-                    if let url = pendingP12 {
-                        do {
-                            let p12Data = try readCredentialFile(
-                                from: url,
-                                maximumSize: Int64(PKCS12Identity.maximumImportSize))
-                            let imported = signingStore.importP12(
-                                data: p12Data,
-                                password: password,
-                                profileData: environment.pendingProvisionData)
-                            if !imported, signingStore.lastError == nil {
+                    guard let url = pendingP12 else { return }
+                    isSubmittingPendingP12 = true
+                    do {
+                        let p12Data = try readCredentialFile(
+                            from: url,
+                            maximumSize: Int64(PKCS12Identity.maximumImportSize))
+                        let imported = signingStore.importP12(
+                            data: p12Data,
+                            password: password,
+                            profileData: environment.pendingProvisionData)
+                        if imported {
+                            environment.clearPendingCertificateHandoff()
+                        } else {
+                            if signingStore.lastError == nil {
                                 signingStore.lastError = "The certificate could not be imported into the signing vault."
                             }
-                        } catch {
-                            signingStore.lastError = "Could not read the staged certificate: " + error.localizedDescription
+                            // Keep the staged identity and matching profile for an explicit retry.
+                            environment.pendingP12URL = url
+                            environment.pendingP12Password = nil
                         }
+                    } catch {
+                        signingStore.lastError = "Could not read the staged certificate: " + error.localizedDescription
+                        environment.pendingP12URL = url
+                        environment.pendingP12Password = nil
                     }
-                    environment.pendingProvisionData = nil
-                    environment.pendingP12Password = nil
                     pendingP12Password = ""
                     pendingP12 = nil
                 }
