@@ -1218,10 +1218,31 @@ final class SigningStore: ObservableObject {
         }
         let entries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
         guard entries.count <= 64 else { throw VaultError.unexpectedData }
+        let removedIdentity = identities.first(where: { $0.stableReference == stableReference })
         let retained = entries.filter { certificateFingerprint(for: $0) != stableReference }
-        guard retained.count < entries.count else {
+        guard retained.count < entries.count, let removedIdentity else {
             throw StoreError.preconditionFailed("The selected certificate could not be matched to its Keychain entry.")
         }
+
+        // Only consider profiles whose signed DeveloperCertificates array
+        // contains exactly the identity being removed. Multi-certificate
+        // profiles are shared assets and are never auto-cleaned here.
+        let cleanupCandidates = profiles.filter { profile in
+            profile.developerCertificates.count == 1
+                && profile.developerCertificates[0] == removedIdentity.certificateDER
+        }
+        let retainedProfileUUIDs = Set(retained.compactMap { entry -> String? in
+            guard let data = Data(base64Encoded: entry.profileBase64),
+                !data.isEmpty,
+                data.count <= ProvisioningProfile.maximumImportSize,
+                let profile = try? ProvisioningProfile.parse(data)
+            else { return nil }
+            return profile.uuid.lowercased()
+        })
+        let unusedProfileUUIDs = cleanupCandidates
+            .map(\.uuid)
+            .filter { !retainedProfileUUIDs.contains($0.lowercased()) }
+
         if retained.isEmpty {
             try vault.delete(forKey: identityIndexKey)
         } else {
@@ -1231,22 +1252,33 @@ final class SigningStore: ObservableObject {
             else { throw VaultError.unexpectedData }
             try vault.store(string: text, forKey: identityIndexKey)
         }
-        identities.first(where: { $0.stableReference == stableReference }).map { identity in
-            if let issuedEntry = entries.first(where: {
-                certificateFingerprint(for: $0) == stableReference
-                    && $0.issuedKeychainTagBase64 != nil
-            }), let tagText = issuedEntry.issuedKeychainTagBase64,
-                let tag = Data(base64Encoded: tagText)
-            {
-                try? KeychainPrivateKeyStore.deleteGeneratedKey(applicationTag: tag)
-            } else {
-                try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER)
-            }
+        if let issuedEntry = entries.first(where: {
+            certificateFingerprint(for: $0) == stableReference
+                && $0.issuedKeychainTagBase64 != nil
+        }), let tagText = issuedEntry.issuedKeychainTagBase64,
+            let tag = Data(base64Encoded: tagText)
+        {
+            try? KeychainPrivateKeyStore.deleteGeneratedKey(applicationTag: tag)
+        } else {
+            try? KeychainPrivateKeyStore.deleteKey(for: removedIdentity.certificateDER)
         }
         identities.removeAll { $0.stableReference == stableReference }
         revocation.removeValue(forKey: stableReference)
         identityRevision &+= 1
         lastError = nil
+
+        // Profile cleanup is deliberately best-effort after the credential
+        // index has committed. A cleanup failure must not report that the
+        // already-removed certificate is still present or roll it back.
+        for uuid in unusedProfileUUIDs {
+            do {
+                try removeProfile(uuid: uuid)
+            } catch {
+                log.notice(
+                    "certificates.cleanup",
+                    "Certificate removal succeeded, but unused profile \(uuid) was retained because safe cleanup failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Convenience for a Files import of a `.p12`.
