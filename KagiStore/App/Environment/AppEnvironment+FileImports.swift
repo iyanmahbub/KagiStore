@@ -331,9 +331,22 @@ extension AppEnvironment {
     private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) async -> Bool {
         let renamed: URL
         if let fileExtension, staged.pathExtension.lowercased() != fileExtension.lowercased() {
-            renamed = staged.deletingPathExtension()
-                .appendingPathExtension(fileExtension)
-            try? FileManager.default.moveItem(at: staged, to: renamed)
+            let base = staged.deletingPathExtension()
+            let proposed = base.appendingPathExtension(fileExtension)
+            if FileManager.default.fileExists(atPath: proposed.path) {
+                renamed = base.deletingLastPathComponent()
+                    .appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
+                    .appendingPathExtension(fileExtension)
+            } else {
+                renamed = proposed
+            }
+            do {
+                try FileManager.default.moveItem(at: staged, to: renamed)
+            } catch {
+                importStatus = "Could not prepare the ZIP-contained app for import: "
+                    + error.localizedDescription
+                return false
+            }
         } else {
             renamed = staged
         }
