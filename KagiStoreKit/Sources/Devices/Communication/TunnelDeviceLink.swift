@@ -279,9 +279,9 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         name: String,
         using session: RemoteServiceDiscoveryDeviceSession
     ) async throws {
-        lock.lock()
-        let authenticated = storedState.isReady && activeSession === session
-        lock.unlock()
+        let authenticated = lock.withLock {
+            storedState.isReady && activeSession === session
+        }
         guard authenticated else { throw DeviceLinkError.unauthenticated }
 
         // Capability is derived from the authenticated RSD catalogue and a live
