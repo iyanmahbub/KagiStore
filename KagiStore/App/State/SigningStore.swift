@@ -1283,24 +1283,23 @@ final class SigningStore: ObservableObject {
             throw error
         }
 
+        // The durable index now contains exactly one refreshed record per
+        // certificate fingerprint. Mirror that replacement in memory instead
+        // of keeping a stale PKCS12Identity instance from an earlier import.
         for item in prepared {
-            if !identities.contains(where: {
-                $0.certificateDER == item.identity.certificateDER
-            }) {
-                identities.append(item.identity)
+            identities.removeAll {
+                $0.stableReference == item.identity.stableReference
             }
-            if let profile = item.profile,
-                !profiles.contains(where: { $0.uuid == profile.uuid })
-            {
-                profiles.append(profile)
-            }
+            identities.append(item.identity)
         }
-        for profile in alreadyPresent
-        where !profiles.contains(where: {
-            $0.uuid == profile.uuid
-        }) {
-            profiles.append(profile)
-        }
+
+        // UUID is the profile's stable identity. The disk check above only
+        // accepts byte-identical existing profiles, so replace any stale
+        // in-memory representation and collapse legacy duplicate UUID entries.
+        let restoredProfiles = prepared.compactMap(\.profile) + alreadyPresent
+        let restoredUUIDs = Set(restoredProfiles.map { $0.uuid.lowercased() })
+        profiles.removeAll { restoredUUIDs.contains($0.uuid.lowercased()) }
+        profiles.append(contentsOf: restoredProfiles)
         profiles.sort { $0.expirationDate < $1.expirationDate }
         identityRevision &+= 1
         lastError = nil
