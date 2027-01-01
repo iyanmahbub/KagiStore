@@ -1962,6 +1962,11 @@ struct CertificatesView: View {
             )
             .font(.caption)
             .foregroundStyle(status.isUsable ? Theme.warning : Theme.danger)
+            LabeledContent(
+                "Stored certificate links",
+                value: "\(exactIdentityMatches.count) exact · \(authorizedIdentities.count) currently authorized"
+            )
+            .font(.caption)
             if profile.signatureVerified {
                 if authorizedIdentities.isEmpty {
                     Label(
