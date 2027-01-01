@@ -193,6 +193,9 @@ final class AppEnvironment: ObservableObject {
     @Published var pendingP12URL: URL?
     /// Matching profile bytes kept transiently until the staged identity password is supplied.
     @Published var pendingProvisionData: Data?
+    /// Optional password discovered from a deliberately named certificate ZIP sidecar.
+    /// This value is transient UI handoff state only and is never persisted.
+    @Published var pendingP12Password: String?
     /// File imports currently being staged or extracted, shown as progress
     /// cards in the Library.
     @Published var activeImports: [LibraryImportController] = []
