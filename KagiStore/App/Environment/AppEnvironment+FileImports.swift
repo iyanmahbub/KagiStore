@@ -310,26 +310,38 @@ extension AppEnvironment {
 
     @discardableResult
     private func classifyExtractedZIP(archive: URL, root: URL) async throws -> Bool {
-        if containsPayloadApp(root) {
-            return await importStagedIPA(archive, fileExtension: "ipa")
-        }
         let files = regularFiles(in: root)
         let nestedIPAs = files.filter {
             ["ipa", "tipa"].contains($0.pathExtension.lowercased())
         }
-        if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
-            return await importStagedIPA(nestedIPA)
-        }
-        let extensions = files.map { $0.pathExtension.lowercased() }
         let identities = files.filter {
             ["p12", "pfx"].contains($0.pathExtension.lowercased())
         }
         let profiles = files.filter {
             ["mobileprovision", "provisionprofile"].contains($0.pathExtension.lowercased())
         }
-        if extensions.filter({ ["p12", "pfx"].contains($0) }).count == 1,
-            extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1
-        {
+        let containsAppPayload = containsPayloadApp(root)
+        let hasPackageCandidate = containsAppPayload || !nestedIPAs.isEmpty
+        let hasCredentialCandidate = !identities.isEmpty || !profiles.isEmpty
+
+        // A ZIP may legitimately contain more than one kind of payload. Never
+        // guess which item the user intended to import: keep the original
+        // archive intact in the inbox for explicit review instead.
+        if hasPackageCandidate && hasCredentialCandidate {
+            let destination = try moveStagedFileToInbox(archive)
+            importStatus =
+                "This ZIP contains both app and certificate material. The archive was kept in the Library inbox; choose each item explicitly to avoid importing the wrong payload."
+            log.notice("imports.archive", "Ambiguous ZIP payload retained for manual review: \(destination.lastPathComponent)")
+            return true
+        }
+
+        if containsAppPayload {
+            return await importStagedIPA(archive, fileExtension: "ipa")
+        }
+        if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
+            return await importStagedIPA(nestedIPA)
+        }
+        if identities.count == 1, profiles.count == 1 {
             return importCertificateBundle(
                 identity: identities[0], profile: profiles[0],
                 password: CertificateArchivePasswordDiscovery.discover(in: files))
