@@ -142,6 +142,7 @@ extension AppEnvironment {
             signingStore.importP12(contentsOf: destination, password: password)
             return "Password-protected certificate handoff imported."
         }
+        pendingProvisionData = nil
         pendingP12URL = destination
         pendingRoute = .certificates
         return "Certificate file saved for review in \(destination.lastPathComponent)."
