@@ -27,6 +27,11 @@ extension AppEnvironment {
         guard Int64(data.count) <= Self.maximumIncomingCredentialFileSize else {
             throw StoreError.preconditionFailed("The provisioning profile exceeds the 32 MiB limit.")
         }
+        let profile = try ProvisioningProfile.parse(data)
+        guard profile.isValid() else {
+            throw StoreError.profileUnavailable(
+                "The provisioning profile is expired, not yet valid, or does not have a verified Apple signature.")
+        }
         let directory = incomingCredentialsDirectory
         let destination =
             directory
@@ -140,8 +145,17 @@ extension AppEnvironment {
         }.value
         pendingProvisionData = nil
         if let password {
-            signingStore.importP12(contentsOf: destination, password: password)
-            return "Password-protected certificate handoff imported."
+            let imported = signingStore.importP12(contentsOf: destination, password: password)
+            if imported, signingStore.lastError == nil {
+                return "Password-protected certificate handoff imported."
+            }
+            // Keep a failed handoff available for the Certificates review
+            // sheet instead of losing the file or reporting a false success.
+            pendingP12URL = destination
+            pendingP12Password = password
+            pendingRoute = .certificates
+            return "Certificate saved for review. The automatic import did not complete: "
+                + (signingStore.lastError ?? "Check the password and certificate pairing.")
         }
         pendingP12URL = destination
         pendingRoute = .certificates
