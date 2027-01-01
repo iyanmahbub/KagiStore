@@ -255,7 +255,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         guard var context = pending[challenge.id],
             context.challenge.email == challenge.email,
             !context.isResending,
-            !context.state.isSubmitting,
+            context.state.phase != .submittingCode,
             context.resendCount < 3
         else {
             throw AppleIDServiceError.verificationChallengeExpired
