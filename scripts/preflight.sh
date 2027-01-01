@@ -63,7 +63,7 @@ if [[ "$MODE" == "full" ]]; then
   python3 scripts/check_pages_artifacts.py
   python3 -m unittest discover -s scripts/tests -v
 else
-  printf '%s\\n' 'preflight: app-only fast mode — website checks and unit suites were not run.'
+  printf '%s\n' 'preflight: app-only fast mode — website checks and unit suites were not run.'
 fi
 # Optional Swift grammar gate: parses every source so a broken edit fails here
 # instead of only on a machine with Xcode. Skips with a notice when the
