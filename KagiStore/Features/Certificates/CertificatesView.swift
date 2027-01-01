@@ -2044,12 +2044,12 @@ struct CertificatesView: View {
 
 /// Asks for a .p12 password.
 private struct PasswordPromptSheet: View {
-    let onSubmit: (String) -> Void
+    let onSubmit: (String) -> Bool
 
     @State private var password: String
     @Environment(\.dismiss) private var dismiss
 
-    init(initialPassword: String = "", onSubmit: @escaping (String) -> Void) {
+    init(initialPassword: String = "", onSubmit: @escaping (String) -> Bool) {
         self.onSubmit = onSubmit
         _password = State(initialValue: initialPassword)
     }
@@ -2082,7 +2082,7 @@ private struct PasswordPromptSheet: View {
 /// Requires an explicit new password before an identity is exported. The
 /// original password is never shown or written to logs.
 private struct PKCS12ExportPasswordSheet: View {
-    let onSubmit: (String) -> Bool
+    let onSubmit: (String) -> Void
 
     @State private var password = ""
     @State private var confirmation = ""
