@@ -27,6 +27,12 @@ final class UniversalImportRouterTests: XCTestCase {
             UniversalImportRouter.route(for: URL(fileURLWithPath: "/tmp/identity.p12")),
             .certificate)
         XCTAssertEqual(
+            UniversalImportRouter.route(for: URL(fileURLWithPath: "/tmp/bari-export.bscert")),
+            .certificate)
+        XCTAssertEqual(
+            UniversalImportRouter.route(for: URL(fileURLWithPath: "/tmp/issued.cer")),
+            .unsupported)
+        XCTAssertEqual(
             UniversalImportRouter.route(for: URL(fileURLWithPath: "/tmp/profile.mobileprovision")),
             .provisioningProfile)
         XCTAssertEqual(
