@@ -427,6 +427,14 @@ final class SigningStore: ObservableObject {
                         continue
                     }
 
+                    do {
+                        try FileManager.default.createDirectory(
+                            at: profilesDirectory,
+                            withIntermediateDirectories: true)
+                    } catch {
+                        warnings.append("A saved profile backup could not be recovered because the profile directory could not be created.")
+                        continue
+                    }
                     let directoryValues = try? profilesDirectory.resourceValues(
                         forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
                     guard directoryValues?.isDirectory == true,
