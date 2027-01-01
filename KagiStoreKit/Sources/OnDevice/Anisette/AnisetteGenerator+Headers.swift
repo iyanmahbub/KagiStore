@@ -267,7 +267,8 @@ extension AnisetteGenerator {
             throw AppleIDAuthenticationError(
                 httpStatusCode: response.statusCode,
                 grandSlamCode: code,
-                reason: reason
+                reason: reason,
+                origin: .anisetteServer
             )
         }
     }
