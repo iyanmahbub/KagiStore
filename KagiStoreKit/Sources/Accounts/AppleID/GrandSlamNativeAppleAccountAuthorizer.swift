@@ -73,7 +73,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let request = GrandSlamSRPRequest(
             email: cleanEmail, password: password,
             serviceURL: gsServiceURL, anisette: anisette)
-        let result: AppleIDGrandSlamResult
+        let result: GrandSlamSRPExchange
         do {
             result = try await exchange.perform(request)
         } catch {
