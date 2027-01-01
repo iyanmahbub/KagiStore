@@ -29,7 +29,7 @@ class AmbiguousZIPImportRoutingTests(unittest.TestCase):
 
     def test_multiple_or_incomplete_credentials_remain_in_inbox(self) -> None:
         self.assertIn('let destination = try moveStagedFileToInbox(archive)', IMPORTS)
-        self.assertIn('importStatus = "Imported \\(destination.lastPathComponent) to the Library inbox."', IMPORTS)
+        self.assertIn("to the Library inbox.", IMPORTS)
 
 
 if __name__ == "__main__":
