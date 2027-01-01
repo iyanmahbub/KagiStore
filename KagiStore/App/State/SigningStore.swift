@@ -2244,7 +2244,7 @@ final class SigningStore: ObservableObject {
         guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
         }
-        let anisette = try await currentAnisetteBundle()
+        let anisette = try await currentAnisetteBundle(serverURL: session.anisetteServerURL)
         try Task.checkCancellation()
         guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
@@ -2265,7 +2265,7 @@ final class SigningStore: ObservableObject {
         guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
         }
-        let renewed = try await currentAnisetteBundle(regenerate: true)
+        let renewed = try await currentAnisetteBundle(serverURL: session.anisetteServerURL, regenerate: true)
         try Task.checkCancellation()
         guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
