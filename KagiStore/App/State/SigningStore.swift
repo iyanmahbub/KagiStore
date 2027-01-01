@@ -1339,25 +1339,26 @@ final class SigningStore: ObservableObject {
                     "A saved certificate no longer matches its recorded fingerprint. The backup was not created.")
             }
 
+            guard let decodedProfile = Data(base64Encoded: entry.profileBase64) else {
+                throw VaultError.unexpectedData
+            }
             let profile: Data?
-            if let profileData = Data(base64Encoded: entry.profileBase64),
-                !profileData.isEmpty
-            {
-                guard profileData.count <= ProvisioningProfile.maximumImportSize else {
+            if !decodedProfile.isEmpty {
+                guard decodedProfile.count <= ProvisioningProfile.maximumImportSize else {
                     throw VaultError.unexpectedData
                 }
-                let parsed = try ProvisioningProfile.parse(profileData)
+                let parsed = try ProvisioningProfile.parse(decodedProfile)
                 guard parsed.signatureVerified,
                     try DeveloperCertificateAuthorizer.authorizes(
                         certificateDER: identity.certificateDER,
-                        in: profileData),
+                        in: decodedProfile),
                     let team = identity.teamIdentifier,
                     parsed.matches(teamIdentifier: team)
                 else {
                     throw StoreError.profileUnavailable(
                         "A saved provisioning profile no longer authorizes its signing certificate. The backup was not created.")
                 }
-                profile = profileData
+                profile = decodedProfile
             } else {
                 profile = nil
             }
