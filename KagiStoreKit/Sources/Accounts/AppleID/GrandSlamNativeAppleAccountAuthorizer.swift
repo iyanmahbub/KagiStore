@@ -197,6 +197,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 accountGeneration: context.accountGeneration)
             return .authorized(session)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "apple-account", context: "Apple two-factor session authorization")
             if let serviceError = error as? AppleIDServiceError,
                 case .verificationCompleted = serviceError
             {

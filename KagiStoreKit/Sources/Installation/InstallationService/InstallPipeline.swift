@@ -121,10 +121,18 @@ public actor InstallPipeline {
             request.signingPolicy
             ?? signingPolicyStore?.snapshot()
             ?? SigningPolicySnapshot(configuration: signingConfiguration)
+        log.info("install", "Operation \(operationID.uuidString) started")
         try Task.checkCancellation()
         // Refuse an unavailable delivery mode before resolving credentials,
         // downloading, or signing anything.
-        try await preflightDelivery(request)
+        do {
+            try await preflightDelivery(request)
+        } catch {
+            log.capture(
+                error, category: "install.preflight", context: "Delivery preflight",
+                operationID: operationID)
+            throw error
+        }
         try Task.checkCancellation()
         if case .remote(let url) = request.source {
             guard url.scheme?.lowercased() == "https", url.host != nil,
@@ -140,7 +148,15 @@ public actor InstallPipeline {
         // exists: resolve the material now (bundle hints arrive after
         // inspection anyway) so a refused identity never queues a
         // transfer that could not be signed.
-        let admitted = try await material(request)
+        let admitted: SigningMaterial
+        do {
+            admitted = try await material(request)
+        } catch {
+            log.capture(
+                error, category: "install.signing-material",
+                context: "Initial signing material resolution", operationID: operationID)
+            throw error
+        }
         let admission = DownloadAdmission(registering: admitted.identity)
         try admit(admission, candidate: admitted.identity)
         try Task.checkCancellation()
@@ -172,7 +188,7 @@ public actor InstallPipeline {
             } catch let failure as InstallFailure {
                 throw failure
             } catch {
-                log.capture(error, category: "install.download", context: "Package download")
+                log.capture(error, category: "install.download", context: "Package download", operationID: operationID)
                 throw InstallFailure.downloadFailed(error.localizedDescription)
             }
             packageURL = destination
@@ -193,7 +209,7 @@ public actor InstallPipeline {
         do {
             appInfo = try inspector.inspect(contentsOf: packageURL)
         } catch {
-            log.capture(error, category: "install.preflight", context: "Package inspection")
+            log.capture(error, category: "install.preflight", context: "Package inspection", operationID: operationID)
             throw InstallFailure.invalidPackage(error.localizedDescription)
         }
         // Preflight before any material is spent: structure,
@@ -231,7 +247,7 @@ public actor InstallPipeline {
         } catch let failure as InstallFailure {
             throw failure
         } catch {
-            log.capture(error, category: "install.signing-material", context: "Signing material selection")
+            log.capture(error, category: "install.signing-material", context: "Signing material selection", operationID: operationID)
             throw InstallFailure.identityUnavailable(error.localizedDescription)
         }
         try admit(admission, candidate: signing.identity)
@@ -360,7 +376,7 @@ public actor InstallPipeline {
         } catch is CancellationError {
             throw InstallFailure.cancelled
         } catch {
-            log.capture(error, category: "install.delivery", context: "Artifact delivery")
+            log.capture(error, category: "install.delivery", context: "Artifact delivery", operationID: operationID)
             throw InstallFailure.deliveryFailed(error.localizedDescription)
         }
         try Task.checkCancellation()

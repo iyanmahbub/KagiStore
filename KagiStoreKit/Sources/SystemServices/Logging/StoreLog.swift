@@ -81,13 +81,14 @@ public final class StoreLog: @unchecked Sendable {
         _ error: Error,
         category: String,
         context: String,
+        operationID: UUID? = nil,
         file: String = #fileID,
         line: Int = #line
     ) {
         let value = error as NSError
         self.error(
             category,
-            "\(context) failed [\(String(reflecting: type(of: error))) | \(value.domain):\(value.code)]: \(error.localizedDescription) (\(file):\(line))"
+            "\(context) failed" + (operationID.map { " [operation:\($0.uuidString)]" } ?? "") + " [\(String(reflecting: type(of: error))) | \(value.domain):\(value.code)]: \(error.localizedDescription) (\(file):\(line))"
         )
     }
 
