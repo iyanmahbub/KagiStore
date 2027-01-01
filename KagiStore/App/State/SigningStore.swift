@@ -816,6 +816,40 @@ final class SigningStore: ObservableObject {
             return false
         }
         guard !isIssuingDevelopmentCertificate else { return false }
+
+        // A free team has a very small development-certificate budget. A
+        // second certificate can invalidate the one another sideloading tool
+        // is already using, so inspect Apple's inventory before creating a
+        // fresh CSR. An ambiguous in-flight KagiStore request is exempt: it
+        // must be resolved from inventory rather than submitted again.
+        if pendingCertificateRequest?.submissionAttempted != true {
+            let membership = try? await portalAction(session: session) { session, anisette in
+                let teams = try await self.developerPortal.teams(
+                    session: session, anisette: anisette)
+                return teams.first {
+                    $0.teamIdentifier.caseInsensitiveCompare(team) == .orderedSame
+                }?.membership
+            }
+            if membership == .free {
+                let certificates = try await portalAction(session: session) { session, anisette in
+                    try await self.developerPortal.developmentCertificates(
+                        session: session, anisette: anisette, teamIdentifier: team)
+                }
+                let now = Date()
+                let activeCertificates = certificates.filter { certificate in
+                    let status = certificate.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    let notRevoked = !status.contains("revok") && !status.contains("invalid")
+                    let notExpired = certificate.expirationDate.map { $0 > now } ?? true
+                    return notRevoked && notExpired
+                }
+                guard activeCertificates.isEmpty else {
+                    lastError = "Apple already lists an active development certificate for this free team. Import its matching .p12, or explicitly revoke the existing certificate before requesting another. KagiStore did not create a replacement."
+                    log.notice("signing", "Skipped free-team certificate issuance because an active portal certificate already exists.")
+                    return false
+                }
+            }
+        }
+
         if let pendingCertificateRequest,
             pendingCertificateRequest.teamIdentifier != team
         {
