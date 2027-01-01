@@ -28,18 +28,9 @@ on:
       - "scripts/check_repo.py"
       - "scripts/check_staged.py"
       - "scripts/tests/test_check_staged.py"
-      - "scripts/check_website.py"
-      - "scripts/check_release_metadata.py"
-      - "scripts/check_site_data.py"
-      - "scripts/check_release_automation.py"
-      - "scripts/check_installation_routes.py"
       - "scripts/check_signer_handoff.py"
       - "scripts/check_bringup.py"
-      - "scripts/check_pages_artifacts.py"
-      - "scripts/capability_catalogue.py"
-      - "scripts/generate_feed.py"
       - "project.yml"
-      - ".github/workflows/unsigned-ipa.yml"
 
 # Keep only the newest build request for this branch, including manual retries.
 concurrency:
@@ -56,10 +47,9 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
-      actions: write
     outputs:
       stale: ${{ steps.latest.outputs.stale }}
-      refreshed: ${{ steps.generated.outputs.changed }}
+      build_sha: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,7 +71,7 @@ jobs:
             git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
             LATEST_SHA=$(git rev-parse FETCH_HEAD)
             set +e
-            python3 scripts/check_latest_build_revision.py --base "$GITHUB_SHA" --latest "$LATEST_SHA"
+            python3 scripts/check_latest_build_revision.py --base "$BUILD_SHA" --latest "$LATEST_SHA"
             CHECK_STATUS=$?
             set -e
             if [ "$CHECK_STATUS" -eq 10 ]; then
@@ -97,24 +87,18 @@ jobs:
         run: |
           set -euo pipefail
           scripts/rebrand.sh
-          python3 docs/website/build.py
-          python3 scripts/audit_pages.py --write
-          python3 scripts/capability_catalogue.py
-          python3 scripts/generate_feed.py
           if git diff --quiet && git ls-files --error-unmatch docs/engineering/page-audit.md >/dev/null 2>&1; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Deterministic branding, website and feed outputs are already current."
+            echo "Deterministic app branding outputs are already current."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Deterministic branding, website or feed outputs were refreshed; this run will validate them and create a dedicated commit."
+            echo "Deterministic app branding outputs were refreshed; this run will validate and commit them before building."
           fi
       - name: Run repository preflight
         if: steps.latest.outputs.stale != 'true'
         run: scripts/preflight.sh --fast
       - name: Commit regenerated project outputs
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git config user.name "KagiStore Automation"
@@ -140,14 +124,14 @@ jobs:
           done
           echo "::error::Could not publish generated outputs after two safe push attempts."
           exit 1
-      - name: Rebuild IPA for the refreshed revision
-        if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_BRANCH: ${{ github.ref_name }}
+      - name: Select exact revision for this build
+        id: revision
+        if: steps.latest.outputs.stale != 'true'
         run: |
           set -euo pipefail
-          gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
+          BUILD_SHA=$(git rev-parse HEAD)
+          echo "sha=$BUILD_SHA" >> "$GITHUB_OUTPUT"
+          echo "This run will build $BUILD_SHA."
       - name: Refuse tag builds with stale generated outputs
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
         run: |
@@ -157,26 +141,29 @@ jobs:
   build:
     name: Build unsigned IPA
     needs: preflight
-    if: needs.preflight.outputs.stale != 'true' && needs.preflight.outputs.refreshed != 'true'
+    if: needs.preflight.outputs.stale != 'true'
     permissions:
       contents: read
     runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.build_sha }}
 
       - name: Verify checkout and build-relevant revision
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           SOURCE_BRANCH: ${{ github.ref_name }}
+          BUILD_SHA: ${{ needs.preflight.outputs.build_sha }}
         run: |
           set -euo pipefail
           ACTUAL_SHA=$(git rev-parse HEAD)
-          if [ "$ACTUAL_SHA" != "$GITHUB_SHA" ]; then
-            echo "checkout revision $ACTUAL_SHA does not match workflow revision $GITHUB_SHA" >&2
+          if [ "$ACTUAL_SHA" != "$BUILD_SHA" ]; then
+            echo "checkout revision $ACTUAL_SHA does not match preflight-selected revision $BUILD_SHA" >&2
             exit 1
           fi
-          if [ "$EVENT_NAME" = "push" ]; then
+          if [ "$REF_TYPE" = "branch" ]; then
             git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
             LATEST_SHA=$(git rev-parse FETCH_HEAD)
             set +e
@@ -234,6 +221,8 @@ jobs:
           fi
 
       - name: Package IPA
+        env:
+          BUILD_SHA: ${{ needs.preflight.outputs.build_sha }}
         run: |
           APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
             -maxdepth 1 -name '*.app' | head -n 1)
