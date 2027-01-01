@@ -91,6 +91,21 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             )
             throw DeviceLinkError.stalePairing
         }
+        do {
+            try await session.validateRoute()
+        } catch {
+            let mapped = Self.mapOperationError(error)
+            setFailure(
+                "authenticated route unavailable",
+                diagnostic: DeviceLinkDiagnostics(
+                    stage: .recovery,
+                    summary: "The authenticated RSD route could not be validated.",
+                    recovery: "Reconnect through the supported pairing and route-authorization flow.",
+                    occurredAt: Date()
+                )
+            )
+            throw mapped
+        }
         lock.withLock { storedState = .ready(udid: session.deviceUDID) }
     }
 
@@ -115,9 +130,9 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
 
     public func installPackage(at url: URL) async throws {
         guard let session = currentSession() else {
-            try await requireAuthenticated(.installPackage, name: "app installation")
-            throw DeviceLinkError.transportUnavailable
+            throw DeviceLinkError.unauthenticated
         }
+        try await requireAuthenticated(.installPackage, name: "app installation", using: session)
         do {
             _ = try await session.installPackage(at: url)
         } catch {
@@ -139,6 +154,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     public func installedApps() async -> DeviceAppListing {
         if let session = currentSession() {
             do {
+                try await requireAuthenticated(.listInstalledApps, name: "installed-app listing", using: session)
                 return try await session.installedApps()
             } catch {
                 let reason = Self.mapListingError(error)
@@ -175,7 +191,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     }
 
     public func renewProfile(bundleIdentifier: String) async throws -> Date {
-        try await requireAuthenticated(.renewProvisioningProfile, name: "profile renewal")
+        guard let session = currentSession() else { throw DeviceLinkError.unauthenticated }
+        try await requireAuthenticated(.renewProvisioningProfile, name: "profile renewal", using: session)
         throw DeviceLinkError.unsupportedCapability(
             "profile renewal requires Apple Developer Portal issuance, not device Misagent"
         )
@@ -185,6 +202,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         guard let session = currentSession() else {
             throw DeviceLinkError.unauthenticated
         }
+        try await requireAuthenticated(.removeApplication, name: "app removal", using: session)
         do {
             try await session.uninstall(bundleIdentifier: bundleIdentifier)
         } catch {
@@ -245,12 +263,15 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         return .deviceRejected
     }
 
-    private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) async throws {
-        let session = currentSession()
+    private func requireAuthenticated(
+        _ capability: DeviceLinkCapabilities,
+        name: String,
+        using session: RemoteServiceDiscoveryDeviceSession
+    ) async throws {
         lock.lock()
-        let authenticated = storedState.isReady && session != nil
+        let authenticated = storedState.isReady && activeSession === session
         lock.unlock()
-        guard authenticated, let session else { throw DeviceLinkError.unauthenticated }
+        guard authenticated else { throw DeviceLinkError.unauthenticated }
 
         // Capability is derived from the authenticated RSD catalogue and a live
         // route lease, never from the mere existence of a session object.
