@@ -140,7 +140,7 @@ jobs:
           done
           echo "::error::Could not publish generated outputs after two safe push attempts."
           exit 1
-      - name: Dispatch validation for the refreshed revision
+      - name: Rebuild IPA for the refreshed revision
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,7 +148,6 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run unsigned-ipa.yml --ref "$SOURCE_BRANCH"
-          gh workflow run pages.yml --ref "$SOURCE_BRANCH"
       - name: Refuse tag builds with stale generated outputs
         if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
         run: |
