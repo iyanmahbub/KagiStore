@@ -625,6 +625,8 @@ struct BackupView: View {
             return false
         }
     }
+}
+
 /// The exported `.kagivault` as a `FileDocument`.
 ///
 /// The bytes are already sealed when this value is built, so the document holds
