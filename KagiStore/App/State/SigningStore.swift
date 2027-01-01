@@ -283,7 +283,36 @@ final class SigningStore: ObservableObject {
             var conflictedProfileUUIDs = Set<String>()
             do {
                 let files = try FileManager.default.contentsOfDirectory(
-                    at: profilesDirectory, includingPropertiesForKeys: nil)
+                    at: profilesDirectory,
+                    includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                // A process can terminate after writing a restore staging file
+                // but before moving it into the profile inventory. These files
+                // are never valid profile records and are safe to remove on the
+                // next launch only when their complete generated name matches.
+                for file in files {
+                    let name = file.lastPathComponent
+                    guard name.hasPrefix(".restore-"), name.hasSuffix(".tmp") else {
+                        continue
+                    }
+                    let identifier = String(name.dropFirst(".restore-".count).dropLast(".tmp".count))
+                    guard UUID(uuidString: identifier) != nil else { continue }
+                    do {
+                        let values = try file.resourceValues(forKeys: [
+                            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+                        ])
+                        guard values.isRegularFile == true,
+                            values.isSymbolicLink != true,
+                            let size = values.fileSize,
+                            size <= ProvisioningProfile.maximumImportSize
+                        else {
+                            warnings.append("An interrupted certificate-restore staging artifact was unsafe and was retained.")
+                            continue
+                        }
+                        try FileManager.default.removeItem(at: file)
+                    } catch {
+                        warnings.append("An interrupted certificate-restore staging artifact could not be removed.")
+                    }
+                }
                 for file in files where file.pathExtension == "mobileprovision" {
                     do {
                         let values = try file.resourceValues(forKeys: [
