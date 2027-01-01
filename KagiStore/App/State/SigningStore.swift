@@ -1459,6 +1459,32 @@ final class SigningStore: ObservableObject {
                     anisette: anisette)
             }
             nativeAppleTeams[accountID] = teams
+
+            // A team removed from Apple's latest account inventory must not
+            // remain selected locally or continue authorizing portal actions.
+            let accountIdentifier = requestedSession.grandSlamCredentials.accountIdentifier
+            if let selectedTeam = try AppleIDSessionVault(vault: vault)
+                .selectedTeamIdentifier(for: accountIdentifier),
+                !teams.contains(where: {
+                    $0.teamIdentifier.caseInsensitiveCompare(selectedTeam) == .orderedSame
+                })
+            {
+                try AppleIDSessionVault(vault: vault).setSelectedTeamIdentifier(
+                    nil, for: accountIdentifier)
+                nativeAppleTeamIdentifiers[accountID] = nil
+                nativeAppleTeamHasInventoryEvidence[accountID] = nil
+                if activeNativeAppleAccountIdentifier == accountID {
+                    portalAppIDs = []
+                    portalDevices = []
+                    portalCertificates = []
+                    portalAppGroups = []
+                    portalUsageUpdatedAt = nil
+                    portalUsageError = "The previously selected Developer Program team is no longer available. Select a current team."
+                }
+                log.notice(
+                    "apple-account.teams",
+                    "Cleared a Developer Portal team selection that is absent from the refreshed account inventory.")
+            }
             nativeAppleTeamErrors[accountID] = nil
             lastError = nil
             return true
