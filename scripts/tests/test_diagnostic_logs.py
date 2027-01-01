@@ -169,6 +169,22 @@ class SwiftContractTests(unittest.TestCase):
         self.assertIn('context: "Extract certificate ZIP archive"', source)
         self.assertIn("throw error", source)
 
+    def test_file_import_failures_are_visible_in_diagnostics(self):
+        source = (REPO_ROOT / "KagiStore/App/Environment/AppEnvironment+FileImports.swift").read_text(encoding="utf-8")
+        for context in (
+            "Stage selected file for import",
+            "Import inspected IPA or TIPA",
+            "Stage Library package replacement",
+            "Move staged file into Library inbox",
+            "Classify imported ZIP archive",
+            "Resume recovered ZIP import",
+            "Prepare ZIP-contained app package",
+            "Validate ZIP certificate bundle",
+        ):
+            with self.subTest(context=context):
+                self.assertIn('context: "' + context + '"', source)
+        self.assertGreaterEqual(source.count("StoreLog.shared.capture("), 8)
+
     def test_developer_portal_transport_and_response_failures_are_visible(self):
         source = PORTAL.read_text(encoding="utf-8")
         for fragment in (
