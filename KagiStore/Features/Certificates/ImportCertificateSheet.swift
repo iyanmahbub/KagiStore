@@ -37,6 +37,7 @@ struct ImportCertificateSheet: View {
     @State var passwordValid: Bool?
     @State private var profileMatched: Bool?
     @State private var deviceIncluded: Bool?
+    @State var validationGeneration = CertificateImportValidationGeneration()
 
     enum PickerTarget: Identifiable, Equatable {
         case p12
@@ -301,6 +302,7 @@ struct ImportCertificateSheet: View {
 
     @MainActor
     private func validateImportFiles() async {
+        let generation = validationGeneration.begin()
         guard let p12URL else {
             passwordValid = nil
             profileMatched = nil
@@ -351,10 +353,12 @@ struct ImportCertificateSheet: View {
                 }
                 return (true, matched, included)
             }.value
+            guard validationGeneration.isCurrent(generation) else { return }
             passwordValid = values.0
             profileMatched = values.1
             deviceIncluded = values.2
         } catch {
+            guard validationGeneration.isCurrent(generation) else { return }
             passwordValid = false
             profileMatched = false
             deviceIncluded = false
@@ -386,4 +390,18 @@ func readCredentialFile(from url: URL, maximumSize: Int64) throws -> Data {
         throw SecurityScopedFileCopier.CopyError.exceedsMaximumSize
     }
     return data
+}
+
+/// Prevents slower file/password checks from overwriting a newer selection.
+struct CertificateImportValidationGeneration: Sendable {
+    private(set) var value: UInt64 = 0
+
+    mutating func begin() -> UInt64 {
+        value &+= 1
+        return value
+    }
+
+    func isCurrent(_ candidate: UInt64) -> Bool {
+        value == candidate
+    }
 }
