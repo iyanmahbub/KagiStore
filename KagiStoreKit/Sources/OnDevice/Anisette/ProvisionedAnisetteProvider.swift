@@ -27,10 +27,8 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
     }
 
     public func headers() async throws -> [String: String] {
-        guard let selectedURL = serverURL else {
-            throw AnisetteGenerator.GenerationError.invalidServerURL
-        }
-        let selection = selectedURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let selection = serverURL?.absoluteString
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "auto"
         let isAutomatic = ["", "auto", "default"].contains(selection.lowercased())
         let endpoint =
             isAutomatic
