@@ -32,6 +32,7 @@ public func extractCertificateFiles(
     maximumUncompressedBytes: Int64 = 64 * 1_048_576
 ) async throws -> ExtractedCertificateFiles {
     try await Task.detached(priority: .userInitiated) {
+        do {
         let stagedArchive = try SecurityScopedFileCopier.copy(
             from: archiveURL,
             to: try SecurityScopedFileCopier.applicationSupportDirectory(),
@@ -96,5 +97,10 @@ public func extractCertificateFiles(
             profiles: profiles.sorted { $0.path < $1.path },
             discoveredPassword: CertificateArchivePasswordDiscovery.discover(in: extractedFiles)
         )
+        } catch {
+            StoreLog.shared.capture(
+                error, category: "certificates.archive", context: "Extract certificate ZIP archive")
+            throw error
+        }
     }.value
 }
