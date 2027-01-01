@@ -46,8 +46,9 @@ class CertificateHandoffRecoveryTests(unittest.TestCase):
         binding = CERTIFICATES.split("get: { pendingP12 != nil }", 1)[1].split("PasswordPromptSheet", 1)[0]
         self.assertIn("if !isSubmittingPendingP12", binding)
         self.assertIn("environment.clearPendingCertificateHandoff()", binding)
-        self.assertIn("environment.pendingP12URL = url", CERTIFICATES)
-        self.assertIn("Keep the staged identity and matching profile for an explicit retry.", CERTIFICATES)
+        self.assertIn("let onSubmit: (String) -> Bool", CERTIFICATES)
+        self.assertIn("guard imported else", CERTIFICATES)
+        self.assertIn("return false", CERTIFICATES)
 
     def test_zip_identity_is_staged_in_recoverable_directory(self) -> None:
         method = FILE_IMPORTS.split("func importCertificateBundle(", 1)[1].split(
