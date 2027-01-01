@@ -59,14 +59,27 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             throw AppleIDServiceError.invalidInput("Apple ID, password, or GrandSlam service URL is invalid.")
         }
         let emailGeneration = await sessionRevocation.generation(for: "email:" + cleanEmail.lowercased())
-        let (gsServiceURL, urlBag) = try await loadURLBag(
-            serviceURL: configuredService,
-            anisette: anisette)
+        let gsServiceURL: URL
+        let urlBag: [String: String]
+        do {
+            (gsServiceURL, urlBag) = try await loadURLBag(
+                serviceURL: configuredService,
+                anisette: anisette)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.network", context: "GrandSlam service discovery")
+            throw error
+        }
         try Task.checkCancellation()
         let request = GrandSlamSRPRequest(
             email: cleanEmail, password: password,
             serviceURL: gsServiceURL, anisette: anisette)
-        let result = try await exchange.perform(request)
+        let result: AppleIDGrandSlamResult
+        do {
+            result = try await exchange.perform(request)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.authentication", context: "GrandSlam primary authentication")
+            throw error
+        }
         try Task.checkCancellation()
         let credentials = try Self.credentials(from: result)
         let accountKey = "account:" + credentials.accountIdentifier.adsid
@@ -82,7 +95,13 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 anisette: anisette,
                 sessionHeaders: result.sessionHeaders,
                 credentials: credentials)
-            let triggeredHeaders = try await prepareTwoFactor(initialChallenge)
+            let triggeredHeaders: [String: String]
+            do {
+                triggeredHeaders = try await prepareTwoFactor(initialChallenge)
+            } catch {
+                StoreLog.shared.capture(error, category: "apple-account.two-factor", context: "Prepare Apple verification challenge")
+                throw error
+            }
             try Task.checkCancellation()
             try await requireCurrentSession(
                 email: cleanEmail, emailGeneration: emailGeneration,
@@ -104,9 +123,15 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             return .verificationRequired(challenge)
         }
 
-        let tokenResult = try await requestDeveloperToken(
-            credentials: credentials, serviceURL: gsServiceURL,
-            anisette: anisette, sessionHeaders: result.sessionHeaders)
+        let tokenResult: (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String])
+        do {
+            tokenResult = try await requestDeveloperToken(
+                credentials: credentials, serviceURL: gsServiceURL,
+                anisette: anisette, sessionHeaders: result.sessionHeaders)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.developer-portal", context: "Initial developer token exchange")
+            throw error
+        }
         try Task.checkCancellation()
         try await requireCurrentSession(
             email: cleanEmail, emailGeneration: emailGeneration,
@@ -308,11 +333,17 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         }
         let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
         let generation = await sessionRevocation.generation(for: accountKey)
-        let refreshed = try await requestDeveloperToken(
-            credentials: session.grandSlamCredentials,
-            serviceURL: session.serviceURL,
-            anisette: anisette,
-            sessionHeaders: session.sessionHeaders)
+        let refreshed: (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String])
+        do {
+            refreshed = try await requestDeveloperToken(
+                credentials: session.grandSlamCredentials,
+                serviceURL: session.serviceURL,
+                anisette: anisette,
+                sessionHeaders: session.sessionHeaders)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.session", context: "Refresh Apple developer session")
+            throw error
+        }
         try Task.checkCancellation()
         guard await sessionRevocation.isCurrent(generation, for: accountKey) else {
             throw AppleIDServiceError.sessionInvalidated
