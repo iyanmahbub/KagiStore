@@ -141,6 +141,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let session = try AppleIDNativeSession(
             email: cleanEmail, grandSlamCredentials: credentials,
             portalCredentials: tokenResult.credentials, serviceURL: gsServiceURL,
+            anisetteServerURL: anisette.serverURL,
             sessionHeaders: tokenResult.sessionHeaders)
         try await requireCurrentSession(
             email: cleanEmail, emailGeneration: emailGeneration,
@@ -215,6 +216,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             let session = try AppleIDNativeSession(
                 email: context.email, grandSlamCredentials: authenticated,
                 portalCredentials: tokenResult.credentials, serviceURL: context.serviceURL,
+                anisetteServerURL: context.anisette.serverURL,
                 sessionHeaders: tokenResult.sessionHeaders)
             try await requireCurrentSession(
                 email: context.email,
@@ -406,6 +408,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             grandSlamCredentials: session.grandSlamCredentials,
             portalCredentials: refreshed.credentials,
             serviceURL: session.serviceURL,
+            anisetteServerURL: session.anisetteServerURL ?? anisette.serverURL,
             sessionHeaders: refreshed.sessionHeaders)
         try await persistIfCurrent(updated, accountGeneration: generation)
         return updated
