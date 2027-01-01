@@ -644,7 +644,7 @@ final class SigningStore: ObservableObject {
         }.value
 
         identities = snapshot.identities
-        recoverCertificateRestoreJournal(loadedIdentities: snapshot.identities)
+        recoverCertificateRestoreJournal()
         if let blob = try? vault.readString(forKey: Self.pendingCertificateRequestKey),
             let data = blob.data(using: .utf8),
             data.count <= 128 * 1_024,
@@ -702,7 +702,7 @@ final class SigningStore: ObservableObject {
     /// Reconciles a restore interrupted around the profile-file/Keychain commit.
     /// Ambiguous or unsafe state is retained for manual review; cleanup is never
     /// based on a filename alone.
-    private func recoverCertificateRestoreJournal(loadedIdentities: [PKCS12Identity]) {
+    private func recoverCertificateRestoreJournal() {
         let url = profilesDirectory.appendingPathComponent(".certificate-restore-journal.json")
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         do {
@@ -734,7 +734,32 @@ final class SigningStore: ObservableObject {
                 log.notice("signing", "An invalid certificate-restore journal was retained for review.")
                 return
             }
-            let committed = Set(loadedIdentities.map { $0.stableReference.lowercased() })
+            // Read and decode the durable index independently. A Keychain
+            // read/decoding failure is ambiguous and must never trigger rollback.
+            let indexText: String?
+            do {
+                indexText = try vault.readString(forKey: identityIndexKey)
+            } catch VaultError.notFound {
+                indexText = nil
+            } catch {
+                log.notice("signing", "The certificate-restore journal was retained because the identity index could not be read.")
+                return
+            }
+            let committed: Set<String>
+            if let indexText {
+                guard let indexData = indexText.data(using: .utf8),
+                    indexData.count <= 16 * 1_048_576,
+                    let entries = try? JSONDecoder().decode(
+                        [StoredSigningIdentity].self, from: indexData),
+                    entries.count <= 64
+                else {
+                    log.notice("signing", "The certificate-restore journal was retained because the identity index was invalid.")
+                    return
+                }
+                committed = Set(entries.compactMap { $0.certificateFingerprint?.lowercased() })
+            } else {
+                committed = []
+            }
             let expected = Set(journal.identityFingerprints.map { $0.lowercased() })
             if expected.isSubset(of: committed) {
                 try FileManager.default.removeItem(at: url)
