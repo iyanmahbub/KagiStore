@@ -163,6 +163,19 @@ class SwiftContractTests(unittest.TestCase):
         self.assertIn('StoreLog.shared.info("portal", "\\(action) → HTTP \\(response.statusCode)")', source)
         self.assertIn("resultCode", source.split("StoreLog.shared.log(", 1)[1][:400])
 
+    def test_apple_account_exchange_failures_are_visible_in_diagnostics(self):
+        source = (REPO_ROOT / "KagiStoreKit/Sources/Accounts/AppleID/GrandSlamNativeAppleAccountAuthorizer.swift").read_text(encoding="utf-8")
+        for context in (
+            "GrandSlam service discovery",
+            "GrandSlam primary authentication",
+            "Prepare Apple verification challenge",
+            "Initial developer token exchange",
+            "Refresh Apple developer session",
+        ):
+            with self.subTest(context=context):
+                self.assertIn('context: "' + context + '"', source)
+        self.assertGreaterEqual(source.count("StoreLog.shared.capture("), 6)
+
     def test_packet_tunnel_failures_are_visible_in_diagnostics(self):
         source = DEVICE_LINK.read_text(encoding="utf-8")
         for context in (
