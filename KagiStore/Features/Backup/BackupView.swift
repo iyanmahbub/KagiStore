@@ -399,6 +399,11 @@ struct BackupView: View {
     }
 
     private func applyVaultPreferences(_ preferences: KagiVaultArchive.Preferences) throws {
+        if let configurationJSON = preferences.configurationJSON {
+            let configuration = try JSONDecoder().decode(
+                StoreConfiguration.self, from: configurationJSON)
+            try settingsStore.restoreConfiguration(configuration)
+        }
         if let raw = preferences.visualTheme, let theme = VisualTheme(rawValue: raw) {
             appearanceStore.setVisualTheme(theme)
         }
@@ -413,11 +418,6 @@ struct BackupView: View {
         }
         if let hex = preferences.userTintHex {
             appearanceStore.setUserTint(hex: hex)
-        }
-        if let configurationJSON = preferences.configurationJSON {
-            let configuration = try JSONDecoder().decode(
-                StoreConfiguration.self, from: configurationJSON)
-            try settingsStore.restoreConfiguration(configuration)
         }
     }
 
