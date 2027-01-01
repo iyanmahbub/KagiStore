@@ -2685,7 +2685,7 @@ final class SigningStore: ObservableObject {
         identityReference: String?,
         bundleHint: String?
     ) async throws -> InstallPipeline.SigningMaterial {
-        let identity = try pickIdentity(identityReference)
+        let identity = try pickIdentity(identityReference, bundleHint: bundleHint)
         let status: RevocationStatus
         if let cached = revocation[identity.stableReference], cached.isFreshVerifiedGood(for: identity.certificateDER) {
             status = cached
@@ -2739,16 +2739,23 @@ final class SigningStore: ObservableObject {
     /// availability rule: an explicit reference must pass every leg,
     /// and the fallback walks past expired or revoked identities
     /// instead of stopping at the first merely unexpired one.
-    private func pickIdentity(_ reference: String?) throws -> PKCS12Identity {
+    private func pickIdentity(
+        _ reference: String?,
+        bundleHint: String?
+    ) throws -> PKCS12Identity {
         if let reference {
-            // New requests use the certificate's stable fingerprint. Keep
-            // label lookup for previously-created requests and test callers.
-            let match =
-                identities.first(where: { $0.stableReference == reference })
-                ?? identities.first(where: { $0.label == reference })
-            guard let match else {
-                throw InstallFailure.identityUnavailable(
-                    "The selected signing certificate is no longer stored. Choose an available identity explicitly.")
+            // New requests pin the leaf-certificate fingerprint. Legacy
+            // label references are accepted only when they resolve uniquely;
+            // two Apple certificates can legitimately share a common name.
+            let exact = identities.first(where: {
+                $0.stableReference.caseInsensitiveCompare(reference) == .orderedSame
+            })
+            let labelMatches = identities.filter { $0.label == reference }
+            guard let match = exact ?? (labelMatches.count == 1 ? labelMatches[0] : nil) else {
+                let detail = labelMatches.count > 1
+                    ? "The saved signing request uses a certificate label shared by multiple identities. Re-select the certificate using its SHA-256 fingerprint."
+                    : "The selected signing certificate is no longer stored. Choose an available identity explicitly."
+                throw InstallFailure.identityUnavailable(detail)
             }
             let verdict = SigningIdentityAvailability.verdict(
                 SigningIdentityAvailability.snapshot(
@@ -2768,13 +2775,18 @@ final class SigningStore: ObservableObject {
                     "The signing identity \(match.label) has not been approved for use.")
             }
         }
-        guard
-            let usable = identities.first(where: { candidate in
-                SigningIdentityAvailability.isUsable(
-                    SigningIdentityAvailability.snapshot(
-                        for: candidate, isRevoked: isRevoked(candidate)))
-            })
-        else {
+
+        let usable = identities.filter { candidate in
+            SigningIdentityAvailability.isUsable(
+                SigningIdentityAvailability.snapshot(
+                    for: candidate, isRevoked: isRevoked(candidate)))
+        }
+        if let withProfile = usable.first(where: {
+            hasEligibleProfile(for: $0, covering: bundleHint)
+        }) {
+            return withProfile
+        }
+        guard let firstUsable = usable.first else {
             if identities.isEmpty {
                 throw InstallFailure.identityUnavailable(
                     "Import a certificate in Certificates first.")
@@ -2783,7 +2795,24 @@ final class SigningStore: ObservableObject {
                 "No usable signing identity remains — every stored "
                     + "certificate is expired or revoked.")
         }
-        return usable
+        // Preserve the more specific profile-rejected error from
+        // signingMaterial when identities exist but none has a matching profile.
+        return firstUsable
+    }
+
+    /// A default identity is eligible only when at least one authenticated,
+    /// current profile authorizes its exact certificate and team. A bundle
+    /// hint narrows that relationship to the requested app or extension.
+    private func hasEligibleProfile(
+        for identity: PKCS12Identity,
+        covering bundleIdentifier: String?
+    ) -> Bool {
+        profiles.contains { profile in
+            profile.isValid()
+                && profile.developerCertificates.contains(identity.certificateDER)
+                && profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
+                && (bundleIdentifier.map { profile.covers(bundleIdentifier: $0) } ?? true)
+        }
     }
 
     /// Revocation evidence for one stored identity.
@@ -2864,11 +2893,13 @@ final class SigningStore: ObservableObject {
     /// that passes the shared availability rule, so an expired or
     /// revoked certificate is never advertised as the active pick.
     var preferredIdentity: PKCS12Identity? {
-        identities.first { identity in
+        let usable = identities.filter { identity in
             SigningIdentityAvailability.isUsable(
                 SigningIdentityAvailability.snapshot(
                     for: identity, isRevoked: isRevoked(identity)))
         }
+        return usable.first(where: { hasEligibleProfile(for: $0, covering: nil) })
+            ?? usable.first
     }
 }
 
