@@ -217,6 +217,8 @@ extension ImportCertificateSheet {
         }
         let extractionRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("KagiCertificateBundle-\(UUID().uuidString)", isDirectory: true)
+        zipImportGeneration &+= 1
+        let generation = zipImportGeneration
         Task {
             do {
                 let files = try await extractCertificateFiles(
@@ -224,16 +226,25 @@ extension ImportCertificateSheet {
                     into: extractionRoot,
                     maximumArchiveSize: AppEnvironment.maximumIncomingCredentialFileSize
                 )
+                if let pendingTempCopyURL,
+                    pendingTempCopyURL.standardizedFileURL == archiveURL.standardizedFileURL
+                {
+                    try? FileManager.default.removeItem(at: pendingTempCopyURL)
+                    self.pendingTempCopyURL = nil
+                }
                 if let initialArchiveURL,
                     initialArchiveURL.standardizedFileURL == archiveURL.standardizedFileURL
                 {
                     try? FileManager.default.removeItem(at: initialArchiveURL)
                 }
+                guard zipImportGeneration == generation else {
+                    try? FileManager.default.removeItem(at: extractionRoot)
+                    return
+                }
                 guard files.p12.count == 1, files.profiles.count == 1,
                     let extractedP12 = files.p12.first,
                     let extractedProfile = files.profiles.first
                 else {
-                    try? FileManager.default.removeItem(at: extractionRoot)
                     throw StoreError.preconditionFailed(
                         "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file.")
                 }
@@ -253,6 +264,7 @@ extension ImportCertificateSheet {
                 errorMessage = nil
             } catch {
                 try? FileManager.default.removeItem(at: extractionRoot)
+                guard zipImportGeneration == generation else { return }
                 errorMessage = error.localizedDescription
             }
         }
