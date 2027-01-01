@@ -77,7 +77,7 @@ final class UniversalImportRouterTests: XCTestCase {
 
     private func makeTemporaryDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("UniversalImportRouter-\\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("UniversalImportRouter-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true)
