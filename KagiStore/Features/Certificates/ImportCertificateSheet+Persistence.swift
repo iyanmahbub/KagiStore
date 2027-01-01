@@ -12,17 +12,19 @@ extension ImportCertificateSheet {
     @MainActor
     func performImport() async {
         guard let p12URL else { return }
+        let selectedProvisionURL = provisionURL
+        let importPassword = password
         isImporting = true
         defer { isImporting = false }
         do {
             let files = try await readCredentialFiles(
                 p12URL: p12URL,
-                provisionURL: provisionURL)
+                provisionURL: selectedProvisionURL)
             // The kit import rejects a wrong password outright; the sheet
             // has already checked it live, so a throw here is a real error.
             let identity = try PKCS12Identity.importFrom(
                 files.p12Data,
-                password: password)
+                password: importPassword)
             if let provisionData = files.provisionData {
                 let authorized = try DeveloperCertificateAuthorizer.authorizes(
                     certificateDER: identity.certificateDER,
@@ -40,10 +42,14 @@ extension ImportCertificateSheet {
                     return
                 }
             }
-            signingStore.importP12(
+            let imported = signingStore.importP12(
                 data: files.p12Data,
-                password: password,
+                password: importPassword,
                 profileData: files.provisionData)
+            guard imported else {
+                errorMessage = signingStore.lastError ?? "The certificate could not be saved to the signing vault."
+                return
+            }
             if signingStore.lastError != nil {
                 errorMessage = signingStore.lastError
                 return
