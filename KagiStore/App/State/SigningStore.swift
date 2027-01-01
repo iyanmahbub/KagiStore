@@ -2919,8 +2919,10 @@ final class SigningStore: ObservableObject {
                 let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
                     ?? endpoint.absoluteString
                 guard key != initialEndpoint, attempted.insert(key).inserted else { continue }
+                var attemptedEndpoint: URL? = endpoint
                 do {
                     let alternateBundle = try await currentAnisetteBundle(serverURL: endpoint)
+                    attemptedEndpoint = alternateBundle.serverURL ?? endpoint
                     try Task.checkCancellation()
                     return try await nativeAppleAuthorizer.beginSignIn(
                         email: email,
@@ -2931,8 +2933,8 @@ final class SigningStore: ObservableObject {
                     where failure.shouldFailoverAnisetteServer
                 {
                     lastFailure = failure
-                    if let endpoint = alternateBundle.serverURL {
-                        await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                    if let attemptedEndpoint {
+                        await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: attemptedEndpoint)
                     }
                 } catch {
                     throw error
