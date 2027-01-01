@@ -174,9 +174,11 @@ public enum BackupBundle {
         }
         var certificates: [SavedCertificate] = []
         if reader.entry(named: certificatesPrefix + "index.json") != nil {
+            guard let indexEntry = reader.entry(named: certificatesPrefix + "index.json") else {
+                throw BackupError.missingEntry(certificatesPrefix + "index.json")
+            }
             let indexData = try reader.extract(
-                name: certificatesPrefix + "index.json",
-                maximumUncompressedBytes: maximumIndexBytes)
+                indexEntry, maximumUncompressedBytes: maximumIndexBytes)
             switch manifest.format {
             case 1:
                 let legacy: LegacyV1CertificateIndex
