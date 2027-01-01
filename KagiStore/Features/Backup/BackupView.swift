@@ -368,24 +368,34 @@ struct BackupView: View {
         }
     }
 
-    /// Applies a decrypted vault: the bundle through the existing restore path,
-    /// then the pairing records and the appearance it carried.
+    /// Applies the validated bundle first. Pairing credentials are then committed
+    /// as a single Keychain batch, and appearance is published only after both
+    /// persistence steps succeed. This is not a cross-store transaction: if the
+    /// pairing Keychain write fails, the already-restored bundle is reported.
     private func applyPendingVault() {
         guard let payload = pendingVaultRestore else { return }
         pendingVaultRestore = nil
-        applyVaultPreferences(payload.preferences)
-        restorePairingRecords(payload.pairingRecords)
-        if payload.backupBundle.isEmpty {
-            statusMessage = "Vault settings and pairing records were applied."
-            return
+        if !payload.backupBundle.isEmpty {
+            do {
+                pendingContents = try BackupBundle.decode(payload.backupBundle)
+            } catch {
+                statusMessage = "The vault's backup bundle could not be read: \\(error.localizedDescription)"
+                return
+            }
+            guard restorePendingContents() else { return }
         }
         do {
-            pendingContents = try BackupBundle.decode(payload.backupBundle)
+            let restoredPairings = try pairingStore.restoreVaultRecords(
+                payload.pairingRecords.map { (label: $0.label, data: $0.data) })
+            applyVaultPreferences(payload.preferences)
+            statusMessage = payload.backupBundle.isEmpty
+                ? "Vault settings and \\(restoredPairings) pairing record(s) were applied."
+                : "Vault backup restored; \\(restoredPairings) pairing record(s) added. Existing credentials were retained."
         } catch {
-            statusMessage = "The vault's backup bundle could not be read: \(error.localizedDescription)"
-            return
+            statusMessage = payload.backupBundle.isEmpty
+                ? "Vault pairing restore failed; no pairing records were changed: \\(error.localizedDescription)"
+                : "The backup bundle was restored, but pairing records were not changed: \\(error.localizedDescription)"
         }
-        restorePendingContents()
     }
 
     private func applyVaultPreferences(_ preferences: KagiVaultArchive.Preferences) {
@@ -409,25 +419,6 @@ struct BackupView: View {
                 StoreConfiguration.self, from: configurationJSON)
         {
             try? settingsStore.restoreConfiguration(configuration)
-        }
-    }
-
-    /// Imported one at a time, through the same path a file dropped into the app
-    /// takes, so a restored record is validated rather than trusted.
-    private func restorePairingRecords(_ records: [KagiVaultArchive.PairingEntry]) {
-        guard !records.isEmpty else { return }
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VaultPairings-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        for record in records {
-            let name =
-                record.label.hasSuffix(".mobiledevicepairing")
-                ? record.label : record.label + ".mobiledevicepairing"
-            let url = directory.appendingPathComponent(name)
-            guard (try? record.data.write(to: url, options: [.atomic, .completeFileProtection])) != nil
-            else { continue }
-            pairingStore.importFrom(url)
         }
     }
 
@@ -554,8 +545,9 @@ struct BackupView: View {
         }
     }
 
-    private func restorePendingContents() {
-        guard let contents = pendingContents else { return }
+    @discardableResult
+    private func restorePendingContents() -> Bool {
+        guard let contents = pendingContents else { return false }
         pendingContents = nil
         do {
             let previousSources = try sourceStore.backupRecordsJSON()
@@ -591,7 +583,7 @@ struct BackupView: View {
                     : " Rollback also failed for \(rollbackErrors.joined(separator: ", "))."
                 statusMessage =
                     "Restore was rolled back because local data could not be saved: \(error.localizedDescription).\(rollbackDetail)"
-                return
+                return false
             }
 
             let restoredParts = [
@@ -604,9 +596,7 @@ struct BackupView: View {
             statusMessage = "Restore stopped before completion: \(error.localizedDescription)"
         }
     }
-}
-
-/// The exported `.kagivault` as a `FileDocument`.
+ The exported `.kagivault` as a `FileDocument`.
 ///
 /// The bytes are already sealed when this value is built, so the document holds
 /// ciphertext and nothing else: writing it can never leak a plaintext secret,
