@@ -145,6 +145,19 @@ final class AppleIDGrandSlamProtocolTests: XCTestCase {
         XCTAssertFalse(invalid.shouldFailoverAnisetteServer)
         XCTAssertEqual(anisette.kind, .anisetteRejected)
         XCTAssertTrue(anisette.shouldFailoverAnisetteServer)
+
+        let genericAppleFailure = AppleIDAuthenticationError(
+            httpStatusCode: 500,
+            grandSlamCode: "42",
+            reason: nil,
+            origin: .appleService)
+        let genericEndpointFailure = AppleIDAuthenticationError(
+            httpStatusCode: 500,
+            grandSlamCode: "42",
+            reason: nil,
+            origin: .anisetteServer)
+        XCTAssertFalse(genericAppleFailure.shouldFailoverAnisetteServer)
+        XCTAssertTrue(genericEndpointFailure.shouldFailoverAnisetteServer)
         XCTAssertTrue(invalid.localizedDescription.contains("Apple code -22406"))
     }
 }
