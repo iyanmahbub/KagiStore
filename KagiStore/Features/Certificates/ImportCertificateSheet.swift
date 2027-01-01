@@ -337,7 +337,7 @@ struct ImportCertificateSheet: View {
                 let teamMatched =
                     profile.teamIdentifiers.isEmpty
                     || profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
-                let matched = authorized && teamMatched
+                let matched = authorized && teamMatched && profile.isValid()
                 let included: Bool
                 if !selectedDeviceUDID.isEmpty {
                     if profile.provisionsAllDevices {
