@@ -11,17 +11,31 @@ import KagiStoreKit
 extension ImportCertificateSheet {
     @MainActor
     func performImport() async {
-        guard let p12URL else { return }
+        guard let selectedP12URL = p12URL else { return }
         let selectedProvisionURL = provisionURL
         let importPassword = password
+        let importGeneration = validationGeneration.value
+        guard passwordValid == true,
+            selectedProvisionURL == nil || profileMatched == true
+        else {
+            errorMessage = selectedProvisionURL == nil
+                ? "Validate the certificate password before importing."
+                : "The selected provisioning profile must be verified against this certificate before importing."
+            return
+        }
         isImporting = true
         defer { isImporting = false }
         do {
             let files = try await readCredentialFiles(
-                p12URL: p12URL,
+                p12URL: selectedP12URL,
                 provisionURL: selectedProvisionURL)
-            // The kit import rejects a wrong password outright; the sheet
-            // has already checked it live, so a throw here is a real error.
+            guard validationGeneration.isCurrent(importGeneration),
+                p12URL == selectedP12URL,
+                provisionURL == selectedProvisionURL,
+                password == importPassword
+            else { return }
+            // The kit import repeats password, certificate and profile checks
+            // at the persistence boundary; UI validation is never trusted alone.
             let identity = try PKCS12Identity.importFrom(
                 files.p12Data,
                 password: importPassword)
@@ -38,14 +52,20 @@ extension ImportCertificateSheet {
                     errorMessage = "The .p12 certificate is not authorized by this provisioning profile."
                     return
                 }
-                if let team = identity.teamIdentifier,
+                guard let team = identity.teamIdentifier,
+                    !team.isEmpty,
                     !profile.teamIdentifiers.isEmpty,
-                    !profile.matches(teamIdentifier: team)
-                {
-                    errorMessage = "The certificate Team ID does not match the profile Team ID."
+                    profile.matches(teamIdentifier: team)
+                else {
+                    errorMessage = "The certificate Team ID is missing or does not match the profile Team ID."
                     return
                 }
             }
+            guard validationGeneration.isCurrent(importGeneration),
+                p12URL == selectedP12URL,
+                provisionURL == selectedProvisionURL,
+                password == importPassword
+            else { return }
             let imported = signingStore.importP12(
                 data: files.p12Data,
                 password: importPassword,
