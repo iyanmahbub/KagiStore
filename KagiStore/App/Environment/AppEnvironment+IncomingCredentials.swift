@@ -87,7 +87,7 @@ extension AppEnvironment {
             !manifest.identityFilename.contains("..")
         else { return }
         let identity = incomingCredentialsDirectory.appendingPathComponent(manifest.identityFilename)
-        guard isSafeManagedCredential(identity, maximumSize: PKCS12Identity.maximumImportSize) else {
+        guard isSafeManagedCredential(identity, maximumSize: Int64(PKCS12Identity.maximumImportSize)) else {
             clearPendingCertificateHandoff()
             return
         }
@@ -117,7 +117,11 @@ extension AppEnvironment {
     func clearPendingCertificateHandoff() {
         let manifest = (try? Data(contentsOf: pendingHandoffManifestURL))
             .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
-        if let pendingP12URL { removeManagedIncomingCredential(pendingP12URL) }
+        if let filename = manifest?.identityFilename {
+            removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(filename))
+        } else if let pendingP12URL {
+            removeManagedIncomingCredential(pendingP12URL)
+        }
         if let filename = manifest?.profileFilename {
             removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(filename))
         }
