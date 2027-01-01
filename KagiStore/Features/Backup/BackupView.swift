@@ -394,16 +394,18 @@ struct BackupView: View {
         } catch {
             statusMessage = payload.backupBundle.isEmpty
                 ? "Vault pairing restore failed; no pairing records were changed: \(error.localizedDescription)"
-                : "The backup bundle was restored, but pairing records were not changed: \(error.localizedDescription)"
+                : "The backup bundle and settings were restored, but pairing records were not changed: \(error.localizedDescription)"
         }
     }
 
-    private func applyVaultPreferences(_ preferences: KagiVaultArchive.Preferences) throws {
-        if let configurationJSON = preferences.configurationJSON {
-            let configuration = try JSONDecoder().decode(
-                StoreConfiguration.self, from: configurationJSON)
-            try settingsStore.restoreConfiguration(configuration)
-        }
+    private func applyVaultConfiguration(_ preferences: KagiVaultArchive.Preferences) throws {
+        guard let configurationJSON = preferences.configurationJSON else { return }
+        let configuration = try JSONDecoder().decode(
+            StoreConfiguration.self, from: configurationJSON)
+        try settingsStore.restoreConfiguration(configuration)
+    }
+
+    private func applyVaultAppearance(_ preferences: KagiVaultArchive.Preferences) {
         if let raw = preferences.visualTheme, let theme = VisualTheme(rawValue: raw) {
             appearanceStore.setVisualTheme(theme)
         }
