@@ -176,7 +176,7 @@ class SwiftContractTests(unittest.TestCase):
             "List installed apps through Packet Tunnel",
         ):
             with self.subTest(context=context):
-                self.assertIn("context: \\"" + context + "\\"", source)
+                self.assertIn('context: "' + context + '"', source)
         self.assertGreaterEqual(source.count("StoreLog.shared.capture("), 8)
 
     def test_the_swift_test_target_covers_the_ring(self):
