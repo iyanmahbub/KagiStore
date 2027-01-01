@@ -2,7 +2,7 @@
 //  BackupEnvelopeIntegrityTests.swift
 //  KagiStoreKitTests
 //
-//  Copyright © 2027 KagiStore. All rights reserved.
+//  Copyright © 2026 KagiStore. All rights reserved.
 //
 import CryptoKit
 import XCTest
