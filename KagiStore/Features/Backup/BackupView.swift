@@ -379,7 +379,7 @@ struct BackupView: View {
             do {
                 pendingContents = try BackupBundle.decode(payload.backupBundle)
             } catch {
-                statusMessage = "The vault's backup bundle could not be read: \\(error.localizedDescription)"
+                statusMessage = "The vault's backup bundle could not be read: \(error.localizedDescription)"
                 return
             }
             guard restorePendingContents() else { return }
@@ -387,18 +387,18 @@ struct BackupView: View {
         do {
             let restoredPairings = try pairingStore.restoreVaultRecords(
                 payload.pairingRecords.map { (label: $0.label, data: $0.data) })
-            applyVaultPreferences(payload.preferences)
+            try applyVaultPreferences(payload.preferences)
             statusMessage = payload.backupBundle.isEmpty
-                ? "Vault settings and \\(restoredPairings) pairing record(s) were applied."
-                : "Vault backup restored; \\(restoredPairings) pairing record(s) added. Existing credentials were retained."
+                ? "Vault settings and \(restoredPairings) pairing record(s) were applied."
+                : "Vault backup restored; \(restoredPairings) pairing record(s) added. Existing credentials were retained."
         } catch {
             statusMessage = payload.backupBundle.isEmpty
-                ? "Vault pairing restore failed; no pairing records were changed: \\(error.localizedDescription)"
-                : "The backup bundle was restored, but pairing records were not changed: \\(error.localizedDescription)"
+                ? "Vault pairing restore failed; no pairing records were changed: \(error.localizedDescription)"
+                : "The backup bundle was restored, but pairing records were not changed: \(error.localizedDescription)"
         }
     }
 
-    private func applyVaultPreferences(_ preferences: KagiVaultArchive.Preferences) {
+    private func applyVaultPreferences(_ preferences: KagiVaultArchive.Preferences) throws {
         if let raw = preferences.visualTheme, let theme = VisualTheme(rawValue: raw) {
             appearanceStore.setVisualTheme(theme)
         }
@@ -414,11 +414,10 @@ struct BackupView: View {
         if let hex = preferences.userTintHex {
             appearanceStore.setUserTint(hex: hex)
         }
-        if let configurationJSON = preferences.configurationJSON,
-            let configuration = try? JSONDecoder().decode(
+        if let configurationJSON = preferences.configurationJSON {
+            let configuration = try JSONDecoder().decode(
                 StoreConfiguration.self, from: configurationJSON)
-        {
-            try? settingsStore.restoreConfiguration(configuration)
+            try settingsStore.restoreConfiguration(configuration)
         }
     }
 
