@@ -583,12 +583,13 @@ final class SigningStore: ObservableObject {
                     throw StoreError.profileUnavailable(
                         "The .p12 certificate is not authorized by the selected provisioning profile.")
                 }
-                if let team = identity.teamIdentifier,
+                guard let team = identity.teamIdentifier,
+                    !team.isEmpty,
                     !profile.teamIdentifiers.isEmpty,
-                    !profile.matches(teamIdentifier: team)
-                {
+                    profile.matches(teamIdentifier: team)
+                else {
                     throw StoreError.profileUnavailable(
-                        "The certificate Team ID does not match the provisioning profile Team ID.")
+                        "The certificate Team ID is missing or does not match the provisioning profile Team ID. Import a profile issued for this certificate's team.")
                 }
             }
             var stored: [StoredSigningIdentity]
@@ -640,12 +641,14 @@ final class SigningStore: ObservableObject {
                 // A pairing that cannot work is worth saying out loud:
                 // the profile must belong to the certificate's team.
                 if let profile = try? ProvisioningProfile.parse(profileData) {
-                    if importNotice == nil, let team = identity.teamIdentifier,
-                        !profile.teamIdentifiers.isEmpty,
-                        !profile.matches(teamIdentifier: team)
+                    if importNotice == nil,
+                        identity.teamIdentifier == nil
+                            || identity.teamIdentifier?.isEmpty == true
+                            || profile.teamIdentifiers.isEmpty
+                            || !profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
                     {
                         importNotice =
-                            "The profile is for team \(profile.teamIdentifiers.joined(separator: ", ")), but the certificate belongs to team \(team). Signing with this pair will be refused."
+                            "The certificate and provisioning profile do not provide a verified matching Team ID. Signing with this pair will be refused."
                     } else if importNotice == nil, !profile.isValid() {
                         importNotice =
                             "The bundled profile expired on \(profile.expirationDate.formatted(date: .abbreviated, time: .omitted)); renew it before signing."
