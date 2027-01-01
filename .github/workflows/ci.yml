@@ -1,10 +1,12 @@
 name: CI
 
-# Validate the newest implementation revision. Superseded runs are cancelled automatically.
+# Validate pull requests targeting the integration branch and retain a manual
+# dispatch for reproducing checks against an explicitly selected revision.
 # Physical-device validation remains a separate release/readiness gate.
 on:
-  # CI is deliberately manual during the unsigned-IPA repair loop.
-  # Source pushes are validated by the dedicated packaging workflow only.
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       swift_base:
