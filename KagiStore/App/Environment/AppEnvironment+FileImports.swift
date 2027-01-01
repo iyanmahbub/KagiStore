@@ -466,7 +466,7 @@ enum StagedIPARenamer {
     ) throws -> URL {
         let normalizedExtension = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         guard !normalizedExtension.isEmpty,
-            normalizedExtension.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
+            normalizedExtension.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) })
         else {
             throw StoreError.preconditionFailed("The staged package extension is invalid.")
         }
