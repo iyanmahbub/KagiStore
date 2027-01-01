@@ -383,6 +383,7 @@ extension AppEnvironment {
     private func importCertificateBundle(
         identity: URL, profile: URL, password: String?
     ) -> Bool {
+        var stagedIdentity: URL?
         do {
             let profileData = try UniversalImportRouter.readBoundedData(
                 of: profile,
@@ -396,21 +397,24 @@ extension AppEnvironment {
                 of: identity,
                 maximumSize: Int64(PKCS12Identity.maximumImportSize))
             let stored = uniqueImportDestination(named: identity.lastPathComponent)
+            stagedIdentity = stored
+            try FileManager.default.createDirectory(
+                at: stored.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
             try identityData.write(to: stored, options: [.atomic, .completeFileProtection])
-            // Keep the profile paired with this exact pending identity. The
-            // password prompt validates the certificate DER, Team ID and
-            // profile signature before SigningStore persists either one.
-            pendingProvisionData = profileData
-            pendingP12Password = password
-            pendingP12URL = stored
-            pendingRoute = .certificates
+            // Publish only after the complete P12 file is durably staged.
+            // Replacing an earlier handoff also clears its managed orphan file.
+            replacePendingCertificateHandoff(
+                with: stored, profileData: profileData, password: password)
+            stagedIdentity = nil
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
         } catch {
+            if let stagedIdentity {
+                try? FileManager.default.removeItem(at: stagedIdentity)
+            }
             StoreLog.shared.capture(
                 error, category: "imports.certificate", context: "Validate ZIP certificate bundle")
-            pendingProvisionData = nil
-            pendingP12Password = nil
             importStatus = "The certificate bundle could not be validated: " + error.localizedDescription
             return false
         }
