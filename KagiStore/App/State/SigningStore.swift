@@ -394,7 +394,7 @@ final class SigningStore: ObservableObject {
             // Only successfully restored identities are normalized; malformed
             // or unavailable records remain untouched for later recovery.
             if !restoredIdentityBackups.isEmpty {
-                var migratedEntries: [StoredSigningIdentity]?
+                var didMigrateLegacyFingerprint = false
                 do {
                     let blob = try vault.readString(forKey: identityIndexKey)
                     let data = Data(blob.utf8)
@@ -409,6 +409,7 @@ final class SigningStore: ObservableObject {
                         && entries[backup.index].certificateFingerprint == nil
                     {
                         let old = entries[backup.index]
+                        didMigrateLegacyFingerprint = true
                         entries[backup.index] = StoredSigningIdentity(
                             label: old.label,
                             p12Base64: old.p12Base64,
@@ -419,12 +420,11 @@ final class SigningStore: ObservableObject {
                             issuedChainDERBase64: old.issuedChainDERBase64,
                             issuedKeychainTagBase64: old.issuedKeychainTagBase64)
                     }
-                    migratedEntries = entries
                     let encoded = try JSONEncoder().encode(entries)
                     guard encoded.count <= 16 * 1_048_576,
                         let text = String(data: encoded, encoding: .utf8)
                     else { throw VaultError.unexpectedData }
-                    if entries.contains(where: { $0.certificateFingerprint != nil }) {
+                    if didMigrateLegacyFingerprint {
                         try vault.store(string: text, forKey: identityIndexKey)
                     }
                 } catch {
