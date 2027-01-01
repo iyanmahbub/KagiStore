@@ -217,6 +217,17 @@ struct BackupView: View {
                 set: { if !$0 { statusMessage = nil } }
             )
         ) {
+            if pendingVaultRestore != nil {
+                Button("Retry Vault Restore") {
+                    statusMessage = nil
+                    applyPendingVault()
+                }
+            } else if pendingContents != nil {
+                Button("Retry Restore") {
+                    statusMessage = nil
+                    showingRestoreConfirmation = true
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text(statusMessage ?? "")
@@ -374,7 +385,9 @@ struct BackupView: View {
     /// pairing Keychain write fails, the already-restored bundle is reported.
     private func applyPendingVault() {
         guard let payload = pendingVaultRestore else { return }
-        pendingVaultRestore = nil
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
         if !payload.backupBundle.isEmpty {
             do {
                 pendingContents = try BackupBundle.decode(payload.backupBundle)
@@ -396,6 +409,7 @@ struct BackupView: View {
             let restoredPairings = try pairingStore.restoreVaultRecords(
                 payload.pairingRecords.map { (label: $0.label, data: $0.data) })
             applyVaultAppearance(payload.preferences)
+            pendingVaultRestore = nil
             statusMessage = payload.backupBundle.isEmpty
                 ? "Vault settings and \(restoredPairings) pairing record(s) were applied."
                 : "Vault backup restored; \(restoredPairings) pairing record(s) added. Existing credentials were retained."
@@ -557,7 +571,9 @@ struct BackupView: View {
     @discardableResult
     private func restorePendingContents() -> Bool {
         guard let contents = pendingContents else { return false }
-        pendingContents = nil
+        guard !isWorking else { return false }
+        isWorking = true
+        defer { isWorking = false }
         do {
             let previousSources = try sourceStore.backupRecordsJSON()
             let previousConfiguration = settingsStore.configuration
@@ -600,6 +616,7 @@ struct BackupView: View {
                 contents.settingsJSON.isEmpty ? nil : "settings",
                 contents.certificates.isEmpty ? nil : "\(imported)/\(contents.certificates.count) identities",
             ].compactMap { $0 }
+            pendingContents = nil
             statusMessage = "Restored \(restoredParts.joined(separator: ", ")). Existing certificate records were retained."
             return true
         } catch {
