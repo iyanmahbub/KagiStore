@@ -192,6 +192,9 @@ class SwiftContractTests(unittest.TestCase):
             "Revoke Apple development certificate",
             "Provision development profile",
             "Sign in or verify Apple Account",
+            "Refresh Apple Developer teams",
+            "Select and verify Apple Developer team",
+            "Register Apple Developer device",
         ):
             with self.subTest(context=context):
                 self.assertIn('context: "' + context + '"', source)
