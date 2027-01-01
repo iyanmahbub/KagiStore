@@ -24,6 +24,7 @@ PROFILE_HUB = REPO_ROOT / "KagiStore/Features/ProfileHub/ProfileHubView.swift"
 CERTIFICATES = REPO_ROOT / "KagiStore/Features/Certificates/CertificatesView.swift"
 ENVIRONMENT = REPO_ROOT / "KagiStore/App/Environment/AppEnvironment.swift"
 SWIFT_TEST = REPO_ROOT / "KagiStoreKit/Tests/SystemServices/AppDiagnosticLoggerTests.swift"
+DEVICE_LINK = REPO_ROOT / "KagiStore/Features/Devices/PacketTunnelDeviceLink.swift"
 
 FILTERS = ("all", "errors", "signing", "appleIDPortal", "imports", "network", "installation")
 
@@ -161,6 +162,22 @@ class SwiftContractTests(unittest.TestCase):
         source = PORTAL.read_text(encoding="utf-8")
         self.assertIn('StoreLog.shared.info("portal", "\\(action) → HTTP \\(response.statusCode)")', source)
         self.assertIn("resultCode", source.split("StoreLog.shared.log(", 1)[1][:400])
+
+    def test_packet_tunnel_failures_are_visible_in_diagnostics(self):
+        source = DEVICE_LINK.read_text(encoding="utf-8")
+        for context in (
+            "Read authenticated Packet Tunnel state",
+            "Read Packet Tunnel capabilities",
+            "Load confirmed RemotePairing peer trust",
+            "Discover RemotePairing device",
+            "Start authenticated Packet Tunnel",
+            "Stop Packet Tunnel provider",
+            "Install package through Packet Tunnel",
+            "List installed apps through Packet Tunnel",
+        ):
+            with self.subTest(context=context):
+                self.assertIn("context: \\"" + context + "\\"", source)
+        self.assertGreaterEqual(source.count("StoreLog.shared.capture("), 8)
 
     def test_the_swift_test_target_covers_the_ring(self):
         source = SWIFT_TEST.read_text(encoding="utf-8")

@@ -27,6 +27,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
                 }
                 return .ready(udid: deviceUDID)
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "installation.device-link",
+                    context: "Read authenticated Packet Tunnel state")
                 return .disconnected
             }
         }
@@ -38,6 +41,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
                 let controller = await makeController()
                 return try await controller.providerCapabilities()
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "installation.device-link",
+                    context: "Read Packet Tunnel capabilities")
                 return []
             }
         }
@@ -76,6 +82,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
             trustPin = try RemotePairingPeerTrustStore(vault: vault)
                 .load(deviceUDID: pairing.deviceUDID)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.pairing",
+                context: "Load confirmed RemotePairing peer trust")
             throw DeviceLinkError.unauthenticated
         }
 
@@ -85,6 +94,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
         } catch is CancellationError {
             throw DeviceLinkError.cancelled
         } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.discovery",
+                context: "Discover RemotePairing device")
             throw DeviceLinkError.timedOut
         }
         let candidates = discovered.filter {
@@ -118,6 +130,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
         } catch is CancellationError {
             throw DeviceLinkError.cancelled
         } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.pairing",
+                context: "Start authenticated Packet Tunnel")
             throw DeviceLinkError.deviceRejected(error.localizedDescription)
         }
     }
@@ -127,7 +142,10 @@ actor PacketTunnelDeviceLink: DeviceLink {
             let controller = await makeController()
             try await controller.stop()
         } catch {
-            // The caller can inspect state/diagnostics; disconnect is best effort.
+            StoreLog.shared.capture(
+                error, category: "installation.device-link",
+                context: "Stop Packet Tunnel provider")
+            // Disconnect remains best effort; the failure is visible in Diagnostics.
         }
     }
 
@@ -137,8 +155,15 @@ actor PacketTunnelDeviceLink: DeviceLink {
         // through the controller's device-scoped operation gate. A generic
         // DeviceLink install must never bypass the same UDID binding used by
         // the explicit Pairing UI actions.
-        let deviceUDID = try await controller.activeDeviceUDID()
-        try await controller.installPackage(at: url, deviceUDID: deviceUDID)
+        do {
+            let deviceUDID = try await controller.activeDeviceUDID()
+            try await controller.installPackage(at: url, deviceUDID: deviceUDID)
+        } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.device-link",
+                context: "Install package through Packet Tunnel")
+            throw error
+        }
     }
 
     func installedApps() async -> DeviceAppListing {
@@ -150,6 +175,9 @@ actor PacketTunnelDeviceLink: DeviceLink {
             }
             return await controller.installedApps(deviceUDID: deviceUDID)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.device-link",
+                context: "List installed apps through Packet Tunnel")
             return .unavailable(.noSupportedTransport, deviceUDID: nil, at: Date())
         }
     }
