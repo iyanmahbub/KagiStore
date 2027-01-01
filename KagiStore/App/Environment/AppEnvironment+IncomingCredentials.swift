@@ -287,13 +287,21 @@ extension AppEnvironment {
             }
             // Keep a failed handoff available for the Certificates review
             // sheet instead of losing the file or reporting a false success.
-            replacePendingCertificateHandoff(
+            guard replacePendingCertificateHandoff(
                 with: destination, profileData: nil, password: password)
+            else {
+                try? FileManager.default.removeItem(at: destination)
+                throw StoreError.preconditionFailed("The certificate could not be staged for secure recovery.")
+            }
             return "Certificate saved for review. The automatic import did not complete: "
                 + (signingStore.lastError ?? "Check the password and certificate pairing.")
         }
-        replacePendingCertificateHandoff(
+        guard replacePendingCertificateHandoff(
             with: destination, profileData: nil, password: nil)
+        else {
+            try? FileManager.default.removeItem(at: destination)
+            throw StoreError.preconditionFailed("The certificate could not be staged for secure recovery.")
+        }
         return "Certificate file saved for review in \(destination.lastPathComponent)."
     }
 }
