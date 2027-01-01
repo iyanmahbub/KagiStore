@@ -97,11 +97,11 @@ extension InstallProviderSet {
             ),
             DeclaredInstallProvider(
                 stage: .verification,
-                availability: directInstall ? .onDevice : (canHandoff ? .onDevice : .unavailable),
+                availability: directInstall ? .onDevice : .unavailable,
                 detail: directInstall
                     ? "The linked device can be queried after installation."
                     : (canHandoff
-                        ? "The handoff can be verified as delivered, but device installation is not confirmed."
+                        ? "Delivery can be confirmed, but this handoff cannot verify device installation."
                         : "No installation-result verification path is available."),
             ),
             DeclaredInstallProvider(
