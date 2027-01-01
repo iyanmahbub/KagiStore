@@ -118,36 +118,51 @@ extension ImportCertificateSheet {
 
     @MainActor
     func stageCredentialPair(_ pair: CredentialFilePair) {
-        let identityStaged: URL
-        let profileStaged: URL
+        var identityStaged: URL?
+        var profileStaged: URL?
+        var committed = false
+        defer {
+            guard !committed else { return }
+            if let identityStaged { try? FileManager.default.removeItem(at: identityStaged) }
+            if let profileStaged { try? FileManager.default.removeItem(at: profileStaged) }
+        }
+
         do {
             let maximumSize = AppEnvironment.maximumIncomingCredentialFileSize
             let directory = try SecurityScopedFileCopier.applicationSupportDirectory()
-            identityStaged = try SecurityScopedFileCopier.copy(
+            let newIdentity = try SecurityScopedFileCopier.copy(
                 from: pair.identity,
                 to: directory,
                 maximumSize: maximumSize
             )
-            do {
-                profileStaged = try SecurityScopedFileCopier.copy(
-                    from: pair.profile,
-                    to: directory,
-                    maximumSize: maximumSize
-                )
-            } catch {
-                try? FileManager.default.removeItem(at: identityStaged)
-                throw error
+            identityStaged = newIdentity
+            let newProfile = try SecurityScopedFileCopier.copy(
+                from: pair.profile,
+                to: directory,
+                maximumSize: maximumSize
+            )
+            profileStaged = newProfile
+
+            // Both copies are complete before either visible selection changes.
+            // Keep the old pair intact on every staging failure.
+            let previousIdentity = p12URL
+            let previousProfile = provisionURL
+            invalidateCertificateValidation()
+            p12URL = newIdentity
+            provisionURL = newProfile
+            pendingTempCopyURL = nil
+            errorMessage = nil
+            committed = true
+
+            if let previousIdentity, previousIdentity != newIdentity {
+                try? FileManager.default.removeItem(at: previousIdentity)
+            }
+            if let previousProfile, previousProfile != newProfile {
+                try? FileManager.default.removeItem(at: previousProfile)
             }
         } catch {
             errorMessage = fileCopyErrorMessage(for: error)
-            return
         }
-        if let p12URL { try? FileManager.default.removeItem(at: p12URL) }
-        if let provisionURL { try? FileManager.default.removeItem(at: provisionURL) }
-        p12URL = identityStaged
-        provisionURL = profileStaged
-        pendingTempCopyURL = nil
-        errorMessage = nil
     }
 
     func detectedTarget(for url: URL) -> PickerTarget? {
@@ -167,12 +182,15 @@ extension ImportCertificateSheet {
                 maximumSize: AppEnvironment.maximumIncomingCredentialFileSize
             )
             let previousURL = target == .p12 ? p12URL : provisionURL
+            invalidateCertificateValidation()
             if target == .p12 {
                 p12URL = staged
             } else {
                 provisionURL = staged
             }
-            if let previousURL { try? FileManager.default.removeItem(at: previousURL) }
+            if let previousURL, previousURL != staged {
+                try? FileManager.default.removeItem(at: previousURL)
+            }
             pendingTempCopyURL = nil
             errorMessage = nil
         } catch {
@@ -248,11 +266,14 @@ extension ImportCertificateSheet {
                     throw StoreError.preconditionFailed(
                         "The ZIP bundle must contain exactly one .p12 and one .mobileprovision file.")
                 }
+                let previousP12URL = p12URL
+                let previousProvisionURL = provisionURL
+                invalidateCertificateValidation()
                 if let archiveExtractionDirectory {
                     try? FileManager.default.removeItem(at: archiveExtractionDirectory)
                 }
-                if let oldP12URL = p12URL { try? FileManager.default.removeItem(at: oldP12URL) }
-                if let oldProvisionURL = provisionURL {
+                if let oldP12URL = previousP12URL { try? FileManager.default.removeItem(at: oldP12URL) }
+                if let oldProvisionURL = previousProvisionURL {
                     try? FileManager.default.removeItem(at: oldProvisionURL)
                 }
                 archiveExtractionDirectory = extractionRoot
