@@ -26,6 +26,10 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
     private static let minimumKDFIterations = 100_000
     private static let maximumKDFIterations = 1_000_000
     private static let saltLength = 16
+    private static let nonceLength = 12
+    private static let authenticationTagLength = 16
+    /// Bounds hostile passphrases before using them as an HMAC key.
+    public static let maximumPasswordUTF8Bytes = 4_096
 
     public let version: Int
     public let nonce: Data
@@ -65,6 +69,11 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         guard version == Self.currentVersion else {
             throw EnvelopeError.unsupportedVersion(version)
         }
+        guard nonce.count == Self.nonceLength,
+            sealed.count >= Self.nonceLength + Self.authenticationTagLength
+        else {
+            throw EnvelopeError.tampered
+        }
         do {
             let box = try AES.GCM.SealedBox(combined: sealed)
             guard box.nonce.withUnsafeBytes({ Data($0) }) == nonce else {
@@ -83,6 +92,9 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         password: String
     ) throws -> BackupEnvelope {
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
+        guard password.utf8.count <= maximumPasswordUTF8Bytes else {
+            throw EnvelopeError.invalidPassword
+        }
         let saltKey = SymmetricKey(size: .bits128)
         let salt = saltKey.withUnsafeBytes { Data($0) }
         let rounds = passwordKDFIterations
@@ -114,6 +126,9 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
         iterations: Int
     ) throws -> SymmetricKey {
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
+        guard password.utf8.count <= maximumPasswordUTF8Bytes else {
+            throw EnvelopeError.invalidPassword
+        }
         guard salt.count == saltLength,
             (minimumKDFIterations...maximumKDFIterations).contains(iterations)
         else {
@@ -150,7 +165,12 @@ public struct BackupEnvelope: Codable, Equatable, Sendable {
             throw EnvelopeError.unsupportedVersion(version)
         }
         guard !password.isEmpty else { throw EnvelopeError.invalidPassword }
-        guard salt.count == Self.saltLength,
+        guard password.utf8.count <= Self.maximumPasswordUTF8Bytes else {
+            throw EnvelopeError.invalidPassword
+        }
+        guard nonce.count == Self.nonceLength,
+            sealed.count >= Self.nonceLength + Self.authenticationTagLength,
+            salt.count == Self.saltLength,
             (Self.minimumKDFIterations...Self.maximumKDFIterations)
                 .contains(iterations)
         else {
