@@ -46,7 +46,7 @@ extension AppEnvironment {
 
         let oldManifest = (try? Data(contentsOf: pendingHandoffManifestURL))
             .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
-        let profileFilename = profileData == nil ? nil : "Profile-\(UUID().uuidString).mobileprovision"
+        let profileFilename = profileData == nil ? nil : "PendingProfile-\(UUID().uuidString).mobileprovision"
         do {
             try FileManager.default.createDirectory(at: incomingCredentialsDirectory,
                 withIntermediateDirectories: true)
@@ -152,6 +152,40 @@ extension AppEnvironment {
             let size = values.fileSize, size > 0, Int64(size) <= maximumSize
         else { return false }
         return true
+    }
+
+    /// Removes only abandoned handoff artifacts after recovery has had a
+    /// chance to restore the manifest. Ordinary saved provisioning profiles
+    /// are intentionally outside this cleanup namespace.
+    func cleanupStaleIncomingCertificateArtifacts(
+        olderThan age: TimeInterval = 7 * 24 * 60 * 60
+    ) {
+        let directory = incomingCredentialsDirectory
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let manifest = (try? Data(contentsOf: pendingHandoffManifestURL))
+            .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
+        let retained = Set([manifest?.identityFilename, manifest?.profileFilename].compactMap { $0 })
+        let cutoff = Date().addingTimeInterval(-age)
+        for url in urls {
+            let filename = url.lastPathComponent
+            guard !retained.contains(filename),
+                (filename.hasPrefix("Certificate-") && url.pathExtension.lowercased() == "p12")
+                    || (filename.hasPrefix("PendingProfile-") && url.pathExtension.lowercased() == "mobileprovision"),
+                let values = try? url.resourceValues(forKeys: [
+                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey
+                ]),
+                values.isRegularFile == true,
+                values.isSymbolicLink != true,
+                let modified = values.contentModificationDate,
+                modified < cutoff
+            else { continue }
+            removeManagedIncomingCredential(url)
+        }
     }
 
     /// Saves a provisioning profile for later pairing and captures the
