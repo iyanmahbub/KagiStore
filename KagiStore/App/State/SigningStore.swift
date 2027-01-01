@@ -2366,6 +2366,14 @@ final class SigningStore: ObservableObject {
                     teamIdentifier: teamIdentifier,
                     portal: self.developerPortal)
             }
+            guard profile.isValid(),
+                profile.signatureVerified,
+                profile.matches(teamIdentifier: teamIdentifier),
+                profile.covers(bundleIdentifier: bundleIdentifier)
+            else {
+                throw StoreError.profileUnavailable(
+                    "Apple returned a profile that is expired, unverified, or does not cover the requested app and selected team.")
+            }
             importProfile(data: profile.rawData)
             guard profiles.contains(where: { $0.uuid == profile.uuid }) else {
                 if lastError == nil {
