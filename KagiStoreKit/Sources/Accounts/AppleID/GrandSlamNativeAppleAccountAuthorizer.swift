@@ -21,11 +21,13 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let password: String
         let serviceURL: URL
         let anisette: AnisetteHeaderBundle
-        let challenge: NativeAppleTwoFactorChallenge
+        var challenge: NativeAppleTwoFactorChallenge
         let createdAt: Date
         let emailGeneration: UInt64
         let accountGeneration: UInt64
         var state = NativeAppleTwoFactorStateMachine()
+        var resendCount = 0
+        var isResending = false
     }
 
     private let sessionVault: AppleIDSessionVault
@@ -156,6 +158,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         pruneExpiredChallenges()
         guard var context = pending[challenge.id],
             context.challenge.email == challenge.email,
+            !context.isResending,
             context.state.beginSubmission()
         else {
             throw AppleIDServiceError.verificationChallengeExpired
@@ -238,6 +241,51 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             if var retryable = pending[challenge.id] {
                 _ = retryable.state.markRejected()
                 pending[challenge.id] = retryable
+            }
+            throw error
+        }
+    }
+
+    /// Re-sends the currently selected Apple verification challenge.
+    /// Resends are bounded to avoid accidental repeated SMS delivery.
+    public func resendVerification(
+        for challenge: NativeAppleTwoFactorChallenge
+    ) async throws {
+        pruneExpiredChallenges()
+        guard var context = pending[challenge.id],
+            context.challenge.email == challenge.email,
+            !context.isResending,
+            !context.state.isSubmitting,
+            context.resendCount < 3
+        else {
+            throw AppleIDServiceError.verificationChallengeExpired
+        }
+
+        context.isResending = true
+        pending[challenge.id] = context
+        do {
+            let updatedHeaders = try await prepareTwoFactor(context.challenge)
+            guard var latest = pending[challenge.id],
+                latest.challenge.email == challenge.email
+            else {
+                throw AppleIDServiceError.verificationChallengeExpired
+            }
+            latest.challenge = NativeAppleTwoFactorChallenge(
+                id: latest.challenge.id,
+                email: latest.challenge.email,
+                delivery: latest.challenge.delivery,
+                serviceURL: latest.challenge.serviceURL,
+                urlBag: latest.challenge.urlBag,
+                anisette: latest.challenge.anisette,
+                sessionHeaders: updatedHeaders,
+                credentials: latest.challenge.credentials)
+            latest.resendCount += 1
+            latest.isResending = false
+            pending[challenge.id] = latest
+        } catch {
+            if var latest = pending[challenge.id] {
+                latest.isResending = false
+                pending[challenge.id] = latest
             }
             throw error
         }
