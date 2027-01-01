@@ -451,6 +451,7 @@ final class AppEnvironment: ObservableObject {
 
         await signingStore.load()
         recoverPendingCertificateHandoff()
+        cleanupStaleIncomingCertificateArtifacts()
         await pairingStore.reload()
         clipboardWatcher.migrateToAutoDetectKeyIfNeeded()
         if bootstrapCheckpoint == .initialize {
