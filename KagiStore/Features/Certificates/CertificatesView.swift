@@ -555,6 +555,7 @@ struct CertificatesView: View {
                 lifecycleOverview
                 accountSection
                 identitiesSection
+                unresolvedSigningPreferencesSection
                 appIDQuotaCard
                 portalCertificatesSection
                 handoffSection
@@ -1428,6 +1429,63 @@ struct CertificatesView: View {
                 .cardStyle()
             }
             .buttonStyle(.plain)
+        }
+    }
+
+
+    /// Explicitly surfaces exact-fingerprint preferences whose certificate is
+    /// no longer installed. A replacement is never inferred from label/team:
+    /// the user must choose the new identity for each affected app.
+    @ViewBuilder
+    private var unresolvedSigningPreferencesSection: some View {
+        let availableReferences = Set(signingStore.identities.map(\.stableReference))
+        let unresolved = settingsStore.configuration.signingIdentityReferencesByBundleIdentifier
+            .filter { !availableReferences.contains($0.value) }
+            .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+
+        if !unresolved.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: "Unresolved Signing Preferences")
+                Text("These apps still point to certificates that are no longer stored. Choose a replacement explicitly, or clear the preference. KagiStore will not silently switch certificates.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(unresolved, id: \.key) { bundleIdentifier, oldReference in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(bundleIdentifier)
+                            .font(.subheadline.weight(.medium))
+                            .textSelection(.enabled)
+                        Text("Previous certificate · \(oldReference.prefix(12))…")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                        Picker("Replacement certificate", selection: Binding(
+                            get: { "" },
+                            set: { replacement in
+                                do {
+                                    try settingsStore.setPinnedSigningIdentityReference(
+                                        replacement == "clear" ? nil : replacement,
+                                        for: bundleIdentifier)
+                                } catch {
+                                    signingStore.lastError =
+                                        "Could not update the saved signing preference: \(error.localizedDescription)"
+                                }
+                            }
+                        )) {
+                            Text("Choose an action").tag("")
+                            ForEach(signingStore.identities, id: \.stableReference) { identity in
+                                Text("\(identity.label) · \(identity.stableReference.prefix(10))")
+                                    .tag(identity.stableReference)
+                            }
+                            Text("Clear saved preference").tag("clear")
+                        }
+                        .pickerStyle(.menu)
+                        .onChange(of: settingsStore.configuration.signingIdentityReferencesByBundleIdentifier[bundleIdentifier]) { _, _ in }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .cardStyle()
+            .accessibilityIdentifier("certificates.unresolvedSigningPreferences")
         }
     }
 
