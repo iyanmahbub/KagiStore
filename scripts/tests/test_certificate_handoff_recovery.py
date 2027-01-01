@@ -58,5 +58,27 @@ class CertificateHandoffRecoveryTests(unittest.TestCase):
         self.assertLess(method.index("try identityData.write(to: stored"), method.index("replacePendingCertificateHandoff("))
 
 
+    def test_stale_cleanup_runs_after_recovery(self) -> None:
+        self.assertLess(
+            ENVIRONMENT.index("recoverPendingCertificateHandoff()"),
+            ENVIRONMENT.index("cleanupStaleIncomingCertificateArtifacts()"),
+        )
+
+    def test_stale_cleanup_is_age_and_namespace_scoped(self) -> None:
+        cleanup = INCOMING.split("func cleanupStaleIncomingCertificateArtifacts(", 1)[1].split(
+            "/// Saves a provisioning profile", 1
+        )[0]
+        self.assertIn("7 * 24 * 60 * 60", cleanup)
+        self.assertIn('filename.hasPrefix("Certificate-")', cleanup)
+        self.assertIn('filename.hasPrefix("PendingProfile-")', cleanup)
+        self.assertIn("modified < cutoff", cleanup)
+        self.assertIn("!retained.contains(filename)", cleanup)
+        self.assertIn("values.isSymbolicLink != true", cleanup)
+
+    def test_pending_profile_namespace_does_not_overlap_saved_profiles(self) -> None:
+        self.assertIn('"PendingProfile-\\(UUID().uuidString).mobileprovision"', INCOMING)
+        self.assertIn('"Profile-\\(UUID().uuidString).mobileprovision"', INCOMING)
+
+
 if __name__ == "__main__":
     unittest.main()
