@@ -250,6 +250,7 @@ final class SigningStore: ObservableObject {
                 "signed with " + (result.executedBackendName ?? result.executedBackendID ?? "?"))
             return result
         } catch {
+            log.capture(error, category: "signing", context: "Signing pipeline execution")
             pipelineDiagnostics.append(error.localizedDescription)
             lastError = error.localizedDescription
             lastRemedy = SigningFailureRemedy.guidance(for: error.localizedDescription)
@@ -657,6 +658,7 @@ final class SigningStore: ObservableObject {
             log.info("signing", "Imported certificate \(identity.label)")
             return true
         } catch {
+            log.capture(error, category: "certificates", context: "PKCS#12 identity import")
             lastError = "Could not import that certificate: \(error.localizedDescription)"
             log.error("signing", lastError ?? "")
             return false
@@ -787,6 +789,7 @@ final class SigningStore: ObservableObject {
             log.info("signing", "Registered Apple-issued certificate (\(identity.label))")
             return true
         } catch {
+            log.capture(error, category: "certificates", context: "Register Apple-issued certificate")
             lastError = "Could not register the issued Apple certificate: \(error.localizedDescription)"
             log.error("signing", lastError ?? "")
             return false

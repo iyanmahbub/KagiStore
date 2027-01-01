@@ -172,6 +172,7 @@ public actor InstallPipeline {
             } catch let failure as InstallFailure {
                 throw failure
             } catch {
+                log.capture(error, category: "install.download", context: "Package download")
                 throw InstallFailure.downloadFailed(error.localizedDescription)
             }
             packageURL = destination
@@ -192,6 +193,7 @@ public actor InstallPipeline {
         do {
             appInfo = try inspector.inspect(contentsOf: packageURL)
         } catch {
+            log.capture(error, category: "install.preflight", context: "Package inspection")
             throw InstallFailure.invalidPackage(error.localizedDescription)
         }
         // Preflight before any material is spent: structure,
@@ -229,6 +231,7 @@ public actor InstallPipeline {
         } catch let failure as InstallFailure {
             throw failure
         } catch {
+            log.capture(error, category: "install.signing-material", context: "Signing material selection")
             throw InstallFailure.identityUnavailable(error.localizedDescription)
         }
         try admit(admission, candidate: signing.identity)
@@ -357,6 +360,7 @@ public actor InstallPipeline {
         } catch is CancellationError {
             throw InstallFailure.cancelled
         } catch {
+            log.capture(error, category: "install.delivery", context: "Artifact delivery")
             throw InstallFailure.deliveryFailed(error.localizedDescription)
         }
         try Task.checkCancellation()

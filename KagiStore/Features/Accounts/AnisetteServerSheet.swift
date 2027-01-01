@@ -232,6 +232,8 @@ struct AnisetteServerSheet: View {
                 vault: environment.credentialVault)
             deviceIdentifier = record?.identifierBase64
         } catch {
+            StoreLog.shared.capture(
+                error, category: "anisette", context: "Anisette endpoint validation")
             errorMessage = error.localizedDescription
             let reached = !(error is URLError)
             health = AnisetteHealthReport(
@@ -287,6 +289,8 @@ struct AnisetteServerSheet: View {
                         outcome: outcome))
                 headerCounts[endpoint] = headers.count
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "anisette", context: "Anisette endpoint pool probe")
                 failures += 1
                 results.append(
                     AnisetteServerProbeResult(

@@ -67,6 +67,8 @@ extension ImportCertificateSheet {
             dismiss()
         } catch {
             let nsError = error as NSError
+            StoreLog.shared.capture(
+                error, category: "certificates", context: "Certificate import sheet")
             errorMessage = error.localizedDescription
             StoreLog.shared.error(
                 "certificates",

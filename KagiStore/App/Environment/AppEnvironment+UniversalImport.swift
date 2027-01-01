@@ -53,6 +53,7 @@ extension AppEnvironment {
                 _ = try await saveIncomingProvision(data)
             }
         } catch {
+            log.capture(error, category: "imports", context: "Universal credential import")
             importStatus =
                 (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
