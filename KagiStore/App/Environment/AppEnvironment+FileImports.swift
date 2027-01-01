@@ -407,8 +407,12 @@ extension AppEnvironment {
             try identityData.write(to: stored, options: [.atomic, .completeFileProtection])
             // Publish only after the complete P12 file is durably staged.
             // Replacing an earlier handoff also clears its managed orphan file.
-            replacePendingCertificateHandoff(
+            guard replacePendingCertificateHandoff(
                 with: stored, profileData: profileData, password: password)
+            else {
+                throw StoreError.preconditionFailed(
+                    "The certificate handoff could not be saved for secure recovery.")
+            }
             stagedIdentity = nil
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
