@@ -106,7 +106,12 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             )
             throw mapped
         }
-        lock.withLock { storedState = .ready(udid: session.deviceUDID) }
+        let accepted = lock.withLock { () -> Bool in
+            guard activeSession === session else { return false }
+            storedState = .ready(udid: session.deviceUDID)
+            return true
+        }
+        guard accepted else { throw DeviceLinkError.unauthenticated }
     }
 
     public func disconnect() async {
@@ -259,6 +264,9 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
             lifecycle == .packetRouteNotActive
         {
             return .staleSession
+        }
+        if let linkError = error as? DeviceLinkError {
+            return DeviceListingUnavailability.unavailability(for: linkError)
         }
         return .deviceRejected
     }
