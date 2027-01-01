@@ -10,6 +10,7 @@ import Foundation
 public enum AppleIDTwoFactorDelivery: Equatable, Sendable {
     case trustedDevice
     case sms
+    case voiceCall
 }
 
 public struct AppleIDTwoFactorChallengePlan {
@@ -37,7 +38,8 @@ public enum AppleIDTwoFactorChallenge {
         adsid: String,
         idmsToken: String,
         anisette: AnisetteHeaderBundle,
-        sessionHeaders: [String: String]
+        sessionHeaders: [String: String],
+        phoneNumberID: Int = 1
     ) throws -> AppleIDTwoFactorChallengePlan {
         let identity = try identityToken(adsid: adsid, idmsToken: idmsToken)
         let commonHeaders = makeHeaders(
@@ -59,7 +61,7 @@ public enum AppleIDTwoFactorChallenge {
                 triggerRequests: [trigger],
                 verificationURL: verifyURL,
                 sessionHeaders: AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders))
-        case .sms:
+        case .sms, .voiceCall:
             guard let authURL = secureEndpoint(["auth"], in: urlBag),
                 let phoneURL = secureEndpoint(["phoneNumberVerification", "verifyPhoneNumber"], in: urlBag),
                 let verifyURL = secureEndpoint(["phoneNumberSecurityCode", "verifyPhoneNumberSecurityCode"], in: urlBag)
@@ -74,7 +76,7 @@ public enum AppleIDTwoFactorChallenge {
             sendCode.setValue("application/json", forHTTPHeaderField: "Content-Type")
             apply(commonHeaders, to: &sendCode)
             sendCode.httpBody = try JSONSerialization.data(
-                withJSONObject: ["phoneNumber": ["id": 1], "mode": "sms"])
+                withJSONObject: ["phoneNumber": ["id": phoneNumberID], "mode": delivery == .voiceCall ? "voice" : "sms"])
             return AppleIDTwoFactorChallengePlan(
                 delivery: delivery,
                 triggerRequests: [auth, sendCode],
@@ -90,7 +92,8 @@ public enum AppleIDTwoFactorChallenge {
         idmsToken: String,
         verificationURL: URL,
         anisette: AnisetteHeaderBundle,
-        sessionHeaders: [String: String]
+        sessionHeaders: [String: String],
+        phoneNumberID: Int = 1
     ) throws -> URLRequest {
         let cleanCode = code.trimmingCharacters(in: .whitespaces)
         guard
@@ -113,11 +116,11 @@ public enum AppleIDTwoFactorChallenge {
             sessionHeaders: sessionHeaders)
         apply(headers, to: &request)
         switch delivery {
-        case .sms:
+        case .sms, .voiceCall:
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(
-                withJSONObject: ["securityCode": ["code": cleanCode], "mode": "sms"])
+                withJSONObject: ["securityCode": ["code": cleanCode], "phoneNumber": ["id": phoneNumberID], "mode": delivery == .voiceCall ? "voice" : "sms"])
         case .trustedDevice:
             request.httpMethod = "GET"
             request.setValue(

@@ -198,12 +198,46 @@ struct AppleIDSignInSheet: View {
             .cardStyle()
 
             Text(
-                signingStore.nativeVerificationDelivery == .sms
-                    ? "Apple sent a verification code by SMS."
-                    : "Apple sent a code to your trusted devices."
+                switch signingStore.nativeVerificationDelivery {
+                case .some(.sms): "Apple sent a verification code by SMS."
+                case .some(.voiceCall): "Apple is calling the trusted phone number with a verification code."
+                default: "Apple sent a code to your trusted devices."
+                }
             )
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            if !signingStore.nativeTrustedPhoneNumbers.isEmpty {
+                Menu {
+                    ForEach(signingStore.nativeTrustedPhoneNumbers) { number in
+                        Button(number.numberWithDialCode) {
+                            requestVerification(
+                                delivery: signingStore.nativeVerificationDelivery ?? .sms,
+                                phoneNumberID: number.id)
+                        }
+                    }
+                } label: {
+                    Label("Choose trusted phone number", systemImage: "phone")
+                        .font(.subheadline.weight(.medium))
+                }
+                .disabled(isSigningIn || signingStore.isResendingNativeAppleVerification)
+            }
+
+            Menu {
+                Button("Trusted device") {
+                    requestVerification(delivery: .trustedDevice)
+                }
+                Button("SMS") {
+                    requestVerification(delivery: .sms)
+                }
+                Button("Voice call") {
+                    requestVerification(delivery: .voiceCall)
+                }
+            } label: {
+                Label("Try another verification method", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.subheadline.weight(.medium))
+            }
+            .disabled(isSigningIn || signingStore.isResendingNativeAppleVerification)
 
             Button {
                 Task {
@@ -364,6 +398,17 @@ struct AppleIDSignInSheet: View {
     }
 
     // MARK: - Actions
+
+    private func requestVerification(
+        delivery: AppleIDTwoFactorDelivery,
+        phoneNumberID: Int? = nil
+    ) {
+        Task {
+            await signingStore.resendNativeAppleVerification(
+                delivery: delivery, phoneNumberID: phoneNumberID)
+            errorMessage = signingStore.lastError
+        }
+    }
 
     private func startSignIn() {
         guard signInTask == nil else { return }

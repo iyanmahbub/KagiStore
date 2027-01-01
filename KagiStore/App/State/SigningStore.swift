@@ -67,6 +67,34 @@ private struct CertificateRestoreJournal: Codable {
     let profiles: [ProfileArtifact]
 }
 
+/// Main-actor FIFO gate for Apple sign-in operations. The active slot remains
+/// occupied across suspension points, so a 2FA challenge and its follow-up
+/// cannot be interleaved with another account's sign-in.
+@MainActor
+private final class AppleIDSignInFIFO {
+    private var isOccupied = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !isOccupied {
+            isOccupied = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            isOccupied = false
+        } else {
+            // Keep the slot occupied while handing it directly to the oldest waiter.
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 /// Signing identities, provisioning profiles, and the account session.
 ///
 /// Imported `.p12` files are sealed into the keychain with their password;
@@ -152,6 +180,8 @@ final class SigningStore: ObservableObject {
     @Published private(set) var verificationCodeRequired = false
     @Published private(set) var isAuthenticatingAppleAccount = false
     @Published private(set) var nativeVerificationDelivery: AppleIDTwoFactorDelivery?
+    @Published private(set) var nativeTrustedPhoneNumbers: [AppleIDTrustedPhoneNumber] = []
+    @Published private(set) var nativeSelectedPhoneNumberID: Int?
     @Published private(set) var isResendingNativeAppleVerification = false
     /// Revocation answers from the last OCSP check, keyed by certificate fingerprint.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
@@ -164,6 +194,7 @@ final class SigningStore: ObservableObject {
     /// the seven-day development profile.
     let developerPortal: AppleDeveloperPortalClient
     private var pendingNativeChallenge: NativeAppleTwoFactorChallenge?
+    private let appleIDSignInFIFO = AppleIDSignInFIFO()
     /// Cancellation handles for in-flight Anisette and Developer Portal work,
     /// keyed by the exact native Apple account DSID.
     private var activeNativePortalCancellations: [String: [UUID: () -> Void]] = [:]
@@ -2809,7 +2840,11 @@ final class SigningStore: ObservableObject {
     }
 
     func signIn(email: String, password: String, code: String?) async {
-        guard !isAuthenticatingAppleAccount else { return }
+        // Queue instead of dropping a second request. This gate spans the
+        // entire authentication/2FA operation, not just the initial SRP call.
+        await appleIDSignInFIFO.acquire()
+        defer { appleIDSignInFIFO.release() }
+        guard !Task.isCancelled else { return }
         isAuthenticatingAppleAccount = true
         defer { isAuthenticatingAppleAccount = false }
         verificationCodeRequired = false
@@ -2824,6 +2859,11 @@ final class SigningStore: ObservableObject {
             try Task.checkCancellation()
             let result: NativeAppleAccountAuthorization
             if let pendingNativeChallenge {
+                let requestedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard requestedEmail == pendingNativeChallenge.email else {
+                    lastError = "A verification challenge is already active for another Apple Account. Complete or cancel that sign-in first."
+                    return
+                }
                 guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     verificationCodeRequired = true
                     lastError = "Enter the verification code sent by Apple."
@@ -2846,11 +2886,15 @@ final class SigningStore: ObservableObject {
             case .verificationRequired(let challenge):
                 pendingNativeChallenge = challenge
                 nativeVerificationDelivery = challenge.delivery
+                nativeTrustedPhoneNumbers = challenge.trustedPhoneNumbers
+                nativeSelectedPhoneNumberID = challenge.selectedPhoneNumberID
                 verificationCodeRequired = true
                 lastError = "Apple sent a verification code. Enter it to continue."
             case .authorized(let session):
                 pendingNativeChallenge = nil
                 nativeVerificationDelivery = nil
+                nativeTrustedPhoneNumbers = []
+                nativeSelectedPhoneNumberID = nil
                 let identifier = session.grandSlamCredentials.accountIdentifier
                 revokingNativeAppleAccountIDs.remove(identifier.adsid)
                 nativeAppleSessions.removeAll {
@@ -2881,6 +2925,8 @@ final class SigningStore: ObservableObject {
                     // verification screen with no usable challenge behind it.
                     pendingNativeChallenge = nil
                     nativeVerificationDelivery = nil
+                    nativeTrustedPhoneNumbers = []
+                    nativeSelectedPhoneNumberID = nil
                     verificationCodeRequired = false
                 default:
                     if pendingNativeChallenge != nil {
@@ -2953,14 +2999,22 @@ final class SigningStore: ObservableObject {
     }
 
     /// Requests another code using the same live Apple challenge.
-    func resendNativeAppleVerification() async {
+    func resendNativeAppleVerification(
+        delivery: AppleIDTwoFactorDelivery? = nil,
+        phoneNumberID: Int? = nil
+    ) async {
         guard let challenge = pendingNativeChallenge,
             !isResendingNativeAppleVerification
         else { return }
         isResendingNativeAppleVerification = true
         defer { isResendingNativeAppleVerification = false }
         do {
-            try await nativeAppleAuthorizer.resendVerification(for: challenge)
+            let updatedChallenge = try await nativeAppleAuthorizer.resendVerification(
+                for: challenge, delivery: delivery, phoneNumberID: phoneNumberID)
+            pendingNativeChallenge = updatedChallenge
+            nativeVerificationDelivery = updatedChallenge.delivery
+            nativeTrustedPhoneNumbers = updatedChallenge.trustedPhoneNumbers
+            nativeSelectedPhoneNumberID = updatedChallenge.selectedPhoneNumberID
             lastError = nil
         } catch {
             log.capture(
@@ -2972,6 +3026,8 @@ final class SigningStore: ObservableObject {
             {
                 pendingNativeChallenge = nil
                 nativeVerificationDelivery = nil
+                nativeTrustedPhoneNumbers = []
+                nativeSelectedPhoneNumberID = nil
                 verificationCodeRequired = false
             }
         }
@@ -2984,6 +3040,8 @@ final class SigningStore: ObservableObject {
         }
         pendingNativeChallenge = nil
         nativeVerificationDelivery = nil
+        nativeTrustedPhoneNumbers = []
+        nativeSelectedPhoneNumberID = nil
         verificationCodeRequired = false
     }
 
@@ -3049,6 +3107,8 @@ final class SigningStore: ObservableObject {
                 ?? nativeAppleSessions.last?.grandSlamCredentials.accountIdentifier.adsid
             pendingNativeChallenge = nil
             nativeVerificationDelivery = nil
+            nativeTrustedPhoneNumbers = []
+            nativeSelectedPhoneNumberID = nil
             verificationCodeRequired = false
             lastError = nil
         } catch {

@@ -240,6 +240,17 @@ public enum NativeAppleAccountAuthorization: Sendable {
     case authorized(AppleIDNativeSession)
 }
 
+/// A trusted phone destination advertised by Apple's two-factor endpoint.
+public struct AppleIDTrustedPhoneNumber: Equatable, Sendable, Identifiable {
+    public let id: Int
+    public let numberWithDialCode: String
+
+    public init(id: Int, numberWithDialCode: String) {
+        self.id = id
+        self.numberWithDialCode = numberWithDialCode
+    }
+}
+
 /// In-memory challenge context. Apple identifiers and session headers are
 /// scoped to the challenge and are never converted into relay account fields.
 public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -250,6 +261,8 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
     public let urlBag: [String: String]
     public let anisette: AnisetteHeaderBundle
     public let sessionHeaders: [String: String]
+    public let trustedPhoneNumbers: [AppleIDTrustedPhoneNumber]
+    public let selectedPhoneNumberID: Int?
     let credentials: AppleIDGrandSlamCredentials
 
     public init(
@@ -260,7 +273,9 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
         sessionHeaders: [String: String],
-        credentials: AppleIDGrandSlamCredentials
+        credentials: AppleIDGrandSlamCredentials,
+        trustedPhoneNumbers: [AppleIDTrustedPhoneNumber] = [],
+        selectedPhoneNumberID: Int? = nil
     ) {
         self.id = id
         self.email = email
@@ -269,19 +284,22 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
         self.urlBag = urlBag
         self.anisette = anisette
         self.sessionHeaders = AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders)
+        self.trustedPhoneNumbers = trustedPhoneNumbers
+        self.selectedPhoneNumberID = selectedPhoneNumberID
         self.credentials = credentials
     }
 
     /// Produce the existing challenge request plan with the separately typed
     /// Apple `adsid` and IDMS token. This does not send requests or own retries.
-    public func requestPlan() throws -> AppleIDTwoFactorChallengePlan {
+    public func requestPlan(phoneNumberID: Int? = nil) throws -> AppleIDTwoFactorChallengePlan {
         try AppleIDTwoFactorChallenge.plan(
             delivery: delivery,
             urlBag: urlBag,
             adsid: credentials.accountIdentifier.adsid,
             idmsToken: credentials.idmsToken,
             anisette: anisette,
-            sessionHeaders: sessionHeaders)
+            sessionHeaders: sessionHeaders,
+            phoneNumberID: phoneNumberID ?? selectedPhoneNumberID ?? 1)
     }
 
     public var description: String { "NativeAppleTwoFactorChallenge([redacted])" }
@@ -298,6 +316,7 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
             idmsToken: credentials.idmsToken,
             verificationURL: verificationURL,
             anisette: anisette,
-            sessionHeaders: sessionHeaders ?? self.sessionHeaders)
+            sessionHeaders: sessionHeaders ?? self.sessionHeaders,
+            phoneNumberID: selectedPhoneNumberID ?? 1)
     }
 }

@@ -16,6 +16,12 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 {
     public nonisolated let capabilities: NativeAppleAccountCapabilities = .requiredForSignIn
 
+    private struct TwoFactorPreparation {
+        let sessionHeaders: [String: String]
+        let trustedPhoneNumbers: [AppleIDTrustedPhoneNumber]
+        let selectedPhoneNumberID: Int?
+    }
+
     private struct PendingSignIn {
         let email: String
         let password: String
@@ -97,9 +103,9 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 anisette: anisette,
                 sessionHeaders: result.sessionHeaders,
                 credentials: credentials)
-            let triggeredHeaders: [String: String]
+            let preparation: TwoFactorPreparation
             do {
-                triggeredHeaders = try await prepareTwoFactor(initialChallenge)
+                preparation = try await prepareTwoFactor(initialChallenge)
             } catch {
                 StoreLog.shared.capture(error, category: "apple-account.two-factor", context: "Prepare Apple verification challenge")
                 throw error
@@ -115,8 +121,10 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 serviceURL: gsServiceURL,
                 urlBag: urlBag,
                 anisette: anisette,
-                sessionHeaders: triggeredHeaders,
-                credentials: credentials)
+                sessionHeaders: preparation.sessionHeaders,
+                credentials: credentials,
+                trustedPhoneNumbers: preparation.trustedPhoneNumbers,
+                selectedPhoneNumberID: preparation.selectedPhoneNumberID)
             pending[challenge.id] = PendingSignIn(
                 email: cleanEmail, password: password, serviceURL: gsServiceURL,
                 anisette: anisette, challenge: challenge, createdAt: .now,
@@ -251,8 +259,10 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
     /// Re-sends the currently selected Apple verification challenge.
     /// Resends are bounded to avoid accidental repeated SMS delivery.
     public func resendVerification(
-        for challenge: NativeAppleTwoFactorChallenge
-    ) async throws {
+        for challenge: NativeAppleTwoFactorChallenge,
+        delivery requestedDelivery: AppleIDTwoFactorDelivery? = nil,
+        phoneNumberID requestedPhoneNumberID: Int? = nil
+    ) async throws -> NativeAppleTwoFactorChallenge {
         pruneExpiredChallenges()
         guard var context = pending[challenge.id],
             context.challenge.email == challenge.email,
@@ -263,10 +273,24 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             throw AppleIDServiceError.verificationChallengeExpired
         }
 
+        let previousChallenge = context.challenge
+        let delivery = requestedDelivery ?? previousChallenge.delivery
+        let selectedChallenge = NativeAppleTwoFactorChallenge(
+            id: context.challenge.id,
+            email: context.challenge.email,
+            delivery: delivery,
+            serviceURL: context.challenge.serviceURL,
+            urlBag: context.challenge.urlBag,
+            anisette: context.challenge.anisette,
+            sessionHeaders: context.challenge.sessionHeaders,
+            credentials: context.challenge.credentials,
+            trustedPhoneNumbers: context.challenge.trustedPhoneNumbers,
+            selectedPhoneNumberID: requestedPhoneNumberID ?? context.challenge.selectedPhoneNumberID)
+        context.challenge = selectedChallenge
         context.isResending = true
         pending[challenge.id] = context
         do {
-            let updatedHeaders = try await prepareTwoFactor(context.challenge)
+            let preparation = try await prepareTwoFactor(selectedChallenge)
             guard var latest = pending[challenge.id],
                 latest.challenge.email == challenge.email
             else {
@@ -275,18 +299,23 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             latest.challenge = NativeAppleTwoFactorChallenge(
                 id: latest.challenge.id,
                 email: latest.challenge.email,
-                delivery: latest.challenge.delivery,
+                delivery: delivery,
                 serviceURL: latest.challenge.serviceURL,
                 urlBag: latest.challenge.urlBag,
                 anisette: latest.challenge.anisette,
-                sessionHeaders: updatedHeaders,
-                credentials: latest.challenge.credentials)
+                sessionHeaders: preparation.sessionHeaders,
+                credentials: latest.challenge.credentials,
+                trustedPhoneNumbers: preparation.trustedPhoneNumbers.isEmpty ? latest.challenge.trustedPhoneNumbers : preparation.trustedPhoneNumbers,
+                selectedPhoneNumberID: preparation.selectedPhoneNumberID)
             latest.resendCount += 1
             latest.isResending = false
             pending[challenge.id] = latest
+            return latest.challenge
         } catch {
             if var latest = pending[challenge.id] {
                 latest.isResending = false
+                // Restore the last confirmed delivery after a failed switch.
+                latest.challenge = previousChallenge
                 pending[challenge.id] = latest
             }
             throw error
@@ -381,6 +410,16 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         else {
             throw AppleIDServiceError.sessionRefreshUnavailable
         }
+        // Reuse the Anisette identity that established this Apple session.
+        // An unverified endpoint switch could mix ADI state across providers.
+        guard let savedAnisetteURL = session.anisetteServerURL,
+            let requestedAnisetteURL = anisette.serverURL,
+            AnisetteServerCatalog.canReuseIdentity(
+                from: savedAnisetteURL, to: requestedAnisetteURL)
+        else {
+            throw AppleIDServiceError.invalidInput(
+                "This Apple session is bound to a different or unknown Anisette identity. Select its original endpoint and try again; the saved session was not changed.")
+        }
         let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
         let generation = await sessionRevocation.generation(for: accountKey)
         let refreshed: (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String])
@@ -437,11 +476,37 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     private func prepareTwoFactor(
         _ challenge: NativeAppleTwoFactorChallenge
-    ) async throws -> [String: String] {
-        let plan = try challenge.requestPlan()
+    ) async throws -> TwoFactorPreparation {
+        var selectedPhoneNumberID = challenge.selectedPhoneNumberID ?? 1
+        let plan = try challenge.requestPlan(phoneNumberID: selectedPhoneNumberID)
         var headers = challenge.sessionHeaders
-        for request in plan.triggerRequests {
-            let response = try await perform(request, addingSessionHeaders: headers)
+        var trustedNumbers = challenge.trustedPhoneNumbers
+        for originalRequest in plan.triggerRequests {
+            var response = try await perform(originalRequest, addingSessionHeaders: headers)
+            if originalRequest.httpMethod == "GET",
+                challenge.delivery == .sms || challenge.delivery == .voiceCall
+            {
+                if let discovered = Self.trustedPhoneNumbers(from: response.data), !discovered.isEmpty {
+                    trustedNumbers = discovered
+                }
+            }
+            // Apple may reject a stale phone ID but return the valid selected
+            // destination and the complete trusted-number list. Retry once.
+            if response.http.statusCode == 412,
+                originalRequest.httpMethod == "PUT",
+                challenge.delivery == .sms || challenge.delivery == .voiceCall,
+                let recovered = Self.trustedPhoneNumbers(from: response.data),
+                let selected = Self.suggestedTrustedPhoneNumberID(from: response.data)
+            {
+                trustedNumbers = recovered
+                selectedPhoneNumberID = selected
+                var retry = originalRequest
+                retry.httpBody = try JSONSerialization.data(withJSONObject: [
+                    "phoneNumber": ["id": selected],
+                    "mode": challenge.delivery == .voiceCall ? "voice" : "sms"
+                ])
+                response = try await perform(retry, addingSessionHeaders: headers)
+            }
             guard (200..<300).contains(response.http.statusCode) else {
                 throw Self.serviceFailure(response.data, response.http, message: "Apple could not start two-factor verification.")
             }
@@ -451,7 +516,44 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             headers = AppleGrandSlamResponse.merging(
                 headers, with: AppleGrandSlamResponse.sessionHeaders(from: response.http))
         }
-        return headers
+        return TwoFactorPreparation(
+            sessionHeaders: headers,
+            trustedPhoneNumbers: trustedNumbers,
+            selectedPhoneNumberID: selectedPhoneNumberID)
+    }
+
+    private static func trustedPhoneNumbers(from data: Data) -> [AppleIDTrustedPhoneNumber]? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let response = root["Response"] as? [String: Any] ?? root
+        guard let numbers = response["trustedPhoneNumbers"] as? [[String: Any]] else {
+            return nil
+        }
+        return numbers.compactMap { item in
+            guard let id = (item["id"] as? NSNumber)?.intValue, id > 0,
+                let label = (item["numberWithDialCode"] as? String)
+                    ?? (item["number"] as? String),
+                !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return nil }
+            return AppleIDTrustedPhoneNumber(id: id, numberWithDialCode: label)
+        }
+    }
+
+    private static func suggestedTrustedPhoneNumberID(from data: Data) -> Int? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let response = root["Response"] as? [String: Any] ?? root
+        guard let selected = response["trustedPhoneNumber"] as? [String: Any],
+            let identifier = (selected["id"] as? NSNumber)?.intValue,
+            identifier > 0,
+            let numbers = trustedPhoneNumbers(from: data),
+            numbers.contains(where: { $0.id == identifier })
+        else {
+            return nil
+        }
+        return identifier
     }
 
     private func executeTwoFactor(
