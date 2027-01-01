@@ -26,6 +26,11 @@ extension ImportCertificateSheet {
                 files.p12Data,
                 password: importPassword)
             if let provisionData = files.provisionData {
+                let profile = try ProvisioningProfile.parse(provisionData)
+                guard profile.isValid() else {
+                    errorMessage = "The provisioning profile is expired, not yet valid, or has an unverified Apple signature."
+                    return
+                }
                 let authorized = try DeveloperCertificateAuthorizer.authorizes(
                     certificateDER: identity.certificateDER,
                     in: provisionData)
@@ -33,7 +38,6 @@ extension ImportCertificateSheet {
                     errorMessage = "The .p12 certificate is not authorized by this provisioning profile."
                     return
                 }
-                let profile = try ProvisioningProfile.parse(provisionData)
                 if let team = identity.teamIdentifier,
                     !profile.teamIdentifiers.isEmpty,
                     !profile.matches(teamIdentifier: team)
