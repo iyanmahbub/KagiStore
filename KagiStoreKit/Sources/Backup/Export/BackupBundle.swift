@@ -107,26 +107,37 @@ public enum BackupBundle {
         else {
             throw BackupError.emptyBundle
         }
-        var writer = ZipArchiveWriter()
+        guard contents.certificates.count <= 64 else {
+            throw BackupError.archiveLimitExceeded
+        }
+
         let manifest = Manifest(
             created: ISO8601DateFormatter().string(from: Date()),
             format: currentFormat)
-        try writer.addFile(
-            path: manifestName,
-            data: try JSONEncoder().encode(manifest))
-        if !contents.sourcesJSON.isEmpty {
-            try writer.addFile(path: sourcesName, data: contents.sourcesJSON)
+        let manifestData = try JSONEncoder().encode(manifest)
+        guard manifestData.count <= maximumManifestBytes else {
+            throw BackupError.archiveLimitExceeded
         }
-        if !contents.settingsJSON.isEmpty {
-            try writer.addFile(path: settingsName, data: contents.settingsJSON)
-        }
+
         var index: [CertificateIndex.Item] = []
+        var profileCount = 0
         for (position, certificate) in contents.certificates.enumerated() {
-            let stem = certificatesPrefix + String(format: "%02d", position)
-            try writer.addFile(path: stem + ".p12", data: certificate.p12)
-            if let profile = certificate.profile {
-                try writer.addFile(path: stem + ".mobileprovision", data: profile)
+            try validateCertificateMetadata(
+                label: certificate.label, password: certificate.password)
+            guard !certificate.p12.isEmpty,
+                certificate.p12.count <= PKCS12Identity.maximumImportSize
+            else {
+                throw BackupError.undecodable("invalid PKCS#12 certificate payload")
             }
+            if let profile = certificate.profile {
+                guard !profile.isEmpty,
+                    profile.count <= ProvisioningProfile.maximumImportSize
+                else {
+                    throw BackupError.undecodable("invalid provisioning profile payload")
+                }
+                profileCount += 1
+            }
+            let stem = certificatesPrefix + String(format: "%02d", position)
             index.append(
                 .init(
                     label: certificate.label,
@@ -135,11 +146,62 @@ public enum BackupBundle {
                     profilePath: certificate.profile == nil
                         ? nil : stem + ".mobileprovision"))
         }
-        if !index.isEmpty {
-            let encoded = try JSONEncoder().encode(CertificateIndex(items: index))
+
+        let archiveEntryCount = 1
+            + (contents.sourcesJSON.isEmpty ? 0 : 1)
+            + (contents.settingsJSON.isEmpty ? 0 : 1)
+            + (index.isEmpty ? 0 : 1)
+            + contents.certificates.count + profileCount
+        guard archiveEntryCount <= maximumArchiveEntries else {
+            throw BackupError.archiveLimitExceeded
+        }
+
+        let indexData = index.isEmpty
+            ? nil : try JSONEncoder().encode(CertificateIndex(items: index))
+        if let indexData, indexData.count > maximumIndexBytes {
+            throw BackupError.archiveLimitExceeded
+        }
+
+        var expandedBytes = Int64(manifestData.count)
+        func accountForExpandedBytes(_ count: Int) throws {
+            guard let value = Int64(exactly: count), value >= 0 else {
+                throw BackupError.archiveLimitExceeded
+            }
+            let (next, overflow) = expandedBytes.addingReportingOverflow(value)
+            guard !overflow, next <= maximumExpandedArchiveBytes else {
+                throw BackupError.archiveLimitExceeded
+            }
+            expandedBytes = next
+        }
+        try accountForExpandedBytes(contents.sourcesJSON.count)
+        try accountForExpandedBytes(contents.settingsJSON.count)
+        if let indexData { try accountForExpandedBytes(indexData.count) }
+        for certificate in contents.certificates {
+            try accountForExpandedBytes(certificate.p12.count)
+            if let profile = certificate.profile {
+                try accountForExpandedBytes(profile.count)
+            }
+        }
+
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: manifestName, data: manifestData)
+        if !contents.sourcesJSON.isEmpty {
+            try writer.addFile(path: sourcesName, data: contents.sourcesJSON)
+        }
+        if !contents.settingsJSON.isEmpty {
+            try writer.addFile(path: settingsName, data: contents.settingsJSON)
+        }
+        for (position, certificate) in contents.certificates.enumerated() {
+            let stem = certificatesPrefix + String(format: "%02d", position)
+            try writer.addFile(path: stem + ".p12", data: certificate.p12)
+            if let profile = certificate.profile {
+                try writer.addFile(path: stem + ".mobileprovision", data: profile)
+            }
+        }
+        if let indexData {
             try writer.addFile(
                 path: certificatesPrefix + "index.json",
-                data: encoded)
+                data: indexData)
         }
         return try writer.serialized()
     }
