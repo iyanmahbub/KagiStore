@@ -15,7 +15,7 @@ SELECTION = (
 
 class CertificatePairStagingAtomicityTests(unittest.TestCase):
     def test_every_input_change_invalidates_in_flight_validation_before_rechecking(self) -> None:
-        self.assertEqual(SHEET.count("invalidateCertificateValidation()"), 4)
+        self.assertEqual(SHEET.count(".onChange(of:"), 4)
         for field in ("p12URL", "provisionURL", "password", "deviceUDID"):
             block = SHEET.split(f".onChange(of: {field})", 1)[1].split("}", 1)[0]
             self.assertIn("invalidateCertificateValidation()", block)
