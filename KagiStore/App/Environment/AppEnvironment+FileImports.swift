@@ -330,18 +330,9 @@ extension AppEnvironment {
     @discardableResult
     private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) async -> Bool {
         let renamed: URL
-        if let fileExtension, staged.pathExtension.lowercased() != fileExtension.lowercased() {
-            let base = staged.deletingPathExtension()
-            let proposed = base.appendingPathExtension(fileExtension)
-            if FileManager.default.fileExists(atPath: proposed.path) {
-                renamed = base.deletingLastPathComponent()
-                    .appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
-                    .appendingPathExtension(fileExtension)
-            } else {
-                renamed = proposed
-            }
+        if let fileExtension {
             do {
-                try FileManager.default.moveItem(at: staged, to: renamed)
+                renamed = try StagedIPARenamer.rename(staged, toExtension: fileExtension)
             } catch {
                 importStatus = "Could not prepare the ZIP-contained app for import: "
                     + error.localizedDescription
@@ -462,6 +453,37 @@ extension AppEnvironment {
             withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: staged, to: destination)
+        return destination
+    }
+}
+
+/// Renames a ZIP-contained app without overwriting an existing staged IPA.
+enum StagedIPARenamer {
+    static func rename(
+        _ staged: URL,
+        toExtension fileExtension: String,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        let normalizedExtension = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        guard !normalizedExtension.isEmpty,
+            normalizedExtension.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
+        else {
+            throw StoreError.preconditionFailed("The staged package extension is invalid.")
+        }
+        guard staged.pathExtension.lowercased() != normalizedExtension.lowercased() else {
+            return staged
+        }
+        let base = staged.deletingPathExtension()
+        let proposed = base.appendingPathExtension(normalizedExtension)
+        let destination: URL
+        if fileManager.fileExists(atPath: proposed.path) {
+            destination = base.deletingLastPathComponent()
+                .appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
+                .appendingPathExtension(normalizedExtension)
+        } else {
+            destination = proposed
+        }
+        try fileManager.moveItem(at: staged, to: destination)
         return destination
     }
 }
