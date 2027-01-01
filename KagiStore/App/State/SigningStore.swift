@@ -2835,9 +2835,11 @@ final class SigningStore: ObservableObject {
                 guard let serviceURL = URL(string: "https://gsa.apple.com/grandslam/GsService2") else {
                     throw AppleIDServiceError.invalidInput("Apple GrandSlam endpoint is invalid.")
                 }
-                result = try await nativeAppleAuthorizer.beginSignIn(
-                    email: email, password: password,
-                    serviceURL: serviceURL, anisette: anisette)
+                result = try await beginNativeAppleSignIn(
+                    email: email,
+                    password: password,
+                    serviceURL: serviceURL,
+                    initialAnisette: anisette)
             }
             try Task.checkCancellation()
             switch result {
@@ -2880,6 +2882,57 @@ final class SigningStore: ObservableObject {
             } else if pendingNativeChallenge != nil {
                 verificationCodeRequired = true
             }
+        }
+    }
+
+    /// Retries only when Apple explicitly rejects the Anisette machine identity.
+    /// Invalid credentials, locked accounts, rate limits and 2FA challenges are
+    /// returned immediately and never cause another Apple authentication attempt.
+    private func beginNativeAppleSignIn(
+        email: String,
+        password: String,
+        serviceURL: URL,
+        initialAnisette: AnisetteHeaderBundle
+    ) async throws -> NativeAppleAccountAuthorization {
+        do {
+            return try await nativeAppleAuthorizer.beginSignIn(
+                email: email,
+                password: password,
+                serviceURL: serviceURL,
+                anisette: initialAnisette)
+        } catch let firstFailure as AppleIDAuthenticationError
+            where firstFailure.shouldFailoverAnisetteServer
+        {
+            var lastFailure: any Error = firstFailure
+            let initialEndpoint = initialAnisette.serverURL.flatMap {
+                AnisetteServerCatalog.canonicalServerURL($0.absoluteString)?.absoluteString
+            }
+            let alternatives = await AnisetteGenerator().rankedServerCandidates(
+                forSelection: "auto",
+                additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
+            var attempted = Set<String>()
+            for endpoint in alternatives {
+                try Task.checkCancellation()
+                let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
+                    ?? endpoint.absoluteString
+                guard key != initialEndpoint, attempted.insert(key).inserted else { continue }
+                do {
+                    let alternateBundle = try await currentAnisetteBundle(serverURL: endpoint)
+                    try Task.checkCancellation()
+                    return try await nativeAppleAuthorizer.beginSignIn(
+                        email: email,
+                        password: password,
+                        serviceURL: serviceURL,
+                        anisette: alternateBundle)
+                } catch let failure as AppleIDAuthenticationError
+                    where failure.shouldFailoverAnisetteServer
+                {
+                    lastFailure = failure
+                } catch {
+                    throw error
+                }
+            }
+            throw lastFailure
         }
     }
 
