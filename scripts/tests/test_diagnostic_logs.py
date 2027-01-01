@@ -163,6 +163,20 @@ class SwiftContractTests(unittest.TestCase):
         self.assertIn('StoreLog.shared.info("portal", "\\(action) → HTTP \\(response.statusCode)")', source)
         self.assertIn("resultCode", source.split("StoreLog.shared.log(", 1)[1][:400])
 
+    def test_developer_portal_transport_and_response_failures_are_visible(self):
+        source = PORTAL.read_text(encoding="utf-8")
+        for fragment in (
+            "Developer Portal HTTP transport",
+            "Decode Developer Portal property list",
+            "portal.session",
+            "portal.cooldown",
+            "Developer Portal response was not a dictionary.",
+        ):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, source)
+        self.assertIn('category: "apple-account.portal.network"', source)
+        self.assertIn('category: "apple-account.portal.response"', source)
+
     def test_apple_account_exchange_failures_are_visible_in_diagnostics(self):
         source = (REPO_ROOT / "KagiStoreKit/Sources/Accounts/AppleID/GrandSlamNativeAppleAccountAuthorizer.swift").read_text(encoding="utf-8")
         for context in (
