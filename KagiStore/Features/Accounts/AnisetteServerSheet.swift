@@ -51,7 +51,7 @@ struct AnisetteServerSheet: View {
                         errorMessage = nil
                         poolProbeSummary = "Sign-in will try your saved endpoints and fail over when one is unavailable."
                     } label: {
-                        Label("Use saved endpoint pool (Auto)", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                        Label("Use saved endpoint pool (Auto)", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .disabled(savedServerURLs.isEmpty)
                     Text("Auto uses only endpoints you saved. KagiStore does not silently trust a public server.")
