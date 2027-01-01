@@ -57,7 +57,7 @@ final class BackupBundleExportValidationTests: XCTestCase {
 
     func testExportRejectsArchiveEntryCountBeyondRestoreLimit() {
         // 63 identities with profiles plus the manifest, index, sources and
-        // settings require 129 ZIP entries; the decoder permits at most 128.
+        // settings require 130 ZIP entries; the decoder permits at most 128.
         let certificates = (0..<63).map {
             certificate(label: "Identity \\($0)", profile: Data([0x31]))
         }
