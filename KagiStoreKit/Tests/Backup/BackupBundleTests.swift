@@ -76,6 +76,38 @@ final class BackupBundleTests: XCTestCase {
         }
     }
 
+    func testUnexpectedArchiveEntriesAreRejected() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(
+            path: "manifest.json",
+            data: Data(#"{\"created\":\"2026-01-01T00:00:00Z\",\"format\":2}"#.utf8))
+        try writer.addFile(path: "settings.json", data: Data(#"{\"appearance\":\"dark\"}"#.utf8))
+        try writer.addFile(path: "certificates/99.p12", data: Data([0x30, 0x01]))
+
+        XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
+            XCTAssertEqual(
+                error as? BackupBundle.BackupError,
+                .unexpectedArchiveEntry("certificates/99.p12"))
+        }
+    }
+
+    func testCertificateMetadataMustBeBoundedAndNonEmpty() throws {
+        var writer = ZipArchiveWriter()
+        try writer.addFile(
+            path: "manifest.json",
+            data: Data(#"{\"created\":\"2026-01-01T00:00:00Z\",\"format\":2}"#.utf8))
+        try writer.addFile(
+            path: "certificates/index.json",
+            data: Data(#"{\"items\":[{\"label\":\"\",\"password\":\"p\",\"packagePath\":\"certificates/00.p12\",\"profilePath\":null}]}"#.utf8))
+        try writer.addFile(path: "certificates/00.p12", data: Data([0x30, 0x01]))
+
+        XCTAssertThrowsError(try BackupBundle.decode(writer.serialized())) { error in
+            XCTAssertEqual(
+                error as? BackupBundle.BackupError,
+                .undecodable("invalid certificate metadata"))
+        }
+    }
+
     func testUnsupportedBackupFormatIsRejectedBeforeRestoreDataIsRead() throws {
         var writer = ZipArchiveWriter()
         try writer.addFile(
