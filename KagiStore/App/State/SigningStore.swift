@@ -743,7 +743,8 @@ final class SigningStore: ObservableObject {
                 issuedCertificate: issuedCertificate)
             if let profileData {
                 let profile = try ProvisioningProfile.parse(profileData)
-                guard profile.signatureVerified,
+                guard profile.isValid(),
+                    profile.signatureVerified,
                     try DeveloperCertificateAuthorizer.authorizes(
                         certificateDER: identity.certificateDER,
                         in: profileData),
