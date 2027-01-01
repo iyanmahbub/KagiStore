@@ -28,9 +28,9 @@ class IncomingCertificateHandoffLifecycleTests(unittest.TestCase):
             "/// Saves a provisioning profile", 1
         )[0]
         self.assertIn("incomingCredentialsDirectory", helper)
-        self.assertIn('appendingPathComponent("Imports"', helper)
-        self.assertIn("candidate.deletingLastPathComponent() == $0", helper)
-        self.assertIn("FileManager.default.removeItem(at: candidate)", helper)
+        self.assertIn("candidate.deletingLastPathComponent() == root", helper)
+        self.assertIn("removeManagedIncomingCredential", helper)
+        self.assertIn("pendingHandoffManifestURL", helper)
 
     def test_successful_password_import_removes_staged_p12(self) -> None:
         method = INCOMING.split("func saveIncomingCertificate(", 1)[1]
