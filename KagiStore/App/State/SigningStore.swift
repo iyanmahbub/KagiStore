@@ -445,11 +445,33 @@ final class SigningStore: ObservableObject {
                     }
                     let destination = profilesDirectory
                         .appendingPathComponent("\(profile.uuid).mobileprovision")
-                    guard !FileManager.default.fileExists(atPath: destination.path) else {
-                        warnings.append("A saved profile backup was not restored because a file already occupies its UUID.")
-                        continue
+                    if FileManager.default.fileExists(atPath: destination.path) {
+                        let values = try? destination.resourceValues(
+                            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                        guard values?.isRegularFile == true,
+                            values?.isSymbolicLink != true,
+                            let size = values?.fileSize,
+                            size <= ProvisioningProfile.maximumImportSize
+                        else {
+                            warnings.append("A saved profile backup was not restored because an unsafe or oversized file occupies its UUID.")
+                            continue
+                        }
+                        let existingData = try? Data(contentsOf: destination)
+                        if existingData == encoded { continue }
+                        if let existingData,
+                            let existingProfile = try? ProvisioningProfile.parse(existingData),
+                            existingProfile.isValid(),
+                            existingProfile.signatureVerified
+                        {
+                            warnings.append("A saved profile backup conflicted with a different valid profile using the same UUID.")
+                            continue
+                        }
+                        // Replace only a bounded regular file that failed profile
+                        // validation; preserve every valid but different profile.
+                        try encoded.write(to: destination, options: .atomic)
+                    } else {
+                        try encoded.write(to: destination, options: .atomic)
                     }
-                    try encoded.write(to: destination, options: .atomic)
                     restoredProfiles.append(profile)
                 } catch {
                     warnings.append("A saved certificate profile backup could not be parsed or recovered.")
