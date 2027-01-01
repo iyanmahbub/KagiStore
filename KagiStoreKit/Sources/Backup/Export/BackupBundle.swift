@@ -115,7 +115,7 @@ public enum BackupBundle {
             created: ISO8601DateFormatter().string(from: Date()),
             format: currentFormat)
         let manifestData = try JSONEncoder().encode(manifest)
-        guard manifestData.count <= maximumManifestBytes else {
+        guard Int64(manifestData.count) <= maximumManifestBytes else {
             throw BackupError.archiveLimitExceeded
         }
 
@@ -158,7 +158,7 @@ public enum BackupBundle {
 
         let indexData = index.isEmpty
             ? nil : try JSONEncoder().encode(CertificateIndex(items: index))
-        if let indexData, indexData.count > maximumIndexBytes {
+        if let indexData, Int64(indexData.count) > maximumIndexBytes {
             throw BackupError.archiveLimitExceeded
         }
 
