@@ -262,6 +262,52 @@ final class PairingStore: ObservableObject {
         }
     }
 
+    /// Restores a vault batch as one Keychain transaction. Every payload is parsed
+    /// before the published records are changed; conflicting replacements are
+    /// rejected rather than silently overwriting a locally stored credential.
+    @discardableResult
+    func restoreVaultRecords(_ entries: [(label: String, data: Data)]) throws -> Int {
+        guard !entries.isEmpty else { return 0 }
+        var incoming: [String: PairingRecord] = [:]
+        for entry in entries {
+            guard (1...PairingRecord.maximumImportSize).contains(entry.data.count) else {
+                throw StoreError.preconditionFailed("A vault pairing record is empty or too large.")
+            }
+            let record = try PairingRecord.importPlist(entry.data, origin: entry.label)
+            if let previous = incoming[record.id], previous.payload != record.payload {
+                throw StoreError.preconditionFailed("The vault contains conflicting pairing records for the same device identity.")
+            }
+            incoming[record.id] = record
+        }
+
+        var merged = records
+        var added = 0
+        for record in incoming.values.sorted(by: { $0.id < $1.id }) {
+            if let existing = merged.first(where: { $0.id == record.id }) {
+                guard existing.payload == record.payload else {
+                    throw StoreError.preconditionFailed("A vault pairing record conflicts with a credential already stored. Resolve that replacement explicitly in Devices before restoring.")
+                }
+                continue
+            }
+            merged.append(record)
+            added += 1
+        }
+        guard added > 0 else { return 0 }
+        let previous = records
+        records = merged
+        guard persist() else {
+            records = previous
+            throw StoreError.preconditionFailed("Pairing records could not be saved to the device Keychain.")
+        }
+        for record in incoming.values {
+            if let report = try? PairingKeySetAudit.audit(record.payload) {
+                recordAudits[record.id] = report
+            }
+        }
+        reconcileDevices()
+        return added
+    }
+
     /// Confirms replacement of the matching local credential after an explicit
     /// user decision. Failure restores the existing record unchanged.
     func confirmReplacement() {
