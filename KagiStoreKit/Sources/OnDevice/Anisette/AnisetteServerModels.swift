@@ -216,7 +216,11 @@ public actor AnisetteServerCircuitBreaker {
 
     public static func isCircuitBreakingFailure(_ error: any Error) -> Bool {
         if let authenticationError = error as? AppleIDAuthenticationError {
-            guard authenticationError.origin == .anisetteServer else { return false }
+            if authenticationError.origin == .appleService {
+                // Apple explicitly rejected the generated machine identity;
+                // cool down this endpoint before Auto tries it again.
+                return authenticationError.kind == .anisetteRejected
+            }
             return authenticationError.httpStatusCode == 401
                 || authenticationError.httpStatusCode == 503
                 || authenticationError.grandSlamCode == "-80045"
