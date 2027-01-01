@@ -37,7 +37,6 @@ struct AppleIDSignInSheet: View {
     @State private var signInTask: Task<Void, Never>?
     @State private var errorMessage: String?
     @State private var showingAnisetteSheet = false
-    @State private var selectedTeamIdentifier: String?
     /// The UDID a paired device reported, filled in on step 3 rather than typed.
     @State private var detectedUDID: String?
 
@@ -103,10 +102,6 @@ struct AppleIDSignInSheet: View {
                     currentStep = 1
                 } else if signingStore.nativeAppleSession != nil {
                     currentStep = 3
-                    selectedTeamIdentifier = nil
-                } else if let account = signingStore.account {
-                    currentStep = 3
-                    selectedTeamIdentifier = account.preferredTeamIdentifier
                 }
             }
         }
@@ -263,51 +258,19 @@ struct AppleIDSignInSheet: View {
                 }
                 .padding(14)
                 .cardStyle()
-            } else if let account = signingStore.account {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(account.displayEmail, systemImage: "person.crop.circle.badge.checkmark")
-                        .font(.subheadline.weight(.medium))
-                    if account.teams.isEmpty {
-                        Text("This account lists no development teams.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Picker("Team", selection: teamBinding) {
-                            ForEach(account.teams, id: \.identifier) { team in
-                                Text(team.name).tag(team.identifier)
-                            }
-                        }
-                        if let team = account.preferredTeam {
-                            Text("Signing and issuance use \(team.name).")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .padding(14)
-                .cardStyle()
             }
 
             deviceStep
 
             PrimaryButton(
                 title: "Done", systemImage: "checkmark",
-                isEnabled: signingStore.account != nil
-                    || signingStore.nativeAppleSession != nil
+                isEnabled: signingStore.nativeAppleSession != nil
             ) {
                 dismiss()
             }
 
-            Button(
-                signingStore.nativeAppleSession == nil
-                    ? "Sign out"
-                    : "Remove native session from this device"
-            ) {
-                if signingStore.nativeAppleSession != nil {
-                    Task { await signingStore.removeNativeAppleSessionLocally() }
-                } else {
-                    signingStore.signOut()
-                }
+            Button("Remove native session from this device") {
+                Task { await signingStore.removeNativeAppleSessionLocally() }
                 currentStep = 1
                 password = ""
                 code = ""
@@ -371,20 +334,6 @@ struct AppleIDSignInSheet: View {
             .first(where: { $0.deviceUDID.isEmpty == false })?.deviceUDID
     }
 
-    private var teamBinding: Binding<String> {
-        Binding(
-            get: {
-                signingStore.account?.preferredTeamIdentifier
-                    ?? selectedTeamIdentifier
-                    ?? signingStore.account?.teams.first?.identifier
-                    ?? ""
-            },
-            set: { value in
-                selectedTeamIdentifier = value
-                signingStore.setPreferredTeam(value)
-            })
-    }
-
     // MARK: - Actions
 
     private func startSignIn() {
@@ -415,14 +364,18 @@ struct AppleIDSignInSheet: View {
             email: email,
             password: password,
             code: code.isEmpty ? nil : code)
-        if signingStore.nativeAppleSession != nil || signingStore.account != nil {
+        if NativeAppleSignInSuccessGate.didAuthenticate(
+            requestedEmail: enteredEmail,
+            authenticatedEmail: signingStore.nativeAppleSession?.email,
+            lastError: signingStore.lastError,
+            verificationCodeRequired: signingStore.verificationCodeRequired)
+        {
             if rememberEmail {
                 rememberedEmail = enteredEmail
             } else {
                 rememberedEmail = ""
             }
             currentStep = 3
-            selectedTeamIdentifier = signingStore.account?.preferredTeamIdentifier
             password = ""
             code = ""
             return
@@ -433,6 +386,24 @@ struct AppleIDSignInSheet: View {
             errorMessage = signingStore.lastError
             return
         }
-        errorMessage = signingStore.lastError
+        errorMessage = signingStore.lastError ?? "Apple Account sign-in did not complete."
+    }
+}
+
+/// Rejects stale sessions and pending 2FA as evidence of a successful new sign-in.
+enum NativeAppleSignInSuccessGate {
+    static func didAuthenticate(
+        requestedEmail: String,
+        authenticatedEmail: String?,
+        lastError: String?,
+        verificationCodeRequired: Bool
+    ) -> Bool {
+        guard !verificationCodeRequired, lastError == nil,
+            let authenticatedEmail
+        else { return false }
+        let requested = requestedEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let authenticated = authenticatedEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !requested.isEmpty
+            && authenticated.caseInsensitiveCompare(requested) == .orderedSame
     }
 }
