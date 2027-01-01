@@ -87,10 +87,22 @@ struct ImportCertificateSheet: View {
             .onAppear {
                 Task { await validateImportFiles() }
             }
-            .onChange(of: p12URL) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: provisionURL) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: password) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: deviceUDID) { _, _ in Task { await validateImportFiles() } }
+            .onChange(of: p12URL) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: provisionURL) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: password) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: deviceUDID) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
             .onDisappear { cleanupTemporaryFiles() }
             .fileImporter(
                 isPresented: pickerBinding,
@@ -300,6 +312,17 @@ struct ImportCertificateSheet: View {
             Text(state == nil ? "Waiting for files" : state == true ? "Verified" : "Review")
                 .font(.caption2).foregroundStyle(.secondary)
         }
+    }
+
+    /// Immediately invalidates in-flight checks and clears their verdicts.
+    /// This runs synchronously with each selection/password change, before a
+    /// replacement validation task can be scheduled.
+    @MainActor
+    func invalidateCertificateValidation() {
+        _ = validationGeneration.begin()
+        passwordValid = nil
+        profileMatched = nil
+        deviceIncluded = nil
     }
 
     @MainActor
