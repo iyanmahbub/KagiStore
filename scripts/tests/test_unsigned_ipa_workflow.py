@@ -17,6 +17,10 @@ class UnsignedIPAWorkflowTests(unittest.TestCase):
         self.assertNotIn("gh workflow run unsigned-ipa.yml", WORKFLOW)
         self.assertNotIn("needs.preflight.outputs.refreshed", WORKFLOW)
 
+    def test_latest_revision_gate_receives_and_uses_the_event_build_sha(self) -> None:
+        self.assertIn('BUILD_SHA: ${{ github.sha }}', WORKFLOW)
+        self.assertIn('--base "$BUILD_SHA" --latest "$LATEST_SHA"', WORKFLOW)
+
     def test_unsigned_workflow_does_not_regenerate_website_outputs(self) -> None:
         self.assertNotIn("docs/website/build.py", WORKFLOW)
         self.assertNotIn("scripts/audit_pages.py", WORKFLOW)

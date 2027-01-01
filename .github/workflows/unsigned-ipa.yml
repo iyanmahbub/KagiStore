@@ -64,6 +64,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           SOURCE_BRANCH: ${{ github.ref_name }}
+          BUILD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           echo "stale=false" >> "$GITHUB_OUTPUT"
@@ -167,7 +168,7 @@ jobs:
             git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
             LATEST_SHA=$(git rev-parse FETCH_HEAD)
             set +e
-            python3 scripts/check_latest_build_revision.py --base "$GITHUB_SHA" --latest "$LATEST_SHA"
+            python3 scripts/check_latest_build_revision.py --base "$BUILD_SHA" --latest "$LATEST_SHA"
             CHECK_STATUS=$?
             set -e
             if [ "$CHECK_STATUS" -eq 10 ]; then
