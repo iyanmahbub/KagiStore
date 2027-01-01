@@ -22,6 +22,8 @@ extension AppEnvironment {
         } catch is CancellationError {
             return
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.staging", context: "Stage selected file for import")
             importStatus =
                 "Could not import this file. Download it in Files and retry. "
                 + error.localizedDescription
@@ -80,6 +82,8 @@ extension AppEnvironment {
             importStatus = "Library import was cancelled. The source package was not changed."
             return false
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.inspector", context: "Import inspected IPA or TIPA")
             importStatus = "Could not add the inspected package to the Library: "
                 + error.localizedDescription
             return false
@@ -237,6 +241,8 @@ extension AppEnvironment {
                 let destination = try moveStagedFileToInbox(staged)
                 importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "imports.inbox", context: "Move staged file into Library inbox")
                 try? FileManager.default.removeItem(at: staged)
                 importStatus =
                     "Could not move the imported file into the Library inbox: "
@@ -270,6 +276,8 @@ extension AppEnvironment {
                 discardDurableArchiveExtraction(extraction.session.id)
             }
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.archive", context: "Classify imported ZIP archive")
             refreshDurableExtractionSessions()
             importStatus = "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
         }
@@ -292,6 +300,8 @@ extension AppEnvironment {
                 discardDurableArchiveExtraction(id)
             }
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.archive", context: "Resume recovered ZIP import")
             importStatus = "The recovered ZIP could not be added to the Library: \(error.localizedDescription)"
         }
     }
@@ -336,6 +346,8 @@ extension AppEnvironment {
             do {
                 renamed = try StagedIPARenamer.rename(staged, toExtension: fileExtension)
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "imports.archive", context: "Prepare ZIP-contained app package")
                 importStatus = "Could not prepare the ZIP-contained app for import: "
                     + error.localizedDescription
                 return false
@@ -381,6 +393,8 @@ extension AppEnvironment {
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.certificate", context: "Validate ZIP certificate bundle")
             pendingProvisionData = nil
             pendingP12Password = nil
             importStatus = "The certificate bundle could not be validated: " + error.localizedDescription
