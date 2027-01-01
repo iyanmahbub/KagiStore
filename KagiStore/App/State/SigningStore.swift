@@ -1244,7 +1244,9 @@ final class SigningStore: ObservableObject {
                 staged.append((temporary, destination))
             }
 
-            try vault.store(string: nextString, forKey: identityIndexKey)
+            // Install profile files first. Until the identity index commits, a
+            // crash can leave only harmless orphan profiles; it cannot expose
+            // an identity whose referenced profile has not been installed.
             var installed: [URL] = []
             do {
                 for file in staged {
@@ -1253,24 +1255,27 @@ final class SigningStore: ObservableObject {
                         to: file.destination)
                     installed.append(file.destination)
                 }
+                try vault.store(string: nextString, forKey: identityIndexKey)
             } catch {
                 let commitError = error.localizedDescription
                 var rollbackErrors: [String] = []
                 for url in installed {
-                    do { try FileManager.default.removeItem(at: url) } catch { rollbackErrors.append("profile cleanup failed") }
-                }
-                do {
-                    if let oldString {
-                        try vault.store(string: oldString, forKey: identityIndexKey)
-                    } else {
-                        try vault.delete(forKey: identityIndexKey)
+                    do {
+                        try FileManager.default.removeItem(at: url)
+                    } catch {
+                        rollbackErrors.append("new profile cleanup failed")
                     }
-                } catch {
-                    rollbackErrors.append("credential index rollback failed")
+                }
+                for file in staged where FileManager.default.fileExists(atPath: file.temporary.path) {
+                    do {
+                        try FileManager.default.removeItem(at: file.temporary)
+                    } catch {
+                        rollbackErrors.append("staged profile cleanup failed")
+                    }
                 }
                 if rollbackErrors.isEmpty { throw error }
                 throw StoreError.preconditionFailed(
-                    "Profile restore failed (\(commitError)); \(rollbackErrors.joined(separator: ", ")). Check restored identities and profiles before retrying."
+                    "Profile restore failed (\(commitError)); \(rollbackErrors.joined(separator: ", ")). The existing identity index was not intentionally replaced; review the profile directory before retrying."
                 )
             }
         } catch {
