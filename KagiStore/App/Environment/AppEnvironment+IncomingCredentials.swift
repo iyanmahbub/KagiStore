@@ -29,18 +29,19 @@ extension AppEnvironment {
 
     /// Replaces the transient certificate handoff as one state transition.
     /// Only files directly inside KagiStore-managed directories may be removed.
+    @discardableResult
     func replacePendingCertificateHandoff(
         with p12URL: URL,
         profileData: Data?,
         password: String?
-    ) {
+    ) -> Bool {
         let root = incomingCredentialsDirectory.standardizedFileURL.resolvingSymlinksInPath()
         let identity = p12URL.standardizedFileURL.resolvingSymlinksInPath()
         guard identity.deletingLastPathComponent() == root,
             identity.pathExtension.lowercased() == "p12"
         else {
             log.error("credentials", "A certificate handoff outside the managed incoming directory was rejected.")
-            return
+            return false
         }
 
         let oldManifest = (try? Data(contentsOf: pendingHandoffManifestURL))
@@ -61,7 +62,7 @@ extension AppEnvironment {
                 options: [.atomic, .completeFileProtection])
         } catch {
             log.error("credentials", "Pending certificate recovery metadata could not be saved.")
-            return
+            return false
         }
 
         if let previous = pendingP12URL, previous.standardizedFileURL != p12URL.standardizedFileURL {
@@ -78,6 +79,7 @@ extension AppEnvironment {
         pendingProvisionData = profileData
         pendingP12Password = password
         pendingRoute = .certificates
+        return true
     }
 
     /// Restores only a manifest pointing to regular, bounded files inside the
