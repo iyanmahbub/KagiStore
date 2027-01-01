@@ -23,10 +23,14 @@ class VaultRestoreTransactionSafetyTests(unittest.TestCase):
         self.assertLess(method.index("applyVaultConfiguration"), method.index("restoreVaultRecords"))
         self.assertLess(method.index("restoreVaultRecords"), method.index("applyVaultAppearance"))
     def test_failed_backup_restore_keeps_payload_for_retry(self):
-        method = BACKUP.split("private func restorePendingContents()", 1)[1].split("struct KagiVaultDocument", 1)[0]
+        method = BACKUP.split("private func restorePendingContents(allowExistingWork: Bool = false)", 1)[1].split("struct KagiVaultDocument", 1)[0]
         self.assertNotIn("pendingContents = nil", method.split("do {", 1)[0])
         self.assertIn("pendingContents = nil", method.split("return true", 1)[0])
         self.assertIn('Button("Retry Restore")', BACKUP)
+
+    def test_vault_can_run_nested_restore_while_owning_work_state(self):
+        self.assertIn("restorePendingContents(allowExistingWork: true)", BACKUP)
+        self.assertIn("let ownsWorkState = !isWorking", BACKUP)
 
     def test_failed_vault_restore_keeps_payload_for_retry(self):
         method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
@@ -41,8 +45,8 @@ class VaultRestoreTransactionSafetyTests(unittest.TestCase):
         method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertIn("pairing records and appearance were not applied", method)
     def test_restore_pending_contents_returns_success(self):
-        self.assertIn("private func restorePendingContents() -> Bool", BACKUP)
-        method = BACKUP.split("private func restorePendingContents()", 1)[1].split("/// The exported", 1)[0]
+        self.assertIn("private func restorePendingContents(allowExistingWork: Bool = false) -> Bool", BACKUP)
+        method = BACKUP.split("private func restorePendingContents(allowExistingWork: Bool = false)", 1)[1].split("/// The exported", 1)[0]
         self.assertIn("return true", method)
         self.assertIn("return false", method)
 if __name__ == "__main__": unittest.main()
