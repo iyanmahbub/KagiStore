@@ -6,7 +6,7 @@ KagiStore's diagnostic log is a bounded, redacted record of operational events. 
 
 - Runtime and subsystem events from imports, downloads, network operations, Apple ID and Developer Portal requests, signing, certificates and provisioning.
 - A bounded ring of recent entries, persisted atomically so a relaunch can restore the retained window.
-- Subsystem classification for the filters **all**, **errors**, **signing**, **Apple ID & Portal**, **imports**, and **network**.
+- Subsystem classification for the filters **all**, **errors**, **signing**, **Apple ID & Portal**, **imports**, **network**, and **installation**. Installation events (device discovery, pairing and install transports) have their own filter instead of being mixed into general network activity.
 
 ## Redaction and export
 

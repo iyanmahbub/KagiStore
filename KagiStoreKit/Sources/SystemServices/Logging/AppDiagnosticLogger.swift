@@ -18,6 +18,7 @@ public enum DiagnosticCategory: String, CaseIterable, Codable, Sendable, Identif
     case appleIDPortal
     case imports
     case network
+    case installation
     case all
 
     public var id: String { rawValue }
@@ -30,6 +31,7 @@ public enum DiagnosticCategory: String, CaseIterable, Codable, Sendable, Identif
         case .appleIDPortal: "Apple ID & Portal"
         case .imports: "Imports"
         case .network: "Network"
+        case .installation: "Installation"
         }
     }
 
@@ -41,6 +43,7 @@ public enum DiagnosticCategory: String, CaseIterable, Codable, Sendable, Identif
         case .appleIDPortal: "person.badge.key"
         case .imports: "square.and.arrow.down"
         case .network: "network"
+        case .installation: "arrow.down.to.line"
         }
     }
 
@@ -71,9 +74,14 @@ public enum DiagnosticCategory: String, CaseIterable, Codable, Sendable, Identif
             buckets.insert(.imports)
         }
         if lowered.contains("network") || lowered.contains("http") || lowered.contains("download")
-            || lowered.contains("source") || lowered.contains("install")
+            || lowered.contains("source")
         {
             buckets.insert(.network)
+        }
+        if lowered.contains("install") || lowered.contains("device")
+            || lowered.contains("pairing") || lowered.contains("transport")
+        {
+            buckets.insert(.installation)
         }
         return buckets
     }

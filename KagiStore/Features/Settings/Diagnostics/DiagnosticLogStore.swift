@@ -30,7 +30,7 @@ final class DiagnosticLogStore: ObservableObject {
     /// The filters in the order the screen shows them: everything first, then
     /// the two that explain a failed action, then the pipelines, then transport.
     static let displayOrder: [DiagnosticCategory] = [
-        .all, .errors, .signing, .appleIDPortal, .imports, .network,
+        .all, .errors, .signing, .appleIDPortal, .imports, .network, .installation,
     ]
 
     var visibleRecords: [DiagnosticRecord] {

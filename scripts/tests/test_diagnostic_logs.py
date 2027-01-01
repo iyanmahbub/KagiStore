@@ -25,12 +25,13 @@ CERTIFICATES = REPO_ROOT / "KagiStore/Features/Certificates/CertificatesView.swi
 ENVIRONMENT = REPO_ROOT / "KagiStore/App/Environment/AppEnvironment.swift"
 SWIFT_TEST = REPO_ROOT / "KagiStoreKit/Tests/SystemServices/AppDiagnosticLoggerTests.swift"
 
-FILTERS = ("all", "errors", "signing", "appleIDPortal", "imports", "network")
+FILTERS = ("all", "errors", "signing", "appleIDPortal", "imports", "network", "installation")
 
 PORTAL_TOKENS = ("portal", "apple", "anisette", "grandslam", "account")
 SIGNING_TOKENS = ("sign", "certificate", "identity", "provision", "ocsp")
 IMPORT_TOKENS = ("import", "library", "ipa", "archive", "package")
-NETWORK_TOKENS = ("network", "http", "download", "source", "install")
+NETWORK_TOKENS = ("network", "http", "download", "source")
+INSTALLATION_TOKENS = ("install", "device", "pairing", "transport")
 
 
 def buckets(category: str, level: str) -> set[str]:
@@ -47,6 +48,8 @@ def buckets(category: str, level: str) -> set[str]:
         found.add("imports")
     if any(token in lowered for token in NETWORK_TOKENS):
         found.add("network")
+    if any(token in lowered for token in INSTALLATION_TOKENS):
+        found.add("installation")
     return found
 
 
@@ -77,12 +80,16 @@ class ClassificationTests(unittest.TestCase):
             ("library", "imports"),
             ("network", "network"),
             ("download", "network"),
+            ("install", "installation"),
+            ("device", "installation"),
+            ("pairing", "installation"),
         ):
             with self.subTest(category=category):
                 self.assertIn(expected, buckets(category, "info"))
 
     def test_unknown_categories_are_still_visible_under_all(self):
         self.assertEqual(buckets("misc", "info"), set())
+        self.assertIn("installation", buckets("device", "info"))
         self.assertTrue(matches(set(), "all"))
         self.assertFalse(matches(set(), "signing"))
 

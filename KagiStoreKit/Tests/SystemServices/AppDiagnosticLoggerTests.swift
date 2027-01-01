@@ -30,6 +30,9 @@ final class AppDiagnosticLoggerTests: XCTestCase {
             ("library", .imports),
             ("network", .network),
             ("download", .network),
+            ("install", .installation),
+            ("device", .installation),
+            ("pairing", .installation),
         ]
         for (category, expected) in cases {
             let record = DiagnosticRecord(
@@ -96,6 +99,7 @@ final class AppDiagnosticLoggerTests: XCTestCase {
         XCTAssertEqual(counts[.appleIDPortal], 1)
         XCTAssertEqual(counts[.imports], 0)
         XCTAssertNotNil(counts[.network])
+        XCTAssertEqual(counts[.installation], 0)
     }
 
     func testSecretsAreRedactedBeforeStorage() async {
