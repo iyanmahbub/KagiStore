@@ -27,7 +27,7 @@ class CertificateBackupArchiveIntegrityTests(unittest.TestCase):
 
     def test_only_manifest_referenced_files_are_accepted(self):
         self.assertIn("unexpectedArchiveEntry(entry.name)", self.source)
-        self.assertIn("expectedNames: Set<String>", self.source)
+        self.assertIn("var expectedNames: Set<String>", self.source)
         self.assertIn("for entry in reader.allEntries where !expectedNames.contains(entry.name)", self.source)
 
     def test_manifest_and_certificate_index_have_small_limits(self):
