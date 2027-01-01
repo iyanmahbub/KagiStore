@@ -1450,7 +1450,8 @@ struct CertificatesView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(unresolved, id: \.key) { bundleIdentifier, oldReference in
+                ForEach(unresolved.keys.sorted(), id: \.self) { bundleIdentifier in
+                    let oldReference = unresolved[bundleIdentifier] ?? ""
                     VStack(alignment: .leading, spacing: 6) {
                         Text(bundleIdentifier)
                             .font(.subheadline.weight(.medium))
@@ -1479,7 +1480,6 @@ struct CertificatesView: View {
                             Text("Clear saved preference").tag("clear")
                         }
                         .pickerStyle(.menu)
-                        .onChange(of: settingsStore.configuration.signingIdentityReferencesByBundleIdentifier[bundleIdentifier]) { _, _ in }
                     }
                     .padding(.vertical, 4)
                 }
