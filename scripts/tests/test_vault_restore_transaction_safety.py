@@ -27,7 +27,7 @@ class VaultRestoreTransactionSafetyTests(unittest.TestCase):
         self.assertIn("guard restorePendingContents() else { return }", method)
     def test_partial_cross_store_failure_is_reported(self):
         method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
-        self.assertIn("backup bundle was restored, but pairing records were not changed", method)
+        self.assertIn("pairing records and appearance were not applied", method)
     def test_restore_pending_contents_returns_success(self):
         self.assertIn("private func restorePendingContents() -> Bool", BACKUP)
         method = BACKUP.split("private func restorePendingContents()", 1)[1].split("/// The exported", 1)[0]
