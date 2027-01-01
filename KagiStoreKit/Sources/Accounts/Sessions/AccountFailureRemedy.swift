@@ -21,6 +21,26 @@ import Foundation
 public enum AccountFailureRemedy {
     private static let table: [(keywords: [String], remedy: String)] = [
         (
+            ["-80045", "-80046", "-45061", "-27952"],
+            "Apple rejected the Anisette machine identity, not necessarily your password. KagiStore will try the other saved healthy endpoints once each. If they all fail, add a trusted endpoint or wait for its cooldown; each endpoint keeps its own device identity."
+        ),
+        (
+            ["-22410", "-22411", "-21668", "-20102"],
+            "Apple is limiting authentication attempts. Stop retrying, wait for the stated cooldown, then try once. Switching endpoints does not bypass an account-level rate limit."
+        ),
+        (
+            ["-20209", "-20751"],
+            "Apple reports that this account is locked. Unlock it through Apple's account recovery before trying again; KagiStore will not keep retrying a locked account."
+        ),
+        (
+            ["-22406"],
+            "Apple rejected the account credentials. Check the Apple ID and password, then start a fresh sign-in. KagiStore will not try other Anisette endpoints for a credential error."
+        ),
+        (
+            ["-21669", "-22421"],
+            "Apple rejected the verification code. Request a fresh code and enter it before the challenge expires. If the challenge has expired, return to Account and sign in again."
+        ),
+        (
             ["app-specific password"],
             "An Apple Account with two-factor authentication needs the six-digit code, not an app-specific password."
         ),
