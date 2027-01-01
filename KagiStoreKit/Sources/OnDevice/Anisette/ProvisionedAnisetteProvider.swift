@@ -26,7 +26,10 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
         self.deviceName = deviceName
     }
 
-    public func headers() async throws -> [String: String] {
+    /// Returns the complete generated identity, including the exact endpoint
+    /// that produced it. Callers persisting Apple sessions must retain this URL:
+    /// ADI state is endpoint-specific unless a signed compatibility contract says otherwise.
+    public func bundle() async throws -> AnisetteHeaderBundle {
         let selection = serverURL?.absoluteString
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "auto"
         let isAutomatic = ["", "auto", "default"].contains(selection.lowercased())
@@ -58,14 +61,23 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
                 serverURL: endpoint!,
                 existingRecord: existing,
                 deviceName: deviceName))
-        guard let resultURL = result.serverURL ?? endpoint else {
+        guard let resultURL = result.serverURL ?? endpoint,
+            AnisetteServerURL.validatedServerURL(resultURL.absoluteString) != nil
+        else {
             throw AnisetteGenerator.GenerationError.invalidServerURL
         }
         try AnisetteRecordVault.save(result.record, serverURL: resultURL, vault: vault)
+        var bundle = result.bundle
+        bundle.serverURL = resultURL
+        return bundle
+    }
 
-        var output = result.bundle.headers
-        output["User-Agent"] = result.bundle.userAgent
-        output["X-MMe-Client-Info"] = result.bundle.clientInfo
+    /// Compatibility API for callers that only need request headers.
+    public func headers() async throws -> [String: String] {
+        let generated = try await bundle()
+        var output = generated.headers
+        output["User-Agent"] = generated.userAgent
+        output["X-MMe-Client-Info"] = generated.clientInfo
         return output
     }
 }
