@@ -243,6 +243,7 @@ struct CertificatesView: View {
                 PasswordPromptSheet(initialPassword: pendingP12Password) { password in
                     guard let url = pendingP12 else { return }
                     isSubmittingPendingP12 = true
+                    var shouldRetainForRetry = false
                     do {
                         let p12Data = try readCredentialFile(
                             from: url,
@@ -257,17 +258,19 @@ struct CertificatesView: View {
                             if signingStore.lastError == nil {
                                 signingStore.lastError = "The certificate could not be imported into the signing vault."
                             }
-                            // Keep the staged identity and matching profile for an explicit retry.
-                            environment.pendingP12URL = url
-                            environment.pendingP12Password = nil
+                            shouldRetainForRetry = true
                         }
                     } catch {
                         signingStore.lastError = "Could not read the staged certificate: " + error.localizedDescription
-                        environment.pendingP12URL = url
-                        environment.pendingP12Password = nil
+                        shouldRetainForRetry = true
                     }
                     pendingP12Password = ""
                     pendingP12 = nil
+                    if shouldRetainForRetry {
+                        // Re-publish after clearing the local presentation state so retry is presented.
+                        environment.pendingP12URL = url
+                        environment.pendingP12Password = nil
+                    }
                 }
             }
     }
