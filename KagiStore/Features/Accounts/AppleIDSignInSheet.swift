@@ -45,6 +45,19 @@ struct AppleIDSignInSheet: View {
         signingStore.nativeAppleReadiness
     }
 
+    private var anisetteSelectionTitle: String {
+        let selection = settingsStore.anisetteServerURL?.absoluteString.lowercased()
+        if selection == "auto" || selection == "default" {
+            return "Saved endpoint pool (Auto)"
+        }
+        if let host = settingsStore.anisetteServerURL?.host {
+            return host
+        }
+        return AnisetteServerCatalog.savedUserEndpoints().isEmpty
+            ? "Not configured"
+            : "Saved endpoint pool (Auto)"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -162,7 +175,7 @@ struct AppleIDSignInSheet: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Anisette server")
                     .font(.subheadline.weight(.medium))
-                Text(settingsStore.anisetteServerURL?.host ?? "Not configured")
+                Text(anisetteSelectionTitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
