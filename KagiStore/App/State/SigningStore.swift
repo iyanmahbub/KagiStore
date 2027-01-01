@@ -570,9 +570,25 @@ final class SigningStore: ObservableObject {
             }
             let identity = try PKCS12Identity.importFrom(data, password: password)
             if let profileData {
-                // Validate the structure before persisting it alongside the
-                // credential. Plain plist payloads remain diagnostic-only.
-                _ = try ProvisioningProfile.parse(profileData)
+                let profile = try ProvisioningProfile.parse(profileData)
+                guard profile.isValid() else {
+                    throw StoreError.profileUnavailable(
+                        "The provisioning profile is expired, not yet valid, or has an unverified Apple signature.")
+                }
+                guard try DeveloperCertificateAuthorizer.authorizes(
+                    certificateDER: identity.certificateDER,
+                    in: profileData)
+                else {
+                    throw StoreError.profileUnavailable(
+                        "The .p12 certificate is not authorized by the selected provisioning profile.")
+                }
+                if let team = identity.teamIdentifier,
+                    !profile.teamIdentifiers.isEmpty,
+                    !profile.matches(teamIdentifier: team)
+                {
+                    throw StoreError.profileUnavailable(
+                        "The certificate Team ID does not match the provisioning profile Team ID.")
+                }
             }
             var stored: [StoredSigningIdentity]
             do {
