@@ -43,9 +43,8 @@ extension AppEnvironment {
             return
         }
 
-        let oldProfile = (try? Data(contentsOf: pendingHandoffManifestURL))
+        let oldManifest = (try? Data(contentsOf: pendingHandoffManifestURL))
             .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
-            .flatMap { $0.profileFilename }
         let profileFilename = profileData == nil ? nil : "Profile-\(UUID().uuidString).mobileprovision"
         do {
             try FileManager.default.createDirectory(at: incomingCredentialsDirectory,
@@ -68,7 +67,11 @@ extension AppEnvironment {
         if let previous = pendingP12URL, previous.standardizedFileURL != p12URL.standardizedFileURL {
             removeManagedIncomingCredential(previous)
         }
-        if let oldProfile, oldProfile != profileFilename {
+        if let oldIdentity = oldManifest?.identityFilename,
+            oldIdentity != identity.lastPathComponent {
+            removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(oldIdentity))
+        }
+        if let oldProfile = oldManifest?.profileFilename, oldProfile != profileFilename {
             removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(oldProfile))
         }
         pendingP12URL = p12URL
