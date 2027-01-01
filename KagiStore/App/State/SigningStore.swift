@@ -1416,10 +1416,16 @@ final class SigningStore: ObservableObject {
             lastError = nil
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
+            log.capture(
+                failure, category: "apple-account.teams",
+                context: "Refresh Apple Developer teams")
             nativeAppleTeamErrors[accountID] = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
             return false
         } catch {
+            log.capture(
+                error, category: "apple-account.teams",
+                context: "Refresh Apple Developer teams")
             nativeAppleTeamErrors[accountID] = error.localizedDescription
             lastError = error.localizedDescription
             return false
