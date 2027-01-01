@@ -228,11 +228,12 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         importFixture(into: store)
         let identity = try XCTUnwrap(store.identities.first)
         XCTAssertNotNil(store.exportableCertificate(for: identity.stableReference))
+        XCTAssertEqual(try store.exportableCertificates().count, 1)
 
         try store.removeIdentity(stableReference: identity.stableReference)
 
         XCTAssertTrue(store.identities.isEmpty)
-        XCTAssertTrue(store.exportableCertificates().isEmpty)
+        XCTAssertTrue(try store.exportableCertificates().isEmpty)
         XCTAssertFalse(store.isRevoked(identity))
     }
 
