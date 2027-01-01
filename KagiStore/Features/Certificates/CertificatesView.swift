@@ -267,7 +267,7 @@ struct CertificatesView: View {
                 DiagnosticLogsView()
                     .kagiEnvironment()
             }
-            .onChange(of: environment.pendingP12URL) { _, staged in
+            .onChange(of: environment.pendingP12URL, initial: true) { _, staged in
                 guard let staged else { return }
                 pendingP12 = staged
                 environment.pendingP12URL = nil
