@@ -109,10 +109,23 @@ extension ImportCertificateSheet {
                 to: try SecurityScopedFileCopier.applicationSupportDirectory(),
                 maximumSize: AppEnvironment.maximumIncomingCredentialFileSize
             )
+            supersedePendingZIPImport()
             pendingTempCopyURL = staged
             importZIPBundle(.success([staged]))
         } catch {
             errorMessage = fileCopyErrorMessage(for: error)
+        }
+    }
+
+    /// Cancels the logical ownership of an older ZIP extraction and
+    /// removes its staged source. The extraction task checks its generation
+    /// before it can publish credentials.
+    @MainActor
+    func supersedePendingZIPImport() {
+        zipImportGeneration &+= 1
+        if let pendingTempCopyURL {
+            try? FileManager.default.removeItem(at: pendingTempCopyURL)
+            self.pendingTempCopyURL = nil
         }
     }
 
@@ -148,6 +161,7 @@ extension ImportCertificateSheet {
             // Keep the old pair intact on every staging failure.
             let previousIdentity = p12URL
             let previousProfile = provisionURL
+            supersedePendingZIPImport()
             invalidateCertificateValidation()
             p12URL = newIdentity
             provisionURL = newProfile
@@ -183,6 +197,7 @@ extension ImportCertificateSheet {
                 maximumSize: AppEnvironment.maximumIncomingCredentialFileSize
             )
             let previousURL = target == .p12 ? p12URL : provisionURL
+            supersedePendingZIPImport()
             invalidateCertificateValidation()
             if target == .p12 {
                 p12URL = staged
