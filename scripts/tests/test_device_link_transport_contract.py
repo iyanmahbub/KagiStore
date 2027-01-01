@@ -25,11 +25,19 @@ class DeviceLinkTransportContractTests(unittest.TestCase):
         self.assertNotIn("return [.installPackage, .listInstalledApps, .removeApplication]", TUNNEL)
 
     def test_capability_checks_use_a_live_authenticated_session(self) -> None:
-        self.assertIn("private func requireAuthenticated(_ capability: DeviceLinkCapabilities, name: String) async throws", TUNNEL)
+        self.assertIn("private func requireAuthenticated(", TUNNEL)
         self.assertIn("let negotiated = await session.negotiatedCapabilities()", TUNNEL)
         self.assertIn("guard negotiated.contains(capability)", TUNNEL)
         self.assertIn("try await requireAuthenticated(.installPackage", TUNNEL)
+        self.assertIn("try await requireAuthenticated(.listInstalledApps", TUNNEL)
+        self.assertIn("try await requireAuthenticated(.removeApplication", TUNNEL)
         self.assertIn("try await requireAuthenticated(.renewProvisioningProfile", TUNNEL)
+        self.assertIn("DeviceListingUnavailability.unavailability(for: linkError)", TUNNEL)
+
+    def test_connect_validates_the_live_route_before_reporting_ready(self) -> None:
+        self.assertIn("try await session.validateRoute()", TUNNEL)
+        self.assertIn("guard activeSession === session else { return false }", TUNNEL)
+        self.assertIn("guard accepted else { throw DeviceLinkError.unauthenticated }", TUNNEL)
 
     def test_disconnect_revokes_the_authenticated_packet_route(self) -> None:
         self.assertIn("await session?.closeAndRevokeRoute()", TUNNEL)
