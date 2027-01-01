@@ -52,7 +52,7 @@ final class AppleIDGrandSlamSRPExchangeTests: XCTestCase {
             userAgent: "test-agent",
             headers: ["X-Apple-I-MD": "machine-otp"])
         let request = GrandSlamSRPRequest(
-            email: "user@example.test",
+            email: "User@Example.Test",
             password: "do-not-send-this-password",
             serviceURL: try XCTUnwrap(URL(string: "https://gsa.apple.com/grandslam/GsService2/gsService")),
             anisette: anisette)
@@ -75,6 +75,7 @@ final class AppleIDGrandSlamSRPExchangeTests: XCTestCase {
                 from: initBody, options: [], format: nil) as? [String: Any])
         let initRequest = try XCTUnwrap(initPlist["Request"] as? [String: Any])
         XCTAssertEqual(initRequest["o"] as? String, "init")
+        XCTAssertEqual(initRequest["u"] as? String, "user@example.test")
         XCTAssertEqual(initRequest["A2k"] as? Data, exchange.clientPublicKey)
         XCTAssertNil(initRequest["password"])
         XCTAssertFalse(String(decoding: initBody, as: UTF8.self).contains(request.password))
@@ -85,6 +86,7 @@ final class AppleIDGrandSlamSRPExchangeTests: XCTestCase {
                 from: completeBody, options: [], format: nil) as? [String: Any])
         let completeRequest = try XCTUnwrap(completePlist["Request"] as? [String: Any])
         XCTAssertEqual(completeRequest["o"] as? String, "complete")
+        XCTAssertEqual(completeRequest["u"] as? String, "user@example.test")
         XCTAssertEqual(completeRequest["M1"] as? Data, exchange.clientProof)
         XCTAssertEqual(completeRequest["c"] as? String, "challenge-cookie")
         XCTAssertNil(completeRequest["password"])
