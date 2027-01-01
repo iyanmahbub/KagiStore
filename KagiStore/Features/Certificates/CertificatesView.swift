@@ -241,9 +241,9 @@ struct CertificatesView: View {
                 )
             ) {
                 PasswordPromptSheet(initialPassword: pendingP12Password) { password in
-                    guard let url = pendingP12 else { return }
+                    guard let url = pendingP12 else { return false }
                     isSubmittingPendingP12 = true
-                    var shouldRetainForRetry = false
+                    defer { isSubmittingPendingP12 = false }
                     do {
                         let p12Data = try readCredentialFile(
                             from: url,
@@ -252,24 +252,19 @@ struct CertificatesView: View {
                             data: p12Data,
                             password: password,
                             profileData: environment.pendingProvisionData)
-                        if imported {
-                            environment.clearPendingCertificateHandoff()
-                        } else {
+                        guard imported else {
                             if signingStore.lastError == nil {
                                 signingStore.lastError = "The certificate could not be imported into the signing vault."
                             }
-                            shouldRetainForRetry = true
+                            return false
                         }
+                        environment.clearPendingCertificateHandoff()
+                        pendingP12 = nil
+                        pendingP12Password = ""
+                        return true
                     } catch {
                         signingStore.lastError = "Could not read the staged certificate: " + error.localizedDescription
-                        shouldRetainForRetry = true
-                    }
-                    pendingP12Password = ""
-                    pendingP12 = nil
-                    if shouldRetainForRetry {
-                        // Re-publish after clearing the local presentation state so retry is presented.
-                        environment.pendingP12URL = url
-                        environment.pendingP12Password = nil
+                        return false
                     }
                 }
             }
@@ -2074,8 +2069,7 @@ private struct PasswordPromptSheet: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Import") {
-                        onSubmit(password)
-                        dismiss()
+                        if onSubmit(password) { dismiss() }
                     }
                     .disabled(password.isEmpty)
                 }
@@ -2088,7 +2082,7 @@ private struct PasswordPromptSheet: View {
 /// Requires an explicit new password before an identity is exported. The
 /// original password is never shown or written to logs.
 private struct PKCS12ExportPasswordSheet: View {
-    let onSubmit: (String) -> Void
+    let onSubmit: (String) -> Bool
 
     @State private var password = ""
     @State private var confirmation = ""
