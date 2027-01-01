@@ -15,14 +15,18 @@ class VaultRestoreTransactionSafetyTests(unittest.TestCase):
         self.assertEqual(method.count("persist()"), 1)
         self.assertIn("records = previous", method)
     def test_bundle_then_pairings_then_appearance(self):
-        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultPreferences", 1)[0]
+        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertLess(method.index("restorePendingContents()"), method.index("restoreVaultRecords"))
         self.assertLess(method.index("restoreVaultRecords"), method.index("applyVaultPreferences"))
+    def test_configuration_precedes_pairing_and_appearance(self):
+        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
+        self.assertLess(method.index("applyVaultConfiguration"), method.index("restoreVaultRecords"))
+        self.assertLess(method.index("restoreVaultRecords"), method.index("applyVaultAppearance"))
     def test_bundle_failure_stops_vault_restore(self):
-        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultPreferences", 1)[0]
+        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertIn("guard restorePendingContents() else { return }", method)
     def test_partial_cross_store_failure_is_reported(self):
-        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultPreferences", 1)[0]
+        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertIn("backup bundle was restored, but pairing records were not changed", method)
     def test_restore_pending_contents_returns_success(self):
         self.assertIn("private func restorePendingContents() -> Bool", BACKUP)
