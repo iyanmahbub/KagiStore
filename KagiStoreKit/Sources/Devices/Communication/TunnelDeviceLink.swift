@@ -137,7 +137,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         guard let session = currentSession() else {
             throw DeviceLinkError.unauthenticated
         }
-        try await requireAuthenticated(.installPackage, name: "app installation", using: session)
+        try await requireAuthenticated(
+            .installPackage, name: "app installation", using: session)
         do {
             _ = try await session.installPackage(at: url)
         } catch {
@@ -159,7 +160,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
     public func installedApps() async -> DeviceAppListing {
         if let session = currentSession() {
             do {
-                try await requireAuthenticated(.listInstalledApps, name: "installed-app listing", using: session)
+                try await requireAuthenticated(
+                    .listInstalledApps, name: "installed-app listing", using: session)
                 return try await session.installedApps()
             } catch {
                 let reason = Self.mapListingError(error)
@@ -197,7 +199,7 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
 
     public func renewProfile(bundleIdentifier: String) async throws -> Date {
         guard let session = currentSession() else { throw DeviceLinkError.unauthenticated }
-        try await requireAuthenticated(.renewProvisioningProfile, name: "profile renewal", using: session)
+        try await session.validateRoute()
         throw DeviceLinkError.unsupportedCapability(
             "profile renewal requires Apple Developer Portal issuance, not device Misagent"
         )
@@ -207,7 +209,8 @@ public final class TunnelDeviceLink: DeviceLink, @unchecked Sendable {
         guard let session = currentSession() else {
             throw DeviceLinkError.unauthenticated
         }
-        try await requireAuthenticated(.removeApplication, name: "app removal", using: session)
+        try await requireAuthenticated(
+            .removeApplication, name: "app removal", using: session)
         do {
             try await session.uninstall(bundleIdentifier: bundleIdentifier)
         } catch {
