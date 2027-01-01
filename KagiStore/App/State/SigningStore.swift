@@ -2904,6 +2904,9 @@ final class SigningStore: ObservableObject {
             where firstFailure.shouldFailoverAnisetteServer
         {
             var lastFailure: any Error = firstFailure
+            if let endpoint = initialAnisette.serverURL {
+                await AnisetteServerCircuitBreaker.shared.recordFailure(firstFailure, for: endpoint)
+            }
             let initialEndpoint = initialAnisette.serverURL.flatMap {
                 AnisetteServerCatalog.canonicalServerURL($0.absoluteString)?.absoluteString
             }
@@ -2928,6 +2931,9 @@ final class SigningStore: ObservableObject {
                     where failure.shouldFailoverAnisetteServer
                 {
                     lastFailure = failure
+                    if let endpoint = alternateBundle.serverURL {
+                        await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                    }
                 } catch {
                     throw error
                 }
