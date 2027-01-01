@@ -47,11 +47,13 @@ extension AppEnvironment {
     func stageUniversalCredential(_ url: URL) async {
         do {
             let data = try UniversalImportRouter.readBoundedData(of: url)
+            let message: String
             if UniversalImportRouter.route(for: url) == .certificate {
-                _ = try await saveIncomingCertificate(data)
+                message = try await saveIncomingCertificate(data)
             } else {
-                _ = try await saveIncomingProvision(data)
+                message = try await saveIncomingProvision(data)
             }
+            importStatus = message
         } catch {
             log.capture(error, category: "imports", context: "Universal credential import")
             importStatus =
