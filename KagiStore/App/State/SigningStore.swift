@@ -2169,10 +2169,16 @@ final class SigningStore: ObservableObject {
                     : "device was already registered in the Apple Developer Portal")
             return true
         } catch let failure as AppleDeveloperPortalClient.Failure {
+            log.capture(
+                failure, category: "apple-account.devices",
+                context: "Register Apple Developer device")
             nativeAppleTeamErrors[accountIdentifier.adsid] = failure.errorDescription
             if failure == .sessionExpired { markAppleSessionExpired(requestedSession) }
             return false
         } catch {
+            log.capture(
+                error, category: "apple-account.devices",
+                context: "Register Apple Developer device")
             nativeAppleTeamErrors[accountIdentifier.adsid] = error.localizedDescription
             return false
         }
