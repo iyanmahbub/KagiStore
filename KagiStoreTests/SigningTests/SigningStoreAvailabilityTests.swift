@@ -82,6 +82,33 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testImportRejectsUnverifiedProvisioningProfileBeforePersistingIdentity() throws {
+        let profileData = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "UUID": UUID().uuidString,
+                "CreationDate": Date().addingTimeInterval(-60),
+                "ExpirationDate": Date().addingTimeInterval(86_400),
+                "TeamIdentifier": ["TEAM123"],
+                "DeveloperCertificates": [Data([1, 2, 3])],
+                "Entitlements": [
+                    "application-identifier": "TEAM123.com.example.app",
+                    "team-identifier": "TEAM123",
+                ],
+            ],
+            format: .binary,
+            options: 0)
+        let store = makeStore()
+
+        let imported = store.importP12(
+            data: PKCS12ImportTests.fixture,
+            password: PKCS12ImportTests.password,
+            profileData: profileData)
+
+        XCTAssertFalse(imported)
+        XCTAssertTrue(store.identities.isEmpty)
+        XCTAssertTrue(store.lastError?.contains("unverified Apple signature") == true)
+    }
+
     func testStoredSigningIdentityEncodesNativeIssuedCertificateMetadata() throws {
         let record = StoredSigningIdentity(
             label: "Apple Development",
