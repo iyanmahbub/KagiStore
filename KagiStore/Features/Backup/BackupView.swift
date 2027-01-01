@@ -385,16 +385,24 @@ struct BackupView: View {
             guard restorePendingContents() else { return }
         }
         do {
+            try applyVaultConfiguration(payload.preferences)
+        } catch {
+            statusMessage = payload.backupBundle.isEmpty
+                ? "Vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
+                : "The backup bundle was restored, but the vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
+            return
+        }
+        do {
             let restoredPairings = try pairingStore.restoreVaultRecords(
                 payload.pairingRecords.map { (label: $0.label, data: $0.data) })
-            try applyVaultPreferences(payload.preferences)
+            applyVaultAppearance(payload.preferences)
             statusMessage = payload.backupBundle.isEmpty
                 ? "Vault settings and \(restoredPairings) pairing record(s) were applied."
                 : "Vault backup restored; \(restoredPairings) pairing record(s) added. Existing credentials were retained."
         } catch {
             statusMessage = payload.backupBundle.isEmpty
-                ? "Vault pairing restore failed; no pairing records were changed: \(error.localizedDescription)"
-                : "The backup bundle and settings were restored, but pairing records were not changed: \(error.localizedDescription)"
+                ? "Vault pairing restore failed; no pairing records or appearance changes were applied: \(error.localizedDescription)"
+                : "The backup bundle and configuration were restored, but pairing records and appearance were not applied: \(error.localizedDescription)"
         }
     }
 
