@@ -152,6 +152,7 @@ final class SigningStore: ObservableObject {
     @Published private(set) var verificationCodeRequired = false
     @Published private(set) var isAuthenticatingAppleAccount = false
     @Published private(set) var nativeVerificationDelivery: AppleIDTwoFactorDelivery?
+    @Published private(set) var isResendingNativeAppleVerification = false
     /// Revocation answers from the last OCSP check, keyed by certificate fingerprint.
     @Published private(set) var revocation: [String: RevocationStatus] = [:]
     /// True while a revocation check is in flight.
@@ -2879,6 +2880,24 @@ final class SigningStore: ObservableObject {
             } else if pendingNativeChallenge != nil {
                 verificationCodeRequired = true
             }
+        }
+    }
+
+    /// Requests another code using the same live Apple challenge.
+    func resendNativeAppleVerification() async {
+        guard let challenge = pendingNativeChallenge,
+            !isResendingNativeAppleVerification
+        else { return }
+        isResendingNativeAppleVerification = true
+        defer { isResendingNativeAppleVerification = false }
+        do {
+            try await nativeAppleAuthorizer.resendVerification(for: challenge)
+            lastError = nil
+        } catch {
+            log.capture(
+                error, category: "apple-account.two-factor",
+                context: "Resend Apple verification code")
+            lastError = error.localizedDescription
         }
     }
 
