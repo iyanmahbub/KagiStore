@@ -31,7 +31,7 @@ class DeviceLinkTransportContractTests(unittest.TestCase):
         self.assertIn("try await requireAuthenticated(.installPackage", TUNNEL)
         self.assertIn("try await requireAuthenticated(.listInstalledApps", TUNNEL)
         self.assertIn("try await requireAuthenticated(.removeApplication", TUNNEL)
-        self.assertIn("try await requireAuthenticated(.renewProvisioningProfile", TUNNEL)
+        self.assertIn("profile renewal requires Apple Developer Portal issuance", TUNNEL)
         self.assertIn("DeviceListingUnavailability.unavailability(for: linkError)", TUNNEL)
 
     def test_connect_validates_the_live_route_before_reporting_ready(self) -> None:
