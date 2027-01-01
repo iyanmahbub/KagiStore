@@ -287,7 +287,7 @@ public enum BackupBundle {
 
     private static func validateCertificateMetadata(label: String, password: String) throws {
         guard !label.isEmpty, label.utf8.count <= 512,
-            !password.isEmpty, password.utf8.count <= 4_096
+            password.utf8.count <= 4_096
         else {
             throw BackupError.undecodable("invalid certificate metadata")
         }
