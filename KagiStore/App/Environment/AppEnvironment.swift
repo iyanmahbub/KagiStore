@@ -191,6 +191,8 @@ final class AppEnvironment: ObservableObject {
     @Published var guidedSetupRequested = false
     /// A `.p12` staged by the share extension, waiting for its password.
     @Published var pendingP12URL: URL?
+    /// Matching profile bytes kept transiently until the staged identity password is supplied.
+    @Published var pendingProvisionData: Data?
     /// File imports currently being staged or extracted, shown as progress
     /// cards in the Library.
     @Published var activeImports: [LibraryImportController] = []
