@@ -262,11 +262,12 @@ struct ImportCertificateSheet: View {
             .buttonStyle(.plain)
             .disabled(
                 p12URL == nil || passwordValid != true
-                    || profileMatched == false || isImporting
+                    || (provisionURL != nil && profileMatched != true)
+                    || isImporting
             )
             .opacity(
                 p12URL == nil || passwordValid != true
-                    || profileMatched == false ? 0.45 : 1)
+                    || (provisionURL != nil && profileMatched != true) ? 0.45 : 1)
         }
     }
 
