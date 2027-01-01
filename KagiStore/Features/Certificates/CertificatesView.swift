@@ -226,13 +226,32 @@ struct CertificatesView: View {
             .sheet(
                 isPresented: Binding(
                     get: { pendingP12 != nil },
-                    set: { if !$0 { pendingP12 = nil } }
+                    set: {
+                        if !$0 {
+                            pendingP12 = nil
+                            environment.pendingProvisionData = nil
+                        }
+                    }
                 )
             ) {
                 PasswordPromptSheet { password in
                     if let url = pendingP12 {
-                        signingStore.importP12(contentsOf: url, password: password)
+                        do {
+                            let p12Data = try readCredentialFile(
+                                from: url,
+                                maximumSize: Int64(PKCS12Identity.maximumImportSize))
+                            let imported = signingStore.importP12(
+                                data: p12Data,
+                                password: password,
+                                profileData: environment.pendingProvisionData)
+                            if !imported, signingStore.lastError == nil {
+                                signingStore.lastError = "The certificate could not be imported into the signing vault."
+                            }
+                        } catch {
+                            signingStore.lastError = "Could not read the staged certificate: " + error.localizedDescription
+                        }
                     }
+                    environment.pendingProvisionData = nil
                     pendingP12 = nil
                 }
             }
