@@ -269,6 +269,11 @@ struct AppleIDSignInSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Label(nativeSession.email, systemImage: "person.crop.circle.badge.checkmark")
                         .font(.subheadline.weight(.medium))
+                    if let anisetteHost = nativeSession.anisetteServerURL?.host {
+                        Label("Anisette identity · \(anisetteHost)", systemImage: "server.rack")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                     Text(
                         "Apple authentication is stored in the device Keychain. Team IDs are checked and selected per account from Accounts. Empty inventories remain unconfirmed; imported certificate metadata is only a suggestion, not proof of membership."
                     )
