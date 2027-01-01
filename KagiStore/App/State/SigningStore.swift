@@ -2940,7 +2940,7 @@ final class SigningStore: ObservableObject {
     func refreshNativeAppleSession(_ requestedSession: AppleIDNativeSession? = nil) async {
         guard let session = requestedSession ?? nativeAppleSession else { return }
         do {
-            let anisette = try await currentAnisetteBundle()
+            let anisette = try await currentAnisetteBundle(serverURL: session.anisetteServerURL)
             let updated = try await nativeAppleAuthorizer.refreshSession(session, anisette: anisette)
             nativeAppleSessions.removeAll {
                 $0.grandSlamCredentials.accountIdentifier == updated.grandSlamCredentials.accountIdentifier
@@ -2988,8 +2988,13 @@ final class SigningStore: ObservableObject {
     /// stored, so a refused token can only be replaced by the user. A fresh
     /// identity is worth exactly one attempt because a stale record is the other
     /// way the portal answers `1100`.
-    private func currentAnisetteBundle(regenerate: Bool = false) async throws -> AnisetteHeaderBundle {
-        let endpoint = SettingsStore.snapshot.anisetteServerURL
+    private func currentAnisetteBundle(
+        serverURL requestedServerURL: URL? = nil,
+        regenerate: Bool = false
+    ) async throws -> AnisetteHeaderBundle {
+        // A saved Apple session stays with the endpoint that created its ADI
+        // identity. Only a new sign-in follows the user's current Auto/custom choice.
+        let endpoint = requestedServerURL ?? SettingsStore.snapshot.anisetteServerURL
         if regenerate,
             let selected = endpoint,
             let validated = AnisetteServerURL.validatedServerURL(selected.absoluteString)
@@ -2999,17 +3004,14 @@ final class SigningStore: ObservableObject {
         let provider = ProvisionedAnisetteProvider(
             serverURL: endpoint,
             vault: vault)
-        var headers = try await provider.headers()
-        guard let clientInfo = headers.removeValue(forKey: "X-MMe-Client-Info"),
-            let userAgent = headers.removeValue(forKey: "User-Agent"),
-            !clientInfo.isEmpty, !userAgent.isEmpty
+        let bundle = try await provider.bundle()
+        guard !bundle.clientInfo.isEmpty,
+            !bundle.userAgent.isEmpty,
+            bundle.serverURL != nil
         else {
             throw AppleIDServiceError.unavailable("The configured Anisette endpoint did not return a complete identity.")
         }
-        return AnisetteHeaderBundle(
-            clientInfo: clientInfo,
-            userAgent: userAgent,
-            headers: headers)
+        return bundle
     }
 
     /// Signs the active account out, keeping any others signed in.
