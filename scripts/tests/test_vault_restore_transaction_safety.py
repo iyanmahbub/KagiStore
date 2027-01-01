@@ -22,6 +22,18 @@ class VaultRestoreTransactionSafetyTests(unittest.TestCase):
         method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertLess(method.index("applyVaultConfiguration"), method.index("restoreVaultRecords"))
         self.assertLess(method.index("restoreVaultRecords"), method.index("applyVaultAppearance"))
+    def test_failed_backup_restore_keeps_payload_for_retry(self):
+        method = BACKUP.split("private func restorePendingContents()", 1)[1].split("struct KagiVaultDocument", 1)[0]
+        self.assertNotIn("pendingContents = nil", method.split("do {", 1)[0])
+        self.assertIn("pendingContents = nil", method.split("return true", 1)[0])
+        self.assertIn('Button("Retry Restore")', BACKUP)
+
+    def test_failed_vault_restore_keeps_payload_for_retry(self):
+        method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
+        self.assertNotIn("pendingVaultRestore = nil", method.split("do {", 1)[0])
+        self.assertIn("pendingVaultRestore = nil", method.split("applyVaultAppearance", 1)[1])
+        self.assertIn('Button("Retry Vault Restore")', BACKUP)
+
     def test_bundle_failure_stops_vault_restore(self):
         method = BACKUP.split("private func applyPendingVault()", 1)[1].split("private func applyVaultConfiguration", 1)[0]
         self.assertIn("guard restorePendingContents() else { return }", method)
