@@ -18,27 +18,131 @@ extension AppEnvironment {
             .appendingPathComponent("IncomingCertificates", isDirectory: true)
     }
 
+    private struct PendingCertificateHandoff: Codable {
+        let identityFilename: String
+        let profileFilename: String?
+    }
+
+    private var pendingHandoffManifestURL: URL {
+        incomingCredentialsDirectory.appendingPathComponent("pending-handoff.json")
+    }
+
     /// Replaces the transient certificate handoff as one state transition.
-    /// Only files inside KagiStore-managed import directories may be removed.
+    /// Only files directly inside KagiStore-managed directories may be removed.
     func replacePendingCertificateHandoff(
         with p12URL: URL,
         profileData: Data?,
         password: String?
     ) {
-        if let previous = pendingP12URL, previous.standardizedFileURL != p12URL.standardizedFileURL {
-            let managedRoots = [
-                incomingCredentialsDirectory,
-                Self.workspaceDirectory.appendingPathComponent("Imports", isDirectory: true),
-            ].map { $0.standardizedFileURL.resolvingSymlinksInPath() }
-            let candidate = previous.standardizedFileURL.resolvingSymlinksInPath()
-            if managedRoots.contains(where: { candidate.deletingLastPathComponent() == $0 }) {
-                try? FileManager.default.removeItem(at: candidate)
+        let root = incomingCredentialsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let identity = p12URL.standardizedFileURL.resolvingSymlinksInPath()
+        guard identity.deletingLastPathComponent() == root,
+            identity.pathExtension.lowercased() == "p12"
+        else {
+            log.error("credentials", "A certificate handoff outside the managed incoming directory was rejected.")
+            return
+        }
+
+        let oldProfile = (try? Data(contentsOf: pendingHandoffManifestURL))
+            .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
+            .flatMap { $0.profileFilename }
+        let profileFilename = profileData == nil ? nil : "Profile-\(UUID().uuidString).mobileprovision"
+        do {
+            try FileManager.default.createDirectory(at: incomingCredentialsDirectory,
+                withIntermediateDirectories: true)
+            if let profileData, let profileFilename {
+                try profileData.write(to: incomingCredentialsDirectory.appendingPathComponent(profileFilename),
+                    options: [.atomic, .completeFileProtection])
             }
+            let manifest = PendingCertificateHandoff(
+                identityFilename: identity.lastPathComponent,
+                profileFilename: profileFilename)
+            let encoded = try JSONEncoder().encode(manifest)
+            try encoded.write(to: pendingHandoffManifestURL,
+                options: [.atomic, .completeFileProtection])
+        } catch {
+            log.error("credentials", "Pending certificate recovery metadata could not be saved.")
+            return
+        }
+
+        if let previous = pendingP12URL, previous.standardizedFileURL != p12URL.standardizedFileURL {
+            removeManagedIncomingCredential(previous)
+        }
+        if let oldProfile, oldProfile != profileFilename {
+            removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(oldProfile))
         }
         pendingP12URL = p12URL
         pendingProvisionData = profileData
         pendingP12Password = password
         pendingRoute = .certificates
+    }
+
+    /// Restores only a manifest pointing to regular, bounded files inside the
+    /// managed incoming directory. Passwords are deliberately never persisted.
+    func recoverPendingCertificateHandoff() {
+        guard let data = try? Data(contentsOf: pendingHandoffManifestURL),
+            data.count <= 16_384,
+            let manifest = try? JSONDecoder().decode(PendingCertificateHandoff.self, from: data),
+            !manifest.identityFilename.contains("/"),
+            !manifest.identityFilename.contains("..")
+        else { return }
+        let identity = incomingCredentialsDirectory.appendingPathComponent(manifest.identityFilename)
+        guard isSafeManagedCredential(identity, maximumSize: PKCS12Identity.maximumImportSize) else {
+            clearPendingCertificateHandoff()
+            return
+        }
+        var profile: Data?
+        if let filename = manifest.profileFilename {
+            guard !filename.contains("/"), !filename.contains("..") else {
+                clearPendingCertificateHandoff()
+                return
+            }
+            let url = incomingCredentialsDirectory.appendingPathComponent(filename)
+            guard isSafeManagedCredential(url, maximumSize: Self.maximumIncomingCredentialFileSize),
+                let bytes = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+                (try? ProvisioningProfile.parse(bytes).isValid()) == true
+            else {
+                clearPendingCertificateHandoff()
+                return
+            }
+            profile = bytes
+        }
+        pendingP12URL = identity
+        pendingProvisionData = profile
+        pendingP12Password = nil
+        pendingRoute = .certificates
+    }
+
+    /// Completes or cancels a handoff and removes only its managed files.
+    func clearPendingCertificateHandoff() {
+        let manifest = (try? Data(contentsOf: pendingHandoffManifestURL))
+            .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
+        if let pendingP12URL { removeManagedIncomingCredential(pendingP12URL) }
+        if let filename = manifest?.profileFilename {
+            removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(filename))
+        }
+        try? FileManager.default.removeItem(at: pendingHandoffManifestURL)
+        pendingP12URL = nil
+        pendingProvisionData = nil
+        pendingP12Password = nil
+    }
+
+    private func removeManagedIncomingCredential(_ url: URL) {
+        let root = incomingCredentialsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let candidate = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard candidate.deletingLastPathComponent() == root else { return }
+        try? FileManager.default.removeItem(at: candidate)
+    }
+
+    private func isSafeManagedCredential(_ url: URL, maximumSize: Int64) -> Bool {
+        let root = incomingCredentialsDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let candidate = url.standardizedFileURL.resolvingSymlinksInPath()
+        guard candidate.deletingLastPathComponent() == root,
+            let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0, Int64(size) <= maximumSize
+        else { return false }
+        return true
     }
 
     /// Saves a provisioning profile for later pairing and captures the
