@@ -1308,28 +1308,69 @@ final class SigningStore: ObservableObject {
 
     /// The stored identities as backup entries: the original `.p12`
     /// bytes, their passwords, and any profile that came with them.
-    func exportableCertificates() -> [BackupBundle.SavedCertificate] {
-        guard let blob = try? vault.readString(forKey: identityIndexKey),
-            let data = blob.data(using: .utf8), data.count <= 16 * 1_048_576,
-            let entries = try? JSONDecoder().decode([StoredSigningIdentity].self, from: data),
-            entries.count <= 64
-        else {
+    func exportableCertificates() throws -> [BackupBundle.SavedCertificate] {
+        let blob: String
+        do {
+            blob = try vault.readString(forKey: identityIndexKey)
+        } catch VaultError.notFound {
             return []
         }
-        return entries.compactMap { entry in
-            guard let p12Text = entry.p12Base64,
-                let p12 = Data(base64Encoded: p12Text),
-                p12.count <= PKCS12Identity.maximumImportSize,
-                let password = entry.password
-            else { return nil }
-            let profile = Data(base64Encoded: entry.profileBase64)
-            guard (profile?.count ?? 0) <= ProvisioningProfile.maximumImportSize else { return nil }
-            return BackupBundle.SavedCertificate(
-                label: entry.label,
-                p12: p12,
-                password: password,
-                profile: (profile?.isEmpty ?? true) ? nil : profile)
+        guard let data = blob.data(using: .utf8), data.count <= 16 * 1_048_576 else {
+            throw VaultError.unexpectedData
         }
+        let entries = try JSONDecoder().decode([StoredSigningIdentity].self, from: data)
+        guard entries.count <= 64 else { throw VaultError.unexpectedData }
+
+        var result: [BackupBundle.SavedCertificate] = []
+        for entry in entries {
+            // Native-issued identities are device-Keychain backed and do not
+            // have a portable PKCS#12 representation.
+            guard let p12Text = entry.p12Base64 else { continue }
+            guard let p12 = Data(base64Encoded: p12Text),
+                !p12.isEmpty, p12.count <= PKCS12Identity.maximumImportSize,
+                let password = entry.password
+            else { throw VaultError.unexpectedData }
+
+            let identity = try PKCS12Identity.importFrom(p12, password: password)
+            if let fingerprint = entry.certificateFingerprint,
+                fingerprint.lowercased() != identity.stableReference
+            {
+                throw StoreError.preconditionFailed(
+                    "A saved certificate no longer matches its recorded fingerprint. The backup was not created.")
+            }
+
+            let profile: Data?
+            if let profileText = entry.profileBase64,
+                let profileData = Data(base64Encoded: profileText),
+                !profileData.isEmpty
+            {
+                guard profileData.count <= ProvisioningProfile.maximumImportSize else {
+                    throw VaultError.unexpectedData
+                }
+                let parsed = try ProvisioningProfile.parse(profileData)
+                guard parsed.signatureVerified,
+                    try DeveloperCertificateAuthorizer.authorizes(
+                        certificateDER: identity.certificateDER,
+                        in: profileData),
+                    let team = identity.teamIdentifier,
+                    parsed.matches(teamIdentifier: team)
+                else {
+                    throw StoreError.profileUnavailable(
+                        "A saved provisioning profile no longer authorizes its signing certificate. The backup was not created.")
+                }
+                profile = profileData
+            } else {
+                profile = nil
+            }
+
+            result.append(
+                BackupBundle.SavedCertificate(
+                    label: entry.label,
+                    p12: p12,
+                    password: password,
+                    profile: profile))
+        }
+        return result
     }
 
     /// Resolves one exact certificate by DER fingerprint, never by its
