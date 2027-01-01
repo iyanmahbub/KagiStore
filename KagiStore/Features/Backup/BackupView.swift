@@ -395,7 +395,7 @@ struct BackupView: View {
                 statusMessage = "The vault's backup bundle could not be read: \(error.localizedDescription)"
                 return
             }
-            guard restorePendingContents() else { return }
+            guard restorePendingContents(allowExistingWork: true) else { return }
         }
         do {
             try applyVaultConfiguration(payload.preferences)
@@ -569,11 +569,12 @@ struct BackupView: View {
     }
 
     @discardableResult
-    private func restorePendingContents() -> Bool {
+    private func restorePendingContents(allowExistingWork: Bool = false) -> Bool {
         guard let contents = pendingContents else { return false }
-        guard !isWorking else { return false }
-        isWorking = true
-        defer { isWorking = false }
+        guard !isWorking || allowExistingWork else { return false }
+        let ownsWorkState = !isWorking
+        if ownsWorkState { isWorking = true }
+        defer { if ownsWorkState { isWorking = false } }
         do {
             let previousSources = try sourceStore.backupRecordsJSON()
             let previousConfiguration = settingsStore.configuration
