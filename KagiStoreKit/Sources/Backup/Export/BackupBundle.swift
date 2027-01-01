@@ -268,7 +268,7 @@ public enum BackupBundle {
             guard !entry.isDirectory, !entry.isSymlink,
                 !entry.name.isEmpty, !entry.name.hasPrefix("/"),
                 !entry.name.split(separator: "/").contains(".."),
-                !entry.name.contains("\\\\")
+                !entry.name.contains("\\")
             else {
                 throw BackupError.unexpectedArchiveEntry(entry.name)
             }
