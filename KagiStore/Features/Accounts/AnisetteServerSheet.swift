@@ -42,6 +42,21 @@ struct AnisetteServerSheet: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
+                    Button {
+                        guard !savedServerURLs.isEmpty else {
+                            errorMessage = "Save at least one trusted endpoint before selecting Auto."
+                            return
+                        }
+                        serverURLString = "auto"
+                        errorMessage = nil
+                        poolProbeSummary = "Sign-in will try your saved endpoints and fail over when one is unavailable."
+                    } label: {
+                        Label("Use saved endpoint pool (Auto)", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                    }
+                    .disabled(savedServerURLs.isEmpty)
+                    Text("Auto uses only endpoints you saved. KagiStore does not silently trust a public server.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     Button("Save endpoint to pool", systemImage: "plus.circle") {
                         saveCurrentEndpoint()
                     }
