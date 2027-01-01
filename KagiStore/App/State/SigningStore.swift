@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import Foundation
+import CryptoKit
 import SwiftUI
 import KagiStoreKit
 
@@ -51,6 +52,19 @@ private struct SigningStoreLoadSnapshot: Sendable {
     /// Per-app account choices, restored with the sessions they point at.
     let perAppAccountIDs: [String: String]
     let warnings: [String]
+}
+
+
+/// Non-secret recovery metadata for the profile-first certificate restore transaction.
+/// It contains fingerprints and profile hashes only; never P12 bytes or passwords.
+private struct CertificateRestoreJournal: Codable {
+    struct ProfileArtifact: Codable {
+        let uuid: String
+        let sha256: String
+    }
+    let version: Int
+    let identityFingerprints: [String]
+    let profiles: [ProfileArtifact]
 }
 
 /// Signing identities, provisioning profiles, and the account session.
@@ -630,6 +644,7 @@ final class SigningStore: ObservableObject {
         }.value
 
         identities = snapshot.identities
+        recoverCertificateRestoreJournal(loadedIdentities: snapshot.identities)
         if let blob = try? vault.readString(forKey: Self.pendingCertificateRequestKey),
             let data = blob.data(using: .utf8),
             data.count <= 128 * 1_024,
@@ -681,6 +696,77 @@ final class SigningStore: ObservableObject {
             lastError =
                 "Some saved signing data could not be loaded. The app remains available; review or re-import the affected credentials."
             log.notice("signing", "Saved signing data restore reported recoverable errors.")
+        }
+    }
+
+    /// Reconciles a restore interrupted around the profile-file/Keychain commit.
+    /// Ambiguous or unsafe state is retained for manual review; cleanup is never
+    /// based on a filename alone.
+    private func recoverCertificateRestoreJournal(loadedIdentities: [PKCS12Identity]) {
+        let url = profilesDirectory.appendingPathComponent(".certificate-restore-journal.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            let values = try url.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true,
+                values.isSymbolicLink != true,
+                let size = values.fileSize,
+                size > 0, size <= 32 * 1_024
+            else {
+                log.notice("signing", "An unsafe certificate-restore journal was retained for review.")
+                return
+            }
+            let data = try Data(contentsOf: url)
+            let journal = try JSONDecoder().decode(CertificateRestoreJournal.self, from: data)
+            guard journal.version == 1,
+                !journal.identityFingerprints.isEmpty,
+                journal.identityFingerprints.count <= 64,
+                journal.identityFingerprints.allSatisfy({
+                    $0.count == 64 && $0.allSatisfy(\.isHexDigit)
+                }),
+                journal.profiles.count <= 64,
+                journal.profiles.allSatisfy({
+                    UUID(uuidString: $0.uuid) != nil
+                        && $0.sha256.count == 64
+                        && $0.sha256.allSatisfy(\.isHexDigit)
+                })
+            else {
+                log.notice("signing", "An invalid certificate-restore journal was retained for review.")
+                return
+            }
+            let committed = Set(loadedIdentities.map { $0.stableReference.lowercased() })
+            let expected = Set(journal.identityFingerprints.map { $0.lowercased() })
+            if expected.isSubset(of: committed) {
+                try FileManager.default.removeItem(at: url)
+                return
+            }
+            // A failed Keychain commit leaves the previous identity index intact.
+            // Remove only exact profile payloads named by the journal; unrelated,
+            // replaced, or modified files are preserved.
+            for artifact in journal.profiles {
+                let profileURL = profilesDirectory
+                    .appendingPathComponent("\(artifact.uuid).mobileprovision")
+                guard FileManager.default.fileExists(atPath: profileURL.path) else { continue }
+                let fileValues = try profileURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard fileValues.isRegularFile == true,
+                    fileValues.isSymbolicLink != true,
+                    let fileSize = fileValues.fileSize,
+                    fileSize <= ProvisioningProfile.maximumImportSize
+                else { continue }
+                let profileData = try readBoundedProfileData(from: profileURL)
+                let digest = SHA256.hash(data: profileData)
+                    .map { String(format: "%02x", $0) }.joined()
+                guard digest.caseInsensitiveCompare(artifact.sha256) == .orderedSame,
+                    let profile = try? ProvisioningProfile.parse(profileData),
+                    profile.uuid.caseInsensitiveCompare(artifact.uuid) == .orderedSame
+                else { continue }
+                try FileManager.default.removeItem(at: profileURL)
+            }
+            try FileManager.default.removeItem(at: url)
+            log.notice("signing", "An interrupted certificate restore was rolled back during startup.")
+        } catch {
+            log.notice("signing", "An interrupted certificate restore could not be reconciled; its journal was retained.")
         }
     }
 
@@ -1246,6 +1332,17 @@ final class SigningStore: ObservableObject {
         }
         var staged: [(temporary: URL, destination: URL)] = []
         var alreadyPresent: [ProvisioningProfile] = []
+        let restoreJournalURL = profilesDirectory
+            .appendingPathComponent(".certificate-restore-journal.json")
+        let journal = CertificateRestoreJournal(
+            version: 1,
+            identityFingerprints: prepared.map { $0.identity.stableReference },
+            profiles: prepared.compactMap { item -> CertificateRestoreJournal.ProfileArtifact? in
+                guard let profile = item.profile, let data = item.profileData else { return nil }
+                return CertificateRestoreJournal.ProfileArtifact(
+                    uuid: profile.uuid,
+                    sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+            })
         do {
             for item in prepared {
                 guard let profile = item.profile,
@@ -1273,9 +1370,17 @@ final class SigningStore: ObservableObject {
                 staged.append((temporary, destination))
             }
 
+            // Persist non-secret intent before the first profile move. On relaunch,
+            // the Keychain index determines whether this batch committed.
+            let journalData = try JSONEncoder().encode(journal)
+            guard journalData.count <= 32 * 1_024 else { throw VaultError.unexpectedData }
+            try journalData.write(
+                to: restoreJournalURL,
+                options: [.atomic, .completeFileProtection])
+
             // Install profile files first. Until the identity index commits, a
-            // crash can leave only harmless orphan profiles; it cannot expose
-            // an identity whose referenced profile has not been installed.
+            // crash can leave only harmless orphan profiles; the journal lets
+            // startup distinguish that case from a committed batch.
             var installed: [URL] = []
             do {
                 for file in staged {
@@ -1285,6 +1390,9 @@ final class SigningStore: ObservableObject {
                     installed.append(file.destination)
                 }
                 try vault.store(string: nextString, forKey: identityIndexKey)
+                // The Keychain index is the commit point. A stale journal after
+                // this point is harmless; startup will verify the fingerprints.
+                try? FileManager.default.removeItem(at: restoreJournalURL)
             } catch {
                 let commitError = error.localizedDescription
                 var rollbackErrors: [String] = []
