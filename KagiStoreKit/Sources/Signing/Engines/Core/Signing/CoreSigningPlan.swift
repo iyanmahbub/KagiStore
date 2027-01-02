@@ -28,6 +28,68 @@ public struct CoreSigningPlan: Sendable, Equatable {
         public let isMainBundle: Bool
     }
 
+    /// Resolves nested profile assignments without guessing. Automatic
+    /// selection is permitted only when exactly one preferred, eligible
+    /// profile covers a target; explicit user assignments must cover every
+    /// target and must match the candidate set.
+    static func resolveProfileAssignmentUUIDs(
+        signingTargets: [String],
+        mainBundleIdentifier: String,
+        mainProfileUUID: String,
+        explicitAssignments: [String: String],
+        candidateProfileUUIDsByBundle: [String: [String]],
+        allowsAutomaticSelection: Bool
+    ) throws -> [String: String] {
+        guard !signingTargets.isEmpty,
+            Set(signingTargets).count == signingTargets.count,
+            signingTargets.first == mainBundleIdentifier,
+            !mainProfileUUID.isEmpty
+        else {
+            throw StoreError.profileUnavailable("The signing target list is invalid.")
+        }
+
+        if !explicitAssignments.isEmpty && !allowsAutomaticSelection {
+            guard Set(explicitAssignments.keys) == Set(signingTargets),
+                explicitAssignments[mainBundleIdentifier] == mainProfileUUID
+            else {
+                throw StoreError.profileUnavailable(
+                    "Explicit profile assignments must cover every signing target and retain the selected main profile.")
+            }
+        }
+
+        var resolved = [mainBundleIdentifier: mainProfileUUID]
+        for bundleIdentifier in signingTargets.dropFirst() {
+            let candidates = candidateProfileUUIDsByBundle[bundleIdentifier] ?? []
+            guard !candidates.isEmpty, Set(candidates).count == candidates.count else {
+                throw StoreError.profileUnavailable(
+                    "No unique eligible profile candidate set exists for nested bundle \(bundleIdentifier).")
+            }
+            let selectedUUID: String
+            if let explicitUUID = explicitAssignments[bundleIdentifier] {
+                guard candidates.contains(explicitUUID) else {
+                    throw StoreError.profileUnavailable(
+                        "The explicit profile assignment does not authorize nested bundle \(bundleIdentifier).")
+                }
+                selectedUUID = explicitUUID
+            } else if allowsAutomaticSelection, candidates.count == 1,
+                let only = candidates.first
+            {
+                selectedUUID = only
+            } else {
+                throw StoreError.profileUnavailable(
+                    candidates.count > 1
+                        ? "Multiple eligible profiles cover nested bundle \(bundleIdentifier); choose one explicitly."
+                        : "An explicit profile assignment is required for nested bundle \(bundleIdentifier).")
+            }
+            guard selectedUUID != mainProfileUUID else {
+                throw StoreError.profileUnavailable(
+                    "A nested bundle cannot reuse the main app profile.")
+            }
+            resolved[bundleIdentifier] = selectedUUID
+        }
+        return resolved
+    }
+
     /// Ensures the reviewed profile map is a one-to-one authorization map for
     /// the exact edited signing targets. Kept pure so its rejection cases can
     /// be exercised without constructing cryptographic identity fixtures.
@@ -160,43 +222,31 @@ public struct CoreSigningPlan: Sendable, Equatable {
             throw StoreError.profileUnavailable(
                 "The selected signing profile set contains duplicate profile UUIDs.")
         }
-        var plannedAssignments: [ProfileAssignment] = []
-        if request.profileAssignments.isEmpty {
-            plannedAssignments.append(
-                ProfileAssignment(
-                    bundleIdentifier: mainBundleIdentifier,
-                    profileUUID: request.profile.uuid,
-                    isMainBundle: true))
-        } else {
-            for bundleIdentifier in request.profileAssignments.keys.sorted() {
-                guard BundleIdentifierPolicy.isValid(bundleIdentifier),
-                    let uuid = request.profileAssignments[bundleIdentifier],
-                    let index = availableProfiles.firstIndex(where: { $0.uuid == uuid })
-                else {
-                    throw StoreError.profileUnavailable(
-                        "A selected per-bundle profile assignment is missing or invalid for \(bundleIdentifier).")
+        let automaticProfileCandidates = Dictionary(
+            uniqueKeysWithValues: signingTargets.dropFirst().map { bundleIdentifier in
+                let eligible = request.extensionProfiles.filter {
+                    $0.isValid()
+                        && $0.covers(bundleIdentifier: bundleIdentifier)
+                        && $0.matches(teamIdentifier: teamIdentifier)
+                        && $0.developerCertificates.contains(request.identity.certificateDER)
+                        && $0.isEligible(forDeviceUDID: request.deviceUDID)
                 }
-                let selected = availableProfiles[index]
-                guard
-                    bundleIdentifier == mainBundleIdentifier
-                        || selected.uuid != request.profile.uuid
-                else {
-                    throw StoreError.profileUnavailable(
-                        "A nested bundle cannot reuse the main app profile as its dedicated profile assignment.")
-                }
-                guard selected.isValid(),
-                    selected.covers(bundleIdentifier: bundleIdentifier),
-                    selected.matches(teamIdentifier: teamIdentifier)
-                else {
-                    throw StoreError.profileUnavailable(
-                        "The selected profile does not authorize \(bundleIdentifier) for the active signing team.")
-                }
-                plannedAssignments.append(
-                    ProfileAssignment(
-                        bundleIdentifier: bundleIdentifier,
-                        profileUUID: selected.uuid,
-                        isMainBundle: bundleIdentifier == mainBundleIdentifier))
-            }
+                let preferred = ProfileMatcher.preferredMatches(
+                    for: bundleIdentifier, among: eligible)
+                return (bundleIdentifier, preferred.map(\.uuid))
+            })
+        let resolvedProfileUUIDs = try Self.resolveProfileAssignmentUUIDs(
+            signingTargets: signingTargets,
+            mainBundleIdentifier: mainBundleIdentifier,
+            mainProfileUUID: request.profile.uuid,
+            explicitAssignments: request.profileAssignments,
+            candidateProfileUUIDsByBundle: automaticProfileCandidates,
+            allowsAutomaticSelection: request.profileAssignments.isEmpty)
+        let plannedAssignments = signingTargets.map { bundleIdentifier in
+            ProfileAssignment(
+                bundleIdentifier: bundleIdentifier,
+                profileUUID: resolvedProfileUUIDs[bundleIdentifier]!,
+                isMainBundle: bundleIdentifier == mainBundleIdentifier)
         }
         try Self.validateProfileAssignmentCoverage(
             plannedAssignments,
