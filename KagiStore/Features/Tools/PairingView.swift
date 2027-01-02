@@ -391,6 +391,14 @@ struct PairingView: View {
                         switch result {
                         case .success(let pairingResult):
                             if store.storeSelfPairing(pairingResult) {
+                                if let storageNotice = store.errorMessage {
+                                    // The host credential is retained locally, but
+                                    // direct transport must not be attempted when the
+                                    // extension cannot read the shared Keychain group.
+                                    selfPairingStatus = storageNotice
+                                    pendingSelfPairingDeviceUDID = pairingResult.pairingRecord.deviceUDID
+                                    return
+                                }
                                 selfPairingStatus = "Pairing saved securely. Finding the paired device service…"
                                 Task { @MainActor in
                                     await connectAfterSelfPairing(pairingResult)
@@ -467,9 +475,18 @@ struct PairingView: View {
             pendingSelfPairingDeviceUDID = nil
             selfPairingStatus = "Pairing and authenticated device connection completed."
         } catch {
-            selfPairingStatus =
-                "Pairing was saved securely, but the device connection could not complete. Retry after checking both devices are awake and on the same local network: "
-                + error.localizedDescription
+            switch RemotePairingTransportFailure.code(for: error) {
+            case .pairingRejected:
+                selfPairingStatus = "The device explicitly rejected this saved pairing. Start a new computer-free Pair-Setup in Settings; the old credential remains stored until you replace it."
+            case .peerIdentityMismatch, .peerAuthenticationFailed:
+                selfPairingStatus = "The discovered device did not prove the Pair-Setup identity. Connection was refused; verify the device and trust state before retrying."
+            case .protocolFailure:
+                selfPairingStatus = "The authenticated device protocol could not complete: " + error.localizedDescription
+            case nil:
+                selfPairingStatus =
+                    "Pairing was saved securely, but the device connection could not complete. Retry after checking both devices are awake and on the same local network: "
+                    + error.localizedDescription
+            }
         }
     }
 
