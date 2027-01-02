@@ -803,3 +803,30 @@ Additional behavior-only review at the pinned source revisions:
 - Added a retry action after successful Pair-Setup when Bonjour discovery or Packet Tunnel startup fails. It reuses the saved pairing record and authenticated peer pin, rediscovers only the exact pinned UUID, and retries the authenticated provider start. It does not repeat Pair-Setup, rotate keys, or trust a new advertisement.
 
 No third-party source code, UI, or implementation was copied. The source-pool revisions and licensing restrictions remain recorded above. Regression coverage was added but has not been executed; tests/build/CI remain deferred until the final 12-unit validation stage.
+
+## Unit 4 final implementation reconciliation
+
+The earlier continuation notes listed Pair-Verify, CDTunnel/QUIC, RSD, and Packet Tunnel entitlement wiring as if these were still absent. A full source-tree reinspection on the current branch confirms that the implementation is already present; these are now **integration/device validation gates**, not missing source modules:
+
+- `RemotePairingPairVerifyCoordinator.swift`: opens the advertised `NWEndpoint.service`, sends the RemotePairing handshake, completes both `verifyManualPairing` messages, and returns only after the peer key is verified against the saved trust credential.
+- `RemotePairingTunnelListenerNegotiator.swift` + `RemotePairingTunnelSession.swift` + `RemotePairingTLSPSKTunnel.swift`: authenticated `createListener`, TLS-PSK tunnel establishment and bounded cleanup.
+- `RemotePairingAuthenticatedCDTunnelLifecycle.swift` + `RemotePairingCDTunnelSession.swift`: negotiates CDTunnel, enforces the packet-route activation boundary, and authorizes RSD only after route activation.
+- `RemotePairingQUICPacketRoute.swift` + `RemotePairingQUICConnectionFactory.swift` + `RemotePairingQUICDatagramTransport.swift`: separately negotiates a QUIC DATAGRAM listener, pins the exact raw TLS peer public key returned over the authenticated control channel, and forwards complete IPv6 packets without stream framing.
+- `RemotePairingNetworkExtensionPacketInterface.swift` + `RemotePairingPacketTunnelProvider.swift`: binds the packet bridge to `NEPacketTunnelFlow`, installs negotiated IPv6 routes, excludes the outer carrier, and opens RSD using the peer UUID from the shared Keychain trust pin.
+- `project.yml`, `Extensions/PacketTunnel/Info.plist`, `Extensions/PacketTunnel/KagiStorePacketTunnel.entitlements`, and `KagiStore/Resources/KagiStore.entitlements`: declare and embed the Packet Tunnel Provider target and its Network Extension/shared Keychain/App Group entitlement configuration. These declarations do not grant Apple's production entitlement; the signed provisioning profile must carry it.
+- `RemotePairingPacketTunnelController.swift` and `PacketTunnelDeviceLink.swift`: stage only the selected record and confirmed peer pin in shared Keychain, start/reuse the provider only for the same device and exact trust decision, and expose DeviceLink readiness only after provider IPC reports an authenticated session.
+
+### Additional failure-path correction
+
+- `RemotePairingPacketTunnelProvider.startTunnel` installs the negotiated IPv6 interface before the later QUIC/RSD stages have all succeeded. A later failure could therefore leave partially installed routes while the provider reports startup failure. The provider now explicitly calls `setTunnelNetworkSettings(nil)` on startup failure and during stop, after cancelling/closing active work. The original connection error remains the reported startup error.
+- Added a source-contract regression test for both cleanup paths in `scripts/tests/test_remote_pairing_shared_entitlements.py`. It was authored but not executed, consistent with the instruction to defer validation until all 12 units are implemented.
+
+### Exact remaining external gates (not implementable from repository edits alone)
+
+1. A physical iOS 27 Settings client must complete Pair-Setup against the listener and prove the TXT `identifier` is the same UUID returned by the authenticated M5 peer proof.
+2. Run the independent `remote_pairing_device_simulator.py` against the live listener and six-digit code; then run the real Settings client through Pair-Setup → Pair-Verify → createListener → TLS/CDTunnel → QUIC DATAGRAM → RSD.
+3. Exercise PiP/Settings hand-off, app suspension/resume, Bonjour advertisement recovery, and listener liveness on physical hardware. PiP is not a general background-network execution entitlement.
+4. Sign/install the embedded Packet Tunnel extension using a Developer Program profile that actually includes `com.apple.developer.networking.networkextension` with `packet-tunnel-provider`; confirm iOS accepts the provider and shared Keychain access groups.
+5. Confirm a real device can perform authenticated RSD service discovery and the supported device operations through the provider. A successful compile or a saved VPN profile is not evidence of a live device session.
+
+These gates require a physical iOS 27 device, the paired second device or Settings client, and an Apple-signed profile with the entitlement. No repository-only change can honestly mark them complete. No tests, Xcode build, XCTest, CI, or device validation were run.
