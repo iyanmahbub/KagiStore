@@ -105,14 +105,14 @@ public struct PackageInjector: Sendable {
             case .noRoomForLoadCommand(let name): "The executable has no safe load-command padding for \(name)."
             case .unsafeSymlinkTarget(let path): "The tweak archive contains an unsafe symbolic link: \(path)."
             case .unsupportedPayload(let name):
-                "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, resource .bundle, or supported .deb."
+                "Unsupported injection payload: \(name). Choose a thin 64-bit dylib, framework, resource .bundle, compatible .appex, or supported .deb."
             case .unsafePayload(let name): "The injection payload is not a bounded regular file or safe framework: \(name)."
             case .destinationCollision(let path):
                 "Injection would overwrite an existing app file: \(path). Remove or rename the conflict explicitly first."
             case .incompatibleArchitecture(let payload, let target):
                 "Payload architecture \(payload) does not match target architecture \(target)."
             case .malformedMachO(let path): "A valid thin 64-bit Mach-O could not be inspected: \(path)."
-            case .noDylibPayload: "No supported dylib executable was found in the selected payloads."
+            case .noDylibPayload: "No supported tweak payload was found in the selected payloads."
             case .preflightFailed(let findings): findings.joined(separator: " ")
             case .transactionFailed(let reason): "The staged injection could not be published safely: \(reason)"
             case .missingRunPath(let path):
@@ -171,7 +171,7 @@ public struct PackageInjector: Sendable {
         var destinationPaths = Set<String>()
         let targetImages = try extensionExecutables(in: appDirectory, main: target)
         let hostBundleIdentifier = Bundle(url: appDirectory)?.bundleIdentifier
-        let existingExtensionIdentifiers = Set(targetImages.compactMap {
+        var resolvedExtensionIdentifiers = Set(targetImages.compactMap {
             Bundle(url: $0.deletingLastPathComponent())?.bundleIdentifier
         })
 
@@ -195,7 +195,7 @@ public struct PackageInjector: Sendable {
                     let extensionIdentifier = bundle.bundleIdentifier,
                     extensionIdentifier.hasPrefix(hostBundleIdentifier + "."),
                     extensionIdentifier != hostBundleIdentifier,
-                    !existingExtensionIdentifiers.contains(extensionIdentifier),
+                    resolvedExtensionIdentifiers.insert(extensionIdentifier).inserted,
                     let executable = bundle.executableURL
                 else {
                     blockers.append("\(payload.url.lastPathComponent) is not a compatible, uniquely identified app extension for this host app.")
