@@ -901,7 +901,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     }
 
     private func resolve(_ path: String, root: URL, allowRoot: Bool) throws -> URL {
-        guard let components = Self.safePathComponents(for: path) else {
+        guard let components = Self.safePathComponents(for: path),
+            !components.contains(where: { isServerTemporaryFile($0) })
+        else {
             throw ServerError.unsafeRoot
         }
         let target = components.reduce(root) { $0.appendingPathComponent($1) }.standardizedFileURL
