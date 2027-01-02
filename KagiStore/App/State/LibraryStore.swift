@@ -1075,6 +1075,52 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Records build provenance only after an authenticated device listing has
+    /// independently confirmed the exact installed bundle and version.
+    @discardableResult
+    func recordVerifiedInstall(
+        artifactURL: URL,
+        deviceUDID: String,
+        listing: DeviceAppListing,
+        bundleIdentifier: String
+    ) -> Bool {
+        guard Self.isSafePackageURL(artifactURL),
+            let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+            let info = try? inspector.inspect(contentsOf: artifactURL),
+            info.bundleIdentifier == bundleIdentifier,
+            let digest = try? InstallPipeline.artifactSHA256(at: artifactURL)
+        else { return false }
+
+        do {
+            _ = try DeviceInstallVerification.verify(
+                listing: listing,
+                deviceUDID: deviceUDID,
+                bundleIdentifier: bundleIdentifier,
+                expectedVersion: info.versionString)
+        } catch {
+            return false
+        }
+
+        guard let provenance = LibraryEntry.InstalledBuildProvenance(
+            packageSHA256: digest,
+            versionString: info.versionString,
+            buildVersion: info.buildVersion,
+            signedWith: entries[index].signedWith,
+            deviceUDID: deviceUDID)
+        else { return false }
+
+        let previous = entries[index]
+        entries[index].status = .installed
+        entries[index].installedVersionString = info.versionString
+        entries[index].installedBuildProvenance = provenance
+        entries[index].lastError = nil
+        guard save() else {
+            entries[index] = previous
+            return false
+        }
+        return true
+    }
+
     func toggleFavorite(bundleIdentifier: String) {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
         entries[index].isFavorite.toggle()
