@@ -34,7 +34,7 @@ struct PairingView: View {
             Label("Pairing record setup", systemImage: "lock.shield")
                 .font(.headline)
             Text(
-                "On iOS 27 or later, KagiStore can advertise itself as a pairable host and create a RemotePairing credential directly with the device. On earlier systems, import a RemotePairing file created by a supported host. Pairing records and authenticated peer keys are stored in the device-only Keychain."
+                "KagiStore's computer-free RemotePairing host is an in-progress iOS 27 feature. On earlier systems, import a RemotePairing file created by a supported host. Pairing records and authenticated peer keys are stored in the device-only Keychain."
             )
             .font(.footnote)
             Label("1. Start computer-free pairing or import a pairing file", systemImage: "1.circle")
@@ -94,7 +94,7 @@ struct PairingView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("On this iPhone, open Settings → Privacy & Security → Developer Mode and choose Pair with KagiStore. The pairing code must remain visible while Settings is open.")
+                Text("Preview limitation: iOS may suspend KagiStore after you switch to Settings. Picture-in-Picture code presentation and background host liveness are not complete yet; use an imported pairing file for a reliable setup.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
