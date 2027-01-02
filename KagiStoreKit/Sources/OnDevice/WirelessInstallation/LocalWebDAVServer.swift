@@ -1,0 +1,556 @@
+//
+//  LocalWebDAVServer.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Darwin
+import Foundation
+import Network
+import Security
+
+/// Authenticated HTTPS WebDAV inbox for local-network file management.
+///
+/// The listener is intentionally separate from the loopback OTA install server:
+/// it binds to the device's network interfaces, exposes only a dedicated inbox,
+/// and requires a password on every request. The existing LocalInstallCA trust
+/// profile is required on clients that do not already trust the leaf chain.
+public final class LocalWebDAVServer: @unchecked Sendable {
+    public static let port: UInt16 = 47618
+    public static let maximumHeaderBytes = 16 * 1_024
+    public static let maximumBodyBytes = 256 * 1_024 * 1_024
+    public static let maximumDirectoryEntries = 256
+
+    public enum ServerError: Error, Equatable {
+        case invalidConfiguration
+        case listenerUnavailable
+        case unsafeRoot
+        case notRunning
+    }
+
+    public struct Event: Codable, Sendable, Equatable, Identifiable {
+        public let id: UUID
+        public let date: Date
+        public let method: String
+        public let path: String
+        public let status: Int
+        public let byteCount: Int64
+
+        public init(id: UUID = UUID(), date: Date = Date(), method: String, path: String,
+                    status: Int, byteCount: Int64 = 0) {
+            self.id = id
+            self.date = date
+            self.method = method
+            self.path = String(path.prefix(180))
+            self.status = status
+            self.byteCount = max(0, byteCount)
+        }
+    }
+
+    private struct Request {
+        let method: String
+        let target: String
+        let headers: [String: String]
+        let body: Data
+    }
+
+    private let queue = DispatchQueue(label: "app.kagistore.webdav", qos: .utility)
+    private var listener: NWListener?
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var rootURL: URL?
+    private var username = ""
+    private var password = ""
+    private var onUpload: (@Sendable (URL) -> Void)?
+    private var events: [Event] = []
+    private var lastFailure: String?
+
+    public init() {}
+
+    public var isRunning: Bool { queue.sync { listener != nil } }
+    public var recentEvents: [Event] { queue.sync { Array(events.suffix(100)) } }
+    public var failureDescription: String? { queue.sync { lastFailure } }
+
+    /// Starts an HTTPS listener on all local interfaces. Credentials are held
+    /// only in memory; callers must keep the password in the Keychain.
+    public func start(
+        identity: LocalInstallCA.ServerIdentity,
+        username: String,
+        password: String,
+        rootDirectory: URL,
+        onUpload: (@Sendable (URL) -> Void)? = nil
+    ) throws {
+        try queue.sync {
+            guard listener == nil else { return }
+            let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (3...64).contains(cleanUser.utf8.count),
+                (16...256).contains(password.utf8.count),
+                !password.contains("\r"), !password.contains("\n"),
+                rootDirectory.isFileURL
+            else { throw ServerError.invalidConfiguration }
+
+            let root = rootDirectory.standardizedFileURL
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let rootValues = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
+                throw ServerError.unsafeRoot
+            }
+
+            guard let secIdentity = sec_identity_create(identity.identity) else {
+                throw ServerError.listenerUnavailable
+            }
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(tls.securityProtocolOptions, secIdentity)
+            sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+            let parameters = NWParameters.tcp
+            parameters.defaultProtocolStack.applicationProtocols.insert(tls, at: 0)
+            guard let port = NWEndpoint.Port(rawValue: Self.port) else {
+                throw ServerError.listenerUnavailable
+            }
+            let newListener = try NWListener(using: parameters, on: port)
+            self.rootURL = root
+            self.username = cleanUser
+            self.password = password
+            self.onUpload = onUpload
+            newListener.newConnectionHandler = { [weak self] connection in
+                self?.accept(connection)
+            }
+            newListener.stateUpdateHandler = { [weak self] state in
+                if case .failed(let error) = state {
+                    self?.queue.async { self?.lastFailure = String(describing: error) }
+                }
+            }
+            newListener.start(queue: queue)
+            listener = newListener
+            lastFailure = nil
+        }
+    }
+
+    public func stop() {
+        queue.sync {
+            listener?.cancel()
+            listener = nil
+            for connection in connections.values { connection.cancel() }
+            connections.removeAll()
+            rootURL = nil
+            username = ""
+            password = ""
+            onUpload = nil
+        }
+    }
+
+    deinit { stop() }
+
+    /// Best-effort local IPv4 address for the connection card. The URL is only
+    /// a convenience; it does not imply that the peer has trusted the CA.
+    public static func localIPv4Address() -> String? {
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let first = interfaces else { return nil }
+        defer { freeifaddrs(interfaces) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let item = cursor {
+            let interface = item.pointee
+            defer { cursor = interface.ifa_next }
+            guard let address = interface.ifa_addr,
+                address.pointee.sa_family == UInt8(AF_INET),
+                (interface.ifa_flags & UInt32(IFF_UP)) != 0,
+                (interface.ifa_flags & UInt32(IFF_LOOPBACK)) == 0
+            else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let length = socklen_t(address.pointee.sa_len)
+            if getnameinfo(address, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                let value = String(cString: host)
+                if !value.hasPrefix("169.254.") { return value }
+            }
+        }
+        return nil
+    }
+
+    public static func serverURL(address: String?) -> URL? {
+        guard let address, !address.isEmpty else { return nil }
+        return URL(string: "https://\(address):\(port)/")
+    }
+
+    private func accept(_ connection: NWConnection) {
+        let key = ObjectIdentifier(connection)
+        connections[key] = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            if case .cancelled = state, let connection {
+                self?.connections.removeValue(forKey: ObjectIdentifier(connection))
+            }
+        }
+        connection.start(queue: queue)
+        receive(connection, buffer: Data())
+    }
+
+    private func receive(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) {
+            [weak self, weak connection] data, _, complete, error in
+            guard let self, let connection else { return }
+            self.queue.async {
+                var accumulated = buffer
+                if let data { accumulated.append(data) }
+                guard accumulated.count <= Self.maximumBodyBytes + Self.maximumHeaderBytes else {
+                    self.respond(connection, method: "?", path: "/", status: 413, body: Data("Request too large".utf8))
+                    return
+                }
+                guard let boundary = accumulated.range(of: Data("\r\n\r\n".utf8)) else {
+                    if accumulated.count > Self.maximumHeaderBytes || complete || error != nil {
+                        self.respond(connection, method: "?", path: "/", status: 400, body: Data("Bad Request".utf8))
+                    } else {
+                        self.receive(connection, buffer: accumulated)
+                    }
+                    return
+                }
+                let headerData = Data(accumulated[..<boundary.lowerBound])
+                guard let headerText = String(data: headerData, encoding: .utf8),
+                    let requestHead = self.parseHead(headerText)
+                else {
+                    self.respond(connection, method: "?", path: "/", status: 400, body: Data("Bad Request".utf8))
+                    return
+                }
+                let bodyStart = boundary.upperBound
+                let body = Data(accumulated[bodyStart...])
+                guard body.count <= Self.maximumBodyBytes else {
+                    self.respond(connection, method: requestHead.method, path: requestHead.target, status: 413, body: Data("Request too large".utf8))
+                    return
+                }
+                if body.count < requestHead.contentLength {
+                    self.receive(connection, buffer: accumulated)
+                    return
+                }
+                let request = Request(
+                    method: requestHead.method, target: requestHead.target,
+                    headers: requestHead.headers,
+                    body: Data(body.prefix(requestHead.contentLength)))
+                self.handle(connection, request: request)
+            }
+        }
+    }
+
+    private func parseHead(_ text: String) -> (method: String, target: String, headers: [String: String], contentLength: Int)? {
+        let lines = text.components(separatedBy: "\r\n")
+        guard let first = lines.first else { return nil }
+        let parts = first.split(separator: " ", omittingEmptySubsequences: true)
+        guard parts.count == 3, parts[2].hasPrefix("HTTP/1.") else { return nil }
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { return nil }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, headers[name] == nil else { return nil }
+            headers[name] = value
+        }
+        let rawLength = headers["content-length"] ?? "0"
+        guard let length = Int(rawLength), length >= 0, length <= Self.maximumBodyBytes else { return nil }
+        return (String(parts[0]).uppercased(), String(parts[1]), headers, length)
+    }
+
+    private func handle(_ connection: NWConnection, request: Request) {
+        let path = request.target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "/"
+        guard authorized(request.headers["authorization"]) else {
+            respond(connection, method: request.method, path: path, status: 401,
+                    body: Data("Authentication required".utf8),
+                    extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
+            return
+        }
+        guard let rootURL else {
+            respond(connection, method: request.method, path: path, status: 503, body: Data("Unavailable".utf8))
+            return
+        }
+        do {
+            switch request.method {
+            case "OPTIONS":
+                respond(connection, method: request.method, path: path, status: 200, body: Data(),
+                        extra: ["DAV: 1, 2", "MS-Author-Via: DAV",
+                                "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
+            case "GET", "HEAD":
+                let target = try resolve(path, root: rootURL, allowRoot: true)
+                if target == rootURL {
+                    let html = try directoryHTML(at: target)
+                    respond(connection, method: request.method, path: path, status: 200,
+                            body: request.method == "HEAD" ? Data() : Data(html.utf8),
+                            contentType: "text/html; charset=utf-8")
+                } else if isDirectory(target) {
+                    let html = try directoryHTML(at: target)
+                    respond(connection, method: request.method, path: path, status: 200,
+                            body: request.method == "HEAD" ? Data() : Data(html.utf8),
+                            contentType: "text/html; charset=utf-8")
+                } else {
+                    let values = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                    guard values.isRegularFile == true, values.isSymbolicLink != true,
+                        let size = values.fileSize, size <= Self.maximumBodyBytes
+                    else { throw ServerError.unsafeRoot }
+                    let data = try Data(contentsOf: target, options: .mappedIfSafe)
+                    respond(connection, method: request.method, path: path, status: 200,
+                            body: request.method == "HEAD" ? Data() : data,
+                            contentType: Self.mimeType(for: target.pathExtension),
+                            declaredLength: Int64(data.count))
+                }
+            case "PROPFIND":
+                let target = try resolve(path, root: rootURL, allowRoot: true)
+                let depth = request.headers["depth"] ?? "1"
+                guard depth == "0" || depth == "1" else {
+                    respond(connection, method: request.method, path: path, status: 403, body: Data("Depth not supported".utf8))
+                    return
+                }
+                let xml = try propfindXML(target: target, href: path, depth: depth)
+                respond(connection, method: request.method, path: path, status: 207,
+                        body: Data(xml.utf8), contentType: "application/xml; charset=utf-8")
+            case "PUT":
+                let target = try resolve(path, root: rootURL, allowRoot: false)
+                guard target.deletingLastPathComponent().standardizedFileURL == rootURL
+                    || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
+                else { throw ServerError.unsafeRoot }
+                try request.body.write(to: target, options: .atomic)
+                record(method: request.method, path: path, status: 201, bytes: request.body.count)
+                onUpload?(target)
+                respond(connection, method: request.method, path: path, status: 201, body: Data())
+                return
+            case "MKCOL":
+                let target = try resolve(path, root: rootURL, allowRoot: false)
+                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+                respond(connection, method: request.method, path: path, status: 201, body: Data())
+            case "DELETE":
+                let target = try resolve(path, root: rootURL, allowRoot: false)
+                guard FileManager.default.fileExists(atPath: target.path) else {
+                    respond(connection, method: request.method, path: path, status: 404, body: Data("Not Found".utf8))
+                    return
+                }
+                try FileManager.default.removeItem(at: target)
+                respond(connection, method: request.method, path: path, status: 204, body: Data())
+            case "MOVE", "COPY":
+                let source = try resolve(path, root: rootURL, allowRoot: false)
+                guard let destinationHeader = request.headers["destination"],
+                    let destinationPath = Self.destinationPath(destinationHeader)
+                else {
+                    respond(connection, method: request.method, path: path, status: 400, body: Data("Destination required".utf8))
+                    return
+                }
+                let destination = try resolve(destinationPath, root: rootURL, allowRoot: false)
+                let fm = FileManager.default
+                let overwrite = (request.headers["overwrite"] ?? "T").uppercased() != "F"
+                let existed = fm.fileExists(atPath: destination.path)
+                if existed && !overwrite {
+                    respond(connection, method: request.method, path: path, status: 412, body: Data("Destination exists".utf8))
+                    return
+                }
+                if existed { try fm.removeItem(at: destination) }
+                try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if request.method == "MOVE" {
+                    try fm.moveItem(at: source, to: destination)
+                } else {
+                    try fm.copyItem(at: source, to: destination)
+                }
+                respond(connection, method: request.method, path: path, status: existed ? 204 : 201, body: Data())
+            case "PROPPATCH":
+                let xml = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"
+                respond(connection, method: request.method, path: path, status: 207, body: Data(xml.utf8), contentType: "application/xml")
+            case "LOCK":
+                let token = "opaquelocktoken:\(UUID().uuidString)"
+                let xml = "<?xml version=\"1.0\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>infinity</D:depth><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>\(token)</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>"
+                respond(connection, method: request.method, path: path, status: 200, body: Data(xml.utf8),
+                        contentType: "application/xml", extra: ["Lock-Token: <\(token)>"])
+            case "UNLOCK":
+                respond(connection, method: request.method, path: path, status: 204, body: Data())
+            default:
+                respond(connection, method: request.method, path: path, status: 405, body: Data("Method Not Allowed".utf8),
+                        extra: ["Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
+            }
+        } catch {
+            let status = (error as? CocoaError)?.code == .fileWriteFileExists ? 409 : 400
+            respond(connection, method: request.method, path: path, status: status, body: Data("Request rejected".utf8))
+        }
+    }
+
+    private func authorized(_ value: String?) -> Bool {
+        guard let value, value.hasPrefix("Basic "),
+            let data = Data(base64Encoded: String(value.dropFirst(6))),
+            let pair = String(data: data, encoding: .utf8),
+            let separator = pair.firstIndex(of: ":")
+        else { return false }
+        let suppliedUser = String(pair[..<separator])
+        let suppliedPassword = String(pair[pair.index(after: separator)...])
+        return Self.constantTimeEquals(suppliedUser, username)
+            && Self.constantTimeEquals(suppliedPassword, password)
+    }
+
+    private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+        let a = Array(lhs.utf8), b = Array(rhs.utf8)
+        var difference = a.count ^ b.count
+        for index in 0..<max(a.count, b.count) {
+            difference |= Int(index < a.count ? a[index] : 0) ^ Int(index < b.count ? b[index] : 0)
+        }
+        return difference == 0
+    }
+
+    private func resolve(_ path: String, root: URL, allowRoot: Bool) throws -> URL {
+        guard let decoded = path.removingPercentEncoding,
+            !decoded.contains("\\0"), !decoded.contains("\\"),
+            !decoded.split(separator: "/").contains("..")
+        else { throw ServerError.unsafeRoot }
+        let components = decoded.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        let target = components.reduce(root) { $0.appendingPathComponent($1) }.standardizedFileURL
+        guard target.path == root.path || target.path.hasPrefix(root.path + "/"),
+            allowRoot || target != root
+        else { throw ServerError.unsafeRoot }
+        var cursor = root
+        for component in components {
+            cursor.appendPathComponent(component)
+            if FileManager.default.fileExists(atPath: cursor.path) {
+                let values = try cursor.resourceValues(forKeys: [.isSymbolicLinkKey])
+                guard values.isSymbolicLink != true else { throw ServerError.unsafeRoot }
+            }
+        }
+        return target
+    }
+
+    private func isSafeDirectory(_ url: URL, root: URL) -> Bool {
+        guard url.path.hasPrefix(root.path + "/") else { return false }
+        var cursor = root
+        let suffix = String(url.path.dropFirst(root.path.count))
+        for component in suffix.split(separator: "/") {
+            cursor.appendPathComponent(String(component))
+            guard isDirectory(cursor),
+                (try? cursor.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
+            else { return false }
+        }
+        return true
+    }
+
+    private func isDirectory(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
+    private func directoryHTML(at directory: URL) throws -> String {
+        let items = try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]).prefix(Self.maximumDirectoryEntries)
+        let rows = items.map { item -> String in
+            let name = item.lastPathComponent
+            let href = Self.urlEncode(name)
+            let isDir = isDirectory(item)
+            let label = Self.htmlEscape(name + (isDir ? "/" : ""))
+            let action = isDir ? "" : "<button data-delete=\"\(href)\">Delete</button>"
+            return "<li><a href=\"\(href)\">\(label)</a> \(action)</li>"
+        }.joined()
+        return """
+        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>KagiStore WebDAV</title><style>body{font:16px -apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}li{padding:.5rem 0}button{margin-left:1rem}small{color:#666}</style></head>
+        <body><h1>KagiStore Remote Inbox</h1><p>Authenticated HTTPS file access. Uploads are staged in this inbox; import or install still requires the KagiStore app's normal review and signing flow.</p>
+        <form id="upload"><input id="file" type="file" required><button>Upload</button></form><p id="status" role="status"></p><ul>\(rows)</ul>
+        <small>Maximum upload: \(Self.maximumBodyBytes / 1_048_576) MiB. Do not share this address or password.</small>
+        <script>
+        document.getElementById('upload').addEventListener('submit',async e=>{e.preventDefault();const f=document.getElementById('file').files[0];if(!f)return;const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',body:f});document.getElementById('status').textContent=r.ok?'Uploaded. Refresh the page to see the file.':'Upload failed: '+r.status;});
+        document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Delete this file?')){const r=await fetch('/'+b.dataset.delete,{method:'DELETE'});if(r.ok)location.reload();}}));
+        </script></body></html>
+        """
+    }
+
+    private func propfindXML(target: URL, href: String, depth: String) throws -> String {
+        var items = [target]
+        if depth == "1", isDirectory(target) {
+            items += try FileManager.default.contentsOfDirectory(
+                at: target, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
+                options: [.skipsHiddenFiles]).prefix(Self.maximumDirectoryEntries)
+        }
+        let entries = items.map { item -> String in
+            let directory = isDirectory(item)
+            let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date(timeIntervalSince1970: 0)
+            let suffix = directory ? "/" : ""
+            let path = item == target ? href : href.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + Self.urlEncode(item.lastPathComponent) + suffix
+            return "<D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:prop><D:displayname>\(Self.xmlEscape(item.lastPathComponent))</D:displayname><D:getcontentlength>\(size)</D:getcontentlength><D:getlastmodified>\(Self.httpDate(modified))</D:getlastmodified><D:resourcetype>\(directory ? "<D:collection/>" : "")</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+        }.joined()
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">\(entries)</D:multistatus>"
+    }
+
+    private func respond(
+        _ connection: NWConnection, method: String, path: String, status: Int,
+        body: Data, contentType: String = "application/octet-stream",
+        declaredLength: Int64? = nil, extra: [String] = []
+    ) {
+        let reason = Self.reason(status)
+        let length = declaredLength ?? Int64(body.count)
+        var headers = [
+            "HTTP/1.1 \(status) \(reason)",
+            "Content-Type: \(contentType)",
+            "Content-Length: \(length)",
+            "Connection: close",
+            "Cache-Control: no-store",
+            "X-Content-Type-Options: nosniff"
+        ]
+        headers.append(contentsOf: extra)
+        headers.append("\r\n")
+        let head = Data(headers.joined(separator: "\r\n").utf8)
+        var response = head
+        if method != "HEAD" { response.append(body) }
+        record(method: method, path: path, status: status, bytes: body.count)
+        connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    private func record(method: String, path: String, status: Int, bytes: Int) {
+        events.append(Event(method: method, path: path, status: status, byteCount: Int64(bytes)))
+        events = Array(events.suffix(100))
+    }
+
+    private static func destinationPath(_ header: String) -> String? {
+        if let components = URLComponents(string: header), components.scheme != nil {
+            return components.percentEncodedPath
+        }
+        return header
+    }
+
+    private static func mimeType(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "ipa", "tipa": "application/octet-stream"
+        case "plist": "application/x-plist"
+        case "zip": "application/zip"
+        case "json": "application/json"
+        case "txt": "text/plain; charset=utf-8"
+        default: "application/octet-stream"
+        }
+    }
+
+    private static func urlEncode(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
+    }
+
+    private static func htmlEscape(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
+
+    private static func xmlEscape(_ value: String) -> String {
+        htmlEscape(value)
+    }
+
+    private static func httpDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        return formatter.string(from: date)
+    }
+
+    private static func reason(_ status: Int) -> String {
+        switch status {
+        case 200: "OK"
+        case 201: "Created"
+        case 204: "No Content"
+        case 207: "Multi-Status"
+        case 400: "Bad Request"
+        case 401: "Unauthorized"
+        case 403: "Forbidden"
+        case 404: "Not Found"
+        case 405: "Method Not Allowed"
+        case 409: "Conflict"
+        case 412: "Precondition Failed"
+        case 413: "Payload Too Large"
+        case 503: "Service Unavailable"
+        default: "Internal Server Error"
+        }
+    }
+}
