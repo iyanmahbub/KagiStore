@@ -63,6 +63,34 @@ KagiStore already has endpoint health probing, endpoint-scoped ADI records, and 
 
 KagiStore intentionally does not rotate ADI state across unrelated endpoints: each endpoint's identity remains isolated unless a verified compatibility group explicitly permits reuse. The bounded failover still excludes invalid credentials, rate limits, verification-code failures, and other non-Anisette account errors. Only structured Anisette-origin or explicit machine-identity rejection failures can move to another candidate.
 
-## Remaining verification boundary
 
-The source inventory still marks several repositories as partial-path reviews, and these checks do not establish that every source repository has received a complete repository-wide audit. The Unit 2-relevant source cross-check found no additional independent native Apple Account authentication implementation in the sampled Ksign, Feather, KorSign, SignOs, or DefianceSign paths; their useful certificate, signing, source, and installation observations belong to other units. The remaining work is a final code-path and provenance cross-check against all pinned Unit 2 source revisions. The project-wide native build, XCTest and device validation remain deferred until the planned final validation stage.
+## Final Unit 2 implementation review — provider provisioning failure isolation
+
+- Split alternate-endpoint provisioning from the subsequent Apple GrandSlam sign-in attempt. A provider that fails during Anisette provisioning no longer aborts the entire failover sequence before the remaining configured candidates can be considered.
+- Applied the same separation to the one-shot same-endpoint identity regeneration after `-29004`.
+- Cancellation and the shared 75-second deadline remain terminal and are rethrown immediately; they are never converted into ordinary provider failures.
+- Apple account/authentication failures retain their existing structured classification and do not become generic provider retries. Only endpoint provisioning failures are recorded against that endpoint and allow the bounded loop to continue.
+- The same six-attempt budget and canonical endpoint de-duplication remain in force. Provisioning failures do not create extra Apple authentication attempts.
+
+## Apple response-code classification cross-check
+
+The current structured error classifier distinguishes the source-observed code families as follows:
+
+| Code | KagiStore classification | Retry behavior |
+|---|---|---|
+| `-29004` | Anisette machine identity rejected | One fresh identity on the same endpoint, then bounded provider failover |
+| `-20970` | Client headers required | Stop; do not rotate identities or providers |
+| `-80045`, `-80046`, `-45061`, `-27952` | Anisette rejected | Provider failover only; no credential/2FA retry |
+| `-22410`, `-22411`, `-21668`, `-20102` | Rate limited | Stop and surface rate-limit response |
+| `-22406` | Invalid credentials | Stop; no failover |
+| `-21669`, `-22421` | Invalid verification code | Stop; preserve challenge handling |
+| `-20101` | Two-factor required | Enter the verification flow |
+| `-20209`, `-20751` | Account locked | Stop and surface account recovery guidance |
+
+These classifications are implemented in `AppleIDAuthenticationError`; the native sign-in retry gate checks the structured error kind and origin rather than localized text.
+
+## Unit 2 completion boundary
+
+The Unit 2 implementation review and the Unit 2-relevant source-path comparison are complete for the sources and paths documented above. The broader source inventory still contains partial-path reviews in repositories whose distinct features belong to later units; this report does not claim a repository-wide audit of every file in those projects. No excluded user-owned repository was used, and no third-party code, UI, or dependency was copied.
+
+The user-requested final validation stage remains deferred: no new XCTest, full iOS build, or device interoperability run is claimed in this update. The existing tests are regression coverage, not evidence of execution. Production Anisette catalog trust remains disabled until an independently established public key is pinned.
