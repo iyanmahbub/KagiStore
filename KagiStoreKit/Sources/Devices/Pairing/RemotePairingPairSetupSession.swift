@@ -343,15 +343,14 @@ public final class RemotePairingPairSetupSession {
         else { throw SessionError.missingDeviceIdentifier }
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
         let peerModel = peerInfo["model"]?.stringValue
-        let peerAltIRK: Data?
-        if let advertisedIRK = peerInfo["altIRK"] {
-            guard let bytes = advertisedIRK.dataValue, bytes.count == 16 else {
-                throw SessionError.invalidPeerIdentity
-            }
-            peerAltIRK = Data(bytes)
-        } else {
-            peerAltIRK = nil
-        }
+        // The peer's altIRK is required for authenticated Bonjour discovery.
+        // Saving a pairing without it would create a credential that can never
+        // safely select the device's dynamic RemotePairing listener.
+        guard let advertisedIRK = peerInfo["altIRK"],
+            let peerIRKBytes = advertisedIRK.dataValue,
+            peerIRKBytes.count == 16
+        else { throw SessionError.invalidPeerIdentity }
+        let peerAltIRK = Data(peerIRKBytes)
 
         guard let hostIdentity else { throw SessionError.invalidState }
         let hostIdentifier = hostMaterial.identifier
