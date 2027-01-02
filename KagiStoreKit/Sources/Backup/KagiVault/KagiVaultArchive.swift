@@ -43,6 +43,7 @@ public enum KagiVaultArchive {
     public static let maximumPairingRecordBytes = 8 * 1024 * 1024
     public static let maximumPairingBytes = 64 * 1024 * 1024
     public static let maximumConfigurationBytes = 4 * 1024 * 1024
+    public static let maximumTweakVaultArchiveBytes = 256 * 1024 * 1024
 
     public enum VaultError: Error, Equatable, LocalizedError {
         /// The bytes are not a vault: wrong magic, or not JSON at all.
@@ -136,19 +137,25 @@ public enum KagiVaultArchive {
         public let backupBundle: Data
         public let pairingRecords: [PairingEntry]
         public let preferences: Preferences
+        /// Portable per-app tweak payloads and their target/enablement assignments.
+        /// This remains opaque to KagiStoreKit and is validated by the app vault.
+        public let tweakVaultArchive: Data?
 
         public init(
             backupBundle: Data = Data(),
             pairingRecords: [PairingEntry] = [],
-            preferences: Preferences = Preferences()
+            preferences: Preferences = Preferences(),
+            tweakVaultArchive: Data? = nil
         ) {
             self.backupBundle = backupBundle
             self.pairingRecords = pairingRecords
             self.preferences = preferences
+            self.tweakVaultArchive = tweakVaultArchive
         }
 
         public var isEmpty: Bool {
             backupBundle.isEmpty && pairingRecords.isEmpty && preferences.isEmpty
+                && (tweakVaultArchive?.isEmpty ?? true)
         }
     }
 
@@ -165,6 +172,7 @@ public enum KagiVaultArchive {
         let bundle: Data
         let pairings: [PairingEntry]
         let preferences: Preferences
+        let tweakVault: Data?
     }
 
     /// True when these bytes begin with the vault magic. Cheap enough to run on
@@ -189,7 +197,8 @@ public enum KagiVaultArchive {
         let inner = Inner(
             bundle: payload.backupBundle,
             pairings: payload.pairingRecords,
-            preferences: payload.preferences)
+            preferences: payload.preferences,
+            tweakVault: payload.tweakVaultArchive)
         let encoded = try JSONEncoder().encode(inner)
         let envelope = try BackupEnvelope.seal(encoded, password: password)
         let container = Container(
@@ -229,7 +238,8 @@ public enum KagiVaultArchive {
         let payload = Payload(
             backupBundle: inner.bundle,
             pairingRecords: inner.pairings,
-            preferences: inner.preferences)
+            preferences: inner.preferences,
+            tweakVaultArchive: inner.tweakVault)
         guard !payload.isEmpty else { throw VaultError.emptyVault }
         try validate(payload)
         return payload
@@ -242,6 +252,7 @@ public enum KagiVaultArchive {
         guard payload.backupBundle.count <= maximumBackupBundleBytes,
             payload.pairingRecords.count <= maximumPairingRecords,
             (payload.preferences.configurationJSON?.count ?? 0) <= maximumConfigurationBytes,
+            (payload.tweakVaultArchive?.count ?? 0) <= maximumTweakVaultArchiveBytes,
             (payload.preferences.visualTheme?.utf8.count ?? 0) <= 64,
             (payload.preferences.fontFamily?.utf8.count ?? 0) <= 64,
             (payload.preferences.userTintHex?.utf8.count ?? 0) <= 16,
