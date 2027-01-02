@@ -39,6 +39,26 @@ final class PerAppTweakVault {
         let byteCount: Int64
     }
 
+    private struct PortableArchive: Codable {
+        let version: Int
+        let entries: [PortableEntry]
+    }
+
+    private struct PortableEntry: Codable {
+        let name: String
+        let kind: String
+        let sha256: String
+        let byteCount: Int64
+        let assignedBundleIdentifiers: [String]
+        let enabledBundleIdentifiers: [String]
+        let files: [PortableFile]
+    }
+
+    private struct PortableFile: Codable {
+        let relativePath: String
+        let data: Data
+    }
+
     enum VaultError: LocalizedError {
         case invalidBundleIdentifier
         case unsafePayload
@@ -79,6 +99,133 @@ final class PerAppTweakVault {
             manifest = decoded
         } else {
             manifest = Manifest()
+        }
+    }
+
+    /// Exports every persistent payload, including disabled assignments, with
+    /// the exact per-app assignment state. Payload bytes are integrity-checked
+    /// before they enter the encrypted outer KagiVault.
+    func exportPortableArchive() throws -> Data {
+        guard manifest.entries.count <= 500 else { throw VaultError.storageLimit }
+        var portable: [PortableEntry] = []
+        portable.reserveCapacity(manifest.entries.count)
+        for entry in manifest.entries {
+            guard entry.relativePath.hasPrefix("payloads/"),
+                !entry.relativePath.contains("..")
+            else { throw VaultError.unsafePayload }
+            let source = root.appendingPathComponent(entry.relativePath).standardizedFileURL
+            guard source.path.hasPrefix(root.path + "/") else { throw VaultError.unsafePayload }
+            let files: [PortableFile]
+            if ["framework", "bundle", "appex"].contains(entry.kind) {
+                let snapshot = try Self.snapshotDirectoryPayload(
+                    at: source, expectedExtension: entry.kind,
+                    requiresDynamicExecutable: entry.kind == "framework",
+                    requiresAppExtensionValidation: entry.kind == "appex",
+                    containingBundleIdentifier: entry.assignedBundleIdentifiers.first)
+                guard snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
+                else { throw VaultError.integrityFailure }
+                files = snapshot.files.map { PortableFile(relativePath: $0.relativePath, data: $0.data) }
+            } else {
+                guard let values = try? source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                    values.isRegularFile == true, values.isSymbolicLink != true,
+                    let data = try? Data(contentsOf: source, options: [.mappedIfSafe]),
+                    Self.sha256(data) == entry.sha256, Int64(data.count) == entry.byteCount
+                else { throw VaultError.integrityFailure }
+                files = [PortableFile(relativePath: "", data: data)]
+            }
+            portable.append(PortableEntry(
+                name: entry.name, kind: entry.kind, sha256: entry.sha256,
+                byteCount: entry.byteCount,
+                assignedBundleIdentifiers: entry.assignedBundleIdentifiers.sorted(),
+                enabledBundleIdentifiers: entry.enabledBundleIdentifiers.sorted(),
+                files: files))
+        }
+        let data = try encoder.encode(PortableArchive(version: 1, entries: portable))
+        guard data.count <= 256 * 1_024 * 1_024 else { throw VaultError.storageLimit }
+        return data
+    }
+
+    /// Validates a portable archive without changing the live manifest.
+    func validatePortableArchive(_ data: Data) throws {
+        guard data.count <= 256 * 1_024 * 1_024,
+            let archive = try? decoder.decode(PortableArchive.self, from: data),
+            archive.version == 1, archive.entries.count <= 500
+        else { throw VaultError.unsafePayload }
+        var totalBytes: Int64 = 0
+        for entry in archive.entries {
+            guard !entry.name.isEmpty, entry.name == URL(fileURLWithPath: entry.name).lastPathComponent,
+                ["dylib", "deb", "framework", "bundle", "appex"].contains(entry.kind),
+                !entry.assignedBundleIdentifiers.isEmpty, entry.assignedBundleIdentifiers.count <= 64,
+                Set(entry.assignedBundleIdentifiers).count == entry.assignedBundleIdentifiers.count,
+                Set(entry.enabledBundleIdentifiers).isSubset(of: Set(entry.assignedBundleIdentifiers)),
+                entry.assignedBundleIdentifiers.allSatisfy(Self.isValidBundleIdentifier),
+                !entry.files.isEmpty, entry.files.count <= 10_000
+            else { throw VaultError.unsafePayload }
+            let (next, overflow) = totalBytes.addingReportingOverflow(entry.byteCount)
+            guard !overflow, entry.byteCount > 0, next <= 256 * 1_024 * 1_024 else {
+                throw VaultError.storageLimit
+            }
+            totalBytes = next
+            let payloadBytes = entry.files.reduce(Int64(0)) { $0 + Int64($1.data.count) }
+            guard payloadBytes == entry.byteCount else { throw VaultError.integrityFailure }
+            if ["framework", "bundle", "appex"].contains(entry.kind) {
+                guard entry.files.allSatisfy({ !$0.relativePath.isEmpty }) else { throw VaultError.unsafePayload }
+            } else {
+                guard entry.files.count == 1, entry.files[0].relativePath.isEmpty,
+                    Self.sha256(entry.files[0].data) == entry.sha256
+                else { throw VaultError.integrityFailure }
+            }
+        }
+    }
+
+    /// Restores an archive transactionally at manifest level. If a payload
+    /// fails, the previous manifest is restored; unreferenced bytes are inert.
+    func restorePortableArchive(_ data: Data) throws {
+        try validatePortableArchive(data)
+        let archive = try decoder.decode(PortableArchive.self, from: data)
+        let previous = manifest
+        let staging = root.appendingPathComponent(".restore-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: staging) }
+        do {
+            for item in archive.entries {
+                let source = staging.appendingPathComponent(item.name)
+                if ["framework", "bundle", "appex"].contains(item.kind) {
+                    try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
+                    for file in item.files {
+                        let parts = file.relativePath.split(separator: "/", omittingEmptySubsequences: false)
+                        guard parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+                            !file.relativePath.hasPrefix("/")
+                        else { throw VaultError.unsafePayload }
+                        let destination = source.appendingPathComponent(file.relativePath).standardizedFileURL
+                        guard destination.path.hasPrefix(source.standardizedFileURL.path + "/") else {
+                            throw VaultError.unsafePayload
+                        }
+                        try fileManager.createDirectory(
+                            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try file.data.write(to: destination, options: [.atomic, .completeFileProtection])
+                    }
+                    let snapshot = try Self.snapshotDirectoryPayload(
+                        at: source, expectedExtension: item.kind,
+                        requiresDynamicExecutable: item.kind == "framework",
+                        requiresAppExtensionValidation: item.kind == "appex",
+                        containingBundleIdentifier: item.assignedBundleIdentifiers.first)
+                    guard snapshot.digest == item.sha256, snapshot.byteCount == item.byteCount
+                    else { throw VaultError.integrityFailure }
+                } else {
+                    try item.files[0].data.write(to: source, options: [.atomic, .completeFileProtection])
+                }
+                for bundleIdentifier in item.assignedBundleIdentifiers {
+                    let restored = try add(source, bundleIdentifier: bundleIdentifier)
+                    if !item.enabledBundleIdentifiers.contains(bundleIdentifier) {
+                        try setEnabled(false, entryID: restored.id, bundleIdentifier: bundleIdentifier)
+                    }
+                }
+            }
+        } catch {
+            manifest = previous
+            try? persist(previous)
+            throw error
         }
     }
 
