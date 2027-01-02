@@ -68,65 +68,6 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         serialNumber = serialBytes.map { String(format: "%02X", $0) }.joined()
     }
 
-    /// Restores the long-lived host identity from its device-only Keychain
-    /// representation. Corrupt or incompatible material is rejected; callers
-    /// must not silently replace an identity that may already be trusted.
-    public init(persistentRepresentation data: Data) throws {
-        guard data.count <= 4_096,
-            let root = try? PropertyListSerialization.propertyList(
-                from: data, options: [], format: nil) as? [String: Any],
-            root["version"] as? Int == 1,
-            let identifier = root["identifier"] as? String,
-            let name = root["name"] as? String,
-            let model = root["model"] as? String,
-            let altIRK = root["alt_irk"] as? Data,
-            let privateKeyData = root["private_key"] as? Data,
-            let bluetoothAddress = root["bluetooth_address"] as? Data,
-            let serialNumber = root["serial_number"] as? String,
-            altIRK.count == 16,
-            privateKeyData.count == 32,
-            bluetoothAddress.count == 6,
-            bluetoothAddress[0] & 0x03 == 0x02,
-            serialNumber.count == 12,
-            serialNumber.allSatisfy({ "0123456789ABCDEF".contains($0) })
-        else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
-
-        let safeName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !safeName.isEmpty, safeName == name, name.utf8.count <= 100,
-            !safeModel.isEmpty, safeModel == model, model.utf8.count <= 100,
-            !identifier.isEmpty, identifier == identifier.trimmingCharacters(in: .whitespacesAndNewlines),
-            identifier.utf8.count <= 160,
-            !identifier.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
-            (try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)) != nil
-        else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
-
-        self.identifier = identifier
-        self.name = name
-        self.model = model
-        self.altIRK = altIRK
-        self.privateKeyData = privateKeyData
-        self.bluetoothAddress = bluetoothAddress
-        self.serialNumber = serialNumber
-    }
-
-    /// A versioned binary plist for device-only Keychain storage. It includes
-    /// private signing material and must never be written to ordinary files.
-    public func persistentRepresentation() throws -> Data {
-        let values: [String: Any] = [
-            "version": 1,
-            "identifier": identifier,
-            "name": name,
-            "model": model,
-            "alt_irk": altIRK,
-            "private_key": privateKeyData,
-            "bluetooth_address": bluetoothAddress,
-            "serial_number": serialNumber,
-        ]
-        return try PropertyListSerialization.data(
-            fromPropertyList: values, format: .binary, options: 0)
-    }
-
     func makeSigningKey() throws -> Curve25519.Signing.PrivateKey {
         try Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
     }
