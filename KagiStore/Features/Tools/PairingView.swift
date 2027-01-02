@@ -391,6 +391,9 @@ struct PairingView: View {
             try host.start()
             selfPairingHost = host
             let pictureInPicture = RemotePairingPairingPictureInPicture()
+            pictureInPicture.onStatus = { status in
+                selfPairingStatus = status
+            }
             pictureInPicture.start()
             pairingPictureInPicture = pictureInPicture
             selfPairingStatus = "Pairable host started. Waiting for the device to connect. You can show the pairing card over Settings with Picture-in-Picture."
