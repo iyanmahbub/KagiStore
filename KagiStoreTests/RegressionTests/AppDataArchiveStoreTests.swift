@@ -66,6 +66,34 @@ final class AppDataArchiveStoreTests: XCTestCase {
         XCTAssertEqual(restoredStore.archive(for: record.bundleIdentifier)?.state, .restored)
     }
 
+    func testInvalidReplacementCannotBypassValidationForExistingBundleIdentifier() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppDataArchiveReplacement-\\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let archiveURL = root.appendingPathComponent("reader.zip")
+        var writer = ZipArchiveWriter()
+        try writer.addFile(path: "Documents/notes.txt", data: Data("reader data".utf8))
+        try writer.write(to: archiveURL)
+        let digest = try InstallPipeline.artifactSHA256(at: archiveURL)
+        let size = try XCTUnwrap(archiveURL.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        let store = AppDataArchiveStore(rootDirectory: root)
+        let valid = AppDataArchive(
+            bundleIdentifier: "com.example.reader", appName: "Reader",
+            archivePath: archiveURL.path, createdAt: Date(), bytes: size,
+            state: .offloaded, access: .documents, includedPaths: ["Documents/notes.txt"],
+            archiveSHA256: digest)
+        XCTAssertTrue(store.record(valid))
+
+        let invalid = AppDataArchive(
+            bundleIdentifier: "com.example.reader", appName: "Reader",
+            archivePath: root.appendingPathComponent("../outside.zip").path,
+            createdAt: Date(), bytes: size, state: .offloaded, access: .documents,
+            includedPaths: ["../outside"], archiveSHA256: "not-a-digest")
+        XCTAssertFalse(store.record(invalid))
+        XCTAssertEqual(store.archive(for: valid.bundleIdentifier), valid)
+    }
+
     func testChangedArchiveBytesAreRefusedBeforeRestore() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AppDataArchiveTamper-\(UUID().uuidString)", isDirectory: true)
