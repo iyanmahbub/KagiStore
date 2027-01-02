@@ -2964,22 +2964,35 @@ final class SigningStore: ObservableObject {
                     throw AnisetteFailoverDeadlineExceeded()
                 }
                 do {
-                    return try await withAnisetteFailoverDeadline(remaining: remaining) {
-                        let regenerated = try await self.currentAnisetteBundle(
+                    let regenerated = try await withAnisetteFailoverDeadline(remaining: remaining) {
+                        try await self.currentAnisetteBundle(
                             serverURL: endpoint, regenerate: true)
-                        try Task.checkCancellation()
-                        return try await self.nativeAppleAuthorizer.beginSignIn(
+                    }
+                    try Task.checkCancellation()
+                    attemptsUsed += 1
+                    return try await withAnisetteFailoverDeadline(
+                        remaining: clock.now.duration(to: deadline))
+                    {
+                        try await self.nativeAppleAuthorizer.beginSignIn(
                             email: email,
                             password: password,
                             serviceURL: serviceURL,
                             anisette: regenerated)
                     }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch is AnisetteFailoverDeadlineExceeded {
+                    throw AnisetteFailoverDeadlineExceeded()
                 } catch let failure as AppleIDAuthenticationError
                     where failure.shouldFailoverAnisetteServer
                 {
-                    attemptsUsed += 1
                     lastFailure = failure
                     await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                } catch {
+                    // A failed provisioning handshake is an endpoint failure too.
+                    // It must not prevent trying the remaining bounded providers.
+                    lastFailure = error
+                    await AnisetteServerCircuitBreaker.shared.recordFailure(error, for: endpoint)
                 }
             }
 
@@ -3012,20 +3025,35 @@ final class SigningStore: ObservableObject {
                     throw AnisetteFailoverDeadlineExceeded()
                 }
                 do {
-                    return try await withAnisetteFailoverDeadline(remaining: remaining) {
-                        let alternateBundle = try await self.currentAnisetteBundle(serverURL: endpoint)
-                        try Task.checkCancellation()
-                        return try await self.nativeAppleAuthorizer.beginSignIn(
+                    let alternateBundle = try await withAnisetteFailoverDeadline(remaining: remaining) {
+                        try await self.currentAnisetteBundle(serverURL: endpoint)
+                    }
+                    try Task.checkCancellation()
+                    let authRemaining = clock.now.duration(to: deadline)
+                    guard authRemaining > .zero else {
+                        throw AnisetteFailoverDeadlineExceeded()
+                    }
+                    return try await withAnisetteFailoverDeadline(remaining: authRemaining) {
+                        try await self.nativeAppleAuthorizer.beginSignIn(
                             email: email,
                             password: password,
                             serviceURL: serviceURL,
                             anisette: alternateBundle)
                     }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch is AnisetteFailoverDeadlineExceeded {
+                    throw AnisetteFailoverDeadlineExceeded()
                 } catch let failure as AppleIDAuthenticationError
                     where failure.shouldFailoverAnisetteServer
                 {
                     lastFailure = failure
                     await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                } catch {
+                    // Endpoint provisioning errors are isolated to this candidate.
+                    // Continue only within the existing attempt and time budgets.
+                    lastFailure = error
+                    await AnisetteServerCircuitBreaker.shared.recordFailure(error, for: endpoint)
                 }
             }
             throw lastFailure
