@@ -84,7 +84,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         try queue.sync {
             guard listener == nil else { return }
             let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (3...64).contains(cleanUser.utf8.count),
+            guard (3...64).contains(cleanUser.utf8.count), !cleanUser.contains(":"),
                 (16...256).contains(password.utf8.count),
                 !password.contains("\r"), !password.contains("\n"),
                 rootDirectory.isFileURL
@@ -235,6 +235,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private func parseHead(_ text: String) -> (method: String, target: String, headers: [String: String], contentLength: Int)? {
         let lines = text.components(separatedBy: "\r\n")
         guard let first = lines.first else { return nil }
+        if lines.dropFirst().contains(where: {
+            $0.lowercased().hasPrefix("transfer-encoding:")
+        }) { return nil }
         let parts = first.split(separator: " ", omittingEmptySubsequences: true)
         guard parts.count == 3, parts[2].hasPrefix("HTTP/1.") else { return nil }
         var headers: [String: String] = [:]
@@ -357,7 +360,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 }
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let backup = destination.deletingLastPathComponent()
-                    .appendingPathComponent(".webdav-\\(UUID().uuidString).backup")
+                    .appendingPathComponent(".webdav-\(UUID().uuidString).backup")
                 if existed { try fm.moveItem(at: destination, to: backup) }
                 do {
                     if request.method == "MOVE" {
