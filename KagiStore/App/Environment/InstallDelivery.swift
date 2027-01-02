@@ -148,7 +148,8 @@ enum EnvironmentDelivery {
                     listing: listing,
                     deviceUDID: deviceUDID,
                     bundleIdentifier: packageInfo.bundleIdentifier,
-                    expectedVersion: packageInfo.versionString)
+                    expectedVersion: packageInfo.versionString,
+                    expectedBuildVersion: packageInfo.buildVersion)
             } catch {
                 throw InstallFailure.deliveryFailed(
                     "The device completed the install request, but KagiStore could not verify "
