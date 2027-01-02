@@ -83,9 +83,16 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
 
     /// Rechecks serialized key material before it is used for Pair-Verify.
     public func validate() throws {
-        guard !deviceUDID.isEmpty, deviceUDID.utf8.count <= 160,
-            !peerIdentifier.isEmpty, peerIdentifier.utf8.count <= 160,
-            !deviceUDID.contains("\0"), !peerIdentifier.contains("\0"),
+        let normalizedDeviceUDID = deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedPeerIdentifier = peerIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let containsControlCharacters =
+            deviceUDID.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+            || peerIdentifier.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+        guard !normalizedDeviceUDID.isEmpty, normalizedDeviceUDID == deviceUDID,
+            deviceUDID.utf8.count <= 160,
+            !normalizedPeerIdentifier.isEmpty, normalizedPeerIdentifier == peerIdentifier,
+            peerIdentifier.utf8.count <= 160,
+            !containsControlCharacters,
             fingerprint == (try Self.fingerprint(for: publicKey))
         else { throw TrustError.corruptStoredPin }
     }
