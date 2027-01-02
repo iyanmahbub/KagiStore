@@ -448,9 +448,9 @@ struct PairingView: View {
         do {
             let trustStore = RemotePairingPeerTrustStore(vault: environment.credentialVault)
             let trustPin = try trustStore.load(deviceUDID: record.deviceUDID)
-            let device = try await discoveryService.discover(
-                peerIdentifier: trustPin.peerIdentifier,
-                timeout: 12)
+            selfPairingStatus = "Pairing saved. Waiting for the paired device's Bonjour service…"
+            let device = try await discoverPairedDeviceWithRetry(
+                peerIdentifier: trustPin.peerIdentifier)
             selfPairingStatus = "Paired device found. Authenticating its RemotePairing session…"
             try await RemotePairingPacketTunnelController().start(
                 device: device,
@@ -464,6 +464,34 @@ struct PairingView: View {
                 "Pairing was saved securely, but the device connection could not complete. Retry after checking both devices are awake and on the same local network: "
                 + error.localizedDescription
         }
+    }
+
+    /// Retries only transient Bonjour absence/failure after Pair-Setup.
+    /// It never probes guessed ports and never repeats Pair-Setup or changes
+    /// the saved peer identity. Ambiguous or malformed identity results fail closed.
+    @MainActor
+    private func discoverPairedDeviceWithRetry(
+        peerIdentifier: String
+    ) async throws -> DiscoveredDevice {
+        let backoffNanoseconds: [UInt64] = [0, 1_000_000_000, 2_000_000_000, 4_000_000_000]
+        var lastTransientError: DeviceDiscoveryError = .peerNotFound
+
+        for (attempt, delay) in backoffNanoseconds.enumerated() {
+            try Task.checkCancellation()
+            if delay > 0 {
+                try await Task.sleep(nanoseconds: delay)
+            }
+            do {
+                return try await discoveryService.discover(
+                    peerIdentifier: peerIdentifier,
+                    timeout: attempt == 0 ? 5 : 7)
+            } catch DeviceDiscoveryError.peerNotFound {
+                lastTransientError = .peerNotFound
+            } catch DeviceDiscoveryError.failed {
+                lastTransientError = .failed
+            }
+        }
+        throw lastTransientError
     }
 
     @MainActor
