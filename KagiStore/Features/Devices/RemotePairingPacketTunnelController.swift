@@ -82,7 +82,7 @@ final class RemotePairingPacketTunnelController {
         }
         guard device.serviceType == DeviceDiscoveryService.remotePairingServiceType,
             pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame,
-            let advertisedPeer = device.peerIdentifier.flatMap(UUID.init(uuidString:)),
+            let advertisedPeer = device.peerIdentifier.flatMap({ UUID(uuidString: $0) }),
             let pinnedPeer = UUID(uuidString: trustPin.peerIdentifier),
             advertisedPeer == pinnedPeer
         else { throw ControllerError.deviceMismatch }
