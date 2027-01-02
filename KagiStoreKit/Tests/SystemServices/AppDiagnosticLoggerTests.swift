@@ -162,7 +162,8 @@ final class AppDiagnosticLoggerTests: XCTestCase {
 
         let logger = AppDiagnosticLogger(capacity: 64)
         await logger.configure(storageURL: file)
-        XCTAssertTrue(await logger.snapshot().isEmpty)
+        let records = await logger.snapshot()
+        XCTAssertTrue(records.isEmpty)
     }
 
     func testRelaunchReadsTheLinesThePreviousLaunchWrote() async throws {
