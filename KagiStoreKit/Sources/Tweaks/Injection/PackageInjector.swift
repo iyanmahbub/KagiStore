@@ -436,8 +436,8 @@ public struct PackageInjector: Sendable {
                     var discoveredRoots = Set<String>()
                     for entry in entries {
                         try Task.checkCancellation()
-                        guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
-                            throw InjectionError.unsafeSymlinkTarget(entry.path)
+                        guard ArchivePathGuard.isSafe(entry.path) else {
+                            throw InjectionError.unsafePayload(entry.path)
                         }
                         let components = entry.path.split(separator: "/").map(String.init)
                         for index in components.indices {
