@@ -158,6 +158,7 @@ public final class AutomationStore: @unchecked Sendable {
     private let fileURL: URL
     private var state = State()
     private var loaded = false
+    private var loadSucceeded = false
     private var lastError: StoreError?
 
     public static let maximumRules = 64
@@ -177,7 +178,10 @@ public final class AutomationStore: @unchecked Sendable {
 
     public func load(now: Date = Date()) throws {
         try lock.withLock {
-            guard !loaded else { return }
+            if loaded {
+                guard loadSucceeded else { throw lastError ?? StoreError.unreadable }
+                return
+            }
             loaded = true
             if FileManager.default.fileExists(atPath: fileURL.path) {
                 let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -247,6 +251,7 @@ public final class AutomationStore: @unchecked Sendable {
                 state.jobs[index].nextAttemptAt = now.addingTimeInterval(Self.backoff(for: state.jobs[index].attempt))
             }
             try persistLocked()
+            loadSucceeded = true
         }
     }
 
@@ -452,8 +457,12 @@ public final class AutomationStore: @unchecked Sendable {
         min(6 * 60 * 60, 60 * pow(2, Double(min(max(attempt - 1, 0), 8))))
     }
 
+    /// All public mutations require the composition root to call load first.
+    /// This check runs under the store lock and must never recursively acquire it.
     private func ensureLoaded() throws {
-        if !loaded { try load() }
+        guard loaded, loadSucceeded else {
+            throw lastError ?? StoreError.invalidState
+        }
     }
 
     private func persistLocked() throws {
