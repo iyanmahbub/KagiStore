@@ -60,6 +60,7 @@ import Foundation
         public static func validateArchive(
             bundleIdentifier: String, archiveURL: URL
         ) throws -> (access: AppDataAccess, paths: [String]) {
+            try validateBundleIdentifier(bundleIdentifier)
             let values = try archiveURL.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             guard archiveURL.isFileURL, values.isRegularFile == true,
@@ -261,6 +262,11 @@ import Foundation
         ) async throws {
             let names = try await readDirectory(remotePath, afc: afc)
             for name in names where name != "." && name != ".." {
+                guard !name.contains("/"), !name.contains("\\"),
+                    !name.unicodeScalars.contains(where: {
+                        CharacterSet.controlCharacters.contains($0)
+                    })
+                else { throw ClientError.unsafePath(name) }
                 let remote = remotePath == "/" ? "/\(name)" : "\(remotePath)/\(name)"
                 let relative = remote.hasPrefix("/") ? String(remote.dropFirst()) : remote
                 guard let safe = AppDataBackupRules.normalise(relative) else {
