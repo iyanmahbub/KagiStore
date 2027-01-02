@@ -878,3 +878,37 @@ A new source-contract test file, `scripts/tests/test_remote_pairing_lifecycle_ha
 ### Updated software-side Unit 4 status
 
 The previously identified gaps for Wi-Fi interface selection, local-only listener exposure, Bonjour registration/readiness visibility, stale discovery snapshot replacement, same-device tunnel-start serialization, bounded transient retry, and safe legacy pairing migration are now represented in source. This reduces the software-side gap list; it does not remove the physical-device and Apple-provisioning gates above. The host's Wi-Fi restriction and Network.framework Bonjour lifecycle behavior still require real-device confirmation.
+
+
+## Follow-up — stable host identity and authenticated Bonjour rediscovery
+
+A second source-history pass identified a correctness gap in the first clean-room implementation: generating a fresh host Ed25519 key and altIRK every time the Pairing screen started would invalidate the previously paired peers' Pair-Verify trust and Bonjour authentication tag. The iLoaderX/SideInstaller history explicitly retains the host key and altIRK between runs.
+
+| Reference | Pinned evidence | KagiStore disposition |
+|---|---|---|
+| [iLoaderX](https://github.com/iamgasgass/iLoaderX/tree/37b6bf720ff2facd875ed1e162f078c781339dc9) | `ios-app/PairingController.swift`: stable host altIRK; `ios-app/DeviceTargets.swift`: authTag matching; `ios-app/PairingController.swift` and `DeviceTargets.swift`: peer account identifier differs from the opaque TXT identifier. | Reimplemented with first-party Swift/CryptoKit and Keychain-backed host identity; no code copied. |
+| [SideInstaller](https://github.com/FrizzleM/SideInstaller/tree/46b4337ec4a52513efc0e337efcba51a23a0427a) | `NOTES.md`: host altIRK and Ed25519 key must survive subsequent Pair-Setup runs; old implementation's regenerated identity breaks existing pairing consumers. | Reimplemented; identity restoration is validated before use. |
+| [BariStore](https://github.com/barismd/BariStore/tree/068828d45fb95052b9afba6e83bc3da55b6a2e5e) | `docs/pairing.md`: the pairing file separates the host identity from peer metadata; discovery and Pair-Verify are distinct trust steps. | Retained the distinction between local host credentials, peer metadata, and verified peer trust. |
+
+### Implemented
+
+- `RemotePairingPairSetupHostIdentity` now has a bounded, validated persistent representation containing the stable identifier, Ed25519 private key, altIRK, and the non-secret protocol metadata needed to reproduce M6.
+- `PairingStore` stores that representation in the device-only Keychain. Pairing startup waits for vault restoration; it does not silently create a second identity when Keychain restoration fails.
+- If the dedicated identity key is absent, the app migrates the most recent prior self-pairing identity from its own recorded Pair-Setup result. Synthetic Bluetooth-address/serial metadata is deterministically reconstructed because those fields were not retained in older records and are not trust credentials.
+- Pair-Setup M5 now retains the peer's 16-byte `altIRK`, account identifier, model, and public key as peer metadata. The peer altIRK is kept distinct from the local host's `alt_irk`.
+- Bonjour matching now verifies the advertised six-byte base64 `authTag` using SipHash-2-4 over the opaque TXT `identifier` and the paired peer's altIRK. Comparison is constant-time; account identifiers, service names, and TXT labels are not treated as peer authentication.
+- The post-pair reconnect path uses the saved pairing record's peer altIRK to identify exactly one matching service. Missing tags, missing altIRK, or ambiguous matches fail closed.
+- Added source-level XCTest coverage for host-identity round-trip, malformed identity rejection, opaque TXT identifier/authTag matching, and separation of peer altIRK from host altIRK. These tests are authored but intentionally not run under the project's all-12-units testing freeze.
+
+### Compatibility note
+
+Older self-pairing runs created before the Keychain identity was introduced may have generated different host keys. The migration preserves the most recent self-pairing identity that can be recovered from the saved Pair-Setup records; older peers tied to other historical ephemeral identities may need one new pairing. New Pair-Setup runs now reuse the same Keychain identity.
+
+### Still requires physical / Apple-platform evidence
+
+- Complete iOS 27 Settings Pair-Setup and post-pair Pair-Verify against a real device.
+- Verify the peer actually supplies the expected 16-byte altIRK in M5 on supported iOS versions; records without it remain importable but cannot use authTag-based automatic rediscovery.
+- Confirm Bonjour registration, Wi-Fi address changes, app suspension/resume, PiP hand-off, and recovery on hardware.
+- Confirm the signed Apple provisioning profile grants the Packet Tunnel Network Extension entitlement and shared Keychain access group.
+- Complete authenticated TLS/CDTunnel/QUIC/RSD operation and actual device installation.
+- A classic Lockdown transport remains separate from RemotePairing; it is not silently substituted or represented as implemented by this work.
