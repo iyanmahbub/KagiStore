@@ -101,6 +101,7 @@ final class AutomationPolicyTests: XCTestCase {
     private func makeStore() throws -> AutomationStore {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("automation-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         let store = AutomationStore(fileURL: root.appendingPathComponent("state.json"))
         try store.load()
         return store
