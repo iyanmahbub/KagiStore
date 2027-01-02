@@ -439,7 +439,14 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 respond(connection, method: head.method, path: path, status: 423, body: Data("Another upload targets this path".utf8))
                 return false
             }
-            let existingSize = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            let existingSize: Int64
+            if let values = try? target.resourceValues(forKeys: [.fileSizeKey]),
+                let size = values.fileSize
+            {
+                existingSize = Int64(size)
+            } else {
+                existingSize = 0
+            }
             let currentUsage = max(0, inboxUsage(rootURL) - existingSize)
             guard currentUsage + reservedUploadBytes + head.contentLength <= Self.maximumInboxBytes else {
                 respond(connection, method: head.method, path: path, status: 507, body: Data("Remote inbox storage limit reached".utf8))
