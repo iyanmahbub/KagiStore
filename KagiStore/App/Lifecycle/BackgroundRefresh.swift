@@ -77,11 +77,10 @@ enum BackgroundRefresh {
         request.requiresNetworkConnectivity = true
         // A profile renewal is a small request; it must not wait for charging.
         request.requiresExternalPower = false
-        let requestedDue = AppEnvironment.shared.automationStore.nextScheduledDate(now: now)
-            ?? now.addingTimeInterval(latestInterval)
-        request.earliestBeginDate = min(
-            max(requestedDue, now.addingTimeInterval(earliestInterval)),
-            now.addingTimeInterval(latestInterval))
+        // Keep the task eligible for another check soon; the persisted rule
+        // intervals decide whether any action is actually due. iOS still owns
+        // the execution time and may defer or omit the task.
+        request.earliestBeginDate = now.addingTimeInterval(earliestInterval)
         try BGTaskScheduler.shared.submit(request)
     }
 
