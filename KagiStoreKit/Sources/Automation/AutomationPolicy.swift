@@ -192,8 +192,8 @@ public final class AutomationStore: @unchecked Sendable {
                         decoded.rules.count <= Self.maximumRules,
                         decoded.jobs.count <= Self.maximumJobs,
                         decoded.history.count <= Self.maximumHistory,
-                        Set(decoded.rules.map(\\.id)).count == decoded.rules.count,
-                        Set(decoded.jobs.map(\\.id)).count == decoded.jobs.count
+                        Set(decoded.rules.map(\.id)).count == decoded.rules.count,
+                        Set(decoded.jobs.map(\.id)).count == decoded.jobs.count
                     else { throw StoreError.invalidState }
                     state = decoded
                 } catch let error as StoreError {
@@ -345,7 +345,7 @@ public final class AutomationStore: @unchecked Sendable {
 
     public func nextScheduledDate(now: Date = Date()) -> Date? {
         lock.withLock {
-            state.rules.filter(\\.isEnabled)
+            state.rules.filter(\.isEnabled)
                 .compactMap { $0.nextRunAt ?? $0.lastRunAt?.addingTimeInterval($0.minimumInterval) }
                 .filter { $0 > now }
                 .min()
