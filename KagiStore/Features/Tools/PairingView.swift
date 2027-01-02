@@ -414,7 +414,7 @@ struct PairingView: View {
             }
             pictureInPicture.start()
             pairingPictureInPicture = pictureInPicture
-            selfPairingStatus = "Pairable host started. Waiting for the device to connect. You can show the pairing card over Settings with Picture-in-Picture."
+            selfPairingStatus = "Pairable host is starting. Waiting for Wi-Fi and Bonjour registration. You can show the pairing card over Settings with Picture-in-Picture."
         } catch {
             selfPairingStatus = error.localizedDescription
         }
