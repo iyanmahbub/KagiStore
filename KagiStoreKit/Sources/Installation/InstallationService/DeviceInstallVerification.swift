@@ -19,6 +19,8 @@ public enum DeviceInstallVerification {
         case applicationNotFound(String)
         case versionUnavailable
         case versionMismatch(expected: String, actual: String)
+        case buildVersionUnavailable
+        case buildVersionMismatch(expected: String, actual: String)
 
         public var errorDescription: String? {
             switch self {
@@ -36,6 +38,10 @@ public enum DeviceInstallVerification {
                 return "The installed app version could not be read from the device."
             case .versionMismatch(let expected, let actual):
                 return "The installed app version is \(actual), not the requested version \(expected)."
+            case .buildVersionUnavailable:
+                return "The installed app build number could not be read from the device."
+            case .buildVersionMismatch(let expected, let actual):
+                return "The installed app build is \(actual), not the requested build \(expected)."
             }
         }
     }
@@ -47,7 +53,8 @@ public enum DeviceInstallVerification {
         listing: DeviceAppListing,
         deviceUDID: String,
         bundleIdentifier: String,
-        expectedVersion: String? = nil
+        expectedVersion: String? = nil,
+        expectedBuildVersion: String? = nil
     ) throws -> DeviceAppRecord {
         let identifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !identifier.isEmpty, identifier == bundleIdentifier,
@@ -75,6 +82,15 @@ public enum DeviceInstallVerification {
             guard installed.versionString == expectedVersion else {
                 throw VerificationError.versionMismatch(
                     expected: expectedVersion, actual: installed.versionString)
+            }
+        }
+        if let expectedBuildVersion, !expectedBuildVersion.isEmpty {
+            guard let actual = installed.buildVersion, !actual.isEmpty else {
+                throw VerificationError.buildVersionUnavailable
+            }
+            guard actual == expectedBuildVersion else {
+                throw VerificationError.buildVersionMismatch(
+                    expected: expectedBuildVersion, actual: actual)
             }
         }
         return installed
