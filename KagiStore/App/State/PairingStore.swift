@@ -6,6 +6,7 @@
 //
 import Foundation
 import KagiStoreKit
+import CryptoKit
 
 private struct StoredPairingVault: Codable, Sendable {
     let records: [PairingRecord]
@@ -225,9 +226,45 @@ final class PairingStore: ObservableObject {
             return try RemotePairingPairSetupHostIdentity(
                 persistentRepresentation: stored)
         } catch VaultError.notFound {
-            let identity = try RemotePairingPairSetupHostIdentity(
-                name: name,
-                model: model)
+            // Migrate the most recent self-pairing identity created by older
+            // builds, which kept the key and IRK only inside its pairing record.
+            // Address/serial metadata is deterministically reconstructed because
+            // those fields are not used as trust credentials.
+            let legacySelfPairing = records
+                .filter {
+                    $0.format == .remotePairing
+                        && $0.identityKind == .deviceIdentifier
+                        && $0.originDescription == "Computer-free RemotePairing Pair-Setup"
+                }
+                .max { $0.createdAt < $1.createdAt }
+            let identity: RemotePairingPairSetupHostIdentity
+            if let legacySelfPairing,
+                let plist = try? PropertyListSerialization.propertyList(
+                    from: legacySelfPairing.payload, options: [], format: nil),
+                let values = plist as? [String: Any],
+                let identifier = values["identifier"] as? String,
+                let privateKey = values["private_key"] as? Data,
+                let altIRK = values["alt_irk"] as? Data,
+                privateKey.count == 32, altIRK.count == 16
+            {
+                let digest = Data(SHA256.hash(data: privateKey))
+                var address = Data(digest.prefix(6))
+                address[0] = (address[0] | 0x02) & 0xFE
+                let serial = digest.dropFirst(6).prefix(6)
+                    .map { String(format: "%02X", $0) }.joined()
+                identity = try RemotePairingPairSetupHostIdentity(
+                    name: name,
+                    model: model,
+                    identifier: identifier,
+                    altIRK: altIRK,
+                    privateKeyData: privateKey,
+                    bluetoothAddress: address,
+                    serialNumber: serial)
+            } else {
+                identity = try RemotePairingPairSetupHostIdentity(
+                    name: name,
+                    model: model)
+            }
             let payload = try identity.persistentRepresentation()
             try vault.store(payload, forKey: identityKey)
             return identity
