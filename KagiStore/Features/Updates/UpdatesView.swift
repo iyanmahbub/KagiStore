@@ -485,9 +485,9 @@ struct UpdatesView: View {
         for (index, item) in work.enumerated() {
             guard !Task.isCancelled else { break }
             updateAllProgress = "Queueing \(index + 1) of \(work.count): \(item.0.name)"
-            let previousError = errorMessage
+            errorMessage = nil
             await queueUpdate(item.0, candidate: item.1)
-            if errorMessage == nil || errorMessage == previousError {
+            if errorMessage == nil {
                 queued += 1
             } else {
                 failed += 1
