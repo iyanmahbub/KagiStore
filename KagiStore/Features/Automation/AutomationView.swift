@@ -48,7 +48,7 @@ struct AutomationView: View {
                         isRefreshing ? "Refreshing sources…" : "Refresh sources now",
                         systemImage: "arrow.clockwise")
                 }
-                .disabled(isRefreshing)
+                .disabled(isRefreshing || !environment.isReadyForAutomation)
 
                 if isRunningAutomation {
                     Button(role: .destructive) {
@@ -62,6 +62,7 @@ struct AutomationView: View {
                     } label: {
                         Label("Run due automations", systemImage: "gearshape.2")
                     }
+                    .disabled(!environment.isReadyForAutomation)
                 }
 
                 if let refreshResult {
