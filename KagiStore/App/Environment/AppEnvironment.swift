@@ -401,7 +401,8 @@ final class AppEnvironment: ObservableObject {
         }) else { return "The selected app is no longer in Library." }
         if access == .full,
             !signingStore.matchingProfiles(covering: bundleIdentifier).contains(where: {
-                ($0.entitlements["get-task-allow"] as? Bool) == true
+                $0.signatureVerified && $0.isValid()
+                    && ($0.entitlements["get-task-allow"] as? Bool) == true
             })
         {
             return "Documents and Library access requires a verified development profile with get-task-allow. Choose Documents-only backup instead."
