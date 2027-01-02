@@ -205,20 +205,25 @@ struct AppleIDGrandSlamSRPExchange {
         for (name, value) in headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
 
         var data = Data()
-        var response = HTTPURLResponse(
-            url: url, statusCode: 599, httpVersion: nil, headerFields: nil)!
+        var response: HTTPURLResponse?
         for attempt in 0..<Self.maximumTransientHTTPAttempts {
             do {
-                (data, response) = try await transport(urlRequest)
+                let result = try await transport(urlRequest)
+                data = result.0
+                response = result.1
             } catch {
                 // Transport errors are not blindly retried: only explicit
                 // gateway/service HTTP responses have a bounded retry policy.
                 throw error
             }
-            guard Self.shouldRetryTransientHTTPStatus(response.statusCode),
+            guard let statusCode = response?.statusCode,
+                Self.shouldRetryTransientHTTPStatus(statusCode),
                 attempt + 1 < Self.maximumTransientHTTPAttempts
             else { break }
             try await Task.sleep(for: .milliseconds(250 * (1 << attempt)))
+        }
+        guard let response else {
+            throw AppleIDServiceError.unavailable("Apple GrandSlam did not return an HTTP response.")
         }
         let responseSessionHeaders = AppleGrandSlamResponse.sessionHeaders(from: response)
         let availableSessionHeaders = AppleGrandSlamResponse.merging(
