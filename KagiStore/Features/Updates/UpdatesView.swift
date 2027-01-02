@@ -24,6 +24,9 @@ struct UpdatesView: View {
     @State private var rollbackMessage: String?
     @State private var rollbackTask: Task<Void, Never>?
     @State private var rollbackStore = UpdateRollbackStore()
+    @State private var updateAllTask: Task<Void, Never>?
+    @State private var updateAllProgress: String?
+    @State private var isQueueingAll = false
 
     private struct AppUpdate: Identifiable {
         let entry: LibraryEntry
@@ -97,6 +100,28 @@ struct UpdatesView: View {
                 }
                 if sourceStore.isRefreshing {
                     ProgressView("Refreshing enabled sources…")
+                }
+                if !appUpdates.isEmpty {
+                    Button {
+                        if isQueueingAll {
+                            updateAllTask?.cancel()
+                        } else {
+                            updateAllTask = Task { await queueAllUnambiguousUpdates() }
+                        }
+                    } label: {
+                        Label(
+                            isQueueingAll ? "Cancel Update All" : "Update All",
+                            systemImage: isQueueingAll ? "xmark.circle" : "arrow.down.circle")
+                    }
+                    .disabled(sourceStore.isRefreshing && !isQueueingAll)
+                    if let updateAllProgress {
+                        Text(updateAllProgress)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Update All queues downloads only. Apps are not signed or installed automatically. Ambiguous publisher/channel choices are skipped.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
                 if !sourceStore.lastRefreshErrors.isEmpty {
                     Text("Some sources could not be refreshed. Results below use the last accepted cache and may be stale.")
@@ -420,6 +445,59 @@ struct UpdatesView: View {
         try? await rollbackStore.deleteBackup(id: record.id)
         rollbackCopies.removeAll { $0.id == record.id }
         rollbackMessage = "Deleted the kept copy of \(record.appName)."
+    }
+
+    /// Queues only candidates that can be selected without guessing a publisher
+    /// or release channel. A pinned source wins only when it has one candidate;
+    /// otherwise the app is skipped for explicit user review.
+    @MainActor
+    private func queueAllUnambiguousUpdates() async {
+        guard !isQueueingAll else { return }
+        isQueueingAll = true
+        defer {
+            isQueueingAll = false
+            updateAllTask = nil
+        }
+
+        let work: [(LibraryEntry, UpdateDiscovery.Candidate)] = appUpdates.compactMap { update in
+            let pinned = update.candidates.filter {
+                LibraryEntry.stableFeedIdentity(for: $0.source.id)
+                    == update.entry.preferredUpdateSourceURL
+                    && update.entry.preferredUpdateSourceURL != nil
+            }
+            if pinned.count == 1, let candidate = pinned.first, candidate.link != nil {
+                return (update.entry, candidate)
+            }
+            guard update.candidates.count == 1,
+                let candidate = update.candidates.first, candidate.link != nil
+            else { return nil }
+            return (update.entry, candidate)
+        }
+
+        let skipped = max(0, appUpdates.count - work.count)
+        guard !work.isEmpty else {
+            updateAllProgress = "No unambiguous update candidates. Review each publisher and channel."
+            return
+        }
+
+        var queued = 0
+        var failed = 0
+        for (index, item) in work.enumerated() {
+            guard !Task.isCancelled else { break }
+            updateAllProgress = "Queueing \(index + 1) of \(work.count): \(item.0.name)"
+            let previousError = errorMessage
+            await queueUpdate(item.0, candidate: item.1)
+            if errorMessage == nil || errorMessage == previousError {
+                queued += 1
+            } else {
+                failed += 1
+                errorMessage = nil
+            }
+        }
+        let cancelled = Task.isCancelled
+        updateAllProgress =
+            "Queued \(queued) download(s); \(failed) failed; \(skipped) ambiguous app(s) skipped."
+            + (cancelled ? " Cancelled before the batch finished." : "")
     }
 
     private func checkForUpdates() async {
