@@ -622,16 +622,12 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                                 "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
             case "GET", "HEAD":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
-                if target == rootURL {
-                    let html = try directoryHTML(at: target)
+                if target == rootURL || isDirectory(target) {
+                    let html = Data(try directoryHTML(at: target).utf8)
                     respond(connection, method: request.method, path: path, status: 200,
-                            body: request.method == "HEAD" ? Data() : Data(html.utf8),
-                            contentType: "text/html; charset=utf-8")
-                } else if isDirectory(target) {
-                    let html = try directoryHTML(at: target)
-                    respond(connection, method: request.method, path: path, status: 200,
-                            body: request.method == "HEAD" ? Data() : Data(html.utf8),
-                            contentType: "text/html; charset=utf-8")
+                            body: request.method == "HEAD" ? Data() : html,
+                            contentType: "text/html; charset=utf-8",
+                            declaredLength: Int64(html.count))
                 } else {
                     let values = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                     guard values.isRegularFile == true, values.isSymbolicLink != true,
