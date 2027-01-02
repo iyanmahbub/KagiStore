@@ -153,6 +153,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         var interfaces: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&interfaces) == 0, let first = interfaces else { return nil }
         defer { freeifaddrs(interfaces) }
+        var fallback: String?
         var cursor: UnsafeMutablePointer<ifaddrs>? = first
         while let item = cursor {
             let interface = item.pointee
@@ -162,14 +163,21 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 (interface.ifa_flags & UInt32(IFF_UP)) != 0,
                 (interface.ifa_flags & UInt32(IFF_LOOPBACK)) == 0
             else { continue }
+            let interfaceName = String(cString: interface.ifa_name)
+            guard !interfaceName.hasPrefix("pdp_ip"),
+                !interfaceName.hasPrefix("utun"),
+                interfaceName != "awdl0"
+            else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let length = socklen_t(address.pointee.sa_len)
             if getnameinfo(address, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
                 let value = String(cString: host)
-                if !value.hasPrefix("169.254.") { return value }
+                guard !value.hasPrefix("169.254.") else { continue }
+                if interfaceName == "en0" { return value }
+                if fallback == nil { fallback = value }
             }
         }
-        return nil
+        return fallback
     }
 
     public static func serverURL(address: String?) -> URL? {
