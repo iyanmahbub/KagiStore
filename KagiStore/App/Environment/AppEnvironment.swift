@@ -542,11 +542,16 @@ final class AppEnvironment: ObservableObject {
             return "Connect the target device through authenticated RemotePairing before refreshing profiles."
         }
         guard let session = signingStore.nativeAppleSession,
-            let team = signingStore.nativeAppleTeamIdentifier(for: session),
-            let identity = signingStore.preferredIdentity,
-            !signingStore.isRevoked(identity)
+            let team = signingStore.nativeAppleTeamIdentifier(for: session)
         else {
-            return "A verified native Apple Developer Portal session and a non-revoked signing identity are required."
+            return "A verified native Apple Developer Portal session and selected Developer Program team are required."
+        }
+        await signingStore.checkRevocation()
+        guard let identity = signingStore.preferredIdentity,
+            let revocation = signingStore.revocationStatus(for: identity),
+            revocation.isFreshVerifiedGood(for: identity.certificateDER)
+        else {
+            return "Profile-only refresh requires a fresh, cryptographically verified OCSP good response for the signing certificate. Recheck certificate status or use a full re-sign with a healthy identity."
         }
 
         let embedded: [(bundleIdentifier: String, displayName: String, profile: ProvisioningProfile)]
