@@ -614,12 +614,22 @@ final class SourceStore: ObservableObject {
                     invalid += 1
                     continue
                 }
-                guard
-                    !records.contains(where: {
-                        (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
-                    })
-                else {
+                if let existingIndex = records.firstIndex(where: {
+                    (try? SourceURLIdentity.identity(for: $0.feedURL, requireHTTPS: false)) == identity
+                }) {
                     duplicates += 1
+                    if let importedSettings = result.settingsByURL.first(where: {
+                        (try? SourceURLIdentity.identity(for: $0.key, requireHTTPS: false)) == identity
+                    })?.value {
+                        if let displayName = importedSettings.displayName {
+                            records[existingIndex].displayName = displayName
+                        }
+                        records[existingIndex].hasCustomDisplayName = importedSettings.displayName != nil
+                        records[existingIndex].isEnabled = importedSettings.isEnabled
+                        records[existingIndex].isFavorite = importedSettings.isFavorite
+                        records[existingIndex].showsNews = importedSettings.showsNews
+                        records[existingIndex].sortOrder = importedSettings.sortOrder
+                    }
                     continue
                 }
                 do {
