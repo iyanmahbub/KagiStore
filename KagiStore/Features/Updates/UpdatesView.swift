@@ -473,8 +473,55 @@ struct UpdatesView: View {
                 ?? "The previous build could not be restored. The current package remains unchanged."
             return
         }
+        guard let restoredEntry = libraryStore.entries.first(where: {
+            $0.bundleIdentifier == record.bundleIdentifier
+        }), let packageURL = restoredEntry.packageURL else {
+            rollbackMessage =
+                "The previous package is back in Library, but its retained path could not be resolved. No device install was queued."
+            await loadRollbackCopies()
+            return
+        }
+
+        guard environment.signingStore.hasUsableIdentity,
+            environment.signingStore.hasProfileForSigning(
+                bundleIdentifier: record.bundleIdentifier)
+        else {
+            rollbackMessage =
+                "Restored \(record.version) of \(record.appName) in Library. A usable signing identity and matching profile are required before device rollback can continue."
+            await loadRollbackCopies()
+            return
+        }
+        guard case .ready(let connectedDevice) = await environment.deviceLink.state,
+            InstallTargetResolver.storedDeviceUDID()?.caseInsensitiveCompare(
+                connectedDevice) == .orderedSame
+        else {
+            rollbackMessage =
+                "Restored \(record.version) of \(record.appName) in Library. Reconnect the paired target device to queue the rollback install."
+            await loadRollbackCopies()
+            return
+        }
+
+        let options = environment.packageOptionsStore
+        let request = InstallRequest(
+            source: .local(packageURL),
+            channel: .tunnel,
+            entitlementOverrides: options.installEntitlementOverrides,
+            workspaceDirectory: AppEnvironment.workspaceDirectory,
+            deviceUDID: connectedDevice,
+            edits: options.installEdits,
+            injections: options.injections(forBundleIdentifier: record.bundleIdentifier),
+            injectionOptions: options.injectionOptions,
+            appGroups: options.installAppGroups,
+            expectedBundleIdentifier: record.bundleIdentifier,
+            expectedVersion: record.version,
+            displayNameOverride: record.appName)
+        await environment.downloadStore.startInstall(
+            request,
+            title: "Rollback · \(record.appName) · \(record.version)",
+            idempotencyKey: "rollback:\(record.bundleIdentifier):\(record.id)",
+            sourceProvenance: restoredEntry.sourceProvenance)
         rollbackMessage =
-            "Restored \(record.version) of \(record.appName) as the retained Library package. Sign it again and install it to roll back the device."
+            "Restored \(record.version) of \(record.appName) in Library and queued the normal signing + authenticated device-install pipeline. Verify the installed build in Library after the queue finishes."
         await loadRollbackCopies()
     }
 
