@@ -82,6 +82,22 @@ final class AutomationPolicyTests: XCTestCase {
         XCTAssertEqual(store.history.last?.outcome, .cancelled)
     }
 
+    func testManualRefreshUsesOneShotPersistedRule() throws {
+        let store = try makeStore()
+        let jobID = try store.enqueueManual(action: .refreshSources, name: "Shortcut refresh")
+        let job = try XCTUnwrap(store.jobs.first { $0.id == jobID })
+        let rule = try XCTUnwrap(store.rules.first { $0.id == job.ruleID })
+        XCTAssertFalse(rule.isEnabled)
+        XCTAssertTrue(rule.name.hasPrefix("Manual:"))
+        let claimed = try XCTUnwrap(store.claimNext())
+        try store.finish(
+            jobID: claimed.id, rule: rule, succeeded: true,
+            detail: "Source refresh completed.")
+        try store.removeRule(rule.id)
+        XCTAssertFalse(store.rules.contains { $0.id == rule.id })
+        XCTAssertEqual(store.history.last?.outcome, .succeeded)
+    }
+
     func testUserRuleIsPersisted() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("automation-rule-\(UUID().uuidString)", isDirectory: true)
