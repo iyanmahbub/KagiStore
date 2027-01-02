@@ -555,6 +555,7 @@ final class AppEnvironment: ObservableObject {
                 displayNameOverride: entry.name + ".ipa",
                 expectedSize: Int64(fileSize),
                 expectedSourceSHA256: sourceDigest)
+            let installStartedAt = Date()
             let jobID = await downloadStore.startInstall(
                 request,
                 title: "Automatic refresh · \(entry.name)",
@@ -563,6 +564,7 @@ final class AppEnvironment: ObservableObject {
                 jobID: jobID,
                 bundleIdentifier: entry.bundleIdentifier,
                 deviceUDID: deviceUDID,
+                startedAt: installStartedAt,
                 expectedVersion: packageInfo.versionString,
                 expectedBuildVersion: packageInfo.buildVersion,
                 name: entry.name)
@@ -596,7 +598,7 @@ final class AppEnvironment: ObservableObject {
 
     private func waitForAutomaticInstall(
         jobID: UUID, bundleIdentifier: String, deviceUDID: String,
-        expectedVersion: String, expectedBuildVersion: String,
+        startedAt: Date, expectedVersion: String, expectedBuildVersion: String,
         name: String, timeout: TimeInterval = 30 * 60
     ) async -> AutomationActionResult {
         let deadline = Date().addingTimeInterval(timeout)
@@ -627,6 +629,7 @@ final class AppEnvironment: ObservableObject {
                     return installedDevice.caseInsensitiveCompare(deviceUDID) == .orderedSame
                         && installed.versionString == expectedVersion
                         && installed.buildVersion == expectedBuildVersion
+                        && installed.installedAt >= startedAt.addingTimeInterval(-5)
                 }) else {
                     return .failure(
                         "The device install receipt was returned, but Library could not persist matching installed-build provenance.",
