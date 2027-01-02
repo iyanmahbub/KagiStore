@@ -101,6 +101,20 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
                 !$0.key.isEmpty && $0.key.utf8.count <= 255
                     && Self.isSafeRelativeInjectionPath($0.value)
             } ?? true)
+            && (injectionOptions.disabledPayloadNames?.count ?? 0) <= 100
+            && (injectionOptions.disabledPayloadNames?.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 255
+            } ?? true)
+            && (injectionOptions.extensionTargetsByPayload?.count ?? 0) <= 100
+            && (injectionOptions.extensionTargetsByPayload?.allSatisfy {
+                !$0.key.isEmpty && $0.key.utf8.count <= 255
+                    && $0.value.count <= 100
+                    && $0.value.allSatisfy {
+                        !$0.isEmpty && $0.utf8.count <= 255
+                            && $0.hasSuffix(".appex")
+                            && !$0.contains("/")
+                    }
+            } ?? true)
             && appGroups.count <= 100
             && appGroups.allSatisfy { !$0.isEmpty && $0.utf8.count <= 255 }
             && (entitlementOverrides.map {
