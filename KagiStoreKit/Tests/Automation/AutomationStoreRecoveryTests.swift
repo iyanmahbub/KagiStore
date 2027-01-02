@@ -28,6 +28,20 @@ final class AutomationStoreRecoveryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
     }
 
+    func testUpsertRejectsMutatedInvalidRuleWithoutChangingStoredRules() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AutomationStoreValidation-\\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let store = AutomationStore(fileURL: root.appendingPathComponent("state.json"))
+        try store.load()
+        let before = store.rules
+        var invalid = try XCTUnwrap(before.first)
+        invalid.name = "   "
+        XCTAssertThrowsError(try store.upsert(invalid))
+        XCTAssertEqual(store.rules, before)
+    }
+
     func testFailedRuleWriteRollsBackInMemoryState() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("AutomationStoreTransaction-\(UUID().uuidString)")
