@@ -109,6 +109,7 @@ final class PerAppTweakVault {
     /// before they enter the encrypted outer KagiVault.
     func exportPortableArchive() throws -> Data {
         guard manifest.entries.count <= 500 else { throw VaultError.storageLimit }
+        if manifest.entries.isEmpty { return Data() }
         var portable: [PortableEntry] = []
         portable.reserveCapacity(manifest.entries.count)
         for entry in manifest.entries {
@@ -149,6 +150,7 @@ final class PerAppTweakVault {
 
     /// Validates a portable archive without changing the live manifest.
     func validatePortableArchive(_ data: Data) throws {
+        if data.isEmpty { return }
         guard data.count <= 256 * 1_024 * 1_024,
             let archive = try? decoder.decode(PortableArchive.self, from: data),
             archive.version == 1, archive.entries.count <= 500
@@ -193,6 +195,7 @@ final class PerAppTweakVault {
     /// fails, the previous manifest is restored; unreferenced bytes are inert.
     func restorePortableArchive(_ data: Data) throws {
         try validatePortableArchive(data)
+        guard !data.isEmpty else { return }
         let archive = try decoder.decode(PortableArchive.self, from: data)
         let previous = manifest
         let staging = root.appendingPathComponent(".restore-\(UUID().uuidString)", isDirectory: true)
