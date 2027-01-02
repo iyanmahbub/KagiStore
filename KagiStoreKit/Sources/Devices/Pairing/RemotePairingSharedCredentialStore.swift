@@ -45,7 +45,9 @@ public final class RemotePairingSharedCredentialStore: Sendable {
     ) throws {
         guard pairingRecord.format == .remotePairing,
             pairingRecord.identityKind == .deviceIdentifier,
-            pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame
+            pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame,
+            pairingRecord.remotePairingPeerIdentifier.map({ $0 == trustPin.peerIdentifier }) ?? true,
+            pairingRecord.remotePairingPeerPublicKey.map({ $0 == trustPin.publicKey }) ?? true
         else { throw StoreError.invalidPairingRecord }
         try trustPin.validate()
         let encoder = JSONEncoder()
