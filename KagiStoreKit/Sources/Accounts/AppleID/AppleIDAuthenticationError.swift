@@ -55,6 +55,10 @@ public struct AppleIDAuthenticationError: LocalizedError, Equatable, Sendable {
             kind = .accountLocked
         case .some(-22410), .some(-22411), .some(-21668), .some(-20102):
             kind = .rateLimited
+        case .some(AnisetteIdentityRotation.identityRejectedCode):
+            kind = .anisetteRejected
+        case .some(AnisetteIdentityRotation.clientHeadersRequiredCode):
+            kind = .serverRejected
         case .some(-27952), .some(-80045), .some(-80046), .some(-45061):
             kind = .anisetteRejected
         default:
