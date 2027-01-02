@@ -417,16 +417,105 @@ public struct PackageInjector: Sendable {
                 case "deb":
                     try Self.requireRegularFile(url, maximumBytes: 256 * 1_024 * 1_024)
                     if scratch == nil {
-                        let root = FileManager.default.temporaryDirectory
-                            .appendingPathComponent("KagiStore-inject-\(UUID().uuidString)", isDirectory: true)
-                        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-                        scratch = root
+                        let directory = FileManager.default.temporaryDirectory
+                            .appendingPathComponent(
+                                "KagiStore-inject-\(UUID().uuidString)", isDirectory: true)
+                        try FileManager.default.createDirectory(
+                            at: directory, withIntermediateDirectories: false)
+                        scratch = directory
                     }
                     guard let root = scratch else { throw InjectionError.noDylibPayload }
                     let archiveData = try Data(contentsOf: url, options: [.mappedIfSafe])
                     debPackages.append(try DebPackageMetadata.read(from: archiveData))
                     let entries = try DebArchive.entries(from: archiveData)
-                    for entry in entries where !entry.isDirectory && entry.path.hasSuffix(".dylib") {
+
+                    // Debian tweak packages may ship standalone dylibs or complete
+                    // framework/resource-bundle trees. Reconstruct only those
+                    // explicitly recognized payload roots; never install arbitrary
+                    // filesystem paths or execute maintainer scripts.
+                    var discoveredRoots = Set<String>()
+                    for entry in entries {
+                        try Task.checkCancellation()
+                        guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
+                            throw InjectionError.unsafeSymlinkTarget(entry.path)
+                        }
+                        let components = entry.path.split(separator: "/").map(String.init)
+                        for index in components.indices {
+                            let component = components[index]
+                            let ext = (component as NSString).pathExtension.lowercased()
+                            if ext == "framework" || ext == "bundle" {
+                                discoveredRoots.insert(components[...index].joined(separator: "/"))
+                            }
+                        }
+                    }
+                    let orderedRoots = discoveredRoots.sorted {
+                        let leftDepth = $0.split(separator: "/").count
+                        let rightDepth = $1.split(separator: "/").count
+                        return leftDepth == rightDepth ? $0 < $1 : leftDepth < rightDepth
+                    }
+                    var payloadRoots: [String] = []
+                    for candidate in orderedRoots where !payloadRoots.contains(
+                        where: { candidate.hasPrefix($0 + "/") })
+                    {
+                        payloadRoots.append(candidate)
+                    }
+
+                    for payloadPath in payloadRoots {
+                        try Task.checkCancellation()
+                        let ext = (payloadPath as NSString).pathExtension.lowercased()
+                        let payloadURL = root.appendingPathComponent(payloadPath, isDirectory: true)
+                        let descendants = entries.filter {
+                            $0.path == payloadPath || $0.path.hasPrefix(payloadPath + "/")
+                        }
+                        guard !descendants.isEmpty else { continue }
+                        for entry in descendants {
+                            guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
+                                throw InjectionError.unsafeSymlinkTarget(entry.path)
+                            }
+                            if entry.path == payloadPath {
+                                try FileManager.default.createDirectory(
+                                    at: payloadURL, withIntermediateDirectories: true)
+                                continue
+                            }
+                            let relative = String(entry.path.dropFirst(payloadPath.count + 1))
+                            guard ArchivePathGuard.isSafe(relative) else {
+                                throw InjectionError.unsafeSymlinkTarget(entry.path)
+                            }
+                            let destination = payloadURL.appendingPathComponent(relative)
+                            if entry.isDirectory {
+                                try FileManager.default.createDirectory(
+                                    at: destination, withIntermediateDirectories: true)
+                            } else {
+                                try FileManager.default.createDirectory(
+                                    at: destination.deletingLastPathComponent(),
+                                    withIntermediateDirectories: true)
+                                try entry.data.write(to: destination, options: .atomic)
+                            }
+                        }
+                        try Self.validateTree(payloadURL)
+                        if ext == "framework" {
+                            guard Bundle(url: payloadURL)?.executableURL != nil else {
+                                throw InjectionError.unsafePayload(
+                                    payloadURL.lastPathComponent + " (framework executable missing)")
+                            }
+                            prepared.append(.init(url: payloadURL, isFramework: true))
+                        } else {
+                            guard let bundle = Bundle(url: payloadURL),
+                                bundle.infoDictionary?["CFBundlePackageType"] as? String == "BNDL"
+                            else {
+                                throw InjectionError.unsafePayload(
+                                    payloadURL.lastPathComponent + " (invalid resource bundle metadata)")
+                            }
+                            prepared.append(
+                                .init(url: payloadURL, isFramework: false, isResourceBundle: true))
+                        }
+                    }
+
+                    for entry in entries where !entry.isDirectory
+                        && entry.path.hasSuffix(".dylib")
+                        && !payloadRoots.contains(where: { entry.path.hasPrefix($0 + "/") })
+                    {
+                        try Task.checkCancellation()
                         guard ArchivePathGuard.isSafe(entry.path), !entry.isSymlink else {
                             throw InjectionError.unsafeSymlinkTarget(entry.path)
                         }
@@ -440,14 +529,18 @@ public struct PackageInjector: Sendable {
                     try Self.validateTree(url)
                     guard let bundle = Bundle(url: url),
                         bundle.infoDictionary?["CFBundlePackageType"] as? String == "BNDL"
-                    else { throw InjectionError.unsafePayload(url.lastPathComponent + " (invalid resource bundle metadata)") }
+                    else {
+                        throw InjectionError.unsafePayload(
+                            url.lastPathComponent + " (invalid resource bundle metadata)")
+                    }
                     prepared.append(.init(url: url, isFramework: false, isResourceBundle: true))
                 default:
                     throw InjectionError.unsupportedPayload(url.lastPathComponent)
                 }
             }
             guard !prepared.isEmpty else { throw InjectionError.noDylibPayload }
-            return PayloadBatch(payloads: prepared, scratchDirectory: scratch, debPackages: debPackages)
+            return PayloadBatch(
+                payloads: prepared, scratchDirectory: scratch, debPackages: debPackages)
         } catch {
             if let scratch { try? FileManager.default.removeItem(at: scratch) }
             throw error
