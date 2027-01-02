@@ -203,7 +203,10 @@ final class AutomationCoordinator: ObservableObject {
             }
             return
         }
-        guard record.outcome == .failed || record.requiresUserAction == true else { return }
+        guard record.outcome == .failed
+            || record.requiresUserAction == true
+            || record.requiresSignIn == true
+        else { return }
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized
             || settings.authorizationStatus == .provisional
