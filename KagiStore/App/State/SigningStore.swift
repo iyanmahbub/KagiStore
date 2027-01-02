@@ -2930,12 +2930,16 @@ final class SigningStore: ObservableObject {
         serviceURL: URL,
         initialAnisette: AnisetteHeaderBundle
     ) async throws -> NativeAppleAccountAuthorization {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
         do {
-            return try await nativeAppleAuthorizer.beginSignIn(
-                email: email,
-                password: password,
-                serviceURL: serviceURL,
-                anisette: initialAnisette)
+            return try await withAnisetteFailoverDeadline(remaining: clock.now.duration(to: deadline)) {
+                try await self.nativeAppleAuthorizer.beginSignIn(
+                    email: email,
+                    password: password,
+                    serviceURL: serviceURL,
+                    anisette: initialAnisette)
+            }
         } catch let firstFailure as AppleIDAuthenticationError
             where firstFailure.shouldFailoverAnisetteServer
         {
@@ -2948,6 +2952,10 @@ final class SigningStore: ObservableObject {
             }
             let clock = ContinuousClock()
             let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
+            guard clock.now < deadline else {
+                throw AppleIDServiceError.unavailable(
+                    "Anisette provider failover exceeded its 75-second sign-in budget.")
+            }
             let alternatives = await AnisetteGenerator().rankedServerCandidates(
                 forSelection: "auto",
                 additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
@@ -2983,7 +2991,11 @@ final class SigningStore: ObservableObject {
         }
     }
 
-    private struct AnisetteFailoverDeadlineExceeded: Error, Sendable {}
+    private struct AnisetteFailoverDeadlineExceeded: LocalizedError, Sendable {
+        var errorDescription: String? {
+            "Anisette provider failover exceeded its 75-second sign-in budget."
+        }
+    }
 
     /// Cancels an alternate provider attempt when the shared sign-in failover
     /// budget expires. The underlying URLSession operations are cancellation-aware.
