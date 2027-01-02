@@ -898,16 +898,22 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func reconcile(page: DeviceListingPage) -> Int {
         var changed = 0
-        var seen = Set<String>()
+        // Only valid, sideloaded records establish presence. A system/App Store
+        // record with the same bundle identifier must not keep a sideloaded
+        // Library entry marked as installed.
+        var observedSideloaded = Set<String>()
+
         for app in page.apps where app.isSideloaded {
             let identifier = app.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard seen.insert(identifier).inserted,
-                !identifier.isEmpty, identifier.contains("."),
-                !app.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let name = app.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !identifier.isEmpty, identifier.contains("."),
+                !name.isEmpty, observedSideloaded.insert(identifier).inserted
             else { continue }
+
             let version = app.versionString.trimmingCharacters(in: .whitespacesAndNewlines)
             if let index = entries.firstIndex(where: { $0.bundleIdentifier == identifier }) {
-                entries[index].name = app.name
+                let previous = entries[index]
+                entries[index].name = name
                 if entries[index].packageURL == nil, !version.isEmpty {
                     entries[index].versionString = version
                 }
@@ -916,34 +922,36 @@ final class LibraryStore: ObservableObject {
                 }
                 entries[index].status = .installed
                 entries[index].lastError = nil
+                if entries[index] != previous { changed += 1 }
             } else {
                 entries.append(
                     LibraryEntry(
                         bundleIdentifier: identifier,
-                        name: app.name,
+                        name: name,
                         versionString: version.isEmpty ? "Unknown" : version,
                         origin: .link,
                         packageURL: nil,
                         status: .installed,
                         installedVersionString: version.isEmpty ? nil : version))
-            }
-            changed += 1
-        }
-        if page.isComplete {
-            for index in entries.indices where entries[index].status == .installed {
-                let identifier = entries[index].bundleIdentifier
-                let isPresent = page.apps.contains {
-                    $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-                        == identifier
-                }
-                guard !isPresent else { continue }
-                // The device was asked and answered: the app is not there. The
-                // status says so; no failure reason is invented.
-                entries[index].installedVersionString = nil
-                entries[index].status = entries[index].packageURL == nil ? .imported : .ready
                 changed += 1
             }
         }
+
+        // Absence is authoritative only after a complete successful listing.
+        // Compare against the validated sideloaded set, never the raw page (which
+        // can also contain non-sideloaded/system records).
+        if page.isComplete {
+            for index in entries.indices where entries[index].status == .installed {
+                let identifier = entries[index].bundleIdentifier
+                guard !observedSideloaded.contains(identifier) else { continue }
+
+                let previous = entries[index]
+                entries[index].installedVersionString = nil
+                entries[index].status = entries[index].packageURL == nil ? .imported : .ready
+                if entries[index] != previous { changed += 1 }
+            }
+        }
+
         if changed > 0 { save() }
         return changed
     }
