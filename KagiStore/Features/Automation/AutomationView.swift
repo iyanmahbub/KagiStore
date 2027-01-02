@@ -249,12 +249,20 @@ struct AutomationView: View {
                         .font(.caption.monospaced())
                         .textSelection(.enabled)
                 }
+                Link(destination: serverAddress) {
+                    Label("Open remote inbox in browser", systemImage: "safari")
+                }
                 Button {
                     UIPasteboard.general.string = serverAddress.absoluteString
                     refreshResult = "WebDAV address copied."
                 } label: {
                     Label("Copy address", systemImage: "doc.on.doc")
                 }
+                Button("Restart with current credentials") {
+                    environment.stopWebDAVServer()
+                    startWebDAV()
+                }
+                .font(.footnote)
                 Text("Port \(LocalWebDAVServer.port) · TLS · Basic authentication")
                     .font(.caption)
                     .foregroundStyle(.secondary)
