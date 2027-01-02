@@ -238,12 +238,12 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "data-backup", group: "Data",
             title: "Back up library state",
-            detail: "The encrypted .kagivault carries sources, settings, signing identities and profiles, pairing records, and appearance preferences. Persistent per-app tweak payload bytes are not yet included; they remain local.",
+            detail: "The encrypted .kagivault carries sources, settings, signing identities and profiles, pairing records, appearance preferences, and persistent per-app tweak payload bytes with their target assignments and enabled state.",
             availability: .native),
         Workflow(
             id: "data-restore", group: "Data",
             title: "Restore a backup",
-            detail: "Authenticates the encrypted vault and validates its bundle and pairing records before applying them. Per-app tweak payload restoration is not currently part of the portable vault.",
+            detail: "Authenticates the encrypted vault, validates the bundle and pairing records, then restores content-addressed tweak payloads with their per-app assignments and enablement state. Unsafe paths or digest mismatches are refused.",
             availability: .native),
         Workflow(
             id: "data-history", group: "Data",
