@@ -89,8 +89,25 @@ final class AnisetteGeneratorTests: XCTestCase {
                 targetCompatibilityGroup: "windows-adi"))
     }
 
-    func testProvisioningStepTimeoutIsTypedAndEquatable() {
-        XCTAssertEqual(AnisetteProvisioningStepTimeout(), AnisetteProvisioningStepTimeout())
+    func testProvisioningStepDeadlineCancelsAnOverlongOperation() async throws {
+        XCTAssertEqual(URLSessionAnisetteProvisioningSocket.maximumStepTimeout, 15)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let socket = session.webSocketTask(
+            with: try XCTUnwrap(URL(string: "wss://127.0.0.1/provisioning-test")))
+
+        do {
+            _ = try await URLSessionAnisetteProvisioningSocket.withStepTimeout(
+                seconds: 0.01,
+                socketTask: socket
+            ) {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                return true
+            }
+            XCTFail("An overlong provisioning step must time out.")
+        } catch is AnisetteProvisioningStepTimeout {
+            // Expected: the per-step deadline wins and cancels the socket.
+        }
     }
 
     func testSnapshotCacheRequiresMatchingProvisioningStateAndExpires() async throws {
