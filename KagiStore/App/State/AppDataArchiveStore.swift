@@ -57,9 +57,10 @@ final class AppDataArchiveStore: ObservableObject {
             page.provenance.completeness == .complete
         else { return }
         let installed = Set(page.apps.map(\.bundleIdentifier))
-        for record in archives where record.state == .backingUp
-            || record.state == .reactivating
-        {
+        let pending = archives.filter {
+            $0.state == .backingUp || $0.state == .reactivating
+        }
+        for record in pending {
             _ = setState(
                 installed.contains(record.bundleIdentifier) ? .failed : .offloaded,
                 for: record.bundleIdentifier)
