@@ -10,6 +10,7 @@ import Foundation
 public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashable {
     public enum State: String, Codable, Sendable, Equatable {
         /// The zip was written and the app has been removed: the slot is free.
+        case backingUp
         case offloaded
         /// The app was reinstalled and its data restored.
         case restored
@@ -20,7 +21,7 @@ public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashab
 
         public var isUsingASlot: Bool {
             switch self {
-            case .restored, .reactivating: return true
+            case .restored, .reactivating, .backingUp: return true
             case .offloaded, .failed: return false
             }
         }
@@ -39,13 +40,15 @@ public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashab
     public let access: AppDataAccess?
     /// The container-relative paths the archive holds, checked against `access`.
     public let includedPaths: [String]
+    /// SHA-256 of the complete ZIP archive, checked before every restore.
+    public let archiveSHA256: String?
 
     public var id: String { bundleIdentifier }
 
     public init(
         bundleIdentifier: String, appName: String, archivePath: String, createdAt: Date,
         bytes: Int, state: State = .offloaded, access: AppDataAccess? = nil,
-        includedPaths: [String] = []
+        includedPaths: [String] = [], archiveSHA256: String? = nil
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.appName = appName
@@ -55,6 +58,7 @@ public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashab
         self.state = state
         self.access = access
         self.includedPaths = includedPaths
+        self.archiveSHA256 = archiveSHA256
     }
 
     public var sizeText: String {
