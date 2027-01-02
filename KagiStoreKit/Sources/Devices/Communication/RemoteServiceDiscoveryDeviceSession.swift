@@ -189,15 +189,18 @@ import Foundation
                         }.prefix(160)
                     )
                 ).trimmingCharacters(in: .whitespacesAndNewlines)
+                let buildVersion = (entry["CFBundleVersion"] as? String)
+                    .map { String($0.prefix(80)) }
                 let version =
                     (entry["CFBundleShortVersionString"] as? String)
-                    ?? (entry["CFBundleVersion"] as? String)
+                    ?? buildVersion
                     ?? ""
                 result.append(
                     DeviceAppRecord(
                         bundleIdentifier: bundleIdentifier,
                         name: name.isEmpty ? bundleIdentifier : name,
                         versionString: String(version.prefix(80)),
+                        buildVersion: buildVersion,
                         isSideloaded: false
                     ))
             }
