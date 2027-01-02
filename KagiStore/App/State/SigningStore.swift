@@ -2950,8 +2950,6 @@ final class SigningStore: ObservableObject {
             let initialEndpoint = initialAnisette.serverURL.flatMap {
                 AnisetteServerCatalog.canonicalServerURL($0.absoluteString)?.absoluteString
             }
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
             guard clock.now < deadline else {
                 throw AppleIDServiceError.unavailable(
                     "Anisette provider failover exceeded its 75-second sign-in budget.")
