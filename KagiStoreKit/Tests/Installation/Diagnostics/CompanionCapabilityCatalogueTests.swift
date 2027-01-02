@@ -19,7 +19,7 @@ final class CompanionCapabilityCatalogueTests: XCTestCase {
         let workflows = Dictionary(
             uniqueKeysWithValues: CompanionCapabilityCatalogue.workflows.map { ($0.id, $0) })
 
-        XCTAssertTrue(workflows["data-backup"]?.detail.contains("tweak payload bytes are not yet included") == true)
-        XCTAssertTrue(workflows["data-restore"]?.detail.contains("not currently part of the portable vault") == true)
+        XCTAssertTrue(workflows["data-backup"]?.detail.contains("persistent per-app tweak payload bytes") == true)
+        XCTAssertTrue(workflows["data-restore"]?.detail.contains("content-addressed tweak payloads") == true)
     }
 }
