@@ -1184,6 +1184,20 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    /// Holds a retained package against offload/removal while an install or
+    /// export pipeline is reading it. Call `endPackageUse` on every exit path.
+    @discardableResult
+    func beginPackageUse(bundleIdentifier: String) -> Bool {
+        guard entries.contains(where: {
+            $0.bundleIdentifier == bundleIdentifier && $0.packageURL != nil && !$0.isOffloaded
+        }) else { return false }
+        return packageTransactions.insert(bundleIdentifier).inserted
+    }
+
+    func endPackageUse(bundleIdentifier: String) {
+        packageTransactions.remove(bundleIdentifier)
+    }
+
     /// Frees the retained IPA while preserving the Library row, package
     /// identity, installed-device facts and source provenance. The operation
     /// is journaled before the index changes; only a safe, unshared managed
