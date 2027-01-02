@@ -457,7 +457,7 @@ struct PairingView: View {
             let trustPin = try trustStore.load(deviceUDID: record.deviceUDID)
             selfPairingStatus = "Pairing saved. Waiting for the paired device's Bonjour service…"
             let device = try await discoverPairedDeviceWithRetry(
-                peerIdentifier: trustPin.peerIdentifier)
+                pairingRecord: record)
             selfPairingStatus = "Paired device found. Authenticating its RemotePairing session…"
             try await RemotePairingPacketTunnelController().start(
                 device: device,
@@ -478,7 +478,7 @@ struct PairingView: View {
     /// the saved peer identity. Ambiguous or malformed identity results fail closed.
     @MainActor
     private func discoverPairedDeviceWithRetry(
-        peerIdentifier: String
+        pairingRecord: PairingRecord
     ) async throws -> DiscoveredDevice {
         let backoffNanoseconds: [UInt64] = [0, 1_000_000_000, 2_000_000_000, 4_000_000_000]
         var lastTransientError: DeviceDiscoveryError = .peerNotFound
@@ -490,7 +490,7 @@ struct PairingView: View {
             }
             do {
                 return try await discoveryService.discover(
-                    peerIdentifier: peerIdentifier,
+                    pairingRecord: pairingRecord,
                     timeout: attempt == 0 ? 5 : 7)
             } catch DeviceDiscoveryError.peerNotFound {
                 lastTransientError = .peerNotFound
