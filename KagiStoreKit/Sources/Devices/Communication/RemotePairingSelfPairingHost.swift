@@ -142,7 +142,10 @@ import Foundation
                     self?.onCompleted(result)
                     self?.release(connection)
                 },
-                onRejected: { [weak self] in self?.release(connection) })
+                onRejected: { [weak self] error in
+                    self?.onCompleted(.failure(error))
+                    self?.release(connection)
+                })
             connection.stateUpdateHandler = { state in
                 if case .failed = state {
                     context.fail(HostError.connectionClosed)
@@ -180,7 +183,7 @@ import Foundation
         private let identity: RemotePairingPairSetupHostIdentity
         private let onCodeIssued: RemotePairingSelfPairingHost.CodeHandler
         private let onCompleted: RemotePairingSelfPairingHost.CompletionHandler
-        private let onRejected: @Sendable () -> Void
+        private let onRejected: @Sendable (Error) -> Void
         private var decoder = RemotePairingFrameDecoder()
         private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .host)
         private var outgoingSequence: UInt32 = 0
@@ -193,7 +196,7 @@ import Foundation
             identity: RemotePairingPairSetupHostIdentity,
             onCodeIssued: @escaping RemotePairingSelfPairingHost.CodeHandler,
             onCompleted: @escaping RemotePairingSelfPairingHost.CompletionHandler,
-            onRejected: @escaping @Sendable () -> Void
+            onRejected: @escaping @Sendable (Error) -> Void
         ) {
             self.connection = connection
             self.identity = identity
@@ -270,10 +273,23 @@ import Foundation
             guard let pairingSession else {
                 throw RemotePairingSelfPairingHost.HostError.invalidPairingEvent
             }
-            let response = try pairingSession.receive(pairingData.bytes)
-            try sendPairingData(response)
+            let response: Data
+            do {
+                response = try pairingSession.receive(pairingData.bytes)
+            } catch RemotePairingPairSetupSession.SessionError.invalidClientProof {
+                let rejection = Data(TLV8.encode([
+                    TLV8.Item(type: 0x06, value: [0x04]),
+                    TLV8.Item(type: 0x07, value: [0x02]),
+                ]))
+                try sendPairingData(rejection) { [weak self] in
+                    self?.finish(.failure(RemotePairingSelfPairingHost.HostError.invalidPairingEvent))
+                }
+                return
+            }
             if pairingSession.state == .completed, let result = pairingSession.result {
-                finish(.success(result))
+                try sendPairingData(response) { [weak self] in self?.finish(.success(result)) }
+            } else {
+                try sendPairingData(response)
             }
         }
 
@@ -307,7 +323,10 @@ import Foundation
             try send(value: response)
         }
 
-        private func sendPairingData(_ data: Data) throws {
+        private func sendPairingData(
+            _ data: Data,
+            completion: @escaping @Sendable () -> Void = {}
+        ) throws {
             let event: RemotePairingJSON = .object([
                 "event": .object([
                     "_0": .object([
@@ -321,10 +340,13 @@ import Foundation
                     ])
                 ])
             ])
-            try send(value: event)
+            try send(value: event, completion: completion)
         }
 
-        private func send(value: RemotePairingJSON) throws {
+        private func send(
+            value: RemotePairingJSON,
+            completion: @escaping @Sendable () -> Void = {}
+        ) throws {
             let root: RemotePairingJSON = .object([
                 "message": .object(["plain": .object(["_0": value])]),
                 "originatedBy": .string(RemotePairingEnvelope.Origin.device.rawValue),
@@ -336,7 +358,11 @@ import Foundation
                 sequenceNumber: outgoingSequence)
             outgoingSequence &+= 1
             connection.send(content: envelope.frame(), completion: .contentProcessed { [weak self] error in
-                if let error { self?.fail(error) }
+                if let error {
+                    self?.fail(error)
+                } else {
+                    completion()
+                }
             })
         }
 
@@ -357,8 +383,8 @@ import Foundation
             switch result {
             case .success:
                 onCompleted(result)
-            case .failure:
-                onRejected()
+            case .failure(let error):
+                onRejected(error)
             }
         }
     }
