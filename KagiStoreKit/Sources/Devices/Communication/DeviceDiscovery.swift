@@ -25,19 +25,26 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
     /// Carrying it here lets a screen compare it with the pairing record before any
     /// connection is attempted; the tag itself proves nothing on its own.
     public let authTag: RemotePairingAuthTag?
-    /// Stable RemotePairing peer identifier from the TXT record. It is a locator hint only;
-    /// the peer key must still pass Pair-Verify before the endpoint is trusted.
+    /// Opaque identifier published in the Bonjour TXT record. It is not the
+    /// RemotePairing account identifier received in Pair-Setup M5.
+    public let advertisementIdentifier: String?
+    /// Raw base64 TXT authTag, retained for comparison against the paired peer's altIRK.
+    public let advertisementAuthTag: String?
+    /// Legacy display hint. Never use this value as an authentication decision.
     public let peerIdentifier: String?
 
     public init(
         id: String, serviceName: String, serviceType: String, domain: String,
-        authTag: RemotePairingAuthTag? = nil, peerIdentifier: String? = nil
+        authTag: RemotePairingAuthTag? = nil, peerIdentifier: String? = nil,
+        advertisementIdentifier: String? = nil, advertisementAuthTag: String? = nil
     ) {
         self.id = id
         self.serviceName = serviceName
         self.serviceType = serviceType
         self.domain = domain
         self.authTag = authTag
+        self.advertisementIdentifier = advertisementIdentifier.map { String($0.prefix(160)) }
+        self.advertisementAuthTag = advertisementAuthTag.map { String($0.prefix(64)) }
         self.peerIdentifier = peerIdentifier.map { String($0.prefix(160)) }
         self.trust = .unverified
     }
@@ -57,6 +64,33 @@ enum DeviceDiscoverySnapshot {
         }
     }
 
+    /// Matches a paired peer by its authenticated altIRK, not by the opaque
+    /// identifier in its Bonjour TXT record. The expected six-byte SipHash tag
+    /// is compared in constant time.
+    static func matchingPeerAuthTag(
+        altIRK: Data,
+        in devices: [DiscoveredDevice]
+    ) -> [DiscoveredDevice] {
+        guard altIRK.count == 16,
+            let hasher = try? SipHash24(key: Array(altIRK))
+        else { return [] }
+
+        return devices.filter { device in
+            guard let identifier = device.advertisementIdentifier,
+                !identifier.isEmpty,
+                let advertisedTag = device.advertisementAuthTag,
+                let supplied = Data(base64Encoded: advertisedTag),
+                supplied.count == 6
+            else { return false }
+
+            let digest = SipHash24.bytes(of: hasher.hash(Array(identifier.utf8)))
+            let expected = Data(digest.prefix(6).reversed())
+            return zip(supplied, expected).reduce(UInt8(0)) {
+                $0 | ($1.0 ^ $1.1)
+            } == 0
+        }
+    }
+
     static func replacing(
         _ current: [String: DiscoveredDevice], with results: [DiscoveredDevice]
     ) -> [String: DiscoveredDevice] {
@@ -71,6 +105,7 @@ public enum DeviceDiscoveryError: Error, LocalizedError, Sendable {
     case peerNotFound
     case ambiguousPeer
     case invalidPeerIdentifier
+    case missingPeerAuthenticationTag
 
     public var errorDescription: String? {
         switch self {
@@ -80,6 +115,7 @@ public enum DeviceDiscoveryError: Error, LocalizedError, Sendable {
         case .peerNotFound: return "The paired device is not advertising its RemotePairing service on the local network."
         case .ambiguousPeer: return "More than one RemotePairing service claims the paired peer identifier; connection was refused."
         case .invalidPeerIdentifier: return "The saved peer identifier is invalid; device discovery was not started."
+        case .missingPeerAuthenticationTag: return "This pairing record does not contain the peer's 16-byte altIRK. Its Bonjour service cannot be matched safely; pair again or import a complete RemotePairing record."
         }
     }
 }
@@ -134,6 +170,28 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             expected.uuidString, in: discovered)
         guard let first = results.first else { throw DeviceDiscoveryError.peerNotFound }
         guard results.count == 1 else { throw DeviceDiscoveryError.ambiguousPeer }
+        return first
+    }
+
+    /// Finds the exact paired device by verifying its Bonjour authTag with
+    /// the peer altIRK retained from Pair-Setup M5. TXT identifiers are opaque
+    /// and are never equated with the RemotePairing account identifier.
+    public func discover(
+        pairingRecord: PairingRecord,
+        timeout: TimeInterval = 8
+    ) async throws -> DiscoveredDevice {
+        guard pairingRecord.format == .remotePairing,
+            pairingRecord.identityKind == .deviceIdentifier
+        else { throw DeviceDiscoveryError.invalidPeerIdentifier }
+        guard let peerAltIRK = pairingRecord.remotePairingPeerAltIRK else {
+            throw DeviceDiscoveryError.missingPeerAuthenticationTag
+        }
+        let discovered = try await discover(timeout: timeout)
+        let matches = DeviceDiscoverySnapshot.matchingPeerAuthTag(
+            altIRK: peerAltIRK,
+            in: discovered)
+        guard let first = matches.first else { throw DeviceDiscoveryError.peerNotFound }
+        guard matches.count == 1 else { throw DeviceDiscoveryError.ambiguousPeer }
         return first
     }
 
@@ -209,7 +267,9 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
                 id: id, serviceName: safeName,
                 serviceType: safeType, domain: safeDomain,
                 authTag: advertisement.authTag,
-                peerIdentifier: txt["identifier"])
+                peerIdentifier: txt["identifier"],
+                advertisementIdentifier: txt["identifier"],
+                advertisementAuthTag: txt["authTag"])
         }
 
         private func merge(_ devices: [DiscoveredDevice], generation: UInt64) {
