@@ -38,6 +38,11 @@ public enum KagiVaultArchive {
     public static let currentVersion = 1
     /// The same ceiling the in-app importer applies: a vault is not a drive.
     public static let maximumBytes = 512 * 1024 * 1024
+    public static let maximumBackupBundleBytes = 256 * 1024 * 1024
+    public static let maximumPairingRecords = 64
+    public static let maximumPairingRecordBytes = 8 * 1024 * 1024
+    public static let maximumPairingBytes = 64 * 1024 * 1024
+    public static let maximumConfigurationBytes = 4 * 1024 * 1024
 
     public enum VaultError: Error, Equatable, LocalizedError {
         /// The bytes are not a vault: wrong magic, or not JSON at all.
@@ -51,6 +56,7 @@ public enum KagiVaultArchive {
         case emptyVault
         /// Larger than `maximumBytes`.
         case tooLarge
+        case invalidPayload
 
         public var errorDescription: String? {
             switch self {
@@ -64,6 +70,8 @@ public enum KagiVaultArchive {
                 return "This vault is empty: it holds no sources, certificates, pairing records or settings."
             case .tooLarge:
                 return "This vault is larger than the supported size."
+            case .invalidPayload:
+                return "This vault contains invalid or oversized backup data."
             }
         }
     }
@@ -162,8 +170,10 @@ public enum KagiVaultArchive {
     /// True when these bytes begin with the vault magic. Cheap enough to run on
     /// every opened file, and it never decrypts anything.
     public static func isVault(_ data: Data) -> Bool {
-        guard let text = String(data: data.prefix(64), encoding: .utf8) else { return false }
-        return text.contains(magic)
+        guard data.count <= maximumBytes,
+            let container = try? JSONDecoder().decode(Container.self, from: data)
+        else { return false }
+        return container.magic == magic
     }
 
     /// Seals a payload into vault bytes.
@@ -174,6 +184,7 @@ public enum KagiVaultArchive {
     /// backups, not two.
     public static func seal(_ payload: Payload, password: String) throws -> Data {
         guard !payload.isEmpty else { throw VaultError.emptyVault }
+        try validate(payload)
         guard !password.isEmpty else { throw BackupEnvelope.EnvelopeError.invalidPassword }
         let inner = Inner(
             bundle: payload.backupBundle,
@@ -220,7 +231,37 @@ public enum KagiVaultArchive {
             pairingRecords: inner.pairings,
             preferences: inner.preferences)
         guard !payload.isEmpty else { throw VaultError.emptyVault }
+        try validate(payload)
         return payload
+    }
+
+    /// Validates payload sizes and portable pairing labels before encryption and
+    /// again after authentication. This prevents a validly sealed but unusable
+    /// vault from exhausting memory or creating ambiguous Keychain restore rows.
+    private static func validate(_ payload: Payload) throws {
+        guard payload.backupBundle.count <= maximumBackupBundleBytes,
+            payload.pairingRecords.count <= maximumPairingRecords,
+            (payload.preferences.configurationJSON?.count ?? 0) <= maximumConfigurationBytes,
+            (payload.preferences.visualTheme?.utf8.count ?? 0) <= 64,
+            (payload.preferences.fontFamily?.utf8.count ?? 0) <= 64,
+            (payload.preferences.userTintHex?.utf8.count ?? 0) <= 16,
+            payload.preferences.fontScale.map({ $0.isFinite && (0.5...3.0).contains($0) }) ?? true
+        else { throw VaultError.invalidPayload }
+
+        var labels = Set<String>()
+        var totalPairingBytes = 0
+        for record in payload.pairingRecords {
+            let label = record.label.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !label.isEmpty, label.utf8.count <= 128,
+                labels.insert(label.lowercased()).inserted,
+                !record.data.isEmpty, record.data.count <= maximumPairingRecordBytes
+            else { throw VaultError.invalidPayload }
+            let (next, overflow) = totalPairingBytes.addingReportingOverflow(record.data.count)
+            guard !overflow, next <= maximumPairingBytes else {
+                throw VaultError.invalidPayload
+            }
+            totalPairingBytes = next
+        }
     }
 
     /// The file name a new export should carry, with the date it was taken.
