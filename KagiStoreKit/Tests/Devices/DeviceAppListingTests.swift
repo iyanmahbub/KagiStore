@@ -11,9 +11,12 @@ final class DeviceAppListingTests: XCTestCase {
     private let device = "00008110-000A1B2C3D4E5F6G"
 
     private func record(
-        _ identifier: String = "com.example.app", version: String = "1.0"
+        _ identifier: String = "com.example.app", version: String = "1.0",
+        build: String? = "100"
     ) -> DeviceAppRecord {
-        DeviceAppRecord(bundleIdentifier: identifier, name: "Example", versionString: version)
+        DeviceAppRecord(
+            bundleIdentifier: identifier, name: "Example",
+            versionString: version, buildVersion: build)
     }
 
     private func page(
@@ -106,6 +109,27 @@ final class DeviceAppListingTests: XCTestCase {
         XCTAssertEqual(
             snapshot.presence(of: "com.example.app"), .unknown(.listingStale))
         XCTAssertFalse(snapshot.canClaimAbsence())
+    }
+
+    func testInstalledRecordKeepsMarketingAndBuildVersionsSeparate() throws {
+        let app = record(version: "2.4", build: "204")
+        XCTAssertEqual(app.versionString, "2.4")
+        XCTAssertEqual(app.buildVersion, "204")
+
+        let data = try JSONEncoder().encode(app)
+        let decoded = try JSONDecoder().decode(DeviceAppRecord.self, from: data)
+        XCTAssertEqual(decoded.versionString, "2.4")
+        XCTAssertEqual(decoded.buildVersion, "204")
+    }
+
+    func testLegacyInstalledRecordWithoutBuildVersionStillDecodes() throws {
+        let legacy = """
+            {"bundleIdentifier":"com.example.app","name":"Example",
+             "versionString":"1.0","isSideloaded":true}
+            """
+        let decoded = try JSONDecoder().decode(
+            DeviceAppRecord.self, from: Data(legacy.utf8))
+        XCTAssertNil(decoded.buildVersion)
     }
 
     func testAVersionlessRecordIsPresentWithoutAVersion() {
