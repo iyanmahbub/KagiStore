@@ -32,6 +32,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         static let serviceName = "serviceName"
         static let serviceType = "serviceType"
         static let serviceDomain = "serviceDomain"
+        static let peerIdentifier = "peerIdentifier"
     }
 
     private enum ProviderError: LocalizedError {
@@ -457,11 +458,13 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             let serviceName = configuration[ConfigurationKey.serviceName] as? String,
             let serviceType = configuration[ConfigurationKey.serviceType] as? String,
             let serviceDomain = configuration[ConfigurationKey.serviceDomain] as? String,
+            let configuredPeerIdentifier = configuration[ConfigurationKey.peerIdentifier] as? String,
             !deviceUDID.isEmpty, !serviceName.isEmpty,
             serviceType == DeviceDiscoveryService.remotePairingServiceType,
             !serviceDomain.isEmpty,
             deviceUDID.utf8.count <= 160, serviceName.utf8.count <= 100,
-            serviceDomain.utf8.count <= 120
+            serviceDomain.utf8.count <= 120,
+            let configuredPeerUUID = UUID(uuidString: configuredPeerIdentifier)
         else { throw ProviderError.invalidConfiguration }
 
         let sharedStore: RemotePairingSharedCredentialStore
@@ -481,7 +484,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         }
         guard pairingRecord.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame,
             trustPin.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame,
-            let rsdPeerIdentifier = UUID(uuidString: trustPin.peerIdentifier)
+            let rsdPeerIdentifier = UUID(uuidString: trustPin.peerIdentifier),
+            configuredPeerUUID == rsdPeerIdentifier
         else {
             throw ProviderError.invalidPeerIdentifier
         }
@@ -490,7 +494,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             id: "\(serviceName)|\(serviceType)|\(serviceDomain)",
             serviceName: serviceName,
             serviceType: serviceType,
-            domain: serviceDomain
+            domain: serviceDomain,
+            peerIdentifier: configuredPeerIdentifier
         )
         let packetInterface = RemotePairingNetworkExtensionPacketInterface(flow: packetFlow)
 
