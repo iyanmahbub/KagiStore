@@ -345,5 +345,44 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("case invalidPeerIdentifier", provider)
 
 
+
+    def test_self_pairing_discovers_the_exact_peer_before_starting_the_tunnel(self):
+        discovery = (
+            ROOT / "KagiStoreKit/Sources/Devices/Communication/DeviceDiscovery.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn('for key in ["identifier", "authTag", "ver", "model"]', discovery)
+        self.assertIn("peerIdentifier: txt[\"identifier\"]", discovery)
+        self.assertIn("func discover(\n        peerIdentifier: String", discovery)
+        self.assertIn("DeviceDiscoverySnapshot.matchingPeerIdentifier", discovery)
+        self.assertIn("case .ambiguousPeer", discovery)
+
+        pairing_ui = (
+            ROOT / "KagiStore/Features/Tools/PairingView.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("await connectAfterSelfPairing(pairingResult)", pairing_ui)
+        self.assertIn("peerIdentifier: result.peerProof.peerIdentifier", pairing_ui)
+        self.assertIn("RemotePairingPacketTunnelController().start(", pairing_ui)
+
+    def test_discovered_peer_identity_is_checked_against_pin_at_each_boundary(self):
+        bootstrap = (
+            ROOT
+            / "KagiStoreKit/Sources/Devices/Communication/RemotePairingDeviceSessionBootstrap.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("validateDiscoveredPeerIdentity(discoveredDevice, trustPin: pinned)", bootstrap)
+        self.assertIn("BootstrapError.discoveredPeerIdentityMismatch", bootstrap)
+
+        controller = (
+            ROOT / "KagiStore/Features/Devices/RemotePairingPacketTunnelController.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn("device.peerIdentifier", controller)
+        self.assertIn('"peerIdentifier": trustPin.peerIdentifier', controller)
+
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        self.assertIn('static let peerIdentifier = "peerIdentifier"', provider)
+        self.assertIn("configuredPeerUUID == rsdPeerIdentifier", provider)
+        self.assertIn("peerIdentifier: configuredPeerIdentifier", provider)
+
 if __name__ == "__main__":
     unittest.main()
