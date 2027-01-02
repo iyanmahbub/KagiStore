@@ -9,7 +9,7 @@ import KagiStoreKit
 
 enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
     case all, installed, imported, signed, downloaded, updates, favorites, pinned, smart
-    case unsigned, retained, failed, expiring
+    case unsigned, retained, failed, expiring, offloaded
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .unsigned: "Unsigned"
         case .downloaded: "Downloaded"
         case .retained: "Retained packages"
+        case .offloaded: "Offloaded"
         case .updates: "Updates"
         case .failed: "Failed"
         case .expiring: "Expiring / expired"
@@ -40,6 +41,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .unsigned: "questionmark.circle"
         case .downloaded: "arrow.down.circle"
         case .retained: "externaldrive"
+        case .offloaded: "externaldrive.badge.minus"
         case .updates: "arrow.triangle.2.circlepath"
         case .failed: "exclamationmark.circle"
         case .expiring: "clock.badge.exclamationmark"
@@ -56,6 +58,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .expiring: "No apps need a refresh"
         case .unsigned: "No unsigned apps"
         case .retained: "No retained packages"
+        case .offloaded: "No offloaded packages"
         default: nil
         }
     }
@@ -64,6 +67,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .unsigned: "No signing identity was recorded; this does not inspect an embedded signature."
         case .retained: "Shows packages with a recorded local path; unavailable files are flagged in Library."
+        case .offloaded: "Shows Library records whose local IPA was intentionally removed to free storage."
         case .expiring: "Includes expired profiles and profiles expiring within three days."
         case .failed: "Shows failed Library operations or a recorded error. Errors are not retried automatically."
         default: nil
@@ -90,6 +94,8 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
             return entry.packageLineage.isEmpty && entry.packageURL?.isFileURL == true
         case .retained:
             return entry.packageURL?.isFileURL == true
+        case .offloaded:
+            return entry.isOffloaded
         case .updates:
             return entry.hasUpdate
         case .failed:
