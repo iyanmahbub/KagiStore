@@ -70,6 +70,8 @@ final class AppEnvironment: ObservableObject {
     /// The one place that asks a device what it has installed. Both the Library
     /// and the installation queue consume the result of a single refresh.
     let deviceListingService: DeviceListingService
+    /// The same authenticated link backs app listing, profile renewal and app-data transport.
+    let deviceLink: PacketTunnelDeviceLink
 
     /// What this binary ships with: version metadata and the
     /// build-time flags read from `FeatureFlags.plist`. Loaded once
@@ -294,7 +296,9 @@ final class AppEnvironment: ObservableObject {
         // The provider-backed link reads only authenticated session state. It
         // remains disconnected until Device Center completes peer verification
         // and the Packet Tunnel Provider reports a live RSD session.
-        self.deviceListingService = DeviceListingService(link: PacketTunnelDeviceLink(vault: credentialVault))
+        let deviceLink = PacketTunnelDeviceLink(vault: credentialVault)
+        self.deviceLink = deviceLink
+        self.deviceListingService = DeviceListingService(link: deviceLink)
 
         let pairingStoreForTargets = pairingStore
         self.automaticSigningCoordinator = AutomaticSigningCoordinator(
@@ -380,6 +384,122 @@ final class AppEnvironment: ObservableObject {
             _ = await ExpiryNotificationScheduler.shared.reschedule(
                 entries: expiryEntries, now: now)
         }
+    }
+
+    /// Renews every embedded app/extension profile as one guarded transaction.
+    /// The new Apple-issued grants must preserve App ID, entitlements, certificate
+    /// continuity and target-device eligibility before any Misagent operation begins.
+    func refreshProfilesOnly(bundleIdentifier: String) async -> String {
+        guard let entry = libraryStore.entries.first(where: {
+            $0.bundleIdentifier == bundleIdentifier
+        }), let packageURL = entry.packageURL,
+            packageURL.isFileURL,
+            let packageValues = try? packageURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            packageValues.isRegularFile == true, packageValues.isSymbolicLink != true
+        else { return "A safe retained IPA is required for profile-only refresh." }
+
+        let state = await deviceLink.state
+        guard case .ready(let deviceUDID) = state else {
+            return "Connect the target device through authenticated RemotePairing before refreshing profiles."
+        }
+        guard let session = signingStore.nativeAppleSession,
+            let team = signingStore.nativeAppleTeamIdentifier(for: session),
+            let identity = signingStore.preferredIdentity,
+            !signingStore.isRevoked(identity)
+        else {
+            return "A verified native Apple Developer Portal session and a non-revoked signing identity are required."
+        }
+
+        let embedded: [(bundleIdentifier: String, displayName: String, profile: ProvisioningProfile)]
+        do {
+            let reader = try ZipArchiveReader(contentsOf: packageURL)
+            let profileEntries = reader.allEntries.filter {
+                !$0.isDirectory && $0.name.hasSuffix("/embedded.mobileprovision")
+                    && $0.name.hasPrefix("Payload/")
+                    && ($0.name.contains(".app/") || $0.name.contains(".appex/"))
+            }
+            guard !profileEntries.isEmpty, profileEntries.count <= 32 else {
+                return "The retained IPA has no bounded embedded profile set to renew."
+            }
+            var results: [(String, String, ProvisioningProfile)] = []
+            var seen = Set<String>()
+            for profileEntry in profileEntries {
+                let root = String(profileEntry.name.dropLast("/embedded.mobileprovision".count))
+                let infoPath = root + "/Info.plist"
+                guard let infoData = try? reader.extract(name: infoPath),
+                    let info = try? PropertyListSerialization.propertyList(
+                        from: infoData, options: [], format: nil) as? [String: Any],
+                    let rawBundleID = info["CFBundleIdentifier"] as? String,
+                    BundleIdentifierPolicy.isValid(rawBundleID),
+                    seen.insert(rawBundleID).inserted
+                else { return "An embedded app or extension has invalid or duplicate bundle metadata." }
+                let profileData = try reader.extract(profileEntry)
+                let profile = try ProvisioningProfile.parse(profileData)
+                guard profile.signatureVerified, profile.isValid(),
+                    profile.covers(bundleIdentifier: rawBundleID),
+                    profile.matches(teamIdentifier: team),
+                    profile.developerCertificates.contains(identity.certificateDER),
+                    profile.isEligible(forDeviceUDID: deviceUDID)
+                else {
+                    return "The current profile for \(rawBundleID) is not verified for the selected team, identity and device."
+                }
+                let displayName = (info["CFBundleDisplayName"] as? String)
+                    ?? (info["CFBundleName"] as? String)
+                    ?? rawBundleID
+                results.append((rawBundleID, String(displayName.prefix(160)), profile))
+            }
+            guard results.contains(where: { $0.bundleIdentifier == bundleIdentifier }) else {
+                return "The retained IPA does not contain the main app's embedded profile."
+            }
+            embedded = results
+        } catch {
+            return "The retained IPA's embedded profiles could not be inspected safely: \(error.localizedDescription)"
+        }
+
+        var replacements: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
+        for item in embedded {
+            guard let renewed = await signingStore.requestProfileForRefresh(
+                bundleIdentifier: item.bundleIdentifier,
+                displayName: item.displayName,
+                teamIdentifier: team,
+                deviceUDIDs: [deviceUDID])
+            else {
+                return signingStore.lastError
+                    ?? "Apple did not issue a replacement profile for \(item.bundleIdentifier)."
+            }
+            if let reason = ProfileOnlyRefreshCompatibility.incompatibility(
+                current: item.profile, renewed: renewed,
+                deviceUDID: deviceUDID, now: Date())
+            {
+                return "Profile-only refresh was refused for \(item.bundleIdentifier): \(reason)"
+            }
+            replacements.append((item.profile, renewed))
+        }
+
+        var installedNew: [ProvisioningProfile] = []
+        do {
+            for pair in replacements {
+                try await deviceLink.installProvisioningProfile(pair.new.rawData)
+                installedNew.append(pair.new)
+            }
+        } catch {
+            for profile in installedNew where !replacements.contains(where: {
+                $0.old.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+            }) {
+                try? await deviceLink.removeProvisioningProfile(identifier: profile.uuid)
+            }
+            return "The device did not accept every renewed profile. Previous profiles were retained; retry after reconnecting. \(error.localizedDescription)"
+        }
+
+        // The new profile set is installed. Retire old UUIDs only after all
+        // replacements succeeded; a cleanup failure does not undo accepted grants.
+        for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
+            try? await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
+        }
+        let expiry = replacements.map { $0.new.expirationDate }.min() ?? entry.profileExpiry
+        libraryStore.recordProfileRefresh(bundleIdentifier: bundleIdentifier, expiry: expiry)
+        return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
     }
 
     /// Takes one device listing and hands the *same* result to the Library and
