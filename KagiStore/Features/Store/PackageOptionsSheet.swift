@@ -485,22 +485,50 @@ struct PackageOptionsSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(packageOptionsStore.injections, id: \.self) { url in
-                    HStack {
-                        Image(systemName: "shippingbox")
-                            .foregroundStyle(Theme.accent)
-                        Text(url.lastPathComponent)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Spacer()
-                        Button(role: .destructive) {
-                            if let index = packageOptionsStore.injections.firstIndex(of: url) {
-                                packageOptionsStore.removeInjections(at: IndexSet(integer: index))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Image(systemName: url.pathExtension.lowercased() == "appex" ? "puzzlepiece.extension" : "shippingbox")
+                                .foregroundStyle(Theme.accent)
+                            Text(url.lastPathComponent)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                            Spacer()
+                            Button(role: .destructive) {
+                                if let index = packageOptionsStore.injections.firstIndex(of: url) {
+                                    packageOptionsStore.removeInjections(at: IndexSet(integer: index))
+                                }
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(Theme.danger)
                             }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(Theme.danger)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                        if packageOptionsStore.injectionOptions.folder == .custom,
+                            url.pathExtension.lowercased() != "appex"
+                        {
+                            TextField(
+                                "App-relative path for this payload",
+                                text: Binding(
+                                    get: {
+                                        packageOptionsStore.injectionOptions.customPathsByPayload?[url.lastPathComponent]
+                                            ?? packageOptionsStore.injectionOptions.customRelativePath
+                                            ?? "Frameworks/Injected"
+                                    },
+                                    set: { value in
+                                        var paths = packageOptionsStore.injectionOptions.customPathsByPayload ?? [:]
+                                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if trimmed.isEmpty {
+                                            paths.removeValue(forKey: url.lastPathComponent)
+                                        } else {
+                                            paths[url.lastPathComponent] = trimmed
+                                        }
+                                        packageOptionsStore.injectionOptions.customPathsByPayload = paths.isEmpty ? nil : paths
+                                    })
+                            )
+                            .font(.caption.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
                     }
                 }
             }
@@ -518,6 +546,19 @@ struct PackageOptionsSheet: View {
             ) {
                 Text("Frameworks").tag(InjectionOptions.Folder.frameworks)
                 Text("App root").tag(InjectionOptions.Folder.root)
+                Text("Custom app-relative path").tag(InjectionOptions.Folder.custom)
+            }
+            if packageOptionsStore.injectionOptions.folder == .custom {
+                TextField(
+                    "Default folder (e.g. Frameworks/Injected)",
+                    text: Binding(
+                        get: { packageOptionsStore.injectionOptions.customRelativePath ?? "Frameworks/Injected" },
+                        set: { packageOptionsStore.injectionOptions.customRelativePath = $0 }
+                    )
+                )
+                .font(.footnote.monospaced())
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
             }
             Toggle(
                 "Also link into app extensions",
@@ -542,7 +583,7 @@ struct PackageOptionsSheet: View {
             Text("Tweak injection")
         } footer: {
             Text(
-                "Supported payloads are thin matching-architecture .dylibs, safe dynamic frameworks, validated resource-only .bundle folders, and .deb packages containing .dylibs. Executable bundles are checked for matching architecture but are not linked as dylibs. Arbitrary .appex insertion is not supported because each extension requires its own verified profile and entitlement assignment. A clean static dependency scan cannot guarantee runtime compatibility."
+                "Supported payloads are thin matching-architecture .dylibs, dynamic frameworks, resource .bundles, validated .appex extensions, and .deb packages containing these payloads. App extensions are placed in PlugIns/ (not linked as dylibs), must belong to the selected app's bundle-ID namespace, and require their own matching profile and authorized entitlements at signing. Custom paths are relative to the app bundle; each selected payload can override the default. A clean static dependency scan cannot guarantee runtime compatibility."
             )
         }
     }
