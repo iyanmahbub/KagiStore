@@ -7,9 +7,9 @@
 import SwiftUI
 import KagiStoreKit
 
-/// A practical installation hub. Direct device installation remains disabled
-/// until a real authenticated transport is shipped; this view routes users to
-/// the supported OTA handoff, export, download, and signing workflows.
+/// A practical installation hub. The authenticated RemotePairing install
+/// transport is implemented, but availability depends on Apple's Network
+/// Extension entitlement/profile and the provider being embedded.
 struct InstallationView: View {
     @EnvironmentObject private var downloadStore: DownloadStore
 
@@ -116,10 +116,12 @@ struct InstallationView: View {
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    Label("Direct device installation", systemImage: "cable.connector")
+                    Label("Authenticated device installation", systemImage: "cable.connector")
                         .font(.subheadline.weight(.medium))
                     Text(
-                        "Unavailable in this build: no validated authenticated Apple-device install transport is configured. Pairing records and nearby advertisements alone cannot enable it."
+                        RemotePairingPacketTunnelController.providerExtensionIsEmbedded
+                            ? "The RemotePairing Packet Tunnel transport is included. Direct installation becomes available only when the signed app has Apple's required Network Extension entitlement and provisioning profile, a trusted pairing record, and a live authenticated route."
+                            : "The RemotePairing transport source is implemented, but its Packet Tunnel Provider is not embedded in this build. OTA handoff and verified IPA export remain available."
                     )
                     .font(.footnote)
                     .foregroundStyle(.secondary)
