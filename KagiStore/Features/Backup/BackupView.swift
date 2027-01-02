@@ -279,6 +279,9 @@ struct BackupView: View {
             parts.append("add \(payload.pairingRecords.count) pairing record(s)")
         }
         if !payload.preferences.isEmpty { parts.append("apply the saved appearance") }
+        if let tweakArchive = payload.tweakVaultArchive, !tweakArchive.isEmpty {
+            parts.append("restore persistent per-app tweak payloads and their assignments")
+        }
         return parts.isEmpty
             ? "The vault has no restorable data."
             : "This will \(parts.joined(separator: ", ")). Nothing is deleted."
@@ -321,7 +324,8 @@ struct BackupView: View {
             let payload = KagiVaultArchive.Payload(
                 backupBundle: try BackupBundle.encode(contents),
                 pairingRecords: pairings,
-                preferences: preferences)
+                preferences: preferences,
+                tweakVaultArchive: try environment.packageOptionsStore.exportPersistentTweakVaultArchive())
             let sealed = try await Task.detached(priority: .userInitiated) {
                 try KagiVaultArchive.seal(payload, password: password)
             }.value
@@ -372,6 +376,9 @@ struct BackupView: View {
             if !payload.backupBundle.isEmpty {
                 try validate(BackupBundle.decode(payload.backupBundle))
             }
+            if let tweakArchive = payload.tweakVaultArchive {
+                try environment.packageOptionsStore.validatePersistentTweakVaultArchive(tweakArchive)
+            }
             pendingVaultRestore = payload
             showingVaultRestoreConfirmation = true
         } catch {
@@ -396,6 +403,14 @@ struct BackupView: View {
                 return
             }
             guard restorePendingContents(allowExistingWork: true) else { return }
+        }
+        if let tweakArchive = payload.tweakVaultArchive {
+            do {
+                try environment.packageOptionsStore.restorePersistentTweakVaultArchive(tweakArchive)
+            } catch {
+                statusMessage = "The backup bundle and configuration were restored, but persistent tweak payloads could not be restored: \(error.localizedDescription)"
+                return
+            }
         }
         do {
             try applyVaultConfiguration(payload.preferences)
