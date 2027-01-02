@@ -163,4 +163,11 @@ final class WebDAVPathPolicyTests: XCTestCase {
         XCTAssertNil(LocalWebDAVServer.safePathComponents("/" + String(repeating: "a", count: 256)))
         XCTAssertNil(LocalWebDAVServer.safePathComponents("/" + Array(repeating: "folder", count: 65).joined(separator: "/")))
     }
+
+    func testWebDAVUploadAndInboxQuotasAreBounded() {
+        XCTAssertEqual(LocalWebDAVServer.maximumUploadBytes, 8_589_934_592)
+        XCTAssertEqual(LocalWebDAVServer.maximumInboxBytes, 17_179_869_184)
+        XCTAssertEqual(LocalWebDAVServer.maximumConnections, 8)
+        XCTAssertEqual(LocalWebDAVServer.maximumLocks, 128)
+    }
 }
