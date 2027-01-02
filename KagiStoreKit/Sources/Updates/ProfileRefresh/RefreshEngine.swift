@@ -68,10 +68,16 @@ public actor RefreshEngine {
         deviceUDID: String? = nil,
         now: Date = Date()
     ) async -> RefreshOutcome {
-        guard profile.isValid(now: now) else {
-            // An expired profile cannot be renewed in place — installd will
-            // reject it no matter what we do locally.
-            return .reSignRequired(reason: "profile expired \(profile.expirationDate)")
+        // The current profile may already be expired: that is precisely one
+        // of the cases where a profile-only renewal is useful. Its CMS signature
+        // and grant identity must still be verifiable; only the replacement has
+        // to be currently valid. Certificate expiry/revocation is checked by the
+        // caller and by the compatibility gate, not inferred from profile expiry.
+        guard profile.signatureVerified,
+            profile.applicationIdentifier != nil,
+            !profile.developerCertificates.isEmpty
+        else {
+            return .reSignRequired(reason: "the current profile signature or signing grant cannot be verified")
         }
         guard
             ExpiryCalculator.shouldRefresh(
