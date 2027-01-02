@@ -326,7 +326,7 @@ public final class RemotePairingPairSetupSession {
     }
 
     private func value(_ type: UInt8, _ items: [TLV8.Item]) -> [UInt8]? {
-        TLV8.value(of: type, in: items)
+        TLV8.uniqueValue(of: type, in: items)
     }
 
     private func deriveKey(_ key: Data, salt: String, info: String) throws -> SymmetricKey {
