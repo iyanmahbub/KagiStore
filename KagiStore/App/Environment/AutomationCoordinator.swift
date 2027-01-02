@@ -189,6 +189,13 @@ final class AutomationCoordinator: ObservableObject {
         if record.outcome == .succeeded {
             center.removePendingNotificationRequests(withIdentifiers: [identifier])
             center.removeDeliveredNotifications(withIdentifiers: [identifier])
+            if record.action == .refreshApps {
+                let profileIdentifiers = store.rules
+                    .filter { $0.action == .refreshProfiles }
+                    .map { "kagistore.automation.\($0.id.uuidString)" }
+                center.removePendingNotificationRequests(withIdentifiers: profileIdentifiers)
+                center.removeDeliveredNotifications(withIdentifiers: profileIdentifiers)
+            }
             return
         }
         guard record.outcome == .failed || record.requiresUserAction == true else { return }
