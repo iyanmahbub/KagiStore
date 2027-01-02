@@ -81,8 +81,11 @@ final class RemotePairingPacketTunnelController {
             throw ControllerError.missingHostBundleIdentifier
         }
         guard device.serviceType == DeviceDiscoveryService.remotePairingServiceType,
-            pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame
-        else { throw RemotePairingSharedCredentialStore.StoreError.invalidPairingRecord }
+            pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame,
+            let advertisedPeer = device.peerIdentifier.flatMap(UUID.init(uuidString:)),
+            let pinnedPeer = UUID(uuidString: trustPin.peerIdentifier),
+            advertisedPeer == pinnedPeer
+        else { throw ControllerError.deviceMismatch }
 
         // Copy only the selected device credential and its user-confirmed peer
         // pin into the explicit shared Keychain access group. No secret enters
@@ -154,6 +157,7 @@ final class RemotePairingPacketTunnelController {
                 "serviceName": device.serviceName,
                 "serviceType": device.serviceType,
                 "serviceDomain": device.domain,
+                "peerIdentifier": trustPin.peerIdentifier,
             ]
             manager.protocolConfiguration = tunnelProtocol
             manager.localizedDescription = "KagiStore RemotePairing"
