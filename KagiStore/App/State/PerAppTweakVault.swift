@@ -82,6 +82,8 @@ final class PerAppTweakVault {
     private let fileManager: FileManager
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+    private let maximumPortableArchiveBytes = 256 * 1_024 * 1_024
+    private let maximumPortablePayloadBytes: Int64 = 192 * 1_024 * 1_024
     private var manifest: Manifest
 
     init(root: URL? = nil, fileManager: FileManager = .default) {
@@ -112,7 +114,12 @@ final class PerAppTweakVault {
         if manifest.entries.isEmpty { return Data() }
         var portable: [PortableEntry] = []
         portable.reserveCapacity(manifest.entries.count)
+        var totalPayloadBytes: Int64 = 0
         for entry in manifest.entries {
+            let (nextTotal, overflow) = totalPayloadBytes.addingReportingOverflow(entry.byteCount)
+            guard !overflow, entry.byteCount > 0, nextTotal <= maximumPortablePayloadBytes
+            else { throw VaultError.storageLimit }
+            totalPayloadBytes = nextTotal
             guard entry.relativePath.hasPrefix("payloads/"),
                 !entry.relativePath.contains("..")
             else { throw VaultError.unsafePayload }
@@ -144,14 +151,14 @@ final class PerAppTweakVault {
                 files: files))
         }
         let data = try encoder.encode(PortableArchive(version: 1, entries: portable))
-        guard data.count <= 256 * 1_024 * 1_024 else { throw VaultError.storageLimit }
+        guard data.count <= maximumPortableArchiveBytes else { throw VaultError.storageLimit }
         return data
     }
 
     /// Validates a portable archive without changing the live manifest.
     func validatePortableArchive(_ data: Data) throws {
         if data.isEmpty { return }
-        guard data.count <= 256 * 1_024 * 1_024,
+        guard data.count <= maximumPortableArchiveBytes,
             let archive = try? decoder.decode(PortableArchive.self, from: data),
             archive.version == 1, archive.entries.count <= 500
         else { throw VaultError.unsafePayload }
@@ -168,7 +175,7 @@ final class PerAppTweakVault {
                 !entry.files.isEmpty, entry.files.count <= 10_000
             else { throw VaultError.unsafePayload }
             let (next, overflow) = totalBytes.addingReportingOverflow(entry.byteCount)
-            guard !overflow, entry.byteCount > 0, next <= 256 * 1_024 * 1_024 else {
+            guard !overflow, entry.byteCount > 0, next <= maximumPortablePayloadBytes else {
                 throw VaultError.storageLimit
             }
             totalBytes = next
