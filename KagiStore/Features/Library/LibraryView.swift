@@ -1818,6 +1818,9 @@ private struct LibraryDetailView: View {
     @State private var readiness: RefreshReadiness?
     @State private var profileRefreshMessage: String?
     @State private var isRefreshingProfiles = false
+    @State private var appDataActionMessage: String?
+    @State private var isAppDataActionRunning = false
+    @State private var appDataAccess: AppDataAccess = .documents
     @Environment(\.scenePhase) private var scenePhase
 
     private var entry: LibraryEntry? {
@@ -2331,6 +2334,7 @@ private struct LibraryDetailView: View {
                 compatibilityPassportSection(for: entry)
                 provisioningCoverageSection
                 refreshReadinessSection
+                appDataLifecycleSection(for: entry)
                 packageActionsSection(for: entry)
                 availableUpdatesSection(for: entry)
                 removeLibrarySection()
@@ -2602,6 +2606,93 @@ private struct LibraryDetailView: View {
             }
         }
 
+    }
+
+    private var fullAppDataAccessAllowed: Bool {
+        signingStore.matchingProfiles(covering: bundleIdentifier).contains {
+            ($0.entitlements["get-task-allow"] as? Bool) == true
+        }
+    }
+
+    @ViewBuilder
+    private func appDataLifecycleSection(for entry: LibraryEntry) -> some View {
+        let archive = environment.appDataArchiveStore.archive(
+            for: entry.bundleIdentifier)
+        Section("App data offload") {
+            if let archive {
+                LabeledContent("Archive", value: archive.state.rawValue.capitalized)
+                LabeledContent("Saved data", value: archive.sizeText)
+                LabeledContent("Files", value: "\(archive.includedPaths.count)")
+                Text("SHA-256 · \(archive.archiveSHA256 ?? "unavailable")")
+                    .font(.caption2.monospaced())
+                    .textSelection(.enabled)
+                if archive.state == .offloaded || archive.state == .failed {
+                    Button {
+                        guard !isAppDataActionRunning else { return }
+                        isAppDataActionRunning = true
+                        appDataActionMessage = nil
+                        Task { @MainActor in
+                            appDataActionMessage = await environment.restoreAppData(
+                                bundleIdentifier: entry.bundleIdentifier)
+                            isAppDataActionRunning = false
+                        }
+                    } label: {
+                        Label(
+                            isAppDataActionRunning ? "Restoring app data…" : "Restore app data",
+                            systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(isAppDataActionRunning)
+                } else {
+                    Text("The archive is in an active lifecycle operation.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Picker("Backup scope", selection: $appDataAccess) {
+                    Text("Documents").tag(AppDataAccess.documents)
+                    if fullAppDataAccessAllowed {
+                        Text("Documents + Library").tag(AppDataAccess.full)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text(
+                    appDataAccess == .full
+                        ? "Archives Documents and Library, excluding caches and launch snapshots."
+                        : "Archives Documents only. Reinstall the app before restoring its data."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Button {
+                    guard !isAppDataActionRunning else { return }
+                    isAppDataActionRunning = true
+                    appDataActionMessage = nil
+                    Task { @MainActor in
+                        appDataActionMessage = await environment.offloadAppData(
+                            bundleIdentifier: entry.bundleIdentifier,
+                            access: fullAppDataAccessAllowed ? appDataAccess : .documents)
+                        isAppDataActionRunning = false
+                    }
+                } label: {
+                    Label(
+                        isAppDataActionRunning ? "Archiving and offloading…" : "Archive data and offload app",
+                        systemImage: "externaldrive.badge.arrow.down")
+                }
+                .disabled(isAppDataActionRunning || entry.status != .installed)
+            }
+            if let appDataActionMessage {
+                Text(appDataActionMessage)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let storeError = environment.appDataArchiveStore.errorMessage {
+                Text(storeError)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.danger)
+            }
+            Text("App data is accessed only for the selected bundle through the authenticated device tunnel. Restore requires the same app to be installed first.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder
