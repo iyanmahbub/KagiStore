@@ -13,19 +13,23 @@ struct AutomationActionResult: Sendable {
     let succeeded: Bool
     let retryable: Bool
     let requiresUserAction: Bool
+    let requiresSignIn: Bool
     let detail: String
 
     static func success(_ detail: String) -> AutomationActionResult {
         AutomationActionResult(
-            succeeded: true, retryable: false, requiresUserAction: false, detail: detail)
+            succeeded: true, retryable: false, requiresUserAction: false,
+            requiresSignIn: false, detail: detail)
     }
 
     static func failure(
-        _ detail: String, retryable: Bool = true, requiresUserAction: Bool = false
+        _ detail: String, retryable: Bool = true,
+        requiresUserAction: Bool = false, requiresSignIn: Bool = false
     ) -> AutomationActionResult {
         AutomationActionResult(
             succeeded: false, retryable: retryable,
-            requiresUserAction: requiresUserAction, detail: detail)
+            requiresUserAction: requiresUserAction,
+            requiresSignIn: requiresSignIn, detail: detail)
     }
 }
 
@@ -147,7 +151,8 @@ final class AutomationCoordinator: ObservableObject {
                     now: Date(),
                     retryable: result.retryable && !wasCancelled,
                     cancelled: wasCancelled,
-                    requiresUserAction: result.requiresUserAction)
+                    requiresUserAction: result.requiresUserAction,
+                    requiresSignIn: result.requiresSignIn)
                 if let latest = store.history.last {
                     completed.append(latest)
                     await notifyIfNeeded(latest)
