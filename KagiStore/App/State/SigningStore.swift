@@ -2959,8 +2959,13 @@ final class SigningStore: ObservableObject {
             let alternatives = await AnisetteGenerator().rankedServerCandidates(
                 forSelection: "auto",
                 additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
+            let alternateCandidates = alternatives.filter { endpoint in
+                let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
+                    ?? endpoint.absoluteString
+                return key != initialEndpoint
+            }
             var attempted = Set<String>()
-            for endpoint in alternatives.prefix(AnisetteServerFailoverPolicy.maximumAlternateAttempts) {
+            for endpoint in alternateCandidates.prefix(AnisetteServerFailoverPolicy.maximumAlternateAttempts) {
                 try Task.checkCancellation()
                 let remaining = clock.now.duration(to: deadline)
                 guard remaining > .zero else {
@@ -2969,7 +2974,7 @@ final class SigningStore: ObservableObject {
                 }
                 let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
                     ?? endpoint.absoluteString
-                guard key != initialEndpoint, attempted.insert(key).inserted else { continue }
+                guard attempted.insert(key).inserted else { continue }
                 do {
                     return try await withAnisetteFailoverDeadline(remaining: remaining) {
                         let alternateBundle = try await self.currentAnisetteBundle(serverURL: endpoint)
