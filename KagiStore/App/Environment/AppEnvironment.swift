@@ -519,7 +519,10 @@ final class AppEnvironment: ObservableObject {
     /// It only operates on an already-installed app with a retained matching
     /// package and the exact paired device recorded in verified provenance.
     func refreshAppsAutomatically() async -> AutomationActionResult {
-        let due = libraryStore.needsRefresh.filter { $0.status == .installed }
+        let due = libraryStore.entries.filter {
+            $0.status == .installed
+                && ($0.needsRefresh || installedSigningIdentityNeedsRefresh($0))
+        }
         guard !due.isEmpty else {
             return .success("No installed app currently requires a full re-sign.")
         }
@@ -680,6 +683,22 @@ final class AppEnvironment: ObservableObject {
                 retryable: retryable, requiresUserAction: requiresAction)
         }
         return .success("Full re-sign and authenticated reinstall completed for \(completed) app(s).")
+    }
+
+    /// Certificate expiry, stale OCSP evidence or revocation can require a
+    /// full re-sign even while the embedded provisioning profile is healthy.
+    private func installedSigningIdentityNeedsRefresh(_ entry: LibraryEntry) -> Bool {
+        guard let reference = entry.installedBuildProvenance?.signedWith,
+            !reference.isEmpty,
+            let identity = signingStore.identities.first(where: {
+                $0.label == reference || $0.stableReference == reference
+            })
+        else { return false }
+        guard let notAfter = identity.notAfter, notAfter > Date(),
+            let status = signingStore.revocationStatus(for: identity),
+            status.isFreshVerifiedGood(for: identity.certificateDER)
+        else { return true }
+        return false
     }
 
     private func waitForAutomaticInstall(
