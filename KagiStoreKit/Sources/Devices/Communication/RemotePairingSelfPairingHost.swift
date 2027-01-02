@@ -104,6 +104,7 @@ import Foundation
             }
             started = true
             invalidCodeAttempts = 0
+            listenerRecoveryAttempts = 0
             lock.unlock()
 
             guard identity.pairableHostAuthTag != nil else {
@@ -243,7 +244,6 @@ import Foundation
                 guard let self else { return }
                 switch state {
                 case .ready:
-                    self.resetListenerRecovery()
                     self.onStatus("Pairable host is advertising over Wi-Fi.")
                 case .waiting(let error):
                     self.onStatus("Waiting for a local Wi-Fi network: \\(error.localizedDescription)")
@@ -265,14 +265,6 @@ import Foundation
             self.listener = listener
             lock.unlock()
             listener.start(queue: queue)
-        }
-
-        private func resetListenerRecovery() {
-            lock.lock()
-            listenerRecoveryAttempts = 0
-            listenerRecoveryWorkItem?.cancel()
-            listenerRecoveryWorkItem = nil
-            lock.unlock()
         }
 
         private func recoverListener(after error: Error) {
