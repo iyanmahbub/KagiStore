@@ -308,6 +308,9 @@ struct PairingView: View {
                 set: {
                     if !$0 {
                         pendingRemovals = []
+                        if store.pendingReplacement?.originDescription == "Computer-free RemotePairing Pair-Setup" {
+                            pendingSelfPairingDeviceUDID = nil
+                        }
                         store.cancelReplacement()
                     }
                 }
@@ -331,6 +334,7 @@ struct PairingView: View {
                 Button("Replace credential", role: .destructive) {
                     store.confirmReplacement()
                     if store.pendingReplacement == nil,
+                        store.errorMessage == nil,
                         let deviceUDID = pendingSelfPairingDeviceUDID
                     {
                         Task { @MainActor in
