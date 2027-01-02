@@ -37,6 +37,23 @@ final class TweakRecoveryTests: XCTestCase {
         try manager.createDirectory(
             at: app.appendingPathComponent("Caches", isDirectory: true),
             withIntermediateDirectories: true)
+        let appInfo = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.app",
+                "CFBundleExecutable": "Example",
+                "CFBundlePackageType": "APPL",
+            ],
+            format: .xml, options: 0)
+        try appInfo.write(to: app.appendingPathComponent("Info.plist"))
+        let extensionInfo = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.app.widget",
+                "CFBundleExecutable": "Widget",
+                "CFBundlePackageType": "XPC!",
+                "NSExtension": ["NSExtensionPointIdentifier": "com.apple.widgetkit-extension"],
+            ],
+            format: .xml, options: 0)
+        try extensionInfo.write(to: app.appendingPathComponent("PlugIns/Widget.appex/Info.plist"))
         try Data(repeating: 1, count: 512)
             .write(to: app.appendingPathComponent("Hack.dylib"))
         try Data(repeating: 2, count: 128)
@@ -90,12 +107,12 @@ final class TweakRecoveryTests: XCTestCase {
         XCTAssertEqual(rootDylib.folder, "")
     }
 
-    func testOnlyDylibDebAndFrameworkAreInjectable() throws {
+    func testAllValidatedTweakPayloadKindsAreInjectable() throws {
         let (root, app) = try makePayloadPackage()
         let found = try TweakRecovery.payloads(inPackageRoot: root, appDirectory: app)
         let injectable = found.filter(\.isInjectable).map(\.name)
         XCTAssertEqual(injectable, ["Locale.bundle", "Package.deb", "Hack.dylib", "Kagi.dylib"])
-        XCTAssertFalse(found.first { $0.kind == .appex }?.isInjectable == true)
+        XCTAssertTrue(found.first { $0.kind == .appex }?.isInjectable == true)
         XCTAssertTrue(found.first { $0.kind == .bundle }?.isInjectable == true)
     }
 
