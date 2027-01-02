@@ -19,6 +19,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     public static let port: UInt16 = 47618
     public static let maximumHeaderBytes = 16 * 1_024
     public static let maximumBodyBytes = 256 * 1_024 * 1_024
+    public static let maximumUploadBytes: Int64 = 8_589_934_592
+    public static let maximumControlBodyBytes = 1 * 1_024 * 1_024
     public static let maximumDirectoryEntries = 256
     public static let maximumConnections = 8
     public static let maximumLocks = 128
@@ -56,9 +58,28 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         let body: Data
     }
 
+    private struct RequestHead {
+        let method: String
+        let target: String
+        let headers: [String: String]
+        let contentLength: Int64
+    }
+
+    /// Per-connection parser state. PUT bodies are written incrementally to a
+    /// temporary file instead of being accumulated in process memory.
+    private final class InboundState {
+        var buffer = Data()
+        var head: RequestHead?
+        var targetURL: URL?
+        var temporaryURL: URL?
+        var fileHandle: FileHandle?
+        var receivedBytes: Int64 = 0
+    }
+
     private let queue = DispatchQueue(label: "app.kagistore.webdav", qos: .utility)
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var inbound: [ObjectIdentifier: InboundState] = [:]
     private var rootURL: URL?
     private var username = ""
     private var password = ""
@@ -218,56 +239,96 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         receive(connection, buffer: Data())
     }
 
-    private func receive(_ connection: NWConnection, buffer: Data) {
+    private func receive(_ connection: NWConnection) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1_024) {
             [weak self, weak connection] data, _, complete, error in
             guard let self, let connection else { return }
             self.queue.async {
-                var accumulated = buffer
-                if let data { accumulated.append(data) }
-                guard accumulated.count <= Self.maximumBodyBytes + Self.maximumHeaderBytes else {
-                    self.respond(connection, method: "?", path: "/", status: 413, body: Data("Request too large".utf8))
-                    return
-                }
-                guard let boundary = accumulated.range(of: Data("\r\n\r\n".utf8)) else {
-                    if accumulated.count > Self.maximumHeaderBytes || complete || error != nil {
+                let key = ObjectIdentifier(connection)
+                guard let state = self.inbound[key] else { return }
+                let chunk = data ?? Data()
+                if state.head == nil {
+                    state.buffer.append(chunk)
+                    guard state.buffer.count <= Self.maximumHeaderBytes + Self.maximumControlBodyBytes else {
+                        self.respond(connection, method: "?", path: "/", status: 413, body: Data("Request too large".utf8))
+                        return
+                    }
+                    guard let boundary = state.buffer.range(of: Data("\r\n\r\n".utf8)) else {
+                        if state.buffer.count > Self.maximumHeaderBytes || complete || error != nil {
+                            self.respond(connection, method: "?", path: "/", status: 400, body: Data("Bad Request".utf8))
+                        } else {
+                            self.receive(connection)
+                        }
+                        return
+                    }
+                    let headerData = Data(state.buffer[..<boundary.lowerBound])
+                    guard let headerText = String(data: headerData, encoding: .utf8),
+                        let head = self.parseHead(headerText)
+                    else {
                         self.respond(connection, method: "?", path: "/", status: 400, body: Data("Bad Request".utf8))
-                    } else {
-                        self.receive(connection, buffer: accumulated)
+                        return
                     }
-                    return
-                }
-                let headerData = Data(accumulated[..<boundary.lowerBound])
-                guard let headerText = String(data: headerData, encoding: .utf8),
-                    let requestHead = self.parseHead(headerText)
-                else {
-                    self.respond(connection, method: "?", path: "/", status: 400, body: Data("Bad Request".utf8))
-                    return
-                }
-                let bodyStart = boundary.upperBound
-                let body = Data(accumulated[bodyStart...])
-                guard body.count <= Self.maximumBodyBytes else {
-                    self.respond(connection, method: requestHead.method, path: requestHead.target, status: 413, body: Data("Request too large".utf8))
-                    return
-                }
-                if body.count < requestHead.contentLength {
-                    if complete || error != nil {
-                        self.respond(connection, method: requestHead.method, path: requestHead.target, status: 400, body: Data("Incomplete request body".utf8))
+                    state.head = head
+                    let body = Data(state.buffer[boundary.upperBound...])
+                    state.buffer.removeAll(keepingCapacity: false)
+                    if head.method == "PUT" {
+                        guard self.prepareUpload(connection, head: head, state: state) else { return }
+                        if !body.isEmpty, !self.writeUploadChunk(body, connection: connection, state: state) {
+                            return
+                        }
+                        if state.receivedBytes == head.contentLength {
+                            self.finishUpload(connection, state: state)
+                        } else if complete || error != nil {
+                            self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete upload".utf8))
+                        } else {
+                            self.receive(connection)
+                        }
                     } else {
-                        self.receive(connection, buffer: accumulated)
+                        guard head.contentLength <= Int64(Self.maximumControlBodyBytes),
+                            Int64(body.count) <= head.contentLength
+                        else {
+                            self.respond(connection, method: head.method, path: head.target, status: 413, body: Data("Request too large".utf8))
+                            return
+                        }
+                        state.buffer = body
+                        if Int64(state.buffer.count) == head.contentLength {
+                            self.handle(connection, request: Request(
+                                method: head.method, target: head.target,
+                                headers: head.headers, body: state.buffer))
+                        } else if complete || error != nil {
+                            self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
+                        } else {
+                            self.receive(connection)
+                        }
                     }
-                    return
+                } else if let head = state.head, head.method == "PUT" {
+                    guard self.writeUploadChunk(chunk, connection: connection, state: state) else { return }
+                    if state.receivedBytes == head.contentLength {
+                        self.finishUpload(connection, state: state)
+                    } else if complete || error != nil {
+                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete upload".utf8))
+                    } else {
+                        self.receive(connection)
+                    }
+                } else if let head = state.head {
+                    state.buffer.append(chunk)
+                    if Int64(state.buffer.count) > head.contentLength {
+                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Unexpected request bytes".utf8))
+                    } else if Int64(state.buffer.count) == head.contentLength {
+                        self.handle(connection, request: Request(
+                            method: head.method, target: head.target,
+                            headers: head.headers, body: state.buffer))
+                    } else if complete || error != nil {
+                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
+                    } else {
+                        self.receive(connection)
+                    }
                 }
-                let request = Request(
-                    method: requestHead.method, target: requestHead.target,
-                    headers: requestHead.headers,
-                    body: Data(body.prefix(requestHead.contentLength)))
-                self.handle(connection, request: request)
             }
         }
     }
 
-    private func parseHead(_ text: String) -> (method: String, target: String, headers: [String: String], contentLength: Int)? {
+    private func parseHead(_ text: String) -> RequestHead? {
         let lines = text.components(separatedBy: "\r\n")
         guard let first = lines.first else { return nil }
         if lines.dropFirst().contains(where: {
@@ -284,8 +345,113 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             headers[name] = value
         }
         let rawLength = headers["content-length"] ?? "0"
-        guard let length = Int(rawLength), length >= 0, length <= Self.maximumBodyBytes else { return nil }
-        return (String(parts[0]).uppercased(), String(parts[1]), headers, length)
+        guard let length = Int64(rawLength), length >= 0,
+            length <= Self.maximumUploadBytes
+        else { return nil }
+        return RequestHead(
+            method: String(parts[0]).uppercased(),
+            target: String(parts[1]),
+            headers: headers,
+            contentLength: length)
+    }
+
+    private func prepareUpload(
+        _ connection: NWConnection, head: RequestHead, state: InboundState
+    ) -> Bool {
+        let path = head.target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "/"
+        guard authorized(head.headers["authorization"]) else {
+            respond(connection, method: head.method, path: path, status: 401,
+                    body: Data("Authentication required".utf8),
+                    extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
+            return false
+        }
+        guard let rootURL else {
+            respond(connection, method: head.method, path: path, status: 503, body: Data("Unavailable".utf8))
+            return false
+        }
+        do {
+            let target = try resolve(path, root: rootURL, allowRoot: false)
+            let request = Request(method: head.method, target: head.target, headers: head.headers, body: Data())
+            guard !isLocked(target, request: request),
+                target.deletingLastPathComponent().standardizedFileURL == rootURL
+                    || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
+            else {
+                respond(connection, method: head.method, path: path, status: 423, body: Data("Locked or unsafe destination".utf8))
+                return false
+            }
+            let temporary = target.deletingLastPathComponent()
+                .appendingPathComponent(".webdav-\(UUID().uuidString).upload")
+            guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else {
+                respond(connection, method: head.method, path: path, status: 500, body: Data("Cannot stage upload".utf8))
+                return false
+            }
+            state.targetURL = target
+            state.temporaryURL = temporary
+            state.fileHandle = try FileHandle(forWritingTo: temporary)
+            return true
+        } catch {
+            respond(connection, method: head.method, path: path, status: 403, body: Data("Upload path rejected".utf8))
+            return false
+        }
+    }
+
+    private func writeUploadChunk(
+        _ data: Data, connection: NWConnection, state: InboundState
+    ) -> Bool {
+        guard let head = state.head, let handle = state.fileHandle,
+            Int64(data.count) <= head.contentLength - state.receivedBytes
+        else {
+            respond(connection, method: "PUT", path: state.head?.target ?? "/", status: 400, body: Data("Invalid upload length".utf8))
+            return false
+        }
+        do {
+            try handle.write(contentsOf: data)
+            state.receivedBytes += Int64(data.count)
+            return true
+        } catch {
+            respond(connection, method: "PUT", path: head.target, status: 500, body: Data("Upload write failed".utf8))
+            return false
+        }
+    }
+
+    private func finishUpload(_ connection: NWConnection, state: InboundState) {
+        guard let head = state.head, let target = state.targetURL,
+            let temporary = state.temporaryURL, let handle = state.fileHandle,
+            state.receivedBytes == head.contentLength
+        else {
+            respond(connection, method: "PUT", path: state.head?.target ?? "/", status: 400, body: Data("Incomplete upload".utf8))
+            return
+        }
+        do {
+            try handle.close()
+            state.fileHandle = nil
+            let fm = FileManager.default
+            let existed = fm.fileExists(atPath: target.path)
+            let backup = target.deletingLastPathComponent()
+                .appendingPathComponent(".webdav-\(UUID().uuidString).backup")
+            if existed { try fm.moveItem(at: target, to: backup) }
+            do {
+                try fm.moveItem(at: temporary, to: target)
+                state.temporaryURL = nil
+                if existed { try? fm.removeItem(at: backup) }
+            } catch {
+                if existed { try? fm.moveItem(at: backup, to: target) }
+                throw error
+            }
+            if state.receivedBytes > 0 { scheduleUpload(target) }
+            record(method: "PUT", path: head.target, status: 201, bytes: Int(min(state.receivedBytes, Int64(Int.max))))
+            respond(connection, method: "PUT", path: head.target, status: 201, body: Data())
+        } catch {
+            respond(connection, method: "PUT", path: head.target, status: 500, body: Data("Upload commit failed".utf8))
+        }
+    }
+
+    private func cleanupInbound(_ key: ObjectIdentifier) {
+        guard let state = inbound.removeValue(forKey: key) else { return }
+        try? state.fileHandle?.close()
+        if let temporary = state.temporaryURL {
+            try? FileManager.default.removeItem(at: temporary)
+        }
     }
 
     private func handle(_ connection: NWConnection, request: Request) {
