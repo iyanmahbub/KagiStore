@@ -79,8 +79,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "install-other-device", group: "Install",
             title: "Install onto a second iPhone from this one",
-            detail: "Needs a paired second device and an authenticated session it does not share.",
-            availability: .companion),
+            detail: "Uses the paired device's authenticated Packet Tunnel and RSD installation services. Apple must grant the Network Extension entitlement in the signed profile; otherwise the app refuses direct install and offers export or OTA handoff.",
+            availability: .native),
 
         // Sources
         Workflow(
@@ -184,9 +184,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-pair", group: "Devices",
             title: "Pair a device from the phone",
-            detail:
-                "The authenticated pairing transport is not implemented in this build; importing a pairing record only stores a credential.",
-            availability: .companion),
+            detail: "On iOS 27 and later, the app hosts the computer-free RemotePairing Pair-Setup flow, pins the independently authenticated peer identity, and starts the authenticated session. Settings interoperability and background continuity still require physical-device verification.",
+            availability: .native),
         Workflow(
             id: "device-pairing-file", group: "Devices",
             title: "Import a pairing file made on a computer",
@@ -195,14 +194,13 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-install-direct", group: "Devices",
             title: "Install straight to a paired device",
-            detail:
-                "Direct installation is not implemented in this build: no authenticated Apple-device transport is available or device-verified.",
-            availability: .companion),
+            detail: "The app includes the authenticated RemotePairing → TLS-PSK/CDTunnel → QUIC → RSD path and InstallationProxy operations. It is usable only when the peer is pinned and the installed Packet Tunnel extension has Apple's required Network Extension entitlement; physical-device interoperability remains unverified.",
+            availability: .native),
         Workflow(
             id: "device-loopback", group: "Devices",
             title: "Loopback tunnel through the device",
-            detail: "Needs a tunnel provider this build does not ship; the handoff route works without it.",
-            availability: .companion),
+            detail: "A Packet Tunnel provider is included and owns the authenticated CDTunnel/QUIC/RSD session. Activation depends on an Apple-signed profile carrying the Network Extension entitlement.",
+            availability: .native),
 
         // Tools
         Workflow(
@@ -240,12 +238,12 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "data-backup", group: "Data",
             title: "Back up library state",
-            detail: "Metadata and lineage only; credentials stay in the Keychain.",
+            detail: "The encrypted .kagivault carries sources, settings, signing identities and profiles, pairing records, and appearance preferences. Persistent per-app tweak payload bytes are not yet included; they remain local.",
             availability: .native),
         Workflow(
             id: "data-restore", group: "Data",
             title: "Restore a backup",
-            detail: "Refuses a backup whose digests do not match the files it names.",
+            detail: "Authenticates the encrypted vault and validates its bundle and pairing records before applying them. Per-app tweak payload restoration is not currently part of the portable vault.",
             availability: .native),
         Workflow(
             id: "data-history", group: "Data",
