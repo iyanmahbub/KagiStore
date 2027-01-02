@@ -40,6 +40,7 @@ final class RemotePairingPacketTunnelController {
         case providerUnavailable
         case connectionTimedOut
         case deviceMismatch
+        case connectionAlreadyStarting
 
         var errorDescription: String? {
             switch self {
@@ -51,6 +52,8 @@ final class RemotePairingPacketTunnelController {
                 return "iOS did not report an authenticated Packet Tunnel connection before the timeout."
             case .deviceMismatch:
                 return "The active Packet Tunnel belongs to a different device; the requested operation was not sent."
+            case .connectionAlreadyStarting:
+                return "A connection attempt for this paired device is already in progress. Wait for it to finish before retrying."
             }
         }
     }
@@ -70,6 +73,9 @@ final class RemotePairingPacketTunnelController {
     /// main-actor registry so only one provider cancellation/stop sequence can
     /// own a given operation ID at a time.
     private static var cancellationTasks: [UUID: Task<Bool, Never>] = [:]
+    /// Prevents overlapping provider configuration and credential staging for
+    /// one device while this async main-actor method is suspended.
+    private static var startsInProgress: Set<String> = []
 
     func start(
         device: DiscoveredDevice,
@@ -86,6 +92,12 @@ final class RemotePairingPacketTunnelController {
             let pinnedPeer = UUID(uuidString: trustPin.peerIdentifier),
             advertisedPeer == pinnedPeer
         else { throw ControllerError.deviceMismatch }
+
+        let startKey = pairingRecord.deviceUDID.lowercased()
+        guard Self.startsInProgress.insert(startKey).inserted else {
+            throw ControllerError.connectionAlreadyStarting
+        }
+        defer { Self.startsInProgress.remove(startKey) }
 
         // Copy only the selected device credential and its user-confirmed peer
         // pin into the explicit shared Keychain access group. No secret enters
@@ -165,8 +177,7 @@ final class RemotePairingPacketTunnelController {
 
             try await Self.save(manager)
             try await Self.reload(manager)
-            try manager.connection.startVPNTunnel()
-            try await Self.waitUntilConnected(manager, timeout: 20)
+            try await startProviderWithRetry(manager, deviceUDID: pairingRecord.deviceUDID)
         } catch {
             // A failed start must not leave the newly staged secret active for
             // a provider that may be retried later with stale configuration.
@@ -950,6 +961,30 @@ final class RemotePairingPacketTunnelController {
             }
         }
         throw ControllerError.connectionTimedOut
+    }
+
+
+    /// Retries only a transient provider-start timeout. Authentication,
+    /// entitlement, configuration and identity failures are surfaced immediately.
+    /// Each retry confirms provider shutdown before reusing shared credentials.
+    private func startProviderWithRetry(
+        _ manager: NETunnelProviderManager,
+        deviceUDID: String
+    ) async throws {
+        for attempt in 0..<3 {
+            do {
+                try manager.connection.startVPNTunnel()
+                try await Self.waitUntilConnected(manager, timeout: 20)
+                return
+            } catch {
+                guard attempt < 2,
+                    case ControllerError.connectionTimedOut = error
+                else { throw error }
+                try await stop(deviceUDID: deviceUDID)
+                try await Task.sleep(for: .seconds(attempt + 1))
+                try await Self.reload(manager)
+            }
+        }
     }
 
     private static func waitUntilConnected(
