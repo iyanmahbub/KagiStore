@@ -80,7 +80,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
         }
 
         if let existing = devices.first(where: { $0.deviceUDID == identifier }),
-            page.retrievedAt < existing.lastObservedAt
+            page.retrievedAt <= existing.lastObservedAt
         {
             return false
         }
@@ -184,6 +184,9 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
                     !$0.bundleIdentifier.isEmpty && $0.bundleIdentifier.contains(".")
                         && $0.bundleIdentifier.count <= 255
                         && !$0.name.isEmpty && $0.name.count <= 512
+                        && ($0.versionString?.count ?? 0) <= 128
+                        && $0.firstSeenAt <= $0.lastSeenAt
+                        && $0.lastSeenAt <= device.lastObservedAt
                 }
         }
     }
