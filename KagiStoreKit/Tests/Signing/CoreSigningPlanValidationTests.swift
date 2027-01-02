@@ -31,7 +31,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
             mainProfileUUID: mainUUID,
             explicitAssignments: [:],
             candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
-            allowsAutomaticSelection: true)
+            allowsImplicitProfileSelection: true)
         XCTAssertEqual(resolved, [mainID: mainUUID, extensionID: extensionUUID])
     }
 
@@ -45,7 +45,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
                 candidateProfileUUIDsByBundle: [
                     extensionID: [extensionUUID, "second-extension-profile"],
                 ],
-                allowsAutomaticSelection: true))
+                allowsImplicitProfileSelection: true))
     }
 
     func testExplicitNestedProfileMustBeInEligibleCandidateSet() throws {
@@ -60,7 +60,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
             candidateProfileUUIDsByBundle: [
                 extensionID: [extensionUUID, "selected-extension-profile"],
             ],
-            allowsAutomaticSelection: false)
+            allowsImplicitProfileSelection: false)
         XCTAssertEqual(resolved[extensionID], "selected-extension-profile")
     }
 
@@ -75,7 +75,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
                     extensionID: "unrelated-profile",
                 ],
                 candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
-                allowsAutomaticSelection: false))
+                allowsImplicitProfileSelection: false))
     }
 
     func testExplicitAssignmentsCannotOmitNestedTarget() {
@@ -86,7 +86,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
                 mainProfileUUID: mainUUID,
                 explicitAssignments: [mainID: mainUUID],
                 candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
-                allowsAutomaticSelection: false))
+                allowsImplicitProfileSelection: false))
     }
 
     func testCompleteAssignmentsForEditedTargetsAreAccepted() throws {
