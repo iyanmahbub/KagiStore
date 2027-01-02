@@ -698,3 +698,28 @@ A source-contract regression test was added to scripts/tests/test_remote_pairing
 5. Xcode build, XCTest and CI validation remain deferred by the user's project-wide instruction until all 12 units are implemented.
 
 **Status:** the source audit and one concrete RSD identity integration defect are addressed in this continuation. Unit 4 is not marked complete because endpoint auto-discovery/bootstrap, background liveness and physical-device interoperability remain unresolved.
+
+
+## Unit 4 implementation continuation — automatic peer discovery and authenticated bootstrap
+
+### Source behavior used (clean-room)
+
+- **AltLoad / RemotePairingPort.swift**: browse `_remotepairing._tcp`, resolve each Bonjour service to its port and address, read TXT `identifier` and `authTag`, and distinguish the local peer service from unrelated devices. Its fallback probes a last-known/usual port through a specific loopback-VPN target. KagiStore adopts the service-browser + resolved service endpoint + TXT identifier flow, but deliberately does not probe guessed ports: a service endpoint is the authoritative locator, and a blind fallback could connect to an unrelated listener. Pair-Verify remains mandatory.
+- **BariStore / PairableHost**: Pair-Setup M5 identifies the connecting peer and M6 publishes the host identity. KagiStore therefore matches the post-pairing `_remotepairing._tcp` TXT `identifier` to the peer identifier authenticated in M5, not to the pairable-host service instance name or the host's own M6 identifier.
+- **SideInstaller / iLoaderX**: their own-device pairing flow reinforces that pairable-host advertisement and the post-pairing device service are separate endpoints. Their restricted implementations remain behavioral references only.
+
+### KagiStore code now wired
+
+1. `DiscoveredDevice` now carries the `_remotepairing._tcp` TXT `identifier` separately from the Bonjour instance/service name. Missing or malformed identifiers are not inferred from the display name.
+2. `DeviceDiscoveryService.discover(peerIdentifier:timeout:)` performs bounded Bonjour discovery and returns only a service whose TXT identifier parses to the exact UUID from the authenticated Pair-Setup peer proof. No match, malformed identity and ambiguous duplicate matches fail closed.
+3. The self-pairing completion callback now saves the authenticated pairing record and trust pin, discovers the peer service, loads the saved trust pin, and starts `RemotePairingPacketTunnelController` automatically.
+4. The app controller checks that the discovered TXT identifier equals the saved trust pin's peer identifier before staging credentials. It passes the peer identifier with the service endpoint into the Packet Tunnel configuration.
+5. The Packet Tunnel Provider checks the configured peer UUID against the Keychain trust pin and uses that same pinned identifier for RSD. The bootstrap independently checks the discovered peer identifier against the Keychain pin before opening the service endpoint.
+6. `NWEndpoint.service` is passed into the existing `NWConnection` control-channel implementation. Network.framework performs the Bonjour service resolution as part of connection establishment; the subsequent Pair-Verify, createListener, TLS/CDTunnel, QUIC and RSD stages remain authenticated and bounded by their existing timeout/cleanup paths.
+7. Unit tests were added for TXT identifier extraction, case-insensitive UUID matching, refusal to infer identity from a service name, and bootstrap rejection when the advertised peer differs from the pinned peer. Source-contract checks cover the app → provider configuration hand-off and automatic post-pairing call.
+
+### Current implementation boundary
+
+The automatic peer discovery and bootstrap wiring is now present in source. The app's local-network permission text and `NSBonjourServices` declaration already include `_remotepairing._tcp`; no new permission declaration was required. The controller still relies on the Packet Tunnel entitlement and a usable signed provisioning profile. If Bonjour does not expose the peer service, the credential remains safely stored and the UI reports that automatic connection did not complete; it does not invent an address or port.
+
+Validation has not been run: the project instruction is to defer tests, Xcode build, XCTest and CI until all 12 units are implemented. Physical iOS 27 validation is still required to confirm the actual system TXT identifier matches the M5 peer identifier and that the system service becomes visible after Settings completes Pair-Setup.
