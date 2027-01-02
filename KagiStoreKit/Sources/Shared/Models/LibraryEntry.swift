@@ -168,7 +168,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
                 }),
                 !versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 !buildVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                deviceUDID?.count ?? 0 <= 256
+                (deviceUDID?.count ?? 0) <= 256
             else { return nil }
             self.packageSHA256 = packageSHA256.lowercased()
             self.versionString = versionString
