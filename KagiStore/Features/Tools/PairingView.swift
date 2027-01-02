@@ -6,6 +6,7 @@
 //
 import SwiftUI
 import UIKit
+import Darwin
 import UniformTypeIdentifiers
 import KagiStoreKit
 
@@ -70,7 +71,7 @@ struct PairingView: View {
                 } else {
                     Label("Pairable host is active", systemImage: "dot.radiowaves.left.and.right")
                         .foregroundStyle(.secondary)
-                    if let selfPairingCode {
+                    if let selfPairingCode, !selfPairingCode.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Enter this code in Settings")
                                 .font(.caption)
@@ -342,11 +343,19 @@ struct PairingView: View {
         do {
             let identity = try RemotePairingPairSetupHostIdentity(
                 name: "KagiStore",
-                model: UIDevice.current.model)
+                model: PairingHardwareModel.identifier)
             let host = RemotePairingSelfPairingHost(
                 identity: identity,
                 onCodeIssued: { code in
-                    Task { @MainActor in selfPairingCode = code }
+                    Task { @MainActor in
+                        if code.isEmpty {
+                            selfPairingCode = nil
+                            selfPairingStatus = "That code was not accepted. Start pairing again in Settings to request a new code."
+                        } else {
+                            selfPairingCode = code
+                            selfPairingStatus = "Enter the six-digit code in the device's Settings pairing prompt."
+                        }
+                    }
                 },
                 onCompleted: { result in
                     Task { @MainActor in
@@ -404,6 +413,30 @@ struct PairingView: View {
         guard let record, let data = store.exportData(record) else { return }
         exportName = record.exportFileName
         exportPayload = data.base64EncodedString()
+    }
+}
+
+
+/// Returns the concrete hardware identifier (for example, "iPhone16,2")
+/// used by RemotePairing metadata. UIDevice.model is only a generic family
+/// label and is not suitable as the protocol's model field.
+private enum PairingHardwareModel {
+    static var identifier: String {
+        var requiredSize = 0
+        guard sysctlbyname("hw.machine", nil, &requiredSize, nil, 0) == 0,
+            requiredSize > 1
+        else {
+            return UIDevice.current.model
+        }
+
+        var machine = [CChar](repeating: 0, count: requiredSize)
+        let status = machine.withUnsafeMutableBufferPointer { buffer in
+            sysctlbyname("hw.machine", buffer.baseAddress, &requiredSize, nil, 0)
+        }
+        guard status == 0, let terminator = machine.firstIndex(of: 0), terminator > 0 else {
+            return UIDevice.current.model
+        }
+        return String(decoding: machine[..<terminator].map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 }
 
