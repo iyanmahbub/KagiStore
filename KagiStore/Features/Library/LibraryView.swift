@@ -2287,6 +2287,7 @@ private struct LibraryDetailView: View {
         let list = AnyView(
             List {
                 overviewSection(for: entry)
+                deviceHistorySection(for: entry)
                 if let latestSigningHistory { latestSigningSection(latestSigningHistory) }
                 organizationSection(for: entry)
                 signingSection(for: entry)
@@ -2439,6 +2440,51 @@ private struct LibraryDetailView: View {
             } else if let history = libraryStore.deviceListingHistory {
                 // After a restart only the record survives: date, device and count.
                 Text(history.summary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func deviceHistorySection(for entry: LibraryEntry) -> some View {
+        let installations = libraryStore.deviceInstallations(for: entry.bundleIdentifier)
+        if !installations.isEmpty {
+            Section("Device history") {
+                ForEach(installations) { installation in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(installation.deviceUDID)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                                .textSelection(.enabled)
+                            Spacer(minLength: 8)
+                            Label(
+                                installation.isPresent
+                                    ? "Present"
+                                    : "Absent from last complete listing",
+                                systemImage: installation.isPresent
+                                    ? "checkmark.circle.fill"
+                                    : "minus.circle"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(
+                                installation.isPresent ? Theme.success : .secondary)
+                        }
+                        if let version = installation.versionString {
+                            LabeledContent("Observed version", value: version)
+                        }
+                        Text("First seen \(Theme.shortDate(installation.firstSeenAt))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        Text("Last seen \(Theme.shortDate(installation.lastSeenAt))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 3)
+                }
+                Text("Each device is tracked separately. An app is marked absent only after a complete listing from that same device; a partial or unavailable listing never clears its history.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
