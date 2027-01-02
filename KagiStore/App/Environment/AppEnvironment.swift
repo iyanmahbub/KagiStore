@@ -545,15 +545,56 @@ final class AppEnvironment: ObservableObject {
                 continue
             }
 
+            let material: InstallPipeline.SigningMaterial
+            do {
+                // Resolve the exact per-app Apple account and identity before
+                // queueing. Pin that identity and each extension profile so a
+                // background run cannot silently switch accounts mid-job.
+                material = try await signingStore.signingMaterial(
+                    identityReference: nil, bundleHint: entry.bundleIdentifier)
+            } catch {
+                failures.append((entry.name, .failure(
+                    "No current, non-revoked signing identity/profile set is ready: \(error.localizedDescription)",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+            let eligibleProfiles = [material.profile] + material.extensionProfiles
+            var profileAssignments = [entry.bundleIdentifier: material.profile.uuid]
+            var profileAssignmentFailed = false
+            for appExtension in packageInfo.extensions {
+                guard let profile = eligibleProfiles
+                    .filter({
+                        $0.isValid()
+                            && $0.covers(bundleIdentifier: appExtension.bundleIdentifier)
+                            && $0.matches(teamIdentifier: material.identity.teamIdentifier ?? "")
+                            && $0.developerCertificates.contains(material.identity.certificateDER)
+                            && $0.isEligible(forDeviceUDID: deviceUDID)
+                    })
+                    .max(by: { $0.expirationDate < $1.expirationDate })
+                else {
+                    profileAssignmentFailed = true
+                    break
+                }
+                profileAssignments[appExtension.bundleIdentifier] = profile.uuid
+            }
+            guard !profileAssignmentFailed else {
+                failures.append((entry.name, .failure(
+                    "A current provisioning profile for one or more extensions is unavailable. Review the app's profile assignments before retrying.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+
             let request = InstallRequest(
                 source: .local(packageURL),
                 channel: .tunnel,
+                identityReference: material.identity.stableReference,
                 workspaceDirectory: Self.workspaceDirectory,
                 deviceUDID: deviceUDID,
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: packageInfo.versionString,
                 displayNameOverride: entry.name + ".ipa",
                 expectedSize: Int64(fileSize),
+                profileAssignments: profileAssignments,
                 expectedSourceSHA256: sourceDigest)
             let installStartedAt = Date()
             let jobID = await downloadStore.startInstall(
@@ -574,7 +615,7 @@ final class AppEnvironment: ObservableObject {
             }
             guard recordRenewedProfiles(
                 for: packageInfo, bundleIdentifier: entry.bundleIdentifier,
-                deviceUDID: deviceUDID)
+                deviceUDID: deviceUDID, material: material)
             else {
                 failures.append((entry.name, .failure(
                     "The device install was confirmed, but the renewed app/extension profile expiries could not be saved to Library. Review the signing profiles before another refresh.",
@@ -663,26 +704,27 @@ final class AppEnvironment: ObservableObject {
     /// Persists the minimum expiry across the exact main-app and extension
     /// profiles used by the currently selected, non-revoked signing identity.
     private func recordRenewedProfiles(
-        for info: AppBundleInfo, bundleIdentifier: String, deviceUDID: String
+        for info: AppBundleInfo, bundleIdentifier: String, deviceUDID: String,
+        material: InstallPipeline.SigningMaterial
     ) -> Bool {
-        guard let identity = signingStore.preferredIdentity,
-            let notAfter = identity.notAfter, notAfter > Date(),
-            let teamIdentifier = identity.teamIdentifier, !teamIdentifier.isEmpty,
-            let revocation = signingStore.revocationStatus(for: identity),
-            revocation.isFreshVerifiedGood(for: identity.certificateDER)
+        guard let notAfter = material.identity.notAfter, notAfter > Date(),
+            let teamIdentifier = material.identity.teamIdentifier, !teamIdentifier.isEmpty,
+            let revocation = material.revocationStatus,
+            revocation.isFreshVerifiedGood(for: material.identity.certificateDER)
         else { return false }
 
         let identifiers = Array(Set(
             [bundleIdentifier] + info.extensions.map(\.bundleIdentifier))).sorted()
         guard !identifiers.isEmpty, identifiers.count <= 32 else { return false }
+        let candidates = [material.profile] + material.extensionProfiles
         var records: [LibraryEntry.ProfileExpiryRecord] = []
         for identifier in identifiers {
-            guard let profile = signingStore.matchingProfiles(covering: identifier)
+            guard let profile = candidates
                 .filter({
                     $0.signatureVerified && $0.isValid()
                         && $0.covers(bundleIdentifier: identifier)
                         && $0.matches(teamIdentifier: teamIdentifier)
-                        && $0.developerCertificates.contains(identity.certificateDER)
+                        && $0.developerCertificates.contains(material.identity.certificateDER)
                         && $0.isEligible(forDeviceUDID: deviceUDID)
                 })
                 .max(by: { $0.expirationDate < $1.expirationDate })
