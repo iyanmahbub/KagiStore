@@ -260,10 +260,12 @@ public actor AppDiagnosticLogger {
     }
 
     private func loadIfNeeded() {
-        guard !didLoad else { return }
+        // A logger may receive records before the application-support URL is
+        // known. Do not consume the one-time load gate until a real URL exists;
+        // configure(storageURL:) must still be able to merge the previous launch.
+        guard !didLoad, let storageURL else { return }
         didLoad = true
-        guard let storageURL,
-            let data = try? Data(contentsOf: storageURL),
+        guard let data = try? Data(contentsOf: storageURL),
             !data.isEmpty
         else {
             return
