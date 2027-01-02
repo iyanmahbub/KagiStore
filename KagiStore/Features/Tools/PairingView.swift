@@ -365,7 +365,10 @@ struct PairingView: View {
                         switch result {
                         case .success(let pairingResult):
                             if store.storeSelfPairing(pairingResult) {
-                                selfPairingStatus = "Pairing completed and the device credential was saved securely."
+                                selfPairingStatus = "Pairing saved securely. Finding the paired device service…"
+                                Task { @MainActor in
+                                    await connectAfterSelfPairing(pairingResult)
+                                }
                             } else {
                                 selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
                             }
@@ -379,6 +382,30 @@ struct PairingView: View {
             selfPairingStatus = "Pairable host started. Waiting for the device to connect…"
         } catch {
             selfPairingStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func connectAfterSelfPairing(
+        _ result: RemotePairingPairSetupSession.Result
+    ) async {
+        do {
+            let device = try await discoveryService.discover(
+                peerIdentifier: result.peerProof.peerIdentifier,
+                timeout: 12)
+            let trustStore = RemotePairingPeerTrustStore(vault: environment.credentialVault)
+            let trustPin = try trustStore.load(deviceUDID: result.pairingRecord.deviceUDID)
+            selfPairingStatus = "Paired device found. Authenticating its RemotePairing session…"
+            try await RemotePairingPacketTunnelController().start(
+                device: device,
+                pairingRecord: result.pairingRecord,
+                trustPin: trustPin,
+                vault: environment.credentialVault)
+            selfPairingStatus = "Pairing and authenticated device connection completed."
+        } catch {
+            selfPairingStatus =
+                "Pairing was saved securely, but automatic device connection could not complete: "
+                + error.localizedDescription
         }
     }
 
