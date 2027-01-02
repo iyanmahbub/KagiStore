@@ -28,7 +28,7 @@ struct KagiStoreApp: App {
 /// The normal app composition root is a separate view so the boot-only
 /// diagnostic build does not instantiate stores, services, or bootstrap work.
 private struct KagiStoreRuntimeRoot: View {
-    @Environment(\\.scenePhase) private var scenePhase
+    @Environment(\.scenePhase) private var scenePhase
     // The shared instance keeps Shortcuts and the UI on the same services.
     @StateObject private var environment = AppEnvironment.shared
     // Observing appearance re-renders the root when theme preferences change.
