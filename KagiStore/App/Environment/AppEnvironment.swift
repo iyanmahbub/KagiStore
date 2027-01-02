@@ -633,9 +633,10 @@ final class AppEnvironment: ObservableObject {
         // Commit verified profile bytes to the local signing store only after
         // the device accepted every replacement. UUID reuse is handled as an
         // explicit verified replacement, never by the ordinary import path.
-        let localPersistenceSucceeded = replacements.allSatisfy {
+        let localPersistenceResults = replacements.map {
             signingStore.persistVerifiedRenewedProfile($0.new)
         }
+        let localPersistenceSucceeded = localPersistenceResults.allSatisfy { $0 }
 
         // The new profile set is installed. Retire old UUIDs only after all
         // replacements succeeded; a cleanup failure does not undo accepted grants.
