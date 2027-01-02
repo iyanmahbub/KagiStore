@@ -142,6 +142,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             sec_protocol_options_set_local_identity(tls.securityProtocolOptions, secIdentity)
             sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
             let parameters = NWParameters.tcp
+            // Keep the authenticated file service on the local Wi-Fi link;
+            // never expose it through a cellular interface.
+            parameters.requiredInterfaceType = .wifi
             parameters.defaultProtocolStack.applicationProtocols.insert(tls, at: 0)
             guard let port = NWEndpoint.Port(rawValue: Self.port) else {
                 throw ServerError.listenerUnavailable
