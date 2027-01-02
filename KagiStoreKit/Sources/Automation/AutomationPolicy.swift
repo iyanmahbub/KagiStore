@@ -355,7 +355,7 @@ public final class AutomationStore: @unchecked Sendable {
     private static func defaultRules(now: Date) -> [AutomationRule] {
         [
             AutomationRule(
-                name: "Profile expiry refresh", trigger: .scheduled,
+                name: "Profile expiry refresh", trigger: .profileExpiry,
                 action: .refreshProfiles, isEnabled: true,
                 minimumInterval: 6 * 60 * 60),
             AutomationRule(
