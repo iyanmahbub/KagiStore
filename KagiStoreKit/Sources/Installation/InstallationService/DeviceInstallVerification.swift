@@ -40,8 +40,8 @@ public enum DeviceInstallVerification {
         }
     }
 
-    /// Returns the exact installed record only when a complete, fresh-enough
-    /// listing belongs to the expected device and contains the requested app.
+    /// Returns the exact installed record only when a complete listing
+    /// belongs to the expected device and contains the requested app.
     /// Version comparison is exact when an expected version is supplied.
     public static func verify(
         listing: DeviceAppListing,
