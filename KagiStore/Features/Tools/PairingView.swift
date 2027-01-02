@@ -400,6 +400,11 @@ struct PairingView: View {
                             selfPairingStatus = "Pairing did not complete. Keep both devices awake and try again."
                         }
                     }
+                },
+                onStatus: { message in
+                    Task { @MainActor in
+                        selfPairingStatus = message
+                    }
                 })
             try host.start()
             selfPairingHost = host
