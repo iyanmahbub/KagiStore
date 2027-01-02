@@ -202,6 +202,38 @@ actor PacketTunnelDeviceLink: DeviceLink {
         }
     }
 
+    func archiveAppData(
+        bundleIdentifier: String,
+        access: AppDataAccess
+    ) async throws -> URL {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        return try await controller.archiveAppData(
+            bundleIdentifier: bundleIdentifier,
+            access: access,
+            deviceUDID: deviceUDID)
+    }
+
+    func restoreAppData(
+        from archiveURL: URL,
+        bundleIdentifier: String
+    ) async throws {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        try await controller.restoreAppData(
+            from: archiveURL,
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID)
+    }
+
+    func uninstallApplication(bundleIdentifier: String) async throws {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        try await controller.uninstallApplication(
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID)
+    }
+
     func installProvisioningProfile(_ data: Data) async throws {
         let controller = await makeController()
         let deviceUDID = try await controller.activeDeviceUDID()
