@@ -703,6 +703,51 @@ final class PackageEditingTests: XCTestCase {
         XCTAssertEqual(linkedExtension.dylibLoadPaths, ["@executable_path/../../Tweak.dylib"])
     }
 
+    func testInjectionCanTargetMultipleExistingExtensions() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let extensionNames = ["Widget", "Share"]
+        var extensionExecutables: [URL] = []
+        for name in extensionNames {
+            let directory = app.appendingPathComponent(
+                "PlugIns/\(name).appex", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
+            let plist = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <plist version="1.0"><dict>
+                  <key>CFBundleIdentifier</key><string>com.example.demo.\(name.lowercased())</string>
+                  <key>CFBundleExecutable</key><string>\(name)</string>
+                </dict></plist>
+                """
+            try Data(plist.utf8).write(to: directory.appendingPathComponent("Info.plist"))
+            let executable = directory.appendingPathComponent(name)
+            try makeSectionedMachO().write(to: executable)
+            extensionExecutables.append(executable)
+        }
+
+        let payloadDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inject-multi-extension-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: payloadDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: payloadDirectory) }
+        let payload = payloadDirectory.appendingPathComponent("SharedTweak.dylib")
+        try makeSectionedMachO(fileType: 6).write(to: payload)
+
+        let review = try PackageInjector(
+            options: InjectionOptions(folder: .root, injectIntoExtensions: true)
+        ).review(payloads: [payload], into: app)
+        XCTAssertTrue(review.canInject, "\(review.blockers)")
+        try PackageInjector(
+            options: InjectionOptions(folder: .root, injectIntoExtensions: true)
+        ).inject(payloads: [payload], into: app)
+
+        for executable in extensionExecutables {
+            let image = try MachOImage(data: Data(contentsOf: executable))
+            XCTAssertEqual(image.dylibLoadPaths, ["@executable_path/../../SharedTweak.dylib"])
+        }
+    }
+
     // MARK: - OCSP
 
     func testCertIDAndRequestStructure() throws {
