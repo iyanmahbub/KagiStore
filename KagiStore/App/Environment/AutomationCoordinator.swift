@@ -87,7 +87,7 @@ final class AutomationCoordinator: ObservableObject {
 
         var completed: [AutomationRunRecord] = []
         var terminalMessage: String?
-        while !Task.isCancelled {
+        while !Task.isCancelled && !cancellationRequested {
             let job: RefreshJob
             do {
                 guard let next = try store.claimNext(now: Date()) else { break }
@@ -104,7 +104,11 @@ final class AutomationCoordinator: ObservableObject {
             activeAction = job.action
             let task = Task { await runner(job.action) }
             activeTask = task
-            let result = await task.value
+            let result = await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
             activeTask = nil
             let wasCancelled = cancellationRequested || Task.isCancelled
             do {
@@ -130,6 +134,8 @@ final class AutomationCoordinator: ObservableObject {
         let retrying = completed.filter { $0.outcome == .retryScheduled }.count
         if let terminalMessage {
             lastSummary = terminalMessage
+        } else if cancellationRequested || Task.isCancelled {
+            lastSummary = "Automation was cancelled. Pending work remains available for a later run."
         } else {
             lastSummary = completed.isEmpty
                 ? "No automation was due."
