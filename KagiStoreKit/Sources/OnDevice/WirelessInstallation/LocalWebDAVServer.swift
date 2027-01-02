@@ -134,6 +134,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
                 throw ServerError.unsafeRoot
             }
+            try cleanupOrphanedUploads(root: root)
 
             guard let secIdentity = sec_identity_create(identity.identity) else {
                 throw ServerError.listenerUnavailable
@@ -589,6 +590,27 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         return total
     }
 
+    /// Interrupted PUTs leave only incomplete staging bytes, never a
+    /// committed destination. They can be safely discarded at next startup.
+    private func cleanupOrphanedUploads(root: URL) throws {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+            options: [])
+        else { throw ServerError.unsafeRoot }
+        while let item = enumerator.nextObject() as? URL {
+            guard isServerTemporaryFile(item.lastPathComponent),
+                item.lastPathComponent.hasSuffix(".upload")
+            else { continue }
+            let values = try item.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isSymbolicLink != true, values.isRegularFile == true else {
+                continue
+            }
+            try FileManager.default.removeItem(at: item)
+        }
+    }
+
     private func isServerTemporaryFile(_ name: String) -> Bool {
         guard name.hasPrefix(".webdav-") else { return false }
         let suffix: String
@@ -610,7 +632,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         while let item = enumerator.nextObject() as? URL {
             inspected += 1
             if inspected > 10_000 { return Self.maximumInboxBytes }
-            if isServerTemporaryFile(item.lastPathComponent) { continue }
+            if isServerTemporaryFile(item.lastPathComponent),
+                item.lastPathComponent.hasSuffix(".upload")
+            { continue }
             guard let values = try? item.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             else { return Self.maximumInboxBytes }
