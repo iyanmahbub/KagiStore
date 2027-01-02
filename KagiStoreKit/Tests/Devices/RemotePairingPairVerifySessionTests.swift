@@ -192,4 +192,32 @@ final class RemotePairingPairVerifySessionTests: XCTestCase {
             bytes.base64EncodedString())
         XCTAssertNil(envelope.root.value(at: ["request"]))
     }
+
+    func testProviderFailureBridgePreservesPairingRevocationReason() {
+        let bridged = RemotePairingTransportFailure.bridge(
+            RemotePairingPairVerifyError.peerRejected
+        )
+        XCTAssertEqual(
+            RemotePairingTransportFailure.code(for: bridged),
+            .pairingRejected
+        )
+        XCTAssertTrue(bridged.localizedDescription.localizedCaseInsensitiveContains("pair"))
+    }
+
+    func testProviderFailureBridgeSeparatesIdentityAttackFromRevocation() {
+        let mismatch = RemotePairingTransportFailure.bridge(
+            RemotePairingPairVerifyError.peerIdentityMismatch
+        )
+        let badSignature = RemotePairingTransportFailure.bridge(
+            RemotePairingPairVerifyError.invalidPeerSignature
+        )
+        XCTAssertEqual(
+            RemotePairingTransportFailure.code(for: mismatch),
+            .peerIdentityMismatch
+        )
+        XCTAssertEqual(
+            RemotePairingTransportFailure.code(for: badSignature),
+            .peerAuthenticationFailed
+        )
+    }
 }
