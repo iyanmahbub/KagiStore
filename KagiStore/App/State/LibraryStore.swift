@@ -1145,6 +1145,21 @@ final class LibraryStore: ObservableObject {
         return true
     }
 
+    @discardableResult
+    func recordProfileRefresh(bundleIdentifier: String, expiry: Date?) -> Bool {
+        guard let index = entries.firstIndex(where: {
+            $0.bundleIdentifier == bundleIdentifier
+        }), let expiry, expiry > Date() else { return false }
+        let previous = entries[index]
+        entries[index].profileExpiry = expiry
+        entries[index].lastError = nil
+        guard save() else {
+            entries[index] = previous
+            return false
+        }
+        return true
+    }
+
     func toggleFavorite(bundleIdentifier: String) {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
         entries[index].isFavorite.toggle()
