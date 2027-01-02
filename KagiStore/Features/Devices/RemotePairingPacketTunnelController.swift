@@ -1003,7 +1003,7 @@ final class RemotePairingPacketTunnelController {
                 // A provider-side Pair-Verify failure is surfaced by
                 // NetworkExtension after the extension exits. Preserve that
                 // code instead of turning an explicit rejection into a timeout.
-                if let failure = manager.connection.lastDisconnectError {
+                if let failure = try? await manager.connection.fetchLastDisconnectError() {
                     throw failure
                 }
                 try await Task.sleep(for: .milliseconds(500))
