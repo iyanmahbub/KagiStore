@@ -88,12 +88,13 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
         let containsControlCharacters =
             deviceUDID.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
             || peerIdentifier.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+        let expectedFingerprint = try? Self.fingerprint(for: publicKey)
         guard !normalizedDeviceUDID.isEmpty, normalizedDeviceUDID == deviceUDID,
             deviceUDID.utf8.count <= 160,
             !normalizedPeerIdentifier.isEmpty, normalizedPeerIdentifier == peerIdentifier,
             peerIdentifier.utf8.count <= 160,
             !containsControlCharacters,
-            fingerprint == (try Self.fingerprint(for: publicKey))
+            let expectedFingerprint, fingerprint == expectedFingerprint
         else { throw TrustError.corruptStoredPin }
     }
 }
