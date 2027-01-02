@@ -125,6 +125,23 @@ final class AppDiagnosticLoggerTests: XCTestCase {
         XCTAssertEqual(snapshot.first?.message, "archive rejected")
     }
 
+    func testEarlyRecordsDoNotPreventLoadingPreviousLaunchFile() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("diagnostics-early-\\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("diagnostic-log.jsonl")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let previous = AppDiagnosticLogger(capacity: 64, storageURL: file)
+        await previous.record(.notice, "portal", "previous launch line")
+
+        let current = AppDiagnosticLogger(capacity: 64)
+        await current.record(.info, "runtime", "early in-memory line")
+        await current.configure(storageURL: file)
+
+        let messages = Set(await current.snapshot().map(\\.message))
+        XCTAssertEqual(messages, Set(["previous launch line", "early in-memory line"]))
+    }
+
     func testRelaunchReadsTheLinesThePreviousLaunchWrote() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("diagnostics-\(UUID().uuidString)", isDirectory: true)
