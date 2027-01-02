@@ -740,3 +740,11 @@ Implementation:
 Validation status:
 - Changes are committed on the branch. XCTest, Python tests, CI and device validation remain intentionally unrun until the project's 12-unit implementation sequence reaches its final validation stage.
 - This resolves a TLV8 parser ambiguity at the protocol boundary; it does not prove SRP interoperability with a physical iOS 27 device. A complete independent simulated M1–M6 execution and physical Settings hand-off remain open Unit 4 gates.
+
+
+## Unit 4 continuation — per-pairing host metadata
+
+- Removed the fixed M6 Bluetooth/MAC address and serial-number placeholders.
+- Each generated host identity now carries a six-byte locally administered unicast address and a 12-character uppercase hexadecimal serial token. M6 emits the same address bytes in `mac` and the corresponding colon-separated `btAddr`; it does not claim a globally assigned physical NIC address.
+- Added tests for address bit semantics, serial format, and separation between independently generated host identities.
+- This is generated virtual-host metadata, not a hardware-derived Bluetooth identity. Whether iOS 27 accepts this metadata in the actual Settings hand-off remains a physical-device gate.
