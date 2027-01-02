@@ -56,8 +56,12 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         try Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
     }
 
-    public var authTag: RemotePairingAuthTag? {
-        RemotePairingAuthTag.digest(identifier: identifier, key: Array(altIRK))
+    /// Pairable-host TXT authentication tag: six reversed bytes from the
+    /// little-endian SipHash-2-4 digest, base64 encoded.
+    public var pairableHostAuthTag: String? {
+        guard let hasher = try? SipHash24(key: Array(altIRK)) else { return nil }
+        let digest = SipHash24.bytes(of: hasher.hash(Array(identifier.utf8)))
+        return Data(digest.prefix(6).reversed()).base64EncodedString()
     }
 }
 
