@@ -6,10 +6,9 @@
 //
 import Foundation
 
-/// Planning layer for dylib injection: validates payload paths and
-/// derives the load-command entries they need. The Mach-O writing
-/// itself stays behind the injection pipeline, which is deliberately
-/// separate from every signing backend.
+/// Public signing-layer entry point for package injection. The implementation
+/// is shared with the tweak/package workflow so signing and standalone package
+/// preparation cannot diverge in path, architecture, or transaction policy.
 public enum DylibInjector {
     public enum InjectionPathError: Error, Equatable {
         case notAbsolute(String)
@@ -30,5 +29,27 @@ public enum DylibInjector {
 
     public static func loadCommandPaths(for payloads: [String]) throws -> [String] {
         try payloads.map { try loadCommandPath(for: $0) }
+    }
+
+    /// Reviews the complete payload set without modifying the app bundle.
+    public static func review(
+        payloads: [URL],
+        into appDirectory: URL,
+        options: InjectionOptions = InjectionOptions()
+    ) throws -> PackageInjectionReview {
+        try PackageInjector(options: options).review(
+            payloads: payloads, into: appDirectory)
+    }
+
+    /// Applies a reviewed injection transaction to a staged app bundle.
+    /// The caller must still re-sign and verify the resulting package.
+    @discardableResult
+    public static func inject(
+        payloads: [URL],
+        into appDirectory: URL,
+        options: InjectionOptions = InjectionOptions()
+    ) throws -> [String] {
+        try PackageInjector(options: options).inject(
+            payloads: payloads, into: appDirectory)
     }
 }
