@@ -22,6 +22,7 @@ final class HouseArrestArchiveTests: XCTestCase {
         XCTAssertEqual(AFCPacketOperation.getFileInfo.rawValue, 0x0000_000A)
         XCTAssertEqual(AFCPacketOperation.fileRead.rawValue, 0x0000_000F)
         XCTAssertEqual(AFCPacketOperation.fileWrite.rawValue, 0x0000_0010)
+        XCTAssertEqual(AFCPacketOperation.renamePath.rawValue, 0x0000_0018)
     }
 
     func testValidDocumentsArchiveIsBoundToExactBundle() throws {
