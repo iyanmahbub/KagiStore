@@ -99,6 +99,8 @@ final class AppEnvironment: ObservableObject {
                 case .failed:
                     return .failure(record.detail ?? "Profile refresh failed.", retryable: true)
                 }
+            case .refreshApps:
+                return await self.refreshAppsAutomatically()
             }
         }
     }()
@@ -478,6 +480,209 @@ final class AppEnvironment: ObservableObject {
 
     func loadWebDAVPassword() -> String? {
         try? credentialVault.readString(forKey: Self.webDAVPasswordKey)
+    }
+
+    /// Full re-sign and reinstall is a separate opt-in automation action.
+    /// It only operates on an already-installed app with a retained matching
+    /// package and the exact paired device recorded in verified provenance.
+    func refreshAppsAutomatically() async -> AutomationActionResult {
+        let due = libraryStore.needsRefresh.filter {
+            $0.status == .installed && $0.installedBuildProvenance != nil
+        }
+        guard !due.isEmpty else {
+            return .success("No installed app currently requires a full re-sign.")
+        }
+
+        var completed = 0
+        var failures: [(name: String, result: AutomationActionResult)] = []
+        for entry in due {
+            if Task.isCancelled {
+                return .failure("Automatic app refresh was cancelled.", retryable: false)
+            }
+            guard let packageURL = entry.packageURL,
+                let provenance = entry.installedBuildProvenance,
+                let deviceUDID = provenance.deviceUDID,
+                !deviceUDID.isEmpty,
+                packageURL.isFileURL,
+                let fileValues = try? packageURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                fileValues.isRegularFile == true,
+                fileValues.isSymbolicLink != true,
+                let fileSize = fileValues.fileSize, fileSize > 0
+            else {
+                failures.append((entry.name, .failure(
+                    "No safe retained IPA and verified target-device provenance are available.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+            guard pairingStoreForTargets.records.contains(where: {
+                $0.format == .remotePairing
+                    && $0.identityKind == .deviceIdentifier
+                    && $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+            }) else {
+                failures.append((entry.name, .failure(
+                    "The paired device record for this installed build is missing. Reconnect the intended device in Device Center.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+
+            let packageInfo: AppBundleInfo
+            let sourceDigest: String
+            do {
+                packageInfo = try inspector.inspect(contentsOf: packageURL)
+                sourceDigest = try InstallPipeline.artifactSHA256(at: packageURL)
+            } catch {
+                failures.append((entry.name, .failure(
+                    "The retained IPA could not be inspected: \(error.localizedDescription)",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+            guard packageInfo.bundleIdentifier == entry.bundleIdentifier,
+                packageInfo.versionString == provenance.versionString,
+                packageInfo.buildVersion == provenance.buildVersion
+            else {
+                failures.append((entry.name, .failure(
+                    "The retained IPA no longer matches the exact installed bundle, version and build. Import the correct package before retrying.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+
+            let request = InstallRequest(
+                source: .local(packageURL),
+                channel: .tunnel,
+                workspaceDirectory: Self.workspaceDirectory,
+                deviceUDID: deviceUDID,
+                expectedBundleIdentifier: entry.bundleIdentifier,
+                expectedVersion: packageInfo.versionString,
+                displayNameOverride: entry.name + ".ipa",
+                expectedSize: Int64(fileSize),
+                expectedSourceSHA256: sourceDigest)
+            let jobID = await downloadStore.startInstall(
+                request,
+                title: "Automatic refresh · \(entry.name)",
+                sourceProvenance: entry.sourceProvenance)
+            let outcome = await waitForAutomaticInstall(
+                jobID: jobID,
+                bundleIdentifier: entry.bundleIdentifier,
+                deviceUDID: deviceUDID,
+                name: entry.name)
+            guard outcome.succeeded else {
+                failures.append((entry.name, outcome))
+                continue
+            }
+            guard recordRenewedProfiles(
+                for: packageInfo, bundleIdentifier: entry.bundleIdentifier,
+                deviceUDID: deviceUDID)
+            else {
+                failures.append((entry.name, .failure(
+                    "The device install was confirmed, but the renewed app/extension profile expiries could not be saved to Library. Review the signing profiles before another refresh.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
+            completed += 1
+        }
+
+        guard failures.isEmpty else {
+            let requiresAction = failures.contains { $0.result.requiresUserAction }
+            let retryable = !requiresAction && failures.allSatisfy { $0.result.retryable }
+            let details = failures.map { "\($0.name): \($0.result.detail)" }
+                .joined(separator: " | ")
+            return .failure(
+                "Full refresh completed for \(completed) app(s); \(failures.count) need attention. \(String(details.prefix(1_500)))",
+                retryable: retryable, requiresUserAction: requiresAction)
+        }
+        return .success("Full re-sign and authenticated reinstall completed for \(completed) app(s).")
+    }
+
+    private func waitForAutomaticInstall(
+        jobID: UUID, bundleIdentifier: String, deviceUDID: String,
+        name: String, timeout: TimeInterval = 30 * 60
+    ) async -> AutomationActionResult {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if Task.isCancelled {
+                downloadStore.cancel(id: jobID)
+                return .failure("Automatic install was cancelled.", retryable: false)
+            }
+            guard let item = downloadStore.items.first(where: { $0.id == jobID }) else {
+                do { try await Task.sleep(nanoseconds: 250_000_000) }
+                catch { return .failure("Automatic install was cancelled.", retryable: false) }
+                continue
+            }
+            switch item.state {
+            case .finished:
+                guard item.completionNotice?.hasPrefix(
+                    "InstallationProxy confirmed installation") == true
+                else {
+                    return .failure(
+                        "The signing queue finished without a device-authoritative installation receipt.",
+                        retryable: false, requiresUserAction: true)
+                }
+                guard libraryStore.entries.contains(where: {
+                    $0.bundleIdentifier == bundleIdentifier
+                        && $0.installedBuildProvenance?.deviceUDID?
+                            .caseInsensitiveCompare(deviceUDID) == .orderedSame
+                }) else {
+                    return .failure(
+                        "The device install receipt was returned, but Library could not persist matching installed-build provenance.",
+                        retryable: false, requiresUserAction: true)
+                }
+                return .success("Re-signed and reinstalled \(name) on the paired device.")
+            case .failed(let message):
+                let disposition = item.installDiagnostic?.retryDisposition
+                return .failure(
+                    message,
+                    retryable: disposition == .manualRetry,
+                    requiresUserAction: disposition != .manualRetry)
+            case .cancelled:
+                return .failure(
+                    "The install was cancelled before completion.",
+                    retryable: false, requiresUserAction: true)
+            case .queued, .running, .paused, .verifying:
+                do { try await Task.sleep(nanoseconds: 250_000_000) }
+                catch {
+                    downloadStore.cancel(id: jobID)
+                    return .failure("Automatic install was cancelled.", retryable: false)
+                }
+            }
+        }
+        downloadStore.cancel(id: jobID)
+        return .failure(
+            "The install exceeded its 30-minute automation window. Verify the paired device before retrying.",
+            retryable: false, requiresUserAction: true)
+    }
+
+    /// Persists the minimum expiry across the exact main-app and extension
+    /// profiles used by the currently selected, non-revoked signing identity.
+    private func recordRenewedProfiles(
+        for info: AppBundleInfo, bundleIdentifier: String, deviceUDID: String
+    ) -> Bool {
+        guard let identity = signingStore.preferredIdentity,
+            let notAfter = identity.notAfter, notAfter > Date(),
+            let revocation = signingStore.revocationStatus(for: identity),
+            revocation.isFreshVerifiedGood(for: identity.certificateDER)
+        else { return false }
+
+        let identifiers = Array(Set(
+            [bundleIdentifier] + info.extensions.map(\.bundleIdentifier))).sorted()
+        guard !identifiers.isEmpty, identifiers.count <= 32 else { return false }
+        var records: [LibraryEntry.ProfileExpiryRecord] = []
+        for identifier in identifiers {
+            guard let profile = signingStore.matchingProfiles(covering: identifier)
+                .filter({
+                    $0.signatureVerified && $0.isValid()
+                        && $0.covers(bundleIdentifier: identifier)
+                        && $0.matches(teamIdentifier: identity.teamIdentifier)
+                        && $0.developerCertificates.contains(identity.certificateDER)
+                        && $0.isEligible(forDeviceUDID: deviceUDID)
+                })
+                .max(by: { $0.expirationDate < $1.expirationDate })
+            else { return false }
+            records.append(LibraryEntry.ProfileExpiryRecord(
+                bundleIdentifier: identifier, expiresAt: profile.expirationDate))
+        }
+        return libraryStore.recordProfileRefresh(
+            bundleIdentifier: bundleIdentifier, profileExpiries: records)
     }
 
     private func publishExpiryLifecycle(_ entries: [LibraryEntry]) {
