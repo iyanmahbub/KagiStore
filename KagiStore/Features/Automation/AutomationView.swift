@@ -45,14 +45,19 @@ struct AutomationView: View {
                 }
                 .disabled(isRefreshing)
 
-                Button {
-                    Task { await runDueAutomations() }
-                } label: {
-                    Label(
-                        isRunningAutomation ? "Running automation…" : "Run due automations",
-                        systemImage: "gearshape.2")
+                if isRunningAutomation {
+                    Button(role: .destructive) {
+                        environment.automationCoordinator.cancelCurrentRun()
+                    } label: {
+                        Label("Cancel automation", systemImage: "xmark.circle")
+                    }
+                } else {
+                    Button {
+                        Task { await runDueAutomations() }
+                    } label: {
+                        Label("Run due automations", systemImage: "gearshape.2")
+                    }
                 }
-                .disabled(isRunningAutomation)
 
                 if let refreshResult {
                     Text(refreshResult)
