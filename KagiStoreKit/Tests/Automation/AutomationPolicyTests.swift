@@ -15,9 +15,10 @@ final class AutomationPolicyTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = AutomationStore(fileURL: root.appendingPathComponent("state.json"))
         try store.load()
-        XCTAssertEqual(store.rules.count, 2)
+        XCTAssertEqual(store.rules.count, 3)
         XCTAssertTrue(store.rules.contains { $0.action == .refreshProfiles && $0.isEnabled })
         XCTAssertTrue(store.rules.contains { $0.action == .refreshSources && $0.isEnabled })
+        XCTAssertTrue(store.rules.contains { $0.action == .refreshApps && !$0.isEnabled })
     }
 
     func testQueueDeduplicatesTheSameRuleAndAction() throws {
