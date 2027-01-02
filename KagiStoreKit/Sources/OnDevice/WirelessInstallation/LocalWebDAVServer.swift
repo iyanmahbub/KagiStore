@@ -493,13 +493,22 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 } else {
                     let values = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                     guard values.isRegularFile == true, values.isSymbolicLink != true,
-                        let size = values.fileSize, size <= Self.maximumBodyBytes
-                    else { throw ServerError.unsafeRoot }
-                    let data = try Data(contentsOf: target, options: .mappedIfSafe)
-                    respond(connection, method: request.method, path: path, status: 200,
-                            body: request.method == "HEAD" ? Data() : data,
+                        let size = values.fileSize, Int64(size) <= Self.maximumUploadBytes
+                    else {
+                        respond(connection, method: request.method, path: path, status: 413, body: Data("File is too large or unsafe".utf8))
+                        return
+                    }
+                    if request.method == "HEAD" {
+                        respond(connection, method: request.method, path: path, status: 200,
+                                body: Data(), contentType: Self.mimeType(for: target.pathExtension),
+                                declaredLength: Int64(size))
+                    } else {
+                        sendFileResponse(
+                            connection, path: path, fileURL: target,
                             contentType: Self.mimeType(for: target.pathExtension),
-                            declaredLength: Int64(data.count))
+                            size: Int64(size))
+                    }
+                    return
                 }
             case "PROPFIND":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
@@ -750,6 +759,87 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             return "<D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:prop><D:displayname>\(Self.xmlEscape(item.lastPathComponent))</D:displayname><D:getcontentlength>\(size)</D:getcontentlength><D:getlastmodified>\(Self.httpDate(modified))</D:getlastmodified><D:resourcetype>\(directory ? "<D:collection/>" : "")</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
         }.joined()
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">\(entries)</D:multistatus>"
+    }
+
+    /// Streams large files to the peer without building a second in-memory
+    /// copy of an IPA or archive.
+    private func sendFileResponse(
+        _ connection: NWConnection, path: String, fileURL: URL,
+        contentType: String, size: Int64
+    ) {
+        cleanupInbound(ObjectIdentifier(connection))
+        do {
+            let handle = try FileHandle(forReadingFrom: fileURL)
+            let headers = [
+                "HTTP/1.1 200 OK",
+                "Content-Type: \(contentType)",
+                "Content-Length: \(size)",
+                "Connection: close",
+                "Cache-Control: no-store",
+                "X-Content-Type-Options: nosniff",
+                "\r\n"
+            ]
+            record(method: "GET", path: path, status: 200, bytes: Int(min(size, Int64(Int.max))))
+            connection.send(
+                content: Data(headers.joined(separator: "\r\n").utf8),
+                completion: .contentProcessed { [weak self, weak connection] error in
+                    guard let self, let connection else {
+                        try? handle.close()
+                        return
+                    }
+                    if error != nil {
+                        try? handle.close()
+                        connection.cancel()
+                    } else {
+                        self.queue.async {
+                            self.sendNextFileChunk(
+                                connection, handle: handle, remaining: size, path: path)
+                        }
+                    }
+                })
+        } catch {
+            respond(connection, method: "GET", path: path, status: 500, body: Data("File read failed".utf8))
+        }
+    }
+
+    private func sendNextFileChunk(
+        _ connection: NWConnection, handle: FileHandle,
+        remaining: Int64, path: String
+    ) {
+        guard remaining > 0 else {
+            try? handle.close()
+            connection.cancel()
+            return
+        }
+        do {
+            let chunk = try handle.read(upToCount: min(64 * 1_024, Int(remaining))) ?? Data()
+            guard !chunk.isEmpty else {
+                try? handle.close()
+                record(method: "GET", path: path, status: 500, bytes: 0)
+                connection.cancel()
+                return
+            }
+            connection.send(content: chunk, completion: .contentProcessed { [weak self, weak connection] error in
+                guard let self, let connection else {
+                    try? handle.close()
+                    return
+                }
+                if error != nil {
+                    try? handle.close()
+                    connection.cancel()
+                } else {
+                    self.queue.async {
+                        self.sendNextFileChunk(
+                            connection, handle: handle,
+                            remaining: remaining - Int64(chunk.count), path: path)
+                    }
+                }
+            })
+        } catch {
+            try? handle.close()
+            record(method: "GET", path: path, status: 500, bytes: 0)
+            connection.cancel()
+        }
     }
 
     private func respond(
