@@ -791,11 +791,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 content: Data(headers.joined(separator: "\r\n").utf8),
                 completion: .contentProcessed { [weak self, weak connection] error in
                     guard let self, let connection else {
-                        try? handle.handle.close()
+                        try? handle.handle.handle.close()
                         return
                     }
                     if error != nil {
-                        try? handle.handle.close()
+                        try? handle.handle.handle.close()
                         connection.cancel()
                     } else {
                         self.queue.async {
@@ -814,25 +814,25 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         remaining: Int64, path: String
     ) {
         guard remaining > 0 else {
-            try? handle.handle.close()
+            try? handle.handle.handle.close()
             connection.cancel()
             return
         }
         do {
             let chunk = try handle.handle.read(upToCount: min(64 * 1_024, Int(remaining))) ?? Data()
             guard !chunk.isEmpty else {
-                try? handle.close()
+                try? handle.handle.close()
                 record(method: "GET", path: path, status: 500, bytes: 0)
                 connection.cancel()
                 return
             }
             connection.send(content: chunk, completion: .contentProcessed { [weak self, weak connection] error in
                 guard let self, let connection else {
-                    try? handle.close()
+                    try? handle.handle.close()
                     return
                 }
                 if error != nil {
-                    try? handle.close()
+                    try? handle.handle.close()
                     connection.cancel()
                 } else {
                     self.queue.async {
@@ -843,7 +843,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 }
             })
         } catch {
-            try? handle.close()
+            try? handle.handle.close()
             record(method: "GET", path: path, status: 500, bytes: 0)
             connection.cancel()
         }
