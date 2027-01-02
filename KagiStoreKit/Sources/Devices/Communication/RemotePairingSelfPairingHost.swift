@@ -293,13 +293,16 @@ import Foundation
             do {
                 response = try pairingSession.receive(pairingData.bytes)
             } catch RemotePairingPairSetupSession.SessionError.invalidClientProof {
+                // A wrong six-digit code invalidates only this Pair-Setup
+                // exchange. Keep the listener/connection available so the
+                // device can start a fresh M1 exchange with a new code.
+                pairingSession = nil
+                onCodeIssued("")
                 let rejection = Data(TLV8.encode([
                     TLV8.Item(type: 0x06, value: [0x04]),
                     TLV8.Item(type: 0x07, value: [0x02]),
                 ]))
-                try sendPairingData(rejection) { [weak self] in
-                    self?.finish(.failure(RemotePairingSelfPairingHost.HostError.invalidPairingEvent))
-                }
+                try sendPairingData(rejection)
                 return
             }
             if pairingSession.state == .completed, let result = pairingSession.result {
