@@ -39,7 +39,7 @@ final class LibraryManagementStore: ObservableObject {
     }
 
     enum LifecycleFlag: String, CaseIterable, Equatable, Sendable {
-        case retained, validated, invalid, modifiedOrRepacked
+        case retained, validated, invalid, modifiedOrRepacked, offloaded
         case replacementCandidate, supersededArchived, missingUnavailable
         case duplicateContent, updateAvailable
     }
@@ -432,8 +432,11 @@ final class LibraryManagementStore: ObservableObject {
             else {
                 return LifecycleItem(bundleIdentifier: safeText(entry.bundleIdentifier, limit: 256) ?? "Unknown package",
                     packageName: safeText(entry.name, limit: 160) ?? "Package",
-                    flags: [.missingUnavailable], packageSHA256: nil, byteCount: nil,
-                    validationSummary: "Retained package file is missing or outside managed storage.")
+                    flags: entry.isOffloaded ? [.offloaded] : [.missingUnavailable],
+                    packageSHA256: nil, byteCount: nil,
+                    validationSummary: entry.isOffloaded
+                        ? "The local IPA was intentionally offloaded; source provenance and installed-device facts remain in the Library."
+                        : "Retained package file is missing or outside managed storage.")
             }
             var flags: [LifecycleFlag] = [.retained]
             if let digest = file.packageSHA256 {
