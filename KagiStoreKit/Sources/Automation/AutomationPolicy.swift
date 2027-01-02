@@ -276,7 +276,13 @@ public final class AutomationStore: @unchecked Sendable {
         try lock.withLock {
             try ensureLoaded()
             let previousState = state
-            guard state.rules.count <= Self.maximumRules else { throw StoreError.invalidState }
+            let cleanName = rule.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleanName.isEmpty,
+                rule.name.utf8.count <= 80,
+                (900...30 * 24 * 60 * 60).contains(rule.minimumInterval),
+                (0...16).contains(rule.failureCount),
+                state.rules.count <= Self.maximumRules
+            else { throw StoreError.invalidState }
             if let index = state.rules.firstIndex(where: { $0.id == rule.id }) {
                 state.rules[index] = rule
             } else {
