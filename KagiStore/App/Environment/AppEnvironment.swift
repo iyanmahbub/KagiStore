@@ -600,7 +600,11 @@ final class AppEnvironment: ObservableObject {
             return "The retained IPA's embedded profiles could not be inspected safely: \(error.localizedDescription)"
         }
 
-        var replacements: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
+        var replacements: [(
+            bundleIdentifier: String,
+            old: ProvisioningProfile,
+            new: ProvisioningProfile
+        )] = []
         for item in embedded {
             guard let renewed = await signingStore.requestProfileForRefresh(
                 bundleIdentifier: item.bundleIdentifier,
@@ -617,7 +621,10 @@ final class AppEnvironment: ObservableObject {
             {
                 return "Profile-only refresh was refused for \(item.bundleIdentifier): \(reason)"
             }
-            replacements.append((item.profile, renewed))
+            replacements.append((
+                bundleIdentifier: item.bundleIdentifier,
+                old: item.profile,
+                new: renewed))
         }
 
         var installedNew: [ProvisioningProfile] = []
@@ -648,9 +655,11 @@ final class AppEnvironment: ObservableObject {
         for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
             try? await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
         }
-        let expiry = replacements.map { $0.new.expirationDate }.min() ?? entry.profileExpiry
+        let profileExpiries = Dictionary(uniqueKeysWithValues: replacements.map {
+            ($0.bundleIdentifier, $0.new.expirationDate)
+        })
         guard libraryStore.recordProfileRefresh(
-            bundleIdentifier: bundleIdentifier, expiry: expiry)
+            bundleIdentifier: bundleIdentifier, profileExpiries: profileExpiries)
         else {
             return "The device accepted the renewed profiles, but Library expiry persistence failed. Reopen Library and refresh device/profile state before retrying."
         }
