@@ -73,9 +73,17 @@ actor PacketTunnelDeviceLink: DeviceLink {
 
     func connect(pairing: PairingRecord?) async throws {
         guard let pairing else { throw DeviceLinkError.pairingRequired }
-        guard pairing.format == .remotePairing,
-            pairing.identityKind == .deviceIdentifier
-        else { throw DeviceLinkError.stalePairing }
+        guard pairing.identityKind == .deviceIdentifier else {
+            throw DeviceLinkError.pairingRequired
+        }
+        guard pairing.format == .remotePairing else {
+            // Classic lockdown records are computer-generated host credentials.
+            // They cannot be substituted for the iOS 27 self-pairing credential
+            // or consumed by the RemotePairing Packet Tunnel.
+            throw DeviceLinkError.unsupportedCapability(
+                "Classic Lockdown transport is separate from the computer-free RemotePairing tunnel. Use an iOS 27 RemotePairing record for this connection path."
+            )
+        }
 
         let trustPin: RemotePairingPeerTrustPin
         do {
