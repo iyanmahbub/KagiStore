@@ -2203,25 +2203,25 @@ final class SigningStore: ObservableObject {
         clearPendingDistributionCertificateRequest(discardPrivateKey: true)
     }
 
-    /// Runs a portal action, regenerating the machine identity once if Apple says
-    /// the session expired, then classifying the second refusal as expiry.
-    ///
-    /// One retry and no more: an expired token stays expired no matter how many
-    /// identities behind it are fresh, and a retry loop against Apple's portal is
-    /// exactly the behaviour that gets an account rate-limited.
+    /// Matches the source session policy: keep using Apple's persisted
+    /// Developer Portal token, but require a fresh interactive sign-in ten
+    /// minutes before its stated expiry. Tokens with no stated expiry are tried
+    /// until Apple explicitly refuses them.
+    private static let nativePortalTokenExpiryMargin: TimeInterval = 10 * 60
+
     private func portalAction<T: Sendable>(
         session: AppleIDNativeSession,
         _ operation: @escaping @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
         let accountID = session.grandSlamCredentials.accountIdentifier.adsid
-        guard isNativeAppleSessionAvailable(accountID),
-            !session.portalCredentials.isExpired()
-        else {
-            if isNativeAppleSessionAvailable(accountID) {
-                markAppleSessionExpired(session)
-                throw AppleDeveloperPortalClient.Failure.sessionExpired
-            }
+        guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
+        }
+        guard !session.portalCredentials.isExpired(
+            at: .now, margin: Self.nativePortalTokenExpiryMargin)
+        else {
+            markAppleSessionExpired(session)
+            throw AppleDeveloperPortalClient.Failure.sessionExpired
         }
 
         let requestID = UUID()
@@ -2268,7 +2268,7 @@ final class SigningStore: ObservableObject {
 
     private func runPortalAction<T: Sendable>(
         session: AppleIDNativeSession,
-        _ operation: @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
+        _ operation: @escaping @MainActor @Sendable (AppleIDNativeSession, AnisetteHeaderBundle) async throws -> T
     ) async throws -> T {
         let accountID = session.grandSlamCredentials.accountIdentifier.adsid
         try Task.checkCancellation()
@@ -2288,29 +2288,11 @@ final class SigningStore: ObservableObject {
             }
             return result
         } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
-            log.notice(
-                "signing",
-                "portal refused the Apple ID token; retrying once with a regenerated machine identity")
-        }
-        try Task.checkCancellation()
-        guard isNativeAppleSessionAvailable(accountID) else {
-            throw AppleIDServiceError.sessionInvalidated
-        }
-        let renewed = try await currentAnisetteBundle(serverURL: session.anisetteServerURL, regenerate: true)
-        try Task.checkCancellation()
-        guard isNativeAppleSessionAvailable(accountID) else {
-            throw AppleIDServiceError.sessionInvalidated
-        }
-        do {
-            let result = try await operation(session, renewed)
-            try Task.checkCancellation()
-            guard isNativeAppleSessionAvailable(accountID) else {
-                throw AppleIDServiceError.sessionInvalidated
-            }
-            return result
-        } catch let failure as AppleDeveloperPortalClient.Failure where failure == .sessionExpired {
+            // Do not regenerate Anisette or spend another sign-in code behind
+            // the user's back. The saved portal token has been refused; the
+            // account UI can now request an explicit interactive sign-in.
             markAppleSessionExpired(session)
-            throw AppleDeveloperPortalClient.Failure.sessionExpired
+            throw failure
         }
     }
 

@@ -689,15 +689,23 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let decrypted = try GrandSlamTokenEnvelope(blob: encryptedToken).open(using: credentials.sessionKey)
         let tokenPayload = try AnisetteGenerator.propertyList(from: decrypted)
         let groups = tokenPayload["t"] as? [String: Any]
-        guard let token = (groups?[app] as? [String: Any])?["token"] as? String, !token.isEmpty else {
+        guard let tokenInfo = groups?[app] as? [String: Any],
+            let token = tokenInfo["token"] as? String, !token.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("Apple's token response did not contain the Xcode developer token.")
         }
         let updatedHeaders = AppleGrandSlamResponse.merging(
             sessionHeaders, with: AppleGrandSlamResponse.sessionHeaders(from: response))
+        let appleExpiry = Self.unsignedInteger(tokenInfo["expiry"])
+        let duration = Self.unsignedInteger(tokenInfo["duration"])
+        let savedAt = Date()
         let portalCredentials = try AppleDeveloperPortalCredentials(
             accountIdentifier: credentials.accountIdentifier,
             developerToken: token,
-            expiresAt: Self.expiration(from: token))
+            expiresAt: Self.expiration(from: token),
+            appleExpiry: appleExpiry,
+            duration: duration,
+            savedAt: savedAt)
         return (portalCredentials, updatedHeaders)
     }
 
@@ -746,6 +754,15 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     private static func hmac(_ data: Data, key: Data) -> Data {
         Data(HMAC<CryptoKit.SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
+    }
+
+    private static func unsignedInteger(_ value: Any?) -> UInt64? {
+        guard let number = value as? NSNumber else { return nil }
+        let double = number.doubleValue
+        guard double.isFinite, double >= 0, double.rounded(.towardZero) == double,
+            double < 18_446_744_073_709_551_616
+        else { return nil }
+        return number.uint64Value
     }
 
     static func expiration(from token: String) -> Date? {

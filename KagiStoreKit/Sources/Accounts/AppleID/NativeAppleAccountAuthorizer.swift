@@ -84,22 +84,45 @@ public struct AppleIDGrandSlamCredentials: Codable, Equatable, Sendable, CustomS
 public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public let accountIdentifier: AppleIDAccountIdentifier
     public let developerToken: String
-    /// Apple does not include a stable token expiry field in every GrandSlam
-    /// response. Nil means expiry is unknown; the portal remains authoritative
-    /// and KagiStore never substitutes a guessed lifetime.
+    /// JWT expiry, when the token itself carries a parseable exp claim.
     public let expiresAt: Date?
+    /// Apple app-token response metadata. Apple has returned expiry in both
+    /// seconds and milliseconds; duration is the fallback when expiry is absent.
+    /// Optional fields preserve decoding of sessions saved by earlier builds.
+    public let appleExpiry: UInt64?
+    public let duration: UInt64?
+    public let savedAt: Date?
 
-    /// Expiry is authoritative only when Apple returned a parseable JWT exp
-    /// claim. A nil value means unknown, not a guessed lifetime.
-    public func isExpired(at date: Date = .now) -> Bool {
-        guard let expiresAt else { return false }
-        return expiresAt <= date
+    /// Resolves Apple's stated expiry first, then its duration from the time the
+    /// token was saved. If Apple supplied neither, the token is tried until the
+    /// Developer Portal explicitly refuses it, as in the source session flows.
+    public var effectiveExpiry: Date? {
+        if let appleExpiry {
+            if appleExpiry >= 100_000_000_000 {
+                return Date(timeIntervalSince1970: TimeInterval(appleExpiry / 1000))
+            }
+            if appleExpiry >= 1_000_000_000 {
+                return Date(timeIntervalSince1970: TimeInterval(appleExpiry))
+            }
+        }
+        if let duration, duration > 0, let savedAt {
+            return savedAt.addingTimeInterval(TimeInterval(duration))
+        }
+        return expiresAt
+    }
+
+    public func isExpired(at date: Date = .now, margin: TimeInterval = 0) -> Bool {
+        guard let expiry = effectiveExpiry else { return false }
+        return expiry.timeIntervalSince(date) <= margin
     }
 
     public init(
         accountIdentifier: AppleIDAccountIdentifier,
         developerToken: String,
-        expiresAt: Date? = nil
+        expiresAt: Date? = nil,
+        appleExpiry: UInt64? = nil,
+        duration: UInt64? = nil,
+        savedAt: Date? = .now
     ) throws {
         guard !developerToken.isEmpty,
             developerToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil
@@ -109,6 +132,9 @@ public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, Cus
         self.accountIdentifier = accountIdentifier
         self.developerToken = developerToken
         self.expiresAt = expiresAt
+        self.appleExpiry = appleExpiry
+        self.duration = duration
+        self.savedAt = savedAt
     }
 
     public var description: String { "AppleDeveloperPortalCredentials([redacted])" }
