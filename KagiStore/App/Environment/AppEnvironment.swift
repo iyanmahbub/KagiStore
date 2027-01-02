@@ -93,7 +93,9 @@ final class AppEnvironment: ObservableObject {
                 case .renewed:
                     return .success(record.detail ?? "Profile refresh completed.")
                 case .requiresSignIn:
-                    return .failure(record.detail ?? "Apple account sign-in is required.", retryable: false)
+                    return .failure(
+                        record.detail ?? "Apple account sign-in is required.",
+                        retryable: false, requiresUserAction: true)
                 case .failed:
                     return .failure(record.detail ?? "Profile refresh failed.", retryable: true)
                 }
