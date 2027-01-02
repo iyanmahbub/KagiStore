@@ -1222,7 +1222,7 @@ final class LibraryStore: ObservableObject {
             detail: "Package offload started; the retained archive will be removed only after the Library index is durably updated.",
             retryEligible: true, id: operationID)
         guard operationHistory?.persistenceError == nil else {
-            persistenceError = operationHistory?.persistenceError?.localizedDescription
+            persistenceError = operationHistory?.persistenceError
                 ?? "The offload journal could not be persisted; no package bytes were removed."
             return false
         }
