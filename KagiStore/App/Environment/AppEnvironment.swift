@@ -638,10 +638,10 @@ final class AppEnvironment: ObservableObject {
                 identityReference: material.identity.stableReference,
                 workspaceDirectory: Self.workspaceDirectory,
                 deviceUDID: deviceUDID,
+                expectedSize: Int64(fileSize),
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: packageInfo.versionString,
                 displayNameOverride: entry.name + ".ipa",
-                expectedSize: Int64(fileSize),
                 profileAssignments: profileAssignments,
                 expectedSourceSHA256: sourceDigest)
             let installStartedAt = Date()
