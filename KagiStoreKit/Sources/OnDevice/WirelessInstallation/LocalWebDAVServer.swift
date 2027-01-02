@@ -147,6 +147,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 throw ServerError.listenerUnavailable
             }
             let newListener = try NWListener(using: parameters, on: port)
+            newListener.service = NWListener.Service(
+                name: "KagiStore WebDAV", type: "_webdav._tcp",
+                domain: nil, txtRecord: nil)
             self.rootURL = root
             self.username = cleanUser
             self.password = password
