@@ -2998,6 +2998,16 @@ private struct LibraryDetailView: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.warning)
                 }
+                Button(role: .destructive) {
+                    updateActionMessage = libraryStore.offloadPackage(bundleIdentifier: entry.bundleIdentifier)
+                        ? "The local IPA was offloaded. The Library record and installed-device state were preserved."
+                        : "The package could not be safely offloaded. No package bytes were intentionally removed."
+                } label: {
+                    Label("Offload local package", systemImage: "externaldrive.badge.minus")
+                }
+                Text("Offloading removes only the retained IPA from managed storage. It does not uninstall the app from the paired device or remove its data.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
