@@ -2638,6 +2638,22 @@ private struct LibraryDetailView: View {
                     .font(.caption2.monospaced())
                     .textSelection(.enabled)
                 if archive.state == .offloaded || archive.state == .failed {
+                    if archive.state == .failed {
+                        Button {
+                            guard !isAppDataActionRunning else { return }
+                            isAppDataActionRunning = true
+                            appDataActionMessage = nil
+                            Task { @MainActor in
+                                appDataActionMessage = await environment.offloadAppData(
+                                    bundleIdentifier: entry.bundleIdentifier,
+                                    access: archive.access ?? .documents)
+                                isAppDataActionRunning = false
+                            }
+                        } label: {
+                            Label("Recreate backup and offload", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(isAppDataActionRunning)
+                    }
                     Button {
                         guard !isAppDataActionRunning else { return }
                         isAppDataActionRunning = true
