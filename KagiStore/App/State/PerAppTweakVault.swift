@@ -196,6 +196,43 @@ final class PerAppTweakVault {
                 else { throw VaultError.integrityFailure }
             }
         }
+
+        // Verify directory-tree digests and bundle structure before the caller
+        // applies any other restored state. The temporary copy never enters the
+        // persistent tweak vault.
+        let validationRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("KagiStore-TweakArchiveValidation-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: validationRoot, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: validationRoot) }
+        for entry in archive.entries {
+            if ["framework", "bundle", "appex"].contains(entry.kind) {
+                let staged = validationRoot.appendingPathComponent(entry.name, isDirectory: true)
+                try fileManager.createDirectory(at: staged, withIntermediateDirectories: true)
+                for file in entry.files {
+                    let destination = staged.appendingPathComponent(file.relativePath).standardizedFileURL
+                    guard destination.path.hasPrefix(staged.standardizedFileURL.path + "/") else {
+                        throw VaultError.unsafePayload
+                    }
+                    try fileManager.createDirectory(
+                        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try file.data.write(to: destination, options: [.atomic])
+                }
+                let snapshot = try Self.snapshotDirectoryPayload(
+                    at: staged, expectedExtension: entry.kind,
+                    requiresDynamicExecutable: entry.kind == "framework",
+                    requiresAppExtensionValidation: entry.kind == "appex",
+                    containingBundleIdentifier: entry.assignedBundleIdentifiers.first)
+                guard snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
+                else { throw VaultError.integrityFailure }
+            } else if entry.kind == "dylib" {
+                do {
+                    let image = try MachOImage(data: entry.files[0].data)
+                    guard image.fileType == 6 else { throw VaultError.unsafePayload }
+                } catch {
+                    throw VaultError.unsafePayload
+                }
+            }
+        }
     }
 
     /// Restores an archive transactionally at manifest level. If a payload
