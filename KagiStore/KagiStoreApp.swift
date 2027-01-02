@@ -44,6 +44,11 @@ private struct KagiStoreRuntimeRoot: View {
                 Task { @MainActor in
                     _ = await environment.automationCoordinator.run(trigger: .profileExpiry)
                     _ = await environment.automationCoordinator.run(trigger: .foreground)
+                    if environment.sourceStore.hasDueSources(
+                        policy: environment.settingsStore.refreshPolicy)
+                    {
+                        _ = await environment.automationCoordinator.run(trigger: .sourceRefreshDue)
+                    }
                     _ = await environment.automationCoordinator.run(trigger: .scheduled)
                     try? BackgroundRefresh.schedule()
                 }
