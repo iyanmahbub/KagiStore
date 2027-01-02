@@ -153,8 +153,13 @@ final class AppDataArchiveStore: ObservableObject {
             record.bytes > 0,
             let digest = record.archiveSHA256,
             digest.utf8.count == 64, digest.allSatisfy(\.isHexDigit),
-            safeURL(record.archivePath) != nil,
-            record.includedPaths.count <= RemoteServiceDiscoveryHouseArrestClient.maximumFiles
+            let archiveURL = safeURL(record.archivePath),
+            record.includedPaths.count <= RemoteServiceDiscoveryHouseArrestClient.maximumFiles,
+            let archiveValues = try? archiveURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            archiveValues.isRegularFile == true,
+            archiveValues.isSymbolicLink != true,
+            archiveValues.fileSize == record.bytes
         else { return false }
         let partition = AppDataBackupRules.partition(
             record.includedPaths, access: record.access ?? .documents)
