@@ -87,18 +87,32 @@ public actor UpdateRollbackStore {
     ) throws -> BackupRecord {
         guard let archiveURL, archiveURL.isFileURL else { throw StoreError.missingArchive }
         let manager = FileManager.default
-        guard manager.fileExists(atPath: archiveURL.path) else { throw StoreError.missingArchive }
-        if let size = try? archiveURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-            Int64(size) > Self.maximumBackupBytes
-        {
-            throw StoreError.unreadableArchive
-        }
+        guard archiveURL.pathExtension.lowercased() == "ipa" || archiveURL.pathExtension.lowercased() == "tipa",
+            let sourceValues = try? archiveURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            sourceValues.isRegularFile == true,
+            sourceValues.isSymbolicLink != true,
+            let sourceSize = sourceValues.fileSize,
+            sourceSize > 0,
+            Int64(sourceSize) <= Self.maximumBackupBytes
+        else { throw StoreError.unreadableArchive }
+
         try manager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let destination = directoryURL.appendingPathComponent(
             "\(Self.fileStem(for: bundleIdentifier))-\(UUID().uuidString).ipa")
         do {
             try manager.copyItem(at: archiveURL, to: destination)
+            let copiedValues = try destination.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard copiedValues.isRegularFile == true,
+                copiedValues.isSymbolicLink != true,
+                copiedValues.fileSize == sourceSize
+            else {
+                try? manager.removeItem(at: destination)
+                throw StoreError.unreadableArchive
+            }
         } catch {
+            try? manager.removeItem(at: destination)
             throw StoreError.unreadableArchive
         }
         let record = BackupRecord(
@@ -117,7 +131,12 @@ public actor UpdateRollbackStore {
         if records.count > Self.maximumBackups {
             records = Array(records.prefix(Self.maximumBackups))
         }
-        try persist(records)
+        do {
+            try persist(records)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw error
+        }
         for old in superseded { try? manager.removeItem(at: old.backupArchiveURL) }
         return record
     }
