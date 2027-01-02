@@ -24,6 +24,71 @@ final class CoreSigningPlanValidationTests: XCTestCase {
             isMainBundle: isMain)
     }
 
+    func testAutomaticResolutionSelectsSingleEligibleNestedProfile() throws {
+        let resolved = try CoreSigningPlan.resolveProfileAssignmentUUIDs(
+            signingTargets: [mainID, extensionID],
+            mainBundleIdentifier: mainID,
+            mainProfileUUID: mainUUID,
+            explicitAssignments: [:],
+            candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
+            allowsAutomaticSelection: true)
+        XCTAssertEqual(resolved, [mainID: mainUUID, extensionID: extensionUUID])
+    }
+
+    func testAutomaticResolutionRejectsAmbiguousNestedProfiles() {
+        XCTAssertThrowsError(
+            try CoreSigningPlan.resolveProfileAssignmentUUIDs(
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID,
+                explicitAssignments: [:],
+                candidateProfileUUIDsByBundle: [
+                    extensionID: [extensionUUID, "second-extension-profile"],
+                ],
+                allowsAutomaticSelection: true))
+    }
+
+    func testExplicitNestedProfileMustBeInEligibleCandidateSet() throws {
+        let resolved = try CoreSigningPlan.resolveProfileAssignmentUUIDs(
+            signingTargets: [mainID, extensionID],
+            mainBundleIdentifier: mainID,
+            mainProfileUUID: mainUUID,
+            explicitAssignments: [
+                mainID: mainUUID,
+                extensionID: "selected-extension-profile",
+            ],
+            candidateProfileUUIDsByBundle: [
+                extensionID: [extensionUUID, "selected-extension-profile"],
+            ],
+            allowsAutomaticSelection: false)
+        XCTAssertEqual(resolved[extensionID], "selected-extension-profile")
+    }
+
+    func testExplicitNestedProfileOutsideCandidateSetIsRejected() {
+        XCTAssertThrowsError(
+            try CoreSigningPlan.resolveProfileAssignmentUUIDs(
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID,
+                explicitAssignments: [
+                    mainID: mainUUID,
+                    extensionID: "unrelated-profile",
+                ],
+                candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
+                allowsAutomaticSelection: false))
+    }
+
+    func testExplicitAssignmentsCannotOmitNestedTarget() {
+        XCTAssertThrowsError(
+            try CoreSigningPlan.resolveProfileAssignmentUUIDs(
+                signingTargets: [mainID, extensionID],
+                mainBundleIdentifier: mainID,
+                mainProfileUUID: mainUUID,
+                explicitAssignments: [mainID: mainUUID],
+                candidateProfileUUIDsByBundle: [extensionID: [extensionUUID]],
+                allowsAutomaticSelection: false))
+    }
+
     func testCompleteAssignmentsForEditedTargetsAreAccepted() throws {
         XCTAssertNoThrow(
             try CoreSigningPlan.validateProfileAssignmentCoverage(
