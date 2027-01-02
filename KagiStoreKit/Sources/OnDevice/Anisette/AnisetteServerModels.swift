@@ -297,6 +297,8 @@ protocol AnisetteProvisioningSocket: Sendable {
 struct AnisetteProvisioningStepTimeout: Error, Sendable, Equatable {}
 
 struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
+    static let maximumStepTimeout: TimeInterval = 15
+
     func provision(
         at socketURL: URL,
         identifierBase64: String,
@@ -312,7 +314,7 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
         socketTask.resume()
         defer { socketTask.cancel(with: .normalClosure, reason: nil) }
 
-        let stepTimeout = min(max(1, requestTimeout), 15)
+        let stepTimeout = min(max(1, requestTimeout), Self.maximumStepTimeout)
         while true {
             let messageData = try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
                 try await AnisetteGenerator.receiveData(from: socketTask)
@@ -354,12 +356,12 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
         }
     }
 
-    private static func withStepTimeout<T: Sendable>(
+    static func withStepTimeout<T: Sendable>(
         seconds: TimeInterval,
         socketTask: URLSessionWebSocketTask,
         operation: @escaping @Sendable () async throws -> T
     ) async throws -> T {
-        let bounded = max(0.001, min(seconds, 15))
+        let bounded = max(0.001, min(seconds, maximumStepTimeout))
         let nanoseconds = UInt64(bounded * 1_000_000_000)
         return try await withThrowingTaskGroup(of: T.self) { group in
             group.addTask { try await operation() }
