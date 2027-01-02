@@ -319,6 +319,19 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                             self.finishUpload(connection, state: state)
                         } else if complete || error != nil {
                             self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete upload".utf8))
+                        } else if body.isEmpty,
+                            head.headers["expect"]?.lowercased() == "100-continue"
+                        {
+                            connection.send(
+                                content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8),
+                                completion: .contentProcessed { [weak self, weak connection] sendError in
+                                    guard let self, let connection else { return }
+                                    if sendError != nil {
+                                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Upload connection failed".utf8))
+                                    } else {
+                                        self.queue.async { self.receive(connection) }
+                                    }
+                                })
                         } else {
                             self.receive(connection)
                         }
