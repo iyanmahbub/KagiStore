@@ -9,6 +9,11 @@ import XCTest
 @testable import KagiStoreKit
 
 final class AnisetteServerPoolTests: XCTestCase {
+    func testIdentityFailoverPolicyMatchesQuillBounds() {
+        XCTAssertEqual(AnisetteServerFailoverPolicy.maximumIdentityAttempts, 6)
+        XCTAssertEqual(AnisetteServerFailoverPolicy.maximumDuration, .seconds(75))
+    }
+
     func testOrdersHealthyEndpointsByLatencyAndSkipsSlowAndDuplicateEntries() throws {
         let fastest = try XCTUnwrap(URL(string: "https://fast.example.test"))
         let next = try XCTUnwrap(URL(string: "https://next.example.test"))
