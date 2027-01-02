@@ -340,7 +340,9 @@ final class AppEnvironment: ObservableObject {
         expiryLifecycleCancellable = libraryStore.$entries
             .receive(on: DispatchQueue.main)
             .sink { [weak self] entries in
-                self?.publishExpiryLifecycle(entries)
+                Task { @MainActor [weak self] in
+                    self?.publishExpiryLifecycle(entries)
+                }
             }
     }
 
