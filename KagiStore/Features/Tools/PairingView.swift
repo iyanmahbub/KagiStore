@@ -29,6 +29,8 @@ struct PairingView: View {
     @State private var selfPairingHost: RemotePairingSelfPairingHost?
     @State private var selfPairingCode: String?
     @State private var selfPairingStatus: String?
+    @State private var pendingSelfPairingDeviceUDID: String?
+    @State private var isConnectingSelfPairing = false
     @State private var pairingPictureInPicture: RemotePairingPairingPictureInPicture?
 
     private var pairingGuideSection: some View {
@@ -36,7 +38,7 @@ struct PairingView: View {
             Label("Pairing record setup", systemImage: "lock.shield")
                 .font(.headline)
             Text(
-                "KagiStore's computer-free RemotePairing host is an in-progress iOS 27 feature. On earlier systems, import a RemotePairing file created by a supported host. Pairing records and authenticated peer keys are stored in the device-only Keychain."
+                "KagiStore implements a computer-free RemotePairing host for iOS 27 and later. Settings interoperability and background hand-off still require physical-device verification. On earlier systems, import a RemotePairing file created by a supported host. Pairing records and authenticated peer keys are stored in the device-only Keychain."
             )
             .font(.footnote)
             Label("1. Start computer-free pairing or import a pairing file", systemImage: "1.circle")
@@ -68,6 +70,17 @@ struct PairingView: View {
                         startSelfPairing()
                     } label: {
                         Label("Start pairing with this iPhone", systemImage: "iphone.and.arrow.forward")
+                    }
+                    if pendingSelfPairingDeviceUDID != nil {
+                        Button {
+                            Task { await retrySelfPairingConnection() }
+                        } label: {
+                            Label(
+                                isConnectingSelfPairing ? "Reconnecting…" : "Retry connection to paired device",
+                                systemImage: "arrow.clockwise"
+                            )
+                        }
+                        .disabled(isConnectingSelfPairing)
                     }
                 } else {
                     Label("Pairable host is active", systemImage: "dot.radiowaves.left.and.right")
@@ -406,22 +419,49 @@ struct PairingView: View {
     private func connectAfterSelfPairing(
         _ result: RemotePairingPairSetupSession.Result
     ) async {
+        pendingSelfPairingDeviceUDID = result.pairingRecord.deviceUDID
+        await connectSavedSelfPairing(deviceUDID: result.pairingRecord.deviceUDID)
+    }
+
+    @MainActor
+    private func retrySelfPairingConnection() async {
+        guard let deviceUDID = pendingSelfPairingDeviceUDID else { return }
+        await connectSavedSelfPairing(deviceUDID: deviceUDID)
+    }
+
+    /// Reconnects from the persisted host credential and authenticated peer pin.
+    /// A failed Bonjour scan never requires repeating Pair-Setup or replacing keys.
+    @MainActor
+    private func connectSavedSelfPairing(deviceUDID: String) async {
+        guard !isConnectingSelfPairing else { return }
+        guard let record = store.records.first(where: {
+            $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+                && $0.format == .remotePairing
+                && $0.identityKind == .deviceIdentifier
+        }) else {
+            selfPairingStatus = "The saved RemotePairing credential could not be found. Pair again or import the correct credential."
+            return
+        }
+
+        isConnectingSelfPairing = true
+        defer { isConnectingSelfPairing = false }
         do {
-            let device = try await discoveryService.discover(
-                peerIdentifier: result.peerProof.peerIdentifier,
-                timeout: 12)
             let trustStore = RemotePairingPeerTrustStore(vault: environment.credentialVault)
-            let trustPin = try trustStore.load(deviceUDID: result.pairingRecord.deviceUDID)
+            let trustPin = try trustStore.load(deviceUDID: record.deviceUDID)
+            let device = try await discoveryService.discover(
+                peerIdentifier: trustPin.peerIdentifier,
+                timeout: 12)
             selfPairingStatus = "Paired device found. Authenticating its RemotePairing session…"
             try await RemotePairingPacketTunnelController().start(
                 device: device,
-                pairingRecord: result.pairingRecord,
+                pairingRecord: record,
                 trustPin: trustPin,
                 vault: environment.credentialVault)
+            pendingSelfPairingDeviceUDID = nil
             selfPairingStatus = "Pairing and authenticated device connection completed."
         } catch {
             selfPairingStatus =
-                "Pairing was saved securely, but automatic device connection could not complete: "
+                "Pairing was saved securely, but the device connection could not complete. Retry after checking both devices are awake and on the same local network: "
                 + error.localizedDescription
         }
     }
