@@ -189,6 +189,7 @@ import Foundation
         private var outgoingSequence: UInt32 = 0
         private var pairingSession: RemotePairingPairSetupSession?
         private var didFinish = false
+        private var timeoutWorkItem: DispatchWorkItem?
         private let lock = NSLock()
 
         init(
@@ -206,6 +207,19 @@ import Foundation
         }
 
         func receiveNext() {
+            lock.lock()
+            if timeoutWorkItem == nil {
+                let timeout = DispatchWorkItem { [weak self] in
+                    self?.fail(RemotePairingSelfPairingHost.HostError.timedOut)
+                }
+                timeoutWorkItem = timeout
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(
+                    deadline: .now() + 120,
+                    execute: timeout)
+            }
+            let finished = didFinish
+            lock.unlock()
+            guard !finished else { return }
             connection.receive(
                 minimumIncompleteLength: 1,
                 maximumLength: RemotePairingEnvelope.maximumBodyByteCount
@@ -379,6 +393,8 @@ import Foundation
                 return
             }
             didFinish = true
+            timeoutWorkItem?.cancel()
+            timeoutWorkItem = nil
             lock.unlock()
             switch result {
             case .success:
