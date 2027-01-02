@@ -32,6 +32,7 @@ struct PairingView: View {
     @State private var pendingSelfPairingDeviceUDID: String?
     @State private var isConnectingSelfPairing = false
     @State private var pairingPictureInPicture: RemotePairingPairingPictureInPicture?
+    @State private var pairingKeepAlive = PairingKeepAlive()
 
     private var pairingGuideSection: some View {
         Section("Pairing guide") {
@@ -401,6 +402,7 @@ struct PairingView: View {
                 onCompleted: { result in
                     Task { @MainActor in
                         selfPairingHost?.stop()
+                        pairingKeepAlive.stop()
                         selfPairingHost = nil
                         pairingPictureInPicture?.stop()
                         pairingPictureInPicture = nil
@@ -438,6 +440,7 @@ struct PairingView: View {
                 })
             try host.start()
             selfPairingHost = host
+            pairingKeepAlive.start()
             let pictureInPicture = RemotePairingPairingPictureInPicture()
             pictureInPicture.onStatus = { status in
                 selfPairingStatus = status
@@ -540,6 +543,7 @@ struct PairingView: View {
 
     @MainActor
     private func stopSelfPairing() {
+        pairingKeepAlive.stop()
         selfPairingHost?.stop()
         selfPairingHost = nil
         pairingPictureInPicture?.stop()
