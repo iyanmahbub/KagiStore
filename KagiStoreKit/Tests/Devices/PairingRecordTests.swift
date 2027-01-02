@@ -54,6 +54,9 @@ final class PairingRecordTests: XCTestCase {
             "alt_irk": Data(repeating: 0x42, count: 16),
             "peer_udid": "DEVICE-UDID",
             "peer_name": "Test iPhone",
+            "peer_identifier": "PEER-ACCOUNT-ID",
+            "peer_alt_irk": Data(repeating: 0x24, count: 16),
+            "peer_public_key": Curve25519.Signing.PrivateKey().publicKey.rawRepresentation,
         ]
         let bytes = try PropertyListSerialization.data(
             fromPropertyList: plist, format: .xml, options: 0)
@@ -63,11 +66,17 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertEqual(record.deviceUDID, "DEVICE-UDID")
         XCTAssertEqual(record.deviceName, "Test iPhone")
         XCTAssertEqual(record.identityKind, .deviceIdentifier)
+        XCTAssertEqual(record.remotePairingPeerIdentifier, "PEER-ACCOUNT-ID")
+        XCTAssertEqual(record.remotePairingPeerAltIRK, Data(repeating: 0x24, count: 16))
+        XCTAssertEqual(record.remotePairingPeerPublicKey?.count, 32)
         let exported = try PropertyListSerialization.propertyList(
             from: record.exportPlist(), options: [], format: nil) as? [String: Any]
         XCTAssertEqual(exported?["private_key"] as? Data, privateKey.rawRepresentation)
         XCTAssertNil(exported?["peer_udid"])
         XCTAssertNil(exported?["peer_name"])
+        XCTAssertNil(exported?["peer_identifier"])
+        XCTAssertNil(exported?["peer_alt_irk"])
+        XCTAssertNil(exported?["peer_public_key"])
     }
 
     func testHostIdentifierIsNotMisrepresentedAsDeviceUDID() throws {
