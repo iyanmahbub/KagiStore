@@ -341,7 +341,7 @@ struct PairingView: View {
         selfPairingStatus = nil
         selfPairingCode = nil
         do {
-            let identity = try store.loadOrCreateSelfPairingHostIdentity(
+            let identity = try RemotePairingPairSetupHostIdentity(
                 name: "KagiStore",
                 model: PairingHardwareModel.identifier)
             let host = RemotePairingSelfPairingHost(
