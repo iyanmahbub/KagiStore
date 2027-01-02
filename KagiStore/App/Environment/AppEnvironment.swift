@@ -518,7 +518,10 @@ final class AppEnvironment: ObservableObject {
         } catch {
             return "The saved archive failed SHA-256 or manifest verification: \(error.localizedDescription)"
         }
-        _ = appDataArchiveStore.setState(.reactivating, for: bundleIdentifier)
+        guard appDataArchiveStore.setState(.reactivating, for: bundleIdentifier) else {
+            return appDataArchiveStore.errorMessage
+                ?? "The restore state could not be saved. No device data was changed."
+        }
         do {
             try await deviceLink.restoreAppData(
                 from: archiveURL, bundleIdentifier: bundleIdentifier)
