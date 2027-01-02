@@ -11,14 +11,20 @@ import KagiStoreKit
 struct AutomationActionResult: Sendable {
     let succeeded: Bool
     let retryable: Bool
+    let requiresUserAction: Bool
     let detail: String
 
     static func success(_ detail: String) -> AutomationActionResult {
-        AutomationActionResult(succeeded: true, retryable: false, detail: detail)
+        AutomationActionResult(
+            succeeded: true, retryable: false, requiresUserAction: false, detail: detail)
     }
 
-    static func failure(_ detail: String, retryable: Bool = true) -> AutomationActionResult {
-        AutomationActionResult(succeeded: false, retryable: retryable, detail: detail)
+    static func failure(
+        _ detail: String, retryable: Bool = true, requiresUserAction: Bool = false
+    ) -> AutomationActionResult {
+        AutomationActionResult(
+            succeeded: false, retryable: retryable,
+            requiresUserAction: requiresUserAction, detail: detail)
     }
 }
 
@@ -138,7 +144,8 @@ final class AutomationCoordinator: ObservableObject {
                     detail: wasCancelled ? "Automation was cancelled; unfinished work was not replayed blindly." : result.detail,
                     now: Date(),
                     retryable: result.retryable && !wasCancelled,
-                    cancelled: wasCancelled)
+                    cancelled: wasCancelled,
+                    requiresUserAction: result.requiresUserAction)
                 if let latest = store.history.last { completed.append(latest) }
                 if !store.jobs.contains(where: { $0.ruleID == rule.id }),
                     rule.name.hasPrefix("Manual:")
