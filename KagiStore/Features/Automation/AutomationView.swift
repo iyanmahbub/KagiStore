@@ -109,7 +109,7 @@ struct AutomationView: View {
                             })) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(rule.name)
-                                    Text("\(rule.action == .refreshProfiles ? "Profile renewal" : "Source refresh") · every \(Self.intervalLabel(rule.minimumInterval))")
+                                    Text("\(Self.actionLabel(rule.action)) · every \(Self.intervalLabel(rule.minimumInterval))")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                     if let last = rule.lastRunAt {
@@ -124,7 +124,7 @@ struct AutomationView: View {
             } header: {
                 Text("Automation rules")
             } footer: {
-                Text("iOS decides when background tasks actually run. Rules never bypass Apple sign-in, provisioning, certificate, device or user-confirmation requirements.")
+                Text("iOS decides when background tasks actually run. Full re-sign and reinstall is off by default and requires a retained matching IPA, a saved paired device and a valid signing identity. Rules never bypass Apple authorization or platform restrictions.")
             }
 
             Section {
@@ -334,7 +334,8 @@ struct AutomationView: View {
                     }
                     Picker("Action", selection: $newRuleAction) {
                         Text("Refresh enabled sources").tag(AutomationAction.refreshSources)
-                        Text("Renew expiring profiles").tag(AutomationAction.refreshProfiles)
+                        Text("Renew expiring profiles only").tag(AutomationAction.refreshProfiles)
+                        Text("Full re-sign and reinstall").tag(AutomationAction.refreshApps)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Minimum interval")
@@ -413,6 +414,14 @@ struct AutomationView: View {
         viewRevision &+= 1
         refreshResult = environment.automationCoordinator.lastSummary
         try? BackgroundRefresh.schedule()
+    }
+
+    private static func actionLabel(_ action: AutomationAction) -> String {
+        switch action {
+        case .refreshSources: "Source refresh"
+        case .refreshProfiles: "Profile-only renewal"
+        case .refreshApps: "Full re-sign and reinstall"
+        }
     }
 
     private static func intervalLabel(_ seconds: TimeInterval) -> String {
