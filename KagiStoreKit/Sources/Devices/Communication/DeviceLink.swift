@@ -104,15 +104,19 @@ public struct DeviceAppRecord: Codable, Hashable, Sendable {
     public let bundleIdentifier: String
     public let name: String
     public let versionString: String
+    /// CFBundleVersion, kept separate from CFBundleShortVersionString.
+    public let buildVersion: String?
     public let isSideloaded: Bool
 
     public init(
         bundleIdentifier: String, name: String, versionString: String,
+        buildVersion: String? = nil,
         isSideloaded: Bool = true
     ) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.versionString = versionString
+        self.buildVersion = buildVersion
         self.isSideloaded = isSideloaded
     }
 }
