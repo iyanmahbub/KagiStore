@@ -25,7 +25,7 @@ Excluded user-owned repositories (SofuTest, IyanZign, VexSign, KlyxSign) are not
 - Authentication failures, rate limits, other HTTP statuses and transport errors are not retried by this policy.
 - Anisette v3 WebSocket provisioning now bounds each receive, send and Apple finish-provisioning callback to at most 15 seconds; a timed-out step cancels the WebSocket.
 - Native Apple sign-in now uses one six-total-identity/75-second failover budget, with at most five alternate endpoints and cancellation of an attempt when the shared deadline expires.
-- GrandSlam machine-identity rejection (`-29004`) and client-header rejection (`-20970`) are now classified separately: only the former can trigger Anisette endpoint failover; the latter stops without rotating providers.
+- GrandSlam machine-identity rejection (`-29004`) and client-header rejection (`-20970`) are now classified separately: only the former can trigger Anisette endpoint failover; the latter stops without rotating providers. A `-29004` response also gets one fresh ADI identity on the same endpoint before provider rotation; that regeneration consumes one of the same six total attempts and clears only that endpoint's Keychain-backed record.
 - Added regression coverage for the transient HTTP retry allowlist/attempt ceiling, WebSocket deadline cancellation and the failover policy constants.
 
 ## Existing KagiStore protections retained
