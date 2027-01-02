@@ -34,15 +34,17 @@ final class LibraryEntryProfileExpiryTests: XCTestCase {
     }
 
     func testLegacyLibraryEntryDefaultsToNoPerExtensionExpiryRecords() throws {
-        let data = """
-            {
-              "bundleIdentifier":"com.example.reader",
-              "name":"Reader",
-              "versionString":"1.0",
-              "origin":{"file":{}},
-              "status":"installed"
-            }
-            """.data(using: .utf8)!
+        let original = LibraryEntry(
+            bundleIdentifier: "com.example.reader",
+            name: "Reader",
+            versionString: "1.0",
+            origin: .file,
+            status: .installed)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(original))
+                as? [String: Any])
+        object.removeValue(forKey: "embeddedProfileExpiries")
+        let data = try JSONSerialization.data(withJSONObject: object)
         let decoded = try JSONDecoder().decode(LibraryEntry.self, from: data)
         XCTAssertTrue(decoded.embeddedProfileExpiries.isEmpty)
     }
