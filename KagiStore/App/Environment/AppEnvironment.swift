@@ -936,6 +936,7 @@ final class AppEnvironment: ObservableObject {
         appDataArchiveStore.load()
         do {
             try automationCoordinator.load()
+            try? BackgroundRefresh.schedule()
         } catch {
             log.error("automation", "Saved automation rules could not be restored; automation remains disabled.")
         }
