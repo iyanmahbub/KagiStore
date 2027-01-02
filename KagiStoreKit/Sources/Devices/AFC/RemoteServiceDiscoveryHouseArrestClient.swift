@@ -81,14 +81,29 @@ import Foundation
                 manifest.includedPaths, access: manifest.access)
             let declaredPaths = Set(manifest.includedPaths)
             let archiveNames = Set(reader.allEntries.map(\.name))
+            var expandedBytes: Int64 = 0
+            var hasValidSizes = true
+            for member in reader.allEntries {
+                guard member.uncompressedSize >= 0 else {
+                    hasValidSizes = false
+                    break
+                }
+                let (next, overflow) = expandedBytes.addingReportingOverflow(
+                    member.uncompressedSize)
+                guard !overflow, next <= Int64(maximumTotalBytes) + 1_048_576 else {
+                    hasValidSizes = false
+                    break
+                }
+                expandedBytes = next
+            }
             guard partition.rejected.isEmpty, partition.skipped.isEmpty,
                 partition.included.count == manifest.includedPaths.count,
                 declaredPaths == Set(partition.included),
                 declaredPaths.count == manifest.includedPaths.count,
+                archiveNames.count == reader.allEntries.count,
                 archiveNames == declaredPaths.union([manifestName]),
                 reader.allEntries.allSatisfy({ !$0.isDirectory && !$0.isSymlink }),
-                reader.allEntries.reduce(Int64(0), { $0 + $1.uncompressedSize })
-                    <= Int64(maximumTotalBytes) + 1_048_576
+                hasValidSizes
             else { throw ClientError.invalidArchive }
             // Verify every member CRC before the archive is accepted for offload.
             for member in reader.allEntries {
