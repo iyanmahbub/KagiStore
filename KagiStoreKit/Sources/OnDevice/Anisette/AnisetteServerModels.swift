@@ -322,21 +322,21 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
             }
             switch (message["result"] as? String) ?? "" {
             case "GiveIdentifier":
-                try await Self.withStepTimeout(seconds: stepTimeout) {
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
                     try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
                 }
             case "GiveStartProvisioningData":
-                try await Self.withStepTimeout(seconds: stepTimeout) {
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
                     try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
                 }
             case "GiveEndProvisioningData":
                 guard let cpim = message["cpim"] as? String else {
                     throw AppleIDServiceError.unavailable("Anisette server omitted cpim during provisioning.")
                 }
-                let result = try await Self.withStepTimeout(seconds: stepTimeout) {
+                let result = try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
                     try await finishProvisioning(cpim)
                 }
-                try await Self.withStepTimeout(seconds: stepTimeout) {
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
                     try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
                 }
             case "ProvisioningSuccess":
@@ -350,6 +350,33 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
             default:
                 let detail = (message["message"] as? String) ?? (message["result"] as? String) ?? "unknown"
                 throw AppleIDServiceError.unavailable("Anisette v3 provisioning failed: \(detail)")
+            }
+        }
+    }
+
+    private static func withStepTimeout<T: Sendable>(
+        seconds: TimeInterval,
+        socketTask: URLSessionWebSocketTask,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let bounded = max(0.001, min(seconds, 15))
+        let nanoseconds = UInt64(bounded * 1_000_000_000)
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: nanoseconds)
+                throw AnisetteProvisioningStepTimeout()
+            }
+            do {
+                guard let result = try await group.next() else {
+                    throw AnisetteProvisioningStepTimeout()
+                }
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                socketTask.cancel(with: .goingAway, reason: nil)
+                throw error
             }
         }
     }
