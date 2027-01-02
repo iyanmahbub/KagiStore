@@ -1816,6 +1816,8 @@ private struct LibraryDetailView: View {
     @State private var compatibilityPassportReport: IPAInspectionReport?
     @State private var packageIntegrity: IPAPackageIntegrityValidator.Result?
     @State private var readiness: RefreshReadiness?
+    @State private var profileRefreshMessage: String?
+    @State private var isRefreshingProfiles = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var entry: LibraryEntry? {
@@ -2241,6 +2243,32 @@ private struct LibraryDetailView: View {
                 Text("Checking refresh readiness…")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+            }
+            if let entry, entry.status == .installed {
+                Button {
+                    guard !isRefreshingProfiles else { return }
+                    isRefreshingProfiles = true
+                    profileRefreshMessage = nil
+                    Task { @MainActor in
+                        profileRefreshMessage = await environment.refreshProfilesOnly(
+                            bundleIdentifier: entry.bundleIdentifier)
+                        isRefreshingProfiles = false
+                    }
+                } label: {
+                    if isRefreshingProfiles {
+                        Label("Refreshing app and extension profiles…", systemImage: "arrow.triangle.2.circlepath")
+                    } else {
+                        Label("Refresh profiles without re-signing", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(isRefreshingProfiles || !signingStore.hasUsableIdentity)
+                .accessibilityIdentifier("library.profileOnlyRefresh")
+            }
+            if let profileRefreshMessage {
+                Text(profileRefreshMessage)
+                    .font(.footnote)
+                    .foregroundStyle(profileRefreshMessage.contains("completed") ? Theme.success : Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
