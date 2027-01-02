@@ -706,19 +706,16 @@ final class AppEnvironment: ObservableObject {
             return "The device did not accept every renewed profile. Rollback of already-installed profile changes was attempted; reconnect and verify the device profile list before retrying. \(error.localizedDescription)"
         }
 
-        // Commit verified profile bytes to the local signing store only after
-        // the device accepted every replacement. UUID reuse is handled as an
-        // explicit verified replacement, never by the ordinary import path.
+        // Persist every verified profile locally before retiring any old device
+        // grant. If local persistence is partial, both old and new device profiles
+        // remain available so signing can recover without losing the prior grant.
         let localPersistenceResults = replacements.map {
             signingStore.persistVerifiedRenewedProfile($0.new)
         }
-        let localPersistenceSucceeded = localPersistenceResults.allSatisfy { $0 }
-
-        // The new profile set is installed. Retire old UUIDs only after all
-        // replacements succeeded; a cleanup failure does not undo accepted grants.
-        for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
-            try? await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
+        guard localPersistenceResults.allSatisfy({ $0 }) else {
+            return "The device accepted the renewed profiles, but one or more local profile records could not be persisted. The previous device profiles were retained; review Profile → Certificates and retry before signing."
         }
+
         let profileExpiries = replacements.map {
             LibraryEntry.ProfileExpiryRecord(
                 bundleIdentifier: $0.bundleIdentifier,
@@ -727,10 +724,22 @@ final class AppEnvironment: ObservableObject {
         guard libraryStore.recordProfileRefresh(
             bundleIdentifier: bundleIdentifier, profileExpiries: profileExpiries)
         else {
-            return "The device accepted the renewed profiles, but Library expiry persistence failed. Reopen Library and refresh device/profile state before retrying."
+            return "The device and local signing store accepted the renewed profiles, but Library expiry persistence failed. Previous device profiles were retained; reopen Library and reconcile profile state before retrying."
         }
-        guard localPersistenceSucceeded else {
-            return "The device accepted the renewed profiles and Library expiry was updated, but one or more local profile records could not be persisted. Review Profile → Certificates before signing again."
+
+        // Retire old UUIDs only after device verification, local persistence and
+        // Library persistence have all succeeded. Cleanup is best-effort: an old
+        // profile left behind is safer than deleting the last usable grant.
+        var cleanupFailures = 0
+        for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
+            do {
+                try await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
+            } catch {
+                cleanupFailures += 1
+            }
+        }
+        if cleanupFailures > 0 {
+            return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). \(cleanupFailures) obsolete profile(s) could not be removed and remain installed; the renewed grants are active. The installed app package was not re-signed."
         }
         return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
     }
