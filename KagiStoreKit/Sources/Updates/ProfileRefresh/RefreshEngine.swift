@@ -65,6 +65,7 @@ public actor RefreshEngine {
     /// Refreshes a single profile, choosing the cheap path when possible.
     public func refresh(
         profile: ProvisioningProfile,
+        deviceUDID: String? = nil,
         now: Date = Date()
     ) async -> RefreshOutcome {
         guard profile.isValid(now: now) else {
@@ -86,11 +87,10 @@ public actor RefreshEngine {
             guard renewed.isValid(now: now) else {
                 return .reSignRequired(reason: "renewed profile is not valid")
             }
-            guard
-                renewed.uuid == profile.uuid
-                    || renewed.applicationIdentifier == profile.applicationIdentifier
-            else {
-                return .reSignRequired(reason: "renewed profile changed coverage")
+            if let reason = ProfileOnlyRefreshCompatibility.incompatibility(
+                current: profile, renewed: renewed, deviceUDID: deviceUDID, now: now)
+            {
+                return .reSignRequired(reason: reason)
             }
             log.info("refresh", "Renewed profile \(renewed.uuid)")
             return .renewed(expiry: renewed.expirationDate)
@@ -108,6 +108,7 @@ public actor RefreshEngine {
     public func refreshAll(
         entries: [(bundleIdentifier: String, expiry: Date?)],
         profiles: [String: ProvisioningProfile],
+        deviceUDIDs: [String: String] = [:],
         now: Date = Date()
     ) async -> RefreshReport {
         var renewed: [String] = []
@@ -120,7 +121,9 @@ public actor RefreshEngine {
                 reSign[entry.bundleIdentifier] = "no profile on record"
                 continue
             }
-            switch await refresh(profile: profile, now: now) {
+            switch await refresh(
+                profile: profile, deviceUDID: deviceUDIDs[entry.bundleIdentifier], now: now)
+            {
             case .upToDate:
                 continue
             case .renewed:
