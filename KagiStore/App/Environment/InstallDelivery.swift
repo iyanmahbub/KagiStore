@@ -170,7 +170,7 @@ enum EnvironmentDelivery {
                     bundleIdentifier: packageInfo.bundleIdentifier)
             }
             if !provenanceRecorded {
-                StoreLog.shared.warning(
+                StoreLog.shared.notice(
                     "install",
                     "Device installation was verified, but the matching Library build provenance could not be persisted.")
             }
