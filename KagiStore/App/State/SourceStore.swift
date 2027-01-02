@@ -83,8 +83,18 @@ final class SourceStore: ObservableObject {
         let updatedCatalog = await Task.detached(priority: .utility) {
             let parser = SourceManifestParser()
             let sources = enabledRecords.compactMap { record -> AppSource? in
-                guard let entry = client.cachedFeed(for: record.feedURL) else { return nil }
-                return try? parser.parse(entry.body, feedURL: record.feedURL)
+                guard let entry = client.cachedFeed(for: record.feedURL),
+                    let source = try? parser.parse(entry.body, feedURL: record.feedURL)
+                else { return nil }
+                guard !record.showsNews else { return source }
+                return AppSource(
+                    id: source.id,
+                    name: source.name,
+                    identifier: source.identifier,
+                    sourceDescription: source.sourceDescription,
+                    iconURL: source.iconURL,
+                    apps: source.apps,
+                    news: [])
             }
             return await SourceCatalogBuilder.shared.build(sources: sources)
         }.value
@@ -451,6 +461,7 @@ final class SourceStore: ObservableObject {
             failureStreak: validation == nil ? oldRecord.failureStreak : 0,
             lastChange: validation == nil ? oldRecord.lastChange : nil,
             isFavorite: oldRecord.isFavorite,
+            showsNews: oldRecord.showsNews,
             origin: validation == nil ? oldRecord.origin : .userAdded,
             discoveryProvider: validation == nil ? oldRecord.discoveryProvider : nil,
             discoveryReference: validation == nil ? oldRecord.discoveryReference : nil)
@@ -567,6 +578,14 @@ final class SourceStore: ObservableObject {
         save()
     }
 
+    /// Toggles only this feed's stories; its apps remain in the merged catalog.
+    func setNewsEnabled(_ enabled: Bool, id: URL) {
+        guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
+        records[index].showsNews = enabled
+        rebuildCatalog()
+        save()
+    }
+
     func rename(id: URL, to name: String) {
         guard let index = records.firstIndex(where: { $0.feedURL == id }) else { return }
         let cleaned = Self.safeDisplayName(name, fallback: "")
@@ -624,6 +643,7 @@ final class SourceStore: ObservableObject {
                             records[index].hasCustomDisplayName = importedSettings.displayName != nil
                             records[index].isEnabled = importedSettings.isEnabled
                             records[index].isFavorite = importedSettings.isFavorite
+                            records[index].showsNews = importedSettings.showsNews
                             records[index].sortOrder = importedSettings.sortOrder
                         }
                     } else {
