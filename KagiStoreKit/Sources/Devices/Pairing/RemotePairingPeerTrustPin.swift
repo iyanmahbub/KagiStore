@@ -81,6 +81,23 @@ public struct RemotePairingPeerTrustPin: Codable, Equatable, Sendable {
         )
     }
 
+    /// Creates a trust pin from a peer identity authenticated by the
+    /// completed Pair-Setup SRP exchange and verified Ed25519 M5 signature.
+    /// The proof token can only be constructed by the Pair-Setup session.
+    public static func confirm(
+        after proof: RemotePairingPairSetupPeerProof,
+        now: Date = Date()
+    ) throws -> Self {
+        let pin = try Self(
+            deviceUDID: proof.deviceUDID,
+            peerIdentifier: proof.peerIdentifier,
+            publicKey: proof.publicKey,
+            fingerprint: fingerprint(for: proof.publicKey),
+            confirmedAt: now)
+        try pin.validate()
+        return pin
+    }
+
     /// Rechecks serialized key material before it is used for Pair-Verify.
     public func validate() throws {
         let normalizedDeviceUDID = deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines)
