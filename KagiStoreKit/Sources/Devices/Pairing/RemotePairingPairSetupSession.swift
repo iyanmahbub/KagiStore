@@ -67,9 +67,9 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
 
 /// Host-side RemotePairing Pair-Setup M1–M6 state machine.
 ///
-/// This layer consumes TLV8 Pair-Setup payloads. A network listener must still
-/// own framing, sequence validation, handshake negotiation, timeout and UI
-/// lifecycle; this type never treats a raw socket as authenticated.
+/// This layer consumes TLV8 Pair-Setup payloads. The network host owns framing,
+/// sequence validation, handshake negotiation, timeout and UI lifecycle; this
+/// state machine never treats a raw socket as authenticated.
 public final class RemotePairingPairSetupSession {
     public enum State: Equatable, Sendable {
         case awaitingM1
