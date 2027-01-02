@@ -174,7 +174,9 @@ import Foundation
             lock.unlock()
             connection?.cancel()
             listener?.cancel()
-            onCompleted(.failure(HostError.listenerFailed))
+            if connection == nil {
+                onCompleted(.failure(HostError.listenerFailed))
+            }
         }
     }
 
