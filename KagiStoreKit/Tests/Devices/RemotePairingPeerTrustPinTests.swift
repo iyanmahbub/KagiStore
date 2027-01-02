@@ -12,15 +12,20 @@ import XCTest
 final class RemotePairingPeerTrustPinTests: XCTestCase {
     private func remotePairingRecord(
         host: Curve25519.Signing.PrivateKey,
-        peerUDID: String
+        peerUDID: String,
+        peerIdentifier: String? = nil
     ) throws -> PairingRecord {
+        var values: [String: Any] = [
+            "identifier": "HOST-ID",
+            "public_key": host.publicKey.rawRepresentation,
+            "private_key": host.rawRepresentation,
+            "peer_udid": peerUDID,
+        ]
+        if let peerIdentifier {
+            values["peer_identifier"] = peerIdentifier
+        }
         let payload = try PropertyListSerialization.data(
-            fromPropertyList: [
-                "identifier": "HOST-ID",
-                "public_key": host.publicKey.rawRepresentation,
-                "private_key": host.rawRepresentation,
-                "peer_udid": peerUDID,
-            ], format: .xml, options: 0)
+            fromPropertyList: values, format: .xml, options: 0)
         return try PairingRecord.importPlist(payload)
     }
 
@@ -42,7 +47,8 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
             try store.credential(
                 for: remotePairingRecord(
                     host: Curve25519.Signing.PrivateKey(),
-                    peerUDID: "DEVICE-UDID"
+                    peerUDID: "DEVICE-UDID",
+                    peerIdentifier: "DEVICE-PAIRING-ID"
                 )))
         try store.remove(deviceUDID: "DEVICE-UDID")
         XCTAssertThrowsError(try store.load(deviceUDID: "DEVICE-UDID"))
@@ -125,6 +131,29 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
         XCTAssertThrowsError(
             try RemotePairingPairVerifyCredential(
                 record: record, trustedPeer: wrongPin
+            ))
+    }
+
+    func testPairVerifyCredentialRejectsDifferentM5PeerIdentifier() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        let peer = Curve25519.Signing.PrivateKey()
+        let record = try remotePairingRecord(
+            host: host,
+            peerUDID: "DEVICE-UDID",
+            peerIdentifier: "PAIR-SETUP-PEER-ID"
+        )
+        let pin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "DIFFERENT-PEER-ID",
+            publicKey: peer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: peer.publicKey.rawRepresentation
+            )
+        )
+
+        XCTAssertThrowsError(
+            try RemotePairingPairVerifyCredential(
+                record: record, trustedPeer: pin
             ))
     }
 }
