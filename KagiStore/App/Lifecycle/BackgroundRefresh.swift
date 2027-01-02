@@ -132,7 +132,7 @@ enum BackgroundRefresh {
     static func refreshExpiring(
         environment: AppEnvironment, now: Date
     ) async -> ExpirySnapshot.RefreshRecord {
-        let expiring = environment.libraryStore.expiringSoon
+        let expiring = environment.libraryStore.needsRefresh
         guard !expiring.isEmpty else {
             return ExpirySnapshot.RefreshRecord(outcome: .renewed, at: now, detail: "Nothing due.")
         }
