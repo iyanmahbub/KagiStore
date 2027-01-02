@@ -83,7 +83,7 @@ struct PairingView: View {
                         .disabled(isConnectingSelfPairing)
                     }
                 } else {
-                    Label("Pairable host is active", systemImage: "dot.radiowaves.left.and.right")
+                    Label("Pairing host lifecycle", systemImage: "dot.radiowaves.left.and.right")
                         .foregroundStyle(.secondary)
                     if let selfPairingCode, !selfPairingCode.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
