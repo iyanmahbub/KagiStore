@@ -7,7 +7,7 @@
 import Foundation
 
 /// User-controlled conditions that may start a KagiStore automation.
-public enum AutomationTrigger: String, Codable, Sendable, CaseIterable {
+public enum AutomationTrigger: String, Codable, Sendable, CaseIterable, Hashable {
     case appLaunch
     case foreground
     case scheduled
@@ -17,7 +17,7 @@ public enum AutomationTrigger: String, Codable, Sendable, CaseIterable {
 
 /// Actions are deliberately limited to operations that already have a verified
 /// application service. Automation never silently authorizes signing or install.
-public enum AutomationAction: String, Codable, Sendable, CaseIterable {
+public enum AutomationAction: String, Codable, Sendable, CaseIterable, Hashable {
     case refreshSources
     case refreshProfiles
 }
@@ -63,7 +63,7 @@ public struct AutomationRule: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
-public enum AutomationRunOutcome: String, Codable, Sendable {
+public enum AutomationRunOutcome: String, Codable, Sendable, Equatable {
     case succeeded
     case failed
     case cancelled
@@ -103,7 +103,7 @@ public struct AutomationRunRecord: Codable, Sendable, Equatable, Identifiable {
 /// One queued unit of refresh work. The queue serializes jobs so two triggers
 /// cannot refresh the same account or app concurrently.
 public struct RefreshJob: Codable, Sendable, Equatable, Identifiable {
-    public enum State: String, Codable, Sendable {
+    public enum State: String, Codable, Sendable, Equatable {
         case queued
         case running
         case retryWaiting
