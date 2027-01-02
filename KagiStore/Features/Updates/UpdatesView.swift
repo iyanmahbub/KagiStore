@@ -436,7 +436,13 @@ struct UpdatesView: View {
 
     @MainActor
     private func restore(_ record: UpdateRollbackStore.BackupRecord) async {
-        let source = record.backupArchiveURL
+        let source: URL
+        do {
+            source = try await rollbackStore.verifiedArchiveURL(for: record.id)
+        } catch {
+            rollbackMessage = "The rollback archive failed its safety or SHA-256 check. The current Library package was left unchanged: \\(error.localizedDescription)"
+            return
+        }
         guard source.isFileURL,
             let values = try? source.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
@@ -445,7 +451,7 @@ struct UpdatesView: View {
             let size = values.fileSize, size > 0,
             Int64(size) <= UpdateRollbackStore.maximumBackupBytes
         else {
-            rollbackMessage = "The rollback archive is missing or unsafe. The current Library package was left unchanged."
+            rollbackMessage = "The verified rollback archive is missing or unsafe. The current Library package was left unchanged."
             return
         }
 
