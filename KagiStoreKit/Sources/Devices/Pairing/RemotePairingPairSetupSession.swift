@@ -88,9 +88,10 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
             serialNumber: serial)
     }
 
-    /// Restores a previously generated host identity. These credentials must
-    /// remain stable across launches: paired peers derive the Bonjour authTag
-    /// from altIRK and verify this host's Ed25519 key during Pair-Verify.
+    /// Restores a legacy host identity representation during migration.
+    /// New Settings Pair-Setup runs must create a fresh host identifier/key;
+    /// each completed PairingRecord retains the identity needed for its own
+    /// authenticated peer connection.
     public init(
         name: String,
         model: String,
@@ -131,8 +132,9 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         self.serialNumber = serialNumber.uppercased()
     }
 
-    /// Encodes only the host's long-lived identity material. Callers must
-    /// store this representation in Keychain, never preferences or a shared file.
+    /// Encodes the legacy host identity representation for migration and
+    /// compatibility tests. New pairing runs persist only the install-scoped
+    /// advertisement altIRK; completed PairingRecords retain their own host keys.
     public func persistentRepresentation() throws -> Data {
         try PropertyListSerialization.data(
             fromPropertyList: [
@@ -148,8 +150,8 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
             options: 0)
     }
 
-    /// Reconstitutes a host identity from its Keychain payload and rejects
-    /// malformed lengths, invalid Ed25519 material, and invalid address metadata.
+    /// Reconstitutes a legacy host identity payload and rejects malformed
+    /// lengths, invalid Ed25519 material, and invalid address metadata.
     public init(persistentRepresentation data: Data) throws {
         guard data.count <= 4_096,
             let plist = try? PropertyListSerialization.propertyList(
