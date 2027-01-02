@@ -133,7 +133,8 @@ import Foundation
             defer { try? FileManager.default.removeItem(at: staging) }
 
             let budget = CopyBudget()
-            for root in access.roots {
+            let availableRoots = Set(try await readDirectory("/", afc: afc))
+            for root in access.roots where availableRoots.contains(root) {
                 let localRoot = staging.appendingPathComponent(root, isDirectory: true)
                 try FileManager.default.createDirectory(at: localRoot, withIntermediateDirectories: true)
                 try await copyRemoteDirectory(
