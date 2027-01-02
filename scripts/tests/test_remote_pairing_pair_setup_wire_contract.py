@@ -60,6 +60,14 @@ class PairSetupWireRoleTests(unittest.TestCase):
         self.assertIn("requestStart()", view)
         self.assertIn("Show pairing code over Settings", view)
 
+    def test_saved_self_pairing_can_retry_discovery_without_repairing(self) -> None:
+        source = PAIRING_VIEW.read_text(encoding="utf-8")
+        self.assertIn("Retry connection to paired device", source)
+        self.assertIn("retrySelfPairingConnection()", source)
+        self.assertIn("connectSavedSelfPairing(deviceUDID:", source)
+        self.assertIn("trustPin.peerIdentifier", source)
+        self.assertIn("pendingSelfPairingDeviceUDID = nil", source)
+
     def test_wire_role_regression_does_not_accept_both_origins(self) -> None:
         source = HOST.read_text(encoding="utf-8")
         self.assertNotIn("guard envelope.origin == .device else", source)
