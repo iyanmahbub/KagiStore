@@ -312,7 +312,7 @@ struct LibraryManagementView: View {
     private func color(for flag: LibraryManagementStore.LifecycleFlag) -> Color {
         switch flag {
         case .invalid, .modifiedOrRepacked, .missingUnavailable: Theme.warning
-        case .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
+        case .offloaded, .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
         case .retained, .validated, .supersededArchived: Theme.success
         }
     }
