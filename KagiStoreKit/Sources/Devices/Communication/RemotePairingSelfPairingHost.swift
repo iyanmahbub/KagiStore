@@ -28,6 +28,7 @@ import Foundation
             case invalidPairingEvent
             case timedOut
             case connectionClosed
+            case tooManyInvalidCodes
         }
 
         public typealias CodeHandler = @Sendable (String) -> Void
@@ -44,6 +45,8 @@ import Foundation
         private var listener: NWListener?
         private var activeConnection: NWConnection?
         private var started = false
+        private var invalidCodeAttempts = 0
+        private static let maximumInvalidCodeAttempts = 3
 
         public init(
             identity: RemotePairingPairSetupHostIdentity,
@@ -72,6 +75,7 @@ import Foundation
                 throw HostError.alreadyStarted
             }
             started = true
+            invalidCodeAttempts = 0
             lock.unlock()
 
             guard let authTag = identity.pairableHostAuthTag else {
@@ -169,6 +173,9 @@ import Foundation
                 onRejected: { [weak self] error in
                     self?.onCompleted(.failure(error))
                     self?.release(connection)
+                },
+                onInvalidCodeAttempt: { [weak self] in
+                    self?.registerInvalidCodeAttempt() ?? false
                 })
             connection.stateUpdateHandler = { state in
                 if case .failed = state {
@@ -179,6 +186,15 @@ import Foundation
             }
             connection.start(queue: queue)
             context.receiveNext()
+        }
+
+        /// Counts invalid SRP proofs across every connection for this
+        /// pairing run, so reconnecting cannot reset the three-attempt limit.
+        private func registerInvalidCodeAttempt() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            invalidCodeAttempts += 1
+            return invalidCodeAttempts < Self.maximumInvalidCodeAttempts
         }
 
         private func release(_ connection: NWConnection) {
@@ -210,6 +226,7 @@ import Foundation
         private let onCodeIssued: RemotePairingSelfPairingHost.CodeHandler
         private let onCompleted: RemotePairingSelfPairingHost.CompletionHandler
         private let onRejected: @Sendable (Error) -> Void
+        private let onInvalidCodeAttempt: @Sendable () -> Bool
         private var decoder = RemotePairingFrameDecoder()
         private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .host)
         private var outgoingSequence: UInt32 = 0
@@ -223,13 +240,15 @@ import Foundation
             identity: RemotePairingPairSetupHostIdentity,
             onCodeIssued: @escaping RemotePairingSelfPairingHost.CodeHandler,
             onCompleted: @escaping RemotePairingSelfPairingHost.CompletionHandler,
-            onRejected: @escaping @Sendable (Error) -> Void
+            onRejected: @escaping @Sendable (Error) -> Void,
+            onInvalidCodeAttempt: @escaping @Sendable () -> Bool
         ) {
             self.connection = connection
             self.identity = identity
             self.onCodeIssued = onCodeIssued
             self.onCompleted = onCompleted
             self.onRejected = onRejected
+            self.onInvalidCodeAttempt = onInvalidCodeAttempt
         }
 
         func receiveNext() {
@@ -329,7 +348,15 @@ import Foundation
                     TLV8.Item(type: 0x06, value: [0x04]),
                     TLV8.Item(type: 0x07, value: [0x02]),
                 ]))
-                try sendPairingData(rejection)
+                let mayRetry = onInvalidCodeAttempt()
+                if mayRetry {
+                    try sendPairingData(rejection)
+                } else {
+                    try sendPairingData(rejection) { [weak self] in
+                        self?.finish(.failure(
+                            RemotePairingSelfPairingHost.HostError.tooManyInvalidCodes))
+                    }
+                }
                 return
             }
             if pairingSession.state == .completed, let result = pairingSession.result {
