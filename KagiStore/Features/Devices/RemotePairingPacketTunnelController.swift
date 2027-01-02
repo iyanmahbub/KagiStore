@@ -684,6 +684,116 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    func archiveAppData(
+        bundleIdentifier: String,
+        access: AppDataAccess,
+        deviceUDID: String
+    ) async throws -> URL {
+        guard BundleIdentifierPolicy.isValid(bundleIdentifier) else {
+            throw RemoteServiceDiscoveryHouseArrestClient.ClientError.invalidBundleIdentifier
+        }
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        guard let group = Bundle.main.object(
+            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+            !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        let values = try directory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let fileName = UUID().uuidString + ".zip"
+        let archiveURL = directory.appendingPathComponent(fileName)
+        let response = try await Self.send(
+            RemotePairingProviderRequest(
+                operation: .archiveAppData,
+                fileName: fileName,
+                bundleIdentifier: bundleIdentifier,
+                appDataAccess: access.rawValue),
+            through: session)
+        guard response.succeeded, response.state == "app-data-archived" else {
+            try? FileManager.default.removeItem(at: archiveURL)
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 41,
+                userInfo: [NSLocalizedDescriptionKey:
+                    response.message ?? "The device could not archive the selected app container."])
+        }
+        do {
+            _ = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
+                bundleIdentifier: bundleIdentifier, archiveURL: archiveURL)
+            return archiveURL
+        } catch {
+            try? FileManager.default.removeItem(at: archiveURL)
+            throw error
+        }
+    }
+
+    func restoreAppData(
+        from sourceURL: URL,
+        bundleIdentifier: String,
+        deviceUDID: String
+    ) async throws {
+        _ = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
+            bundleIdentifier: bundleIdentifier, archiveURL: sourceURL)
+        let values = try sourceURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0,
+            size <= Int(RemoteServiceDiscoveryHouseArrestClient.maximumTotalBytes)
+        else { throw RemoteServiceDiscoveryHouseArrestClient.ClientError.invalidArchive }
+
+        let manager = try await activeManager(for: deviceUDID)
+        guard manager.connection.status == .connected,
+            let session = manager.connection as? NETunnelProviderSession
+        else { throw ControllerError.providerUnavailable }
+        guard let group = Bundle.main.object(
+            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+            !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        let directoryValues = try directory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard directoryValues.isDirectory == true, directoryValues.isSymbolicLink != true else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let fileName = UUID().uuidString + ".zip"
+        let stagedURL = directory.appendingPathComponent(fileName)
+        defer { try? FileManager.default.removeItem(at: stagedURL) }
+        try FileManager.default.copyItem(at: sourceURL, to: stagedURL)
+        let digest = try Self.sha256(of: stagedURL)
+        let response = try await Self.send(
+            RemotePairingProviderRequest(
+                operation: .restoreAppData,
+                fileName: fileName,
+                sha256: digest,
+                bundleIdentifier: bundleIdentifier),
+            through: session)
+        guard response.succeeded, response.state == "app-data-restored" else {
+            throw NSError(
+                domain: "KagiStore.RemotePairingProvider", code: 42,
+                userInfo: [NSLocalizedDescriptionKey:
+                    response.message ?? "The device could not restore the selected app data."])
+        }
+    }
+
     func provisioningProfiles(
         deviceUDID: String
     ) async throws -> [RemotePairingProvisioningProfileSummary] {
