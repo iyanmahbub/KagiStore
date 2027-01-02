@@ -22,6 +22,11 @@ struct AutomationView: View {
     @State private var serverError: String?
     @State private var showingPassword = false
     @State private var viewRevision = 0
+    @State private var showingAddRule = false
+    @State private var newRuleName = ""
+    @State private var newRuleTrigger: AutomationTrigger = .scheduled
+    @State private var newRuleAction: AutomationAction = .refreshSources
+    @State private var newRuleIntervalHours = 12.0
 
     private var rules: [AutomationRule] {
         _ = viewRevision
@@ -75,6 +80,15 @@ struct AutomationView: View {
             }
 
             Section {
+                Button {
+                    newRuleName = ""
+                    newRuleTrigger = .scheduled
+                    newRuleAction = .refreshSources
+                    newRuleIntervalHours = 12
+                    showingAddRule = true
+                } label: {
+                    Label("Add automation rule", systemImage: "plus.circle")
+                }
                 if rules.isEmpty {
                     ContentUnavailableView(
                         "Automation unavailable",
@@ -189,6 +203,9 @@ struct AutomationView: View {
         .onChange(of: environment.webDAVServer.isRunning) { _, running in
             isServerRunning = running
         }
+        .sheet(isPresented: $showingAddRule) {
+            addRuleSheet
+        }
     }
 
     private var webDAVSection: some View {
@@ -283,6 +300,64 @@ struct AutomationView: View {
             Text("Remote management · WebDAV")
         } footer: {
             Text("The server exposes only the dedicated RemoteInbox directory over HTTPS. Stop it when finished and use it only on a trusted local network. iOS may suspend background network services.")
+        }
+    }
+
+    private var addRuleSheet: some View {
+        NavigationStack {
+            Form {
+                Section("Rule") {
+                    TextField("Name", text: $newRuleName)
+                    Picker("Trigger", selection: $newRuleTrigger) {
+                        Text("When app launches").tag(AutomationTrigger.appLaunch)
+                        Text("When app returns to foreground").tag(AutomationTrigger.foreground)
+                        Text("Background schedule").tag(AutomationTrigger.scheduled)
+                        Text("When sources are due").tag(AutomationTrigger.sourceRefreshDue)
+                        Text("When profiles need renewal").tag(AutomationTrigger.profileExpiry)
+                    }
+                    Picker("Action", selection: $newRuleAction) {
+                        Text("Refresh enabled sources").tag(AutomationAction.refreshSources)
+                        Text("Renew expiring profiles").tag(AutomationAction.refreshProfiles)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Minimum interval")
+                        Slider(value: $newRuleIntervalHours, in: 1...168, step: 1)
+                        Text("\(Int(newRuleIntervalHours)) hour(s)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    Text("Background execution is best-effort. Profile renewal still requires a valid signing identity, Apple authorization and an authenticated paired device.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("New Automation Rule")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showingAddRule = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let rule = AutomationRule(
+                            name: newRuleName.trimmingCharacters(in: .whitespacesAndNewlines),
+                            trigger: newRuleTrigger,
+                            action: newRuleAction,
+                            minimumInterval: newRuleIntervalHours * 3_600)
+                        do {
+                            try environment.automationCoordinator.addRule(rule)
+                            viewRevision &+= 1
+                            showingAddRule = false
+                            try? BackgroundRefresh.schedule()
+                        } catch {
+                            serverError = "The automation rule could not be saved: \(error.localizedDescription)"
+                        }
+                    }
+                    .disabled(newRuleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
         }
     }
 
