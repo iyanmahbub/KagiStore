@@ -361,7 +361,9 @@ struct PairingView: View {
         selfPairingStatus = nil
         selfPairingCode = nil
         do {
-            let identity = try RemotePairingPairSetupHostIdentity(
+            // Reuse the same host key, identifier and altIRK after every
+            // launch so peers can rediscover this host and Pair-Verify it.
+            let identity = try store.loadOrCreateSelfPairingHostIdentity(
                 name: "KagiStore",
                 model: PairingHardwareModel.identifier)
             let host = RemotePairingSelfPairingHost(
