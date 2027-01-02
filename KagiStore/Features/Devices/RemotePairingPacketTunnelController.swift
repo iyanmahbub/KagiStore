@@ -981,7 +981,7 @@ final class RemotePairingPacketTunnelController {
                     case ControllerError.connectionTimedOut = error
                 else { throw error }
                 try await stop(deviceUDID: deviceUDID)
-                try await Task.sleep(for: .seconds(attempt + 1))
+                try await Task.sleep(for: .seconds(Int64(attempt + 1)))
                 try await Self.reload(manager)
             }
         }
