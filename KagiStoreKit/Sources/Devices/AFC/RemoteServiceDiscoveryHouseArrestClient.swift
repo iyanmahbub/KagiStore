@@ -57,6 +57,35 @@ import Foundation
 
         /// Vends only the requested app container, copies allowed roots to a
         /// private staging directory, and writes a CRC-checked ZIP archive.
+        public static func validateArchive(
+            bundleIdentifier: String, archiveURL: URL
+        ) throws -> (access: AppDataAccess, paths: [String]) {
+            let values = try archiveURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard archiveURL.isFileURL, values.isRegularFile == true,
+                values.isSymbolicLink != true, let size = values.fileSize,
+                size > 0, size <= Int(maximumTotalBytes)
+            else { throw ClientError.invalidArchive }
+            let reader = try ZipArchiveReader(contentsOf: archiveURL)
+            guard let entry = reader.entry(named: manifestName),
+                entry.uncompressedSize <= 1_048_576
+            else { throw ClientError.invalidArchive }
+            let data = try reader.extract(entry, maximumUncompressedBytes: 1_048_576)
+            let manifest = try JSONDecoder().decode(Manifest.self, from: data)
+            guard manifest.schemaVersion == 1,
+                manifest.bundleIdentifier == bundleIdentifier,
+                !manifest.includedPaths.isEmpty,
+                manifest.includedPaths.count <= maximumFiles
+            else { throw ClientError.invalidArchive }
+            let partition = AppDataBackupRules.partition(
+                manifest.includedPaths, access: manifest.access)
+            guard partition.rejected.isEmpty, partition.skipped.isEmpty,
+                Set(partition.included) == Set(manifest.includedPaths),
+                Set(manifest.includedPaths).count == manifest.includedPaths.count
+            else { throw ClientError.invalidArchive }
+            return (manifest.access, manifest.includedPaths.sorted())
+        }
+
         public static func archive(
             bundleIdentifier: String,
             access: AppDataAccess,
@@ -116,25 +145,13 @@ import Foundation
                 archiveSize > 0, archiveSize <= Int(maximumTotalBytes)
             else { throw ClientError.invalidArchive }
 
+            let validated = try validateArchive(
+                bundleIdentifier: bundleIdentifier, archiveURL: archiveURL)
             let reader = try ZipArchiveReader(contentsOf: archiveURL)
-            let manifestEntry = reader.entry(named: manifestName)
-            guard let manifestEntry,
-                manifestEntry.uncompressedSize <= 1_048_576
-            else { throw ClientError.invalidArchive }
+            let manifestEntry = reader.entry(named: manifestName)!
             let manifestData = try reader.extract(manifestEntry, maximumUncompressedBytes: 1_048_576)
             let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
-            guard manifest.schemaVersion == 1,
-                manifest.bundleIdentifier == bundleIdentifier,
-                !manifest.includedPaths.isEmpty,
-                manifest.includedPaths.count <= maximumFiles
-            else { throw ClientError.invalidArchive }
-
-            let partition = AppDataBackupRules.partition(
-                manifest.includedPaths, access: manifest.access)
-            guard partition.rejected.isEmpty,
-                partition.skipped.isEmpty,
-                Set(partition.included) == Set(manifest.includedPaths)
-            else { throw ClientError.invalidArchive }
+            guard validated.access == manifest.access else { throw ClientError.invalidArchive }
 
             let staging = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-AppData-Restore-\(UUID().uuidString)", isDirectory: true)
