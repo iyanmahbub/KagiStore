@@ -130,11 +130,11 @@ The source repositories are evidence for architecture, workflow behaviour, inter
 
 | Source | Relevant Unit 5 evidence / design input | KagiStore treatment |
 |---|---|---|
-| [BariStore](https://github.com/barismd/BariStore) | On-device pairing and authenticated service-session setup | Used as protocol/lifecycle reference for the Unit 4 prerequisite; no install code copied |
-| [SideInstaller](https://github.com/FrizzleM/SideInstaller) | Pairing manager, device lifecycle and install workflow separation | Independent state and recovery boundaries |
-| [AltLoad](https://github.com/mirazbakis/AltLoad) | Bonjour resolution, retry/concurrency and prerequisite diagnostics | Authenticated discovery, explicit transport preflight and bounded retry policy |
+| [reference repository D](https://github.com/barismd/reference repository D) | On-device pairing and authenticated service-session setup | Used as protocol/lifecycle reference for the Unit 4 prerequisite; no install code copied |
+| [reference repository B](https://github.com/FrizzleM/reference repository B) | Pairing manager, device lifecycle and install workflow separation | Independent state and recovery boundaries |
+| [reference repository C](https://github.com/mirazbakis/reference repository C) | Bonjour resolution, retry/concurrency and prerequisite diagnostics | Authenticated discovery, explicit transport preflight and bounded retry policy |
 | [iLoader](https://github.com/nab138/iloader) | Desktop usbmuxd/Lockdown, AFC and InstallationProxy operation sequence | Protocol/service sequencing only; desktop transport is not represented as native iOS transport |
-| [iLoaderX](https://github.com/iamgasgass/iLoaderX) | Pairing identity/authTag and device identity binding | Clean-room authTag validation; never treat display name or opaque TXT identifier as trust |
+| [reference repository E](https://github.com/iamgasgass/reference repository E) | Pairing identity/authTag and device identity binding | Clean-room authTag validation; never treat display name or opaque TXT identifier as trust |
 | [RyukSign](https://github.com/faroukbmiled/RyukSign) | Signing-to-install workflow boundaries | Signing remains upstream in KagiStore's own pipeline |
 | [Ksign](https://github.com/Nyasami/Ksign) | On-device signing/install handoff and device-management expectations | Independent native handoff and status model |
 | [Feather](https://github.com/claration/feather) | IPA import, signing and install workflow organization | Native package pipeline and explicit delivery receipts |
