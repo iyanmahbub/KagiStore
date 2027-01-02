@@ -235,7 +235,8 @@ public struct CoreSigningPlan: Sendable, Equatable {
                 // valid wildcard profile even when an exact profile exists.
                 // Automatic selection uses the shared exact-before-wildcard
                 // preference and still refuses ambiguity.
-                let candidates = request.profileAssignments[bundleIdentifier] == nil
+                let candidates =
+                    request.profileAssignments[bundleIdentifier] == nil
                     ? ProfileMatcher.preferredMatches(
                         for: bundleIdentifier, among: eligible)
                     : eligible

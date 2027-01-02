@@ -223,8 +223,9 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             else {
                 throw PairingError.missingField("32-byte public_key and private_key")
             }
-            guard let signingKey = try? Curve25519.Signing.PrivateKey(
-                rawRepresentation: privateKey),
+            guard
+                let signingKey = try? Curve25519.Signing.PrivateKey(
+                    rawRepresentation: privateKey),
                 signingKey.publicKey.rawRepresentation == publicKey
             else {
                 throw PairingError.wrongType("public_key does not match private_key")
@@ -274,9 +275,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             }
             let deviceID = deviceIDs.first
             let identity = deviceID ?? identifier
-            let identityKind: IdentityKind = deviceID == nil
+            let identityKind: IdentityKind =
+                deviceID == nil
                 ? .remotePairingHostIdentifier : .deviceIdentifier
-            let name = root["peer_name"] as? String
+            let name =
+                root["peer_name"] as? String
                 ?? root["DeviceName"] as? String
                 ?? (deviceID == nil ? "RemotePairing identity" : "iPhone")
             return PairingRecord(
@@ -335,9 +338,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         let storedTag = Self.safeLabel(
             try values.decode(String.self, forKey: .tag),
             limit: 32, fallback: "default")
-        let root = try? PropertyListSerialization.propertyList(
-            from: payload, options: [], format: nil) as? [String: Any]
-        let sourceIdentity = format == .remotePairing
+        let root =
+            try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil) as? [String: Any]
+        let sourceIdentity =
+            format == .remotePairing
             ? (root?["identifier"] as? String ?? root?["Identifier"] as? String)
             : root?["HostID"] as? String
         if let sourceIdentity, !sourceIdentity.isEmpty, sourceIdentity.utf8.count <= 160 {
@@ -380,8 +385,9 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             String.UnicodeScalarView(
                 value.unicodeScalars.filter {
                     !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != backslash
-                }.prefix(limit)))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+                }.prefix(limit))
+        )
+        .trimmingCharacters(in: .whitespacesAndNewlines)
         return visible.isEmpty ? fallback : visible
     }
 

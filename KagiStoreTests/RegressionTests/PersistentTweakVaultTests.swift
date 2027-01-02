@@ -132,46 +132,46 @@ final class PersistentTweakVaultTests: XCTestCase {
     }
 
     func testFrameworkPersistsWithTreeIntegrityAndSharedAppAssignments() throws {
-    let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("TweakVaultFrameworkTests-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let framework = root.appendingPathComponent("Sample.framework", isDirectory: true)
-    try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
-    let plist = try PropertyListSerialization.data(
-        fromPropertyList: ["CFBundleExecutable": "Sample"], format: .xml, options: 0)
-    try plist.write(to: framework.appendingPathComponent("Info.plist"))
-    try makeMinimalDylibMachO().write(to: framework.appendingPathComponent("Sample"))
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TweakVaultFrameworkTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let framework = root.appendingPathComponent("Sample.framework", isDirectory: true)
+        try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundleExecutable": "Sample"], format: .xml, options: 0)
+        try plist.write(to: framework.appendingPathComponent("Info.plist"))
+        try makeMinimalDylibMachO().write(to: framework.appendingPathComponent("Sample"))
 
-    let vaultRoot = root.appendingPathComponent("vault")
-    let vault = PerAppTweakVault(root: vaultRoot)
-    let first = try vault.add(framework, bundleIdentifier: "com.example.first")
-    let second = try vault.add(framework, bundleIdentifier: "com.example.second")
-    XCTAssertEqual(first.id, second.id, "Identical frameworks share content storage")
-    XCTAssertEqual(vault.verifiedPayloads(for: "com.example.first").count, 1)
-    XCTAssertEqual(vault.verifiedPayloads(for: "com.example.second").count, 1)
+        let vaultRoot = root.appendingPathComponent("vault")
+        let vault = PerAppTweakVault(root: vaultRoot)
+        let first = try vault.add(framework, bundleIdentifier: "com.example.first")
+        let second = try vault.add(framework, bundleIdentifier: "com.example.second")
+        XCTAssertEqual(first.id, second.id, "Identical frameworks share content storage")
+        XCTAssertEqual(vault.verifiedPayloads(for: "com.example.first").count, 1)
+        XCTAssertEqual(vault.verifiedPayloads(for: "com.example.second").count, 1)
 
-    try vault.remove(entryID: first.id, bundleIdentifier: "com.example.first")
-    XCTAssertTrue(vault.verifiedPayloads(for: "com.example.first").isEmpty)
-    XCTAssertEqual(vault.verifiedPayloads(for: "com.example.second").count, 1)
+        try vault.remove(entryID: first.id, bundleIdentifier: "com.example.first")
+        XCTAssertTrue(vault.verifiedPayloads(for: "com.example.first").isEmpty)
+        XCTAssertEqual(vault.verifiedPayloads(for: "com.example.second").count, 1)
 
-    let storedFramework = vaultRoot.appendingPathComponent(first.relativePath)
-    try Data("tampered".utf8).write(to: storedFramework.appendingPathComponent("Sample"))
-    XCTAssertTrue(vault.verifiedPayloads(for: "com.example.second").isEmpty)
-}
+        let storedFramework = vaultRoot.appendingPathComponent(first.relativePath)
+        try Data("tampered".utf8).write(to: storedFramework.appendingPathComponent("Sample"))
+        XCTAssertTrue(vault.verifiedPayloads(for: "com.example.second").isEmpty)
+    }
 
-func testFrameworkRejectsSymbolicLinks() throws {
-    let root = FileManager.default.temporaryDirectory
-        .appendingPathComponent("TweakVaultSymlinkTests-\(UUID().uuidString)", isDirectory: true)
-    defer { try? FileManager.default.removeItem(at: root) }
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    let outside = root.appendingPathComponent("outside")
-    try Data("outside".utf8).write(to: outside)
-    let framework = root.appendingPathComponent("Unsafe.framework", isDirectory: true)
-    try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
-    try FileManager.default.createSymbolicLink(
-        at: framework.appendingPathComponent("Linked"), withDestinationURL: outside)
-    let vault = PerAppTweakVault(root: root.appendingPathComponent("vault"))
-    XCTAssertThrowsError(try vault.add(framework, bundleIdentifier: "com.example.app"))
+    func testFrameworkRejectsSymbolicLinks() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TweakVaultSymlinkTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let outside = root.appendingPathComponent("outside")
+        try Data("outside".utf8).write(to: outside)
+        let framework = root.appendingPathComponent("Unsafe.framework", isDirectory: true)
+        try FileManager.default.createDirectory(at: framework, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: framework.appendingPathComponent("Linked"), withDestinationURL: outside)
+        let vault = PerAppTweakVault(root: root.appendingPathComponent("vault"))
+        XCTAssertThrowsError(try vault.add(framework, bundleIdentifier: "com.example.app"))
     }
 }
 

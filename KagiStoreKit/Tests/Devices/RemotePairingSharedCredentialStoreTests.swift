@@ -144,7 +144,6 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         }
     }
 
-
     func testStageRejectsPeerKeySubstitutionForTheSameAccountIdentifier() throws {
         let host = Curve25519.Signing.PrivateKey()
         let pairedPeer = Curve25519.Signing.PrivateKey()

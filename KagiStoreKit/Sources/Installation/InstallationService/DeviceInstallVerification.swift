@@ -69,9 +69,11 @@ public enum DeviceInstallVerification {
             throw VerificationError.wrongDevice
         }
         guard page.isComplete else { throw VerificationError.incompleteListing }
-        guard let installed = page.apps.first(where: {
-            $0.bundleIdentifier == identifier
-        }) else {
+        guard
+            let installed = page.apps.first(where: {
+                $0.bundleIdentifier == identifier
+            })
+        else {
             throw VerificationError.applicationNotFound(identifier)
         }
 

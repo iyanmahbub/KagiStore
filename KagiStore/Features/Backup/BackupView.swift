@@ -407,7 +407,8 @@ struct BackupView: View {
         do {
             try applyVaultConfiguration(payload.preferences)
         } catch {
-            statusMessage = payload.backupBundle.isEmpty
+            statusMessage =
+                payload.backupBundle.isEmpty
                 ? "Vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
                 : "The backup bundle was restored, but the vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
             return
@@ -416,7 +417,8 @@ struct BackupView: View {
             do {
                 try environment.packageOptionsStore.restorePersistentTweakVaultArchive(tweakArchive)
             } catch {
-                statusMessage = "The backup bundle and configuration were restored, but persistent tweak payloads could not be restored: \(error.localizedDescription)"
+                statusMessage =
+                    "The backup bundle and configuration were restored, but persistent tweak payloads could not be restored: \(error.localizedDescription)"
                 return
             }
         }
@@ -434,9 +436,11 @@ struct BackupView: View {
             if let tweakArchive = payload.tweakVaultArchive, !tweakArchive.isEmpty {
                 restoredParts.append("persistent per-app tweak payloads and assignments")
             }
-            statusMessage = "Vault restored: \(restoredParts.isEmpty ? "no changes" : restoredParts.joined(separator: ", ")). Existing credentials were retained."
+            statusMessage =
+                "Vault restored: \(restoredParts.isEmpty ? "no changes" : restoredParts.joined(separator: ", ")). Existing credentials were retained."
         } catch {
-            statusMessage = payload.backupBundle.isEmpty
+            statusMessage =
+                payload.backupBundle.isEmpty
                 ? "Vault pairing restore failed; no pairing records or appearance changes were applied: \(error.localizedDescription)"
                 : "The backup bundle, configuration and tweak archive were restored, but pairing records and appearance were not applied: \(error.localizedDescription)"
         }

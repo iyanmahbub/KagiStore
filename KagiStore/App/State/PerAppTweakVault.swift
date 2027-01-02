@@ -72,7 +72,9 @@ final class PerAppTweakVault {
             case .unsafePayload: return "The tweak payload contains an unsupported file, directory or symbolic link."
             case .integrityFailure: return "The stored tweak failed its SHA-256 integrity check."
             case .storageLimit: return "The tweak vault storage limit was exceeded."
-            case .rollbackFailed: return "The tweak restore failed and its previous manifest could not be restored. Stop using the vault until storage is checked."
+            case .rollbackFailed:
+                return
+                    "The tweak restore failed and its previous manifest could not be restored. Stop using the vault until storage is checked."
             }
         }
     }
@@ -143,12 +145,13 @@ final class PerAppTweakVault {
                 else { throw VaultError.integrityFailure }
                 files = [PortableFile(relativePath: "", data: data)]
             }
-            portable.append(PortableEntry(
-                name: entry.name, kind: entry.kind, sha256: entry.sha256,
-                byteCount: entry.byteCount,
-                assignedBundleIdentifiers: entry.assignedBundleIdentifiers.sorted(),
-                enabledBundleIdentifiers: entry.enabledBundleIdentifiers.sorted(),
-                files: files))
+            portable.append(
+                PortableEntry(
+                    name: entry.name, kind: entry.kind, sha256: entry.sha256,
+                    byteCount: entry.byteCount,
+                    assignedBundleIdentifiers: entry.assignedBundleIdentifiers.sorted(),
+                    enabledBundleIdentifiers: entry.enabledBundleIdentifiers.sorted(),
+                    files: files))
         }
         let data = try encoder.encode(PortableArchive(version: 1, entries: portable))
         guard data.count <= maximumPortableArchiveBytes else { throw VaultError.storageLimit }
@@ -356,11 +359,12 @@ final class PerAppTweakVault {
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fileManager.fileExists(atPath: destination.path) {
             if let frameworkSnapshot {
-                guard let existing = try? Self.snapshotDirectoryPayload(
-                    at: destination, expectedExtension: kind,
-                    requiresDynamicExecutable: kind == "framework",
-                    requiresAppExtensionValidation: kind == "appex",
-                    containingBundleIdentifier: bundleIdentifier),
+                guard
+                    let existing = try? Self.snapshotDirectoryPayload(
+                        at: destination, expectedExtension: kind,
+                        requiresDynamicExecutable: kind == "framework",
+                        requiresAppExtensionValidation: kind == "appex",
+                        containingBundleIdentifier: bundleIdentifier),
                     existing.digest == digest, existing.byteCount == byteCount
                 else { throw VaultError.integrityFailure }
             } else {
@@ -431,11 +435,12 @@ final class PerAppTweakVault {
             guard url.path.hasPrefix(root.path + "/") else { return nil }
 
             if entry.kind == "framework" || entry.kind == "bundle" || entry.kind == "appex" {
-                guard let snapshot = try? Self.snapshotDirectoryPayload(
-                    at: url, expectedExtension: entry.kind,
-                    requiresDynamicExecutable: entry.kind == "framework",
-                    requiresAppExtensionValidation: entry.kind == "appex",
-                    containingBundleIdentifier: bundleIdentifier),
+                guard
+                    let snapshot = try? Self.snapshotDirectoryPayload(
+                        at: url, expectedExtension: entry.kind,
+                        requiresDynamicExecutable: entry.kind == "framework",
+                        requiresAppExtensionValidation: entry.kind == "appex",
+                        containingBundleIdentifier: bundleIdentifier),
                     snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
                 else { return nil }
                 return url

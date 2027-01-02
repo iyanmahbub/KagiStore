@@ -119,9 +119,11 @@ struct UpdatesView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Text("Update All queues downloads only. Apps are not signed or installed automatically. Ambiguous publisher/channel choices are skipped.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Update All queues downloads only. Apps are not signed or installed automatically. Ambiguous publisher/channel choices are skipped."
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
                 }
                 if !sourceStore.lastRefreshErrors.isEmpty {
                     Text("Some sources could not be refreshed. Results below use the last accepted cache and may be stale.")
@@ -440,7 +442,8 @@ struct UpdatesView: View {
         do {
             source = try await rollbackStore.verifiedArchiveURL(for: record.id)
         } catch {
-            rollbackMessage = "The rollback archive failed its safety or SHA-256 check. The current Library package was left unchanged: \(error.localizedDescription)"
+            rollbackMessage =
+                "The rollback archive failed its safety or SHA-256 check. The current Library package was left unchanged: \(error.localizedDescription)"
             return
         }
         guard source.isFileURL,
@@ -475,13 +478,16 @@ struct UpdatesView: View {
             expectedVersion: record.version)
         guard restored != nil else {
             try? FileManager.default.removeItem(at: staged)
-            rollbackMessage = libraryStore.importError
+            rollbackMessage =
+                libraryStore.importError
                 ?? "The previous build could not be restored. The current package remains unchanged."
             return
         }
-        guard let restoredEntry = libraryStore.entries.first(where: {
-            $0.bundleIdentifier == record.bundleIdentifier
-        }), let packageURL = restoredEntry.packageURL else {
+        guard
+            let restoredEntry = libraryStore.entries.first(where: {
+                $0.bundleIdentifier == record.bundleIdentifier
+            }), let packageURL = restoredEntry.packageURL
+        else {
             rollbackMessage =
                 "The previous package is back in Library, but its retained path could not be resolved. No device install was queued."
             await loadRollbackCopies()

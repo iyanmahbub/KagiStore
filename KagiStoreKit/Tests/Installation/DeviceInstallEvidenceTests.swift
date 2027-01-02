@@ -27,7 +27,8 @@ final class DeviceInstallEvidenceTests: XCTestCase {
         XCTAssertNil(DeviceInstallEvidence.evidence(for: appStoreRecord))
         XCTAssertFalse(
             DeviceInstallEvidence.report(
-                for: "com.example.app", in: [appStoreRecord]).isInstalled)
+                for: "com.example.app", in: [appStoreRecord]
+            ).isInstalled)
     }
 
     func testANonSideloadedDuplicateDoesNotMaskSideloadedEvidence() {

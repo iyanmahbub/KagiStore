@@ -287,13 +287,15 @@ final class PackageEditingTests: XCTestCase {
         ]
         var edits = PackageEditOptions(bundleIdentifier: "org.renamed.app", removeWatch: true)
         XCTAssertEqual(
-            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+            edits.signingTargetIdentifiers(
+                mainBundleIdentifier: "com.example.demo",
                 nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
             ["org.renamed.app", "com.example.demo2.widget", "org.renamed.app.widget"])
 
         edits.removePlugins = true
         XCTAssertEqual(
-            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+            edits.signingTargetIdentifiers(
+                mainBundleIdentifier: "com.example.demo",
                 nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
             ["org.renamed.app"])
 
@@ -303,7 +305,8 @@ final class PackageEditingTests: XCTestCase {
             fromPropertyList: ["CFBundleIdentifier": "net.override.app"], format: .binary, options: 0)
         XCTAssertEqual(edits.resolvedBundleIdentifier(current: "com.example.demo"), "net.override.app")
         XCTAssertEqual(
-            edits.signingTargetIdentifiers(mainBundleIdentifier: "com.example.demo",
+            edits.signingTargetIdentifiers(
+                mainBundleIdentifier: "com.example.demo",
                 nestedBundleIdentifiers: nested, nestedBundlePaths: paths),
             ["net.override.app", "com.example.demo2.widget"])
         edits.infoPlistOverrides = Data()
@@ -594,8 +597,9 @@ final class PackageEditingTests: XCTestCase {
 
         XCTAssertTrue(cancelled)
         XCTAssertEqual(try Data(contentsOf: executable), originalExecutable)
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("Frameworks/Tweak.dylib").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Frameworks/Tweak.dylib").path))
     }
 
     func testInjectionReviewWarnsAboutUnresolvedDylibDependencies() throws {
@@ -630,8 +634,10 @@ final class PackageEditingTests: XCTestCase {
         let payload = payloadDir.appendingPathComponent("Tweak.dylib")
         try makeSectionedMachO(fileType: 6).write(to: payload)
 
-        XCTAssertThrowsError(try PackageInjector(options: InjectionOptions(loadPath: .rpath))
-            .inject(payloads: [payload], into: app)) { error in
+        XCTAssertThrowsError(
+            try PackageInjector(options: InjectionOptions(loadPath: .rpath))
+                .inject(payloads: [payload], into: app)
+        ) { error in
             guard let injectionError = error as? PackageInjector.InjectionError,
                 case .missingRunPath = injectionError
             else {
@@ -639,8 +645,9 @@ final class PackageEditingTests: XCTestCase {
             }
         }
         XCTAssertEqual(try Data(contentsOf: executable), executableBytes)
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("Frameworks/Tweak.dylib").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Frameworks/Tweak.dylib").path))
     }
 
     func testFrameworkInjectionRespectsRootPlacement() throws {
@@ -666,11 +673,13 @@ final class PackageEditingTests: XCTestCase {
 
         try PackageInjector(options: InjectionOptions(folder: .root))
             .inject(payloads: [frameworkDirectory], into: app)
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent(frameworkName).appendingPathComponent("Tweak").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent(frameworkName).appendingPathComponent("Tweak").path))
         let linked = try MachOImage(data: Data(contentsOf: app.appendingPathComponent("Demo")))
-        XCTAssertTrue(linked.dylibLoadPaths.contains(
-            "@executable_path/\(frameworkDirectory.lastPathComponent)/Tweak"))
+        XCTAssertTrue(
+            linked.dylibLoadPaths.contains(
+                "@executable_path/\(frameworkDirectory.lastPathComponent)/Tweak"))
     }
 
     func testNestedExtensionInjectionUsesActualBundleRelativePath() throws {
@@ -812,10 +821,11 @@ final class PackageEditingTests: XCTestCase {
         let payload = payloadDirectory.appendingPathComponent("CustomTweak.dylib")
         try makeSectionedMachO(fileType: 6).write(to: payload)
 
-        let injector = PackageInjector(options: InjectionOptions(
-            folder: .custom,
-            customRelativePath: "Frameworks/Injected",
-            customPathsByPayload: ["CustomTweak.dylib": "Library/CustomTweaks"]))
+        let injector = PackageInjector(
+            options: InjectionOptions(
+                folder: .custom,
+                customRelativePath: "Frameworks/Injected",
+                customPathsByPayload: ["CustomTweak.dylib": "Library/CustomTweaks"]))
         let review = try injector.review(payloads: [payload], into: app)
         XCTAssertTrue(review.canInject, "\(review.blockers)")
         try injector.inject(payloads: [payload], into: app)
@@ -836,8 +846,9 @@ final class PackageEditingTests: XCTestCase {
         let payload = payloadDirectory.appendingPathComponent("Tweak.dylib")
         try makeSectionedMachO(fileType: 6).write(to: payload)
 
-        let injector = PackageInjector(options: InjectionOptions(
-            folder: .custom, customRelativePath: "../outside"))
+        let injector = PackageInjector(
+            options: InjectionOptions(
+                folder: .custom, customRelativePath: "../outside"))
         XCTAssertThrowsError(try injector.review(payloads: [payload], into: app))
     }
 
@@ -875,8 +886,9 @@ final class PackageEditingTests: XCTestCase {
         let review = try injector.review(payloads: [package], into: app)
         XCTAssertTrue(review.canInject, "\(review.blockers)")
         try injector.inject(payloads: [package], into: app)
-        XCTAssertTrue(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("PlugIns/Share.appex/Share").path))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("PlugIns/Share.appex/Share").path))
     }
 
     func testPerPayloadExtensionTargetingLinksOnlySelectedExtension() throws {
@@ -906,10 +918,11 @@ final class PackageEditingTests: XCTestCase {
         let payload = directory.appendingPathComponent("Targeted.dylib")
         try makeSectionedMachO(fileType: 6).write(to: payload)
 
-        let injector = PackageInjector(options: InjectionOptions(
-            folder: .root,
-            injectIntoExtensions: true,
-            extensionTargetsByPayload: ["Targeted.dylib": ["Widget.appex"]]))
+        let injector = PackageInjector(
+            options: InjectionOptions(
+                folder: .root,
+                injectIntoExtensions: true,
+                extensionTargetsByPayload: ["Targeted.dylib": ["Widget.appex"]]))
         let review = try injector.review(payloads: [payload], into: app)
         XCTAssertTrue(review.canInject, "\(review.blockers)")
         try injector.inject(payloads: [payload], into: app)
@@ -932,14 +945,17 @@ final class PackageEditingTests: XCTestCase {
         try makeSectionedMachO(fileType: 6).write(to: payload)
         let original = try Data(contentsOf: app.appendingPathComponent("Demo"))
 
-        let changes = try PackageInjector(options: InjectionOptions(
-            disabledPayloadNames: ["Disabled.dylib"]))
-            .inject(payloads: [payload], into: app)
+        let changes = try PackageInjector(
+            options: InjectionOptions(
+                disabledPayloadNames: ["Disabled.dylib"])
+        )
+        .inject(payloads: [payload], into: app)
 
         XCTAssertTrue(changes.isEmpty)
         XCTAssertEqual(try Data(contentsOf: app.appendingPathComponent("Demo")), original)
-        XCTAssertFalse(FileManager.default.fileExists(
-            atPath: app.appendingPathComponent("Frameworks/Disabled.dylib").path))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Frameworks/Disabled.dylib").path))
     }
 
     func testDebInjectsFrameworkAndResourceBundlePayloadTrees() throws {

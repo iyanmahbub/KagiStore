@@ -134,13 +134,14 @@ final class GPXRouteTests: XCTestCase {
     }
 
     func testRejectsNonMonotonicTimestamps() {
-        XCTAssertThrowsError(try parse(
-            """
-            <gpx><trk><trkseg>
-              <trkpt lat="1" lon="1"><time>2026-11-01T10:00:10Z</time></trkpt>
-              <trkpt lat="2" lon="2"><time>2026-11-01T10:00:00Z</time></trkpt>
-            </trkseg></trk></gpx>
-            """))
+        XCTAssertThrowsError(
+            try parse(
+                """
+                <gpx><trk><trkseg>
+                  <trkpt lat="1" lon="1"><time>2026-11-01T10:00:10Z</time></trkpt>
+                  <trkpt lat="2" lon="2"><time>2026-11-01T10:00:00Z</time></trkpt>
+                </trkseg></trk></gpx>
+                """))
     }
 
     func testRejectsOversizedRouteDocument() {

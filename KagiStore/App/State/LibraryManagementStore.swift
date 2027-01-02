@@ -146,12 +146,13 @@ final class LibraryManagementStore: ObservableObject {
         retryEligible: Bool = false, id: UUID = UUID(), timestamp: Date = Date()
     ) -> Record {
         if !historyLoaded { load() }
-        let item = Self.sanitized(Record(
-            id: id, operation: operation, outcome: outcome,
-            packageIdentifier: packageIdentifier, packageSHA256: packageSHA256,
-            timestamp: timestamp, sourceName: sourceName, destinationName: destinationName,
-            provenanceSummary: provenanceSummary, packagePaths: packagePaths,
-            detail: detail, retryEligible: retryEligible))
+        let item = Self.sanitized(
+            Record(
+                id: id, operation: operation, outcome: outcome,
+                packageIdentifier: packageIdentifier, packageSHA256: packageSHA256,
+                timestamp: timestamp, sourceName: sourceName, destinationName: destinationName,
+                provenanceSummary: provenanceSummary, packagePaths: packagePaths,
+                detail: detail, retryEligible: retryEligible))
         let previous = records
         records.removeAll { $0.id == id }
         records.append(item)
@@ -218,23 +219,27 @@ final class LibraryManagementStore: ObservableObject {
             Self.isGeneratedTemporaryName(file.url.lastPathComponent)
         else { return false }
         let operationID = UUID()
-        _ = record(.cleanup, outcome: .interrupted, sourceName: file.name,
+        _ = record(
+            .cleanup, outcome: .interrupted, sourceName: file.name,
             detail: "Temporary artifact cleanup started; inspect the filesystem before retrying.",
             retryEligible: true, id: operationID)
         guard persistenceError == nil else { return false }
         do {
             try FileManager.default.removeItem(at: file.url)
             guard !FileManager.default.fileExists(atPath: file.url.path) else {
-                _ = record(.cleanup, outcome: .failed, sourceName: file.name,
+                _ = record(
+                    .cleanup, outcome: .failed, sourceName: file.name,
                     detail: "Temporary artifact remained after the removal attempt.", retryEligible: true,
                     id: operationID)
                 return false
             }
-            _ = record(.cleanup, outcome: .succeeded, sourceName: file.name,
+            _ = record(
+                .cleanup, outcome: .succeeded, sourceName: file.name,
                 detail: "Removed a verified abandoned temporary import-copy artifact.", id: operationID)
             return true
         } catch {
-            _ = record(.cleanup, outcome: .failed, sourceName: file.name,
+            _ = record(
+                .cleanup, outcome: .failed, sourceName: file.name,
                 detail: "Temporary artifact removal failed: \(error.localizedDescription)", retryEligible: true,
                 id: operationID)
             return false
@@ -256,24 +261,28 @@ final class LibraryManagementStore: ObservableObject {
             (try? InstallPipeline.artifactSHA256(at: file.url)) == expectedDigest
         else { return false }
         let operationID = UUID()
-        _ = record(.cleanup, outcome: .interrupted, sourceName: file.name,
+        _ = record(
+            .cleanup, outcome: .interrupted, sourceName: file.name,
             detail: "Confirmed orphan archive cleanup started; inspect the filesystem before retrying.",
             retryEligible: true, id: operationID)
         guard persistenceError == nil else { return false }
         do {
             try FileManager.default.removeItem(at: file.url)
             guard !FileManager.default.fileExists(atPath: file.url.path) else {
-                _ = record(.cleanup, outcome: .failed, packageSHA256: file.packageSHA256,
+                _ = record(
+                    .cleanup, outcome: .failed, packageSHA256: file.packageSHA256,
                     sourceName: file.name, detail: "Archive remained after the removal attempt.",
                     retryEligible: true, id: operationID)
                 return false
             }
-            _ = record(.cleanup, outcome: .succeeded, packageSHA256: file.packageSHA256,
+            _ = record(
+                .cleanup, outcome: .succeeded, packageSHA256: file.packageSHA256,
                 sourceName: file.name, detail: "Removed an explicitly confirmed unreferenced managed archive.",
                 id: operationID)
             return true
         } catch {
-            _ = record(.cleanup, outcome: .failed, packageSHA256: file.packageSHA256,
+            _ = record(
+                .cleanup, outcome: .failed, packageSHA256: file.packageSHA256,
                 sourceName: file.name, detail: "Orphan archive removal failed: \(error.localizedDescription)",
                 retryEligible: true, id: operationID)
             return false
@@ -281,12 +290,14 @@ final class LibraryManagementStore: ObservableObject {
     }
 
     func recordValidation(_ result: IPAPackageIntegrityValidator.Result, entry: LibraryEntry, digest: String?) {
-        let outcome: Outcome = switch result.status {
-        case .valid, .warnings: .succeeded
-        case .blocked, .unavailable: .failed
-        }
+        let outcome: Outcome =
+            switch result.status {
+            case .valid, .warnings: .succeeded
+            case .blocked, .unavailable: .failed
+            }
         let messages = result.findings.prefix(8).map(\.message).joined(separator: " · ")
-        record(.validatePackage, outcome: outcome, packageIdentifier: entry.bundleIdentifier,
+        record(
+            .validatePackage, outcome: outcome, packageIdentifier: entry.bundleIdentifier,
             packageSHA256: digest, sourceName: entry.packageURL?.lastPathComponent,
             detail: "Validation status \(result.status.rawValue). "
                 + (messages.isEmpty ? "No package findings were reported." : messages),
@@ -344,7 +355,8 @@ final class LibraryManagementStore: ObservableObject {
         for (folder, directory, allowedRoot) in directories {
             guard fm.fileExists(atPath: directory.path) else { continue }
             guard isUnder(directory, directory: allowedRoot),
-                let enumerator = fm.enumerator(at: directory,
+                let enumerator = fm.enumerator(
+                    at: directory,
                     includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey],
                     options: [])
             else {
@@ -357,7 +369,11 @@ final class LibraryManagementStore: ObservableObject {
                     warnings.append("Filesystem scan reached the 20,000-node bound; remaining paths are unknown.")
                     break
                 }
-                guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]) else {
+                guard
+                    let values = try? url.resourceValues(forKeys: [
+                        .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey,
+                    ])
+                else {
                     enumerator.skipDescendants()
                     continue
                 }
@@ -393,21 +409,34 @@ final class LibraryManagementStore: ObservableObject {
                     if digest != nil { digestsUsed += 1; digestBytes += bytes }
                 }
                 let role: StorageFile.Role
-                if temporary { role = .temporary }
-                else if folder == "IncomingImports" || folder == "Downloads" { role = .staging }
-                else if folder == "Exports" { role = .export }
-                else if folder == "IPAExports" && historyReference { role = .archived }
-                else if folder == "IPAExports" { role = .orphaned }
-                else if currentReference { role = .retained }
-                else if historyReference || removedPaths.contains(path)
-                    || (digest.map(removedDigests.contains) ?? false) { role = .archived }
-                else { role = .orphaned }
-                let cleanupEligible = temporary
+                if temporary {
+                    role = .temporary
+                } else if folder == "IncomingImports" || folder == "Downloads" {
+                    role = .staging
+                } else if folder == "Exports" {
+                    role = .export
+                } else if folder == "IPAExports" && historyReference {
+                    role = .archived
+                } else if folder == "IPAExports" {
+                    role = .orphaned
+                } else if currentReference {
+                    role = .retained
+                } else if historyReference || removedPaths.contains(path)
+                    || (digest.map(removedDigests.contains) ?? false)
+                {
+                    role = .archived
+                } else {
+                    role = .orphaned
+                }
+                let cleanupEligible =
+                    temporary
                     && (values.contentModificationDate.map { Date().timeIntervalSince($0) >= 24 * 60 * 60 } ?? false)
                     && !currentReference && !historyReference
-                files.append(StorageFile(url: url, name: safeName(name) ?? "Package file",
-                    role: role, byteCount: bytes, modifiedAt: values.contentModificationDate,
-                    packageSHA256: validDigest(digest), cleanupEligible: cleanupEligible))
+                files.append(
+                    StorageFile(
+                        url: url, name: safeName(name) ?? "Package file",
+                        role: role, byteCount: bytes, modifiedAt: values.contentModificationDate,
+                        packageSHA256: validDigest(digest), cleanupEligible: cleanupEligible))
             }
         }
 
@@ -417,12 +446,16 @@ final class LibraryManagementStore: ObservableObject {
         }.sorted { $0.packageSHA256 < $1.packageSHA256 }
         let duplicateDigests = Set(duplicates.map(\.packageSHA256))
         let validationRecords = records.filter { $0.operation == .validatePackage }
-        let validations = Dictionary(grouping: validationRecords.filter { $0.packageSHA256 != nil },
-            by: { "\($0.packageIdentifier ?? "")|\($0.packageSHA256 ?? "")" })
-            .compactMapValues { $0.max { $0.timestamp < $1.timestamp } }
-        let latestValidationByPackage = Dictionary(grouping: validationRecords.compactMap { record in
-            record.packageIdentifier.map { ($0, record) }
-        }, by: \.0).compactMapValues { values in
+        let validations = Dictionary(
+            grouping: validationRecords.filter { $0.packageSHA256 != nil },
+            by: { "\($0.packageIdentifier ?? "")|\($0.packageSHA256 ?? "")" }
+        )
+        .compactMapValues { $0.max { $0.timestamp < $1.timestamp } }
+        let latestValidationByPackage = Dictionary(
+            grouping: validationRecords.compactMap { record in
+                record.packageIdentifier.map { ($0, record) }
+            }, by: \.0
+        ).compactMapValues { values in
             values.map(\.1).max { $0.timestamp < $1.timestamp }
         }
 
@@ -430,7 +463,8 @@ final class LibraryManagementStore: ObservableObject {
             guard let url = entry.packageURL, url.isFileURL,
                 let file = files.first(where: { canonicalPath($0.url) == canonicalPath(url) })
             else {
-                return LifecycleItem(bundleIdentifier: safeText(entry.bundleIdentifier, limit: 256) ?? "Unknown package",
+                return LifecycleItem(
+                    bundleIdentifier: safeText(entry.bundleIdentifier, limit: 256) ?? "Unknown package",
                     packageName: safeText(entry.name, limit: 160) ?? "Package",
                     flags: entry.isOffloaded ? [.offloaded] : [.missingUnavailable],
                     packageSHA256: nil, byteCount: nil,
@@ -446,24 +480,33 @@ final class LibraryManagementStore: ObservableObject {
                 let latestValidatedDigest = latestValidationByPackage[entry.bundleIdentifier]?.packageSHA256
                 if (expected != nil && expected != digest)
                     || (latestValidatedDigest != nil && latestValidatedDigest != digest)
-                { flags.append(.modifiedOrRepacked) }
+                {
+                    flags.append(.modifiedOrRepacked)
+                }
                 if duplicateDigests.contains(digest) { flags.append(.duplicateContent) }
                 if let validation = validations["\(entry.bundleIdentifier)|\(digest)"] {
-                    if validation.outcome == .succeeded { flags.append(.validated) }
-                    else if validation.detail.lowercased().contains("blocked") { flags.append(.invalid) }
-                    else { flags.append(.missingUnavailable) }
+                    if validation.outcome == .succeeded {
+                        flags.append(.validated)
+                    } else if validation.detail.lowercased().contains("blocked") {
+                        flags.append(.invalid)
+                    } else {
+                        flags.append(.missingUnavailable)
+                    }
                 }
             }
             if entry.packageLineage.contains(where: {
                 $0.packageURL.map(canonicalPath).map { $0 != canonicalPath(url) } ?? false
-            }) { flags.append(.supersededArchived) }
+            }) {
+                flags.append(.supersededArchived)
+            }
             if entry.hasUpdate { flags.append(.updateAvailable) }
             let summary = file.packageSHA256.flatMap { digest in
                 validations["\(entry.bundleIdentifier)|\(digest)"].map {
                     "Last validation: \($0.outcome.rawValue). \($0.detail)"
                 }
             }
-            return LifecycleItem(bundleIdentifier: safeText(entry.bundleIdentifier, limit: 256) ?? "Unknown package",
+            return LifecycleItem(
+                bundleIdentifier: safeText(entry.bundleIdentifier, limit: 256) ?? "Unknown package",
                 packageName: safeText(entry.name, limit: 160) ?? "Package", flags: flags,
                 packageSHA256: file.packageSHA256, byteCount: file.byteCount, validationSummary: summary)
         }.sorted { $0.packageName.localizedCaseInsensitiveCompare($1.packageName) == .orderedAscending }
@@ -471,7 +514,8 @@ final class LibraryManagementStore: ObservableObject {
         func roleBytes(_ role: StorageFile.Role) -> Int64 {
             files.filter { $0.role == role }.reduce(Int64.zero) { saturatingAdd($0, $1.byteCount) }
         }
-        let snapshot = Snapshot(scannedAt: Date(), files: files.sorted { $0.url.path < $1.url.path },
+        let snapshot = Snapshot(
+            scannedAt: Date(), files: files.sorted { $0.url.path < $1.url.path },
             lifecycle: lifecycle, duplicateGroups: duplicates, totalBytes: totalBytes,
             retainedBytes: roleBytes(.retained), archivedBytes: roleBytes(.archived),
             exportBytes: roleBytes(.export),
@@ -484,7 +528,8 @@ final class LibraryManagementStore: ObservableObject {
     }
 
     nonisolated private static func sanitized(_ record: Record) -> Record {
-        Record(id: record.id, operation: record.operation, outcome: record.outcome,
+        Record(
+            id: record.id, operation: record.operation, outcome: record.outcome,
             packageIdentifier: safeText(record.packageIdentifier, limit: 256),
             packageSHA256: validDigest(record.packageSHA256), timestamp: record.timestamp,
             sourceName: safeName(record.sourceName), destinationName: safeName(record.destinationName),
@@ -498,16 +543,18 @@ final class LibraryManagementStore: ObservableObject {
         _ url: URL, entries: [LibraryEntry], records: [Record]
     ) -> Bool {
         let path = canonicalPath(url)
-        let digest = ["ipa", "tipa"].contains(url.pathExtension.lowercased())
+        let digest =
+            ["ipa", "tipa"].contains(url.pathExtension.lowercased())
             ? try? InstallPipeline.artifactSHA256(at: url).lowercased() : nil
         return entries.contains { entry in
             entry.packageURL.map(canonicalPath) == path
                 || entry.packageLineage.contains { $0.packageURL.map(canonicalPath) == path }
-        } || records.contains { record in
-            record.packagePaths?.contains { candidate in
-                canonicalPath(URL(fileURLWithPath: candidate)) == path
-            } == true || (digest != nil && record.packageSHA256 == digest)
         }
+            || records.contains { record in
+                record.packagePaths?.contains { candidate in
+                    canonicalPath(URL(fileURLWithPath: candidate)) == path
+                } == true || (digest != nil && record.packageSHA256 == digest)
+            }
     }
 
     nonisolated private static func canonicalPath(_ url: URL) -> String {
@@ -527,9 +574,10 @@ final class LibraryManagementStore: ObservableObject {
 
     nonisolated private static func safeText(_ value: String?, limit: Int) -> String? {
         guard let value else { return nil }
-        let bounded = String(value.unicodeScalars.prefix(limit).map {
-            CharacterSet.controlCharacters.contains($0) ? " " : String($0)
-        }.joined())
+        let bounded = String(
+            value.unicodeScalars.prefix(limit).map {
+                CharacterSet.controlCharacters.contains($0) ? " " : String($0)
+            }.joined())
         return StoreLog.redact(bounded)
     }
 

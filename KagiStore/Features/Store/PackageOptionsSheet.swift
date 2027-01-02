@@ -556,7 +556,8 @@ struct PackageOptionsSheet: View {
                                 "Target extensions (e.g. Widget.appex, Share.appex)",
                                 text: Binding(
                                     get: {
-                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload?[url.lastPathComponent]?.joined(separator: ", ") ?? ""
+                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload?[url.lastPathComponent]?.joined(
+                                            separator: ", ") ?? ""
                                     },
                                     set: { value in
                                         var targets = packageOptionsStore.injectionOptions.extensionTargetsByPayload ?? [:]

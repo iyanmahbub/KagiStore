@@ -120,7 +120,10 @@ public enum AppleIDTwoFactorChallenge {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(
-                withJSONObject: ["securityCode": ["code": cleanCode], "phoneNumber": ["id": phoneNumberID], "mode": delivery == .voiceCall ? "voice" : "sms"])
+                withJSONObject: [
+                    "securityCode": ["code": cleanCode], "phoneNumber": ["id": phoneNumberID],
+                    "mode": delivery == .voiceCall ? "voice" : "sms",
+                ])
         case .trustedDevice:
             request.httpMethod = "GET"
             request.setValue(

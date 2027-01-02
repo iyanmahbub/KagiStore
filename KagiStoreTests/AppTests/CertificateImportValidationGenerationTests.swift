@@ -31,7 +31,7 @@ final class CertificateImportValidationGenerationTests: XCTestCase {
         var generation = CertificateImportValidationGeneration()
 
         let pending = generation.begin()
-        _ = generation.begin() // The empty-selection validation supersedes it.
+        _ = generation.begin()  // The empty-selection validation supersedes it.
 
         XCTAssertFalse(generation.isCurrent(pending))
     }

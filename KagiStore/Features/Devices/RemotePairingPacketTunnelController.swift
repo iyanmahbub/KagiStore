@@ -696,8 +696,9 @@ final class RemotePairingPacketTunnelController {
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
-        guard let group = Bundle.main.object(
-            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+        guard
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
             !group.isEmpty,
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
@@ -726,8 +727,10 @@ final class RemotePairingPacketTunnelController {
             try? FileManager.default.removeItem(at: archiveURL)
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 41,
-                userInfo: [NSLocalizedDescriptionKey:
-                    response.message ?? "The device could not archive the selected app container."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The device could not archive the selected app container."
+                ])
         }
         let archiveValues = try archiveURL.resourceValues(
             forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -759,8 +762,9 @@ final class RemotePairingPacketTunnelController {
         guard manager.connection.status == .connected,
             let session = manager.connection as? NETunnelProviderSession
         else { throw ControllerError.providerUnavailable }
-        guard let group = Bundle.main.object(
-            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+        guard
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
             !group.isEmpty,
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
@@ -791,8 +795,10 @@ final class RemotePairingPacketTunnelController {
         guard response.succeeded, response.state == "app-data-restored" else {
             throw NSError(
                 domain: "KagiStore.RemotePairingProvider", code: 42,
-                userInfo: [NSLocalizedDescriptionKey:
-                    response.message ?? "The device could not restore the selected app data."])
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        response.message ?? "The device could not restore the selected app data."
+                ])
         }
     }
 
@@ -900,8 +906,9 @@ final class RemotePairingPacketTunnelController {
         guard profile.signatureVerified, profile.isValid() else {
             throw ProvisioningProfile.ProfileError.invalidSignature
         }
-        guard let group = Bundle.main.object(
-            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+        guard
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
             !group.isEmpty,
             let container = FileManager.default.containerURL(
                 forSecurityApplicationGroupIdentifier: group)
@@ -1108,7 +1115,6 @@ final class RemotePairingPacketTunnelController {
         }
         throw ControllerError.connectionTimedOut
     }
-
 
     /// Retries only a transient provider-start timeout. Authentication,
     /// entitlement, configuration and identity failures are surfaced immediately.

@@ -103,7 +103,8 @@ public enum SourceListCodec {
         } else {
             switch format {
             case .text:
-                candidates = trimmed
+                candidates =
+                    trimmed
                     .components(separatedBy: .newlines)
                     .map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty && !$0.hasPrefix("#") }

@@ -22,7 +22,6 @@ public struct RemotePairingPairSetupPeerProof: Equatable, Sendable {
     }
 }
 
-
 /// A fresh host identity created before the Bonjour announcement. The same
 /// identifier and IRK must be used by the TXT authentication tag and M6.
 public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
@@ -107,7 +106,8 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
             safeName.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
             || safeModel.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
             || identifier.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
-        let validSerial = serialNumber.utf8.count == 12
+        let validSerial =
+            serialNumber.utf8.count == 12
             && serialNumber.unicodeScalars.allSatisfy {
                 CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0)
             }
@@ -297,11 +297,12 @@ public final class RemotePairingPairSetupSession {
         else { throw SessionError.unsupportedMethod }
         let challenge = srpServer.challenge
         storedState = .awaitingM3
-        return Data(TLV8.encode([
-            TLV8.Item(type: TLV.state, value: [0x02]),
-            TLV8.Item(type: TLV.salt, value: Array(challenge.salt)),
-            TLV8.Item(type: TLV.publicKey, value: Array(challenge.serverPublicKey)),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.state, value: [0x02]),
+                TLV8.Item(type: TLV.salt, value: Array(challenge.salt)),
+                TLV8.Item(type: TLV.publicKey, value: Array(challenge.serverPublicKey)),
+            ]))
     }
 
     private func receiveM3(_ data: Data) throws -> Data {
@@ -317,10 +318,11 @@ public final class RemotePairingPairSetupSession {
             clientProof: Data(clientProof))
         sessionKey = exchange.sessionKey
         storedState = .awaitingM5
-        return Data(TLV8.encode([
-            TLV8.Item(type: TLV.state, value: [0x04]),
-            TLV8.Item(type: TLV.proof, value: Array(exchange.serverProof)),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.state, value: [0x04]),
+                TLV8.Item(type: TLV.proof, value: Array(exchange.serverProof)),
+            ]))
     }
 
     private func receiveM5(_ data: Data) throws -> Data {
@@ -355,7 +357,8 @@ public final class RemotePairingPairSetupSession {
         else { throw SessionError.invalidPeerIdentity }
 
         let peerKey = try Curve25519.Signing.PublicKey(rawRepresentation: Data(peerPublicKey))
-        let peerTranscript = controllerSignBytes
+        let peerTranscript =
+            controllerSignBytes
             + Data(peerIdentifier.utf8)
             + Data(peerPublicKey)
         guard peerKey.isValidSignature(Data(peerSignature), for: peerTranscript) else {
@@ -384,7 +387,8 @@ public final class RemotePairingPairSetupSession {
             salt: "Pair-Setup-Accessory-Sign-Salt",
             info: "Pair-Setup-Accessory-Sign-Info")
         let hostSignBytes = hostSignKey.withUnsafeBytes { Data($0) }
-        let hostTranscript = hostSignBytes
+        let hostTranscript =
+            hostSignBytes
             + Data(hostIdentifier.utf8)
             + hostPublicKey
         let hostSignature = try hostIdentity.signature(for: hostTranscript)
@@ -403,12 +407,13 @@ public final class RemotePairingPairSetupSession {
             "remotepairing_udid": .string(""),
         ]
         let hostInfoBytes = OPACK.encode(.dictionary(hostInfo))
-        let hostPlaintext = Data(TLV8.encode([
-            TLV8.Item(type: TLV.identifier, string: hostIdentifier),
-            TLV8.Item(type: TLV.publicKey, value: Array(hostPublicKey)),
-            TLV8.Item(type: TLV.signature, value: Array(hostSignature)),
-            TLV8.Item(type: TLV.info, value: hostInfoBytes),
-        ]))
+        let hostPlaintext = Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.identifier, string: hostIdentifier),
+                TLV8.Item(type: TLV.publicKey, value: Array(hostPublicKey)),
+                TLV8.Item(type: TLV.signature, value: Array(hostSignature)),
+                TLV8.Item(type: TLV.info, value: hostInfoBytes),
+            ]))
         let sealed = try seal(hostPlaintext, key: encryptionKey, nonceLabel: "PS-Msg06")
 
         var plist: [String: Any] = [
@@ -445,10 +450,11 @@ public final class RemotePairingPairSetupSession {
         storedState = .completed
         self.sessionKey = nil
         self.hostIdentity = nil
-        return Data(TLV8.encode([
-            TLV8.Item(type: TLV.encryptedData, value: Array(sealed)),
-            TLV8.Item(type: TLV.state, value: [0x06]),
-        ]))
+        return Data(
+            TLV8.encode([
+                TLV8.Item(type: TLV.encryptedData, value: Array(sealed)),
+                TLV8.Item(type: TLV.state, value: [0x06]),
+            ]))
     }
 
     /// The paired peer's 16-byte IRK is required to authenticate its

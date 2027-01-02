@@ -119,9 +119,10 @@ final class KagiVaultArchiveTests: XCTestCase {
     }
 
     func testPairingRecordCountAndSizeAreBounded() throws {
-        let tooMany = KagiVaultArchive.Payload(pairingRecords: (0...64).map {
-            .init(label: "device-\\($0)", data: Data([1]))
-        })
+        let tooMany = KagiVaultArchive.Payload(
+            pairingRecords: (0...64).map {
+                .init(label: "device-\\($0)", data: Data([1]))
+            })
         XCTAssertThrowsError(try KagiVaultArchive.seal(tooMany, password: "passphrase"))
 
         let tooLarge = KagiVaultArchive.Payload(pairingRecords: [

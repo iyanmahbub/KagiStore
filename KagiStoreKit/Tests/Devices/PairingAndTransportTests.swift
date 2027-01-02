@@ -382,7 +382,6 @@ final class DeviceTransportRouterTests: XCTestCase {
     }
 }
 
-
 /// Persisted peer pins must remain canonical before they can authorize Pair-Verify.
 final class RemotePairingPeerTrustPinTests: XCTestCase {
     private func makePin() throws -> RemotePairingPeerTrustPin {
@@ -443,7 +442,6 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
     }
 }
 
-
 final class RemotePairingPairSetupSRPServerTests: XCTestCase {
     func testPairSetupServerCreatesRFC5054WidthChallenge() throws {
         let server = try RemotePairingPairSetupSRPServer(setupCode: "482731")
@@ -480,17 +478,17 @@ final class RemotePairingPairSetupSRPServerTests: XCTestCase {
     }
 }
 
-
 final class RemotePairingPairSetupSessionTests: XCTestCase {
     func testM1ProducesM2AndAdvancesToM3() throws {
         let identity = try RemotePairingPairSetupHostIdentity(
             name: "KagiStore", model: "iPhone")
         let session = try RemotePairingPairSetupSession(
             setupCode: "482731", hostIdentity: identity)
-        let m1 = Data(TLV8.encode([
-            TLV8.Item(type: 0x00, value: [0x00]),
-            TLV8.Item(type: 0x06, value: [0x01]),
-        ]))
+        let m1 = Data(
+            TLV8.encode([
+                TLV8.Item(type: 0x00, value: [0x00]),
+                TLV8.Item(type: 0x06, value: [0x01]),
+            ]))
 
         let m2 = try session.receive(m1)
         let fields = try TLV8.decode(Array(m2))
@@ -506,10 +504,11 @@ final class RemotePairingPairSetupSessionTests: XCTestCase {
             name: "KagiStore", model: "iPhone")
         let session = try RemotePairingPairSetupSession(
             setupCode: "482731", hostIdentity: identity)
-        let invalidM1 = Data(TLV8.encode([
-            TLV8.Item(type: 0x00, value: [0x01]),
-            TLV8.Item(type: 0x06, value: [0x01]),
-        ]))
+        let invalidM1 = Data(
+            TLV8.encode([
+                TLV8.Item(type: 0x00, value: [0x01]),
+                TLV8.Item(type: 0x06, value: [0x01]),
+            ]))
 
         XCTAssertThrowsError(try session.receive(invalidM1))
         XCTAssertEqual(session.state, .failed)

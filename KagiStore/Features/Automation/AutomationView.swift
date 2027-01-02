@@ -97,35 +97,41 @@ struct AutomationView: View {
                         description: Text("Saved automation rules could not be loaded. The existing state was preserved."))
                 } else {
                     ForEach(rules) { rule in
-                        Toggle(isOn: Binding(
-                            get: { environment.automationCoordinator.store.rules.first(where: { $0.id == rule.id })?.isEnabled ?? false },
-                            set: { enabled in
-                                do {
-                                    try environment.automationCoordinator.setEnabled(enabled, ruleID: rule.id)
-                                    viewRevision &+= 1
-                                    try? BackgroundRefresh.schedule()
-                                } catch {
-                                    refreshResult = "The rule could not be saved: \(error.localizedDescription)"
-                                }
-                            })) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(rule.name)
-                                    Text("\(Self.actionLabel(rule.action)) · every \(Self.intervalLabel(rule.minimumInterval))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if let last = rule.lastRunAt {
-                                        Text("Last run: \(last.formatted(date: .abbreviated, time: .shortened))")
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
+                        Toggle(
+                            isOn: Binding(
+                                get: {
+                                    environment.automationCoordinator.store.rules.first(where: { $0.id == rule.id })?.isEnabled ?? false
+                                },
+                                set: { enabled in
+                                    do {
+                                        try environment.automationCoordinator.setEnabled(enabled, ruleID: rule.id)
+                                        viewRevision &+= 1
+                                        try? BackgroundRefresh.schedule()
+                                    } catch {
+                                        refreshResult = "The rule could not be saved: \(error.localizedDescription)"
                                     }
+                                })
+                        ) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(rule.name)
+                                Text("\(Self.actionLabel(rule.action)) · every \(Self.intervalLabel(rule.minimumInterval))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if let last = rule.lastRunAt {
+                                    Text("Last run: \(last.formatted(date: .abbreviated, time: .shortened))")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
+                        }
                     }
                 }
             } header: {
                 Text("Automation rules")
             } footer: {
-                Text("iOS decides when background tasks actually run. Full re-sign and reinstall is off by default and requires a retained matching IPA, a saved paired device and a valid signing identity. Rules never bypass Apple authorization or platform restrictions.")
+                Text(
+                    "iOS decides when background tasks actually run. Full re-sign and reinstall is off by default and requires a retained matching IPA, a saved paired device and a valid signing identity. Rules never bypass Apple authorization or platform restrictions."
+                )
             }
 
             Section {
@@ -139,10 +145,12 @@ struct AutomationView: View {
                                 Text(item.ruleName)
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
-                                Text(item.requiresUserAction == true
-                                    ? "Action needed" : Self.outcomeLabel(item.outcome))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(item.outcome == .succeeded ? Theme.success : Theme.warning)
+                                Text(
+                                    item.requiresUserAction == true
+                                        ? "Action needed" : Self.outcomeLabel(item.outcome)
+                                )
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(item.outcome == .succeeded ? Theme.success : Theme.warning)
                             }
                             Text(item.detail)
                                 .font(.caption)
@@ -215,17 +223,19 @@ struct AutomationView: View {
 
     private var webDAVSection: some View {
         Section {
-            Toggle("Enable WebDAV remote access", isOn: Binding(
-                get: { isServerRunning },
-                set: { enabled in
-                    if enabled {
-                        startWebDAV()
-                    } else {
-                        environment.stopWebDAVServer()
-                        isServerRunning = false
-                        serverAddress = nil
-                    }
-                }))
+            Toggle(
+                "Enable WebDAV remote access",
+                isOn: Binding(
+                    get: { isServerRunning },
+                    set: { enabled in
+                        if enabled {
+                            startWebDAV()
+                        } else {
+                            environment.stopWebDAVServer()
+                            isServerRunning = false
+                            serverAddress = nil
+                        }
+                    }))
             TextField("Username", text: $username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -271,12 +281,16 @@ struct AutomationView: View {
                 Text("Port \(LocalWebDAVServer.port) · TLS · Basic authentication")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Install the KagiStore Local Install CA trust profile on the connecting device first. You can export it from Settings → Installation Methods.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("Uploads are staged in RemoteInbox, then IPA/TIPA and ZIP files enter KagiStore's normal validated import flow. Uploads are never silently signed or installed.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Install the KagiStore Local Install CA trust profile on the connecting device first. You can export it from Settings → Installation Methods."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Text(
+                    "Uploads are staged in RemoteInbox, then IPA/TIPA and ZIP files enter KagiStore's normal validated import flow. Uploads are never silently signed or installed."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             } else {
                 Text("The server is off. Choose a unique password of at least 16 characters before enabling remote access.")
                     .font(.caption)
@@ -317,7 +331,9 @@ struct AutomationView: View {
         } header: {
             Text("Remote management · WebDAV")
         } footer: {
-            Text("The server exposes only the dedicated RemoteInbox directory over HTTPS. Stop it when finished and use it only on a trusted local network. iOS may suspend background network services.")
+            Text(
+                "The server exposes only the dedicated RemoteInbox directory over HTTPS. Stop it when finished and use it only on a trusted local network. iOS may suspend background network services."
+            )
         }
     }
 
@@ -348,9 +364,11 @@ struct AutomationView: View {
                     }
                 }
                 Section {
-                    Text("Background execution is best-effort. Profile renewal still requires a valid signing identity, Apple authorization and an authenticated paired device.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Background execution is best-effort. Profile renewal still requires a valid signing identity, Apple authorization and an authenticated paired device."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("New Automation Rule")

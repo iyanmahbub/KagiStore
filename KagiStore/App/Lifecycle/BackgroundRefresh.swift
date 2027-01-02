@@ -115,7 +115,8 @@ enum BackgroundRefresh {
         let automationWasRunning = environment.automationCoordinator.isRunning
         let profileRuns = await environment.automationCoordinator.run(
             trigger: .profileExpiry, now: now)
-        let skippedBecauseBusy = automationWasRunning
+        let skippedBecauseBusy =
+            automationWasRunning
             && environment.automationCoordinator.isRunning
         let profileRecord = profileRuns.last {
             $0.action == .refreshProfiles || $0.action == .refreshApps
@@ -134,8 +135,8 @@ enum BackgroundRefresh {
         if let latest = profileRecord {
             let outcome: ExpirySnapshot.RefreshRecord.Outcome =
                 latest.outcome == .succeeded
-                    ? .renewed
-                    : latest.requiresSignIn == true ? .requiresSignIn : .failed
+                ? .renewed
+                : latest.requiresSignIn == true ? .requiresSignIn : .failed
             record = ExpirySnapshot.RefreshRecord(
                 outcome: outcome, at: latest.finishedAt, detail: latest.detail)
         } else {

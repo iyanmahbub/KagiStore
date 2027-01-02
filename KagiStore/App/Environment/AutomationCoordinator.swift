@@ -108,7 +108,8 @@ final class AutomationCoordinator: ObservableObject {
             for rule in store.dueRules(for: trigger, at: now) where !actions.contains(rule.action) {
                 _ = try store.enqueue(
                     rule: rule,
-                    priority: rule.action == .refreshProfiles ? 90
+                    priority: rule.action == .refreshProfiles
+                        ? 90
                         : rule.action == .refreshApps ? 80 : 50,
                     now: now)
             }
@@ -130,7 +131,7 @@ final class AutomationCoordinator: ObservableObject {
             }
             guard let rule = store.rules.first(where: { $0.id == job.ruleID }) else {
                 // Orphaned jobs are cancelled by removing their queue entry.
-                do { try store.discardOrphanedJob(jobID: job.id) } catch { }
+                do { try store.discardOrphanedJob(jobID: job.id) } catch {}
                 continue
             }
             activeAction = job.action
@@ -179,7 +180,8 @@ final class AutomationCoordinator: ObservableObject {
         } else if cancellationRequested || Task.isCancelled {
             lastSummary = "Automation was cancelled. Pending work remains available for a later run."
         } else {
-            lastSummary = completed.isEmpty
+            lastSummary =
+                completed.isEmpty
                 ? "No automation was due."
                 : "\(succeeded) succeeded, \(retrying) retry scheduled, \(failed) failed."
         }
@@ -203,22 +205,26 @@ final class AutomationCoordinator: ObservableObject {
             }
             return
         }
-        guard record.outcome == .failed
-            || record.requiresUserAction == true
-            || record.requiresSignIn == true
+        guard
+            record.outcome == .failed
+                || record.requiresUserAction == true
+                || record.requiresSignIn == true
         else { return }
         let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized
-            || settings.authorizationStatus == .provisional
-            || settings.authorizationStatus == .ephemeral
+        guard
+            settings.authorizationStatus == .authorized
+                || settings.authorizationStatus == .provisional
+                || settings.authorizationStatus == .ephemeral
         else { return }
         let content = UNMutableNotificationContent()
-        content.title = record.requiresSignIn == true
+        content.title =
+            record.requiresSignIn == true
             ? "KagiStore needs Apple sign-in"
             : record.requiresUserAction == true
                 ? "KagiStore automation needs attention"
                 : "KagiStore automation failed"
-        content.body = record.requiresSignIn == true
+        content.body =
+            record.requiresSignIn == true
             ? "\(record.ruleName) needs Apple account sign-in. Open Automation Center."
             : record.requiresUserAction == true
                 ? "\(record.ruleName) needs review before it can continue. Open Automation Center."

@@ -116,13 +116,17 @@ struct PairingView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("Picture-in-Picture can keep the pairing code visible over Settings. iOS still controls background network scheduling; keep both devices awake and treat automatic hand-off as unverified until tested on a physical iOS 27 device.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Picture-in-Picture can keep the pairing code visible over Settings. iOS still controls background network scheduling; keep both devices awake and treat automatic hand-off as unverified until tested on a physical iOS 27 device."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             } else {
-                Text("Computer-free pairing requires iOS 27 or later on the device initiating pairing. On earlier iOS versions, import a RemotePairing file created by a supported host.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Computer-free pairing requires iOS 27 or later on the device initiating pairing. On earlier iOS versions, import a RemotePairing file created by a supported host."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
         }
     }
@@ -354,7 +358,8 @@ struct PairingView: View {
                 if candidate.originDescription == "Computer-free RemotePairing Pair-Setup" {
                     Text(
                         "A new authenticated Pair-Setup credential is available for "
-                            + "\(candidate.deviceName). Confirming replaces its saved host record and the peer trust pin derived from the new signed M5 identity.")
+                            + "\(candidate.deviceName). Confirming replaces its saved host record and the peer trust pin derived from the new signed M5 identity."
+                    )
                 } else {
                     Text(
                         "A different credential for this same imported identity is already stored for "
@@ -391,7 +396,8 @@ struct PairingView: View {
                         if code.isEmpty {
                             selfPairingCode = nil
                             selfPairingStatus = "That code was not accepted. Start pairing again in Settings to request a new code."
-                            pairingPictureInPicture?.update(detail: "The previous code was rejected. Request a new code in Settings.", code: nil)
+                            pairingPictureInPicture?.update(
+                                detail: "The previous code was rejected. Request a new code in Settings.", code: nil)
                         } else {
                             selfPairingCode = code
                             selfPairingStatus = "Enter the six-digit code in the device's Settings pairing prompt."
@@ -423,7 +429,8 @@ struct PairingView: View {
                                     await connectAfterSelfPairing(pairingResult)
                                 }
                             } else if store.pendingReplacement?.originDescription == "Computer-free RemotePairing Pair-Setup" {
-                                selfPairingStatus = "A new authenticated pairing is ready. Confirm replacement of the saved host credential and peer trust before reconnecting."
+                                selfPairingStatus =
+                                    "A new authenticated pairing is ready. Confirm replacement of the saved host credential and peer trust before reconnecting."
                                 pendingSelfPairingDeviceUDID = pairingResult.pairingRecord.deviceUDID
                             } else {
                                 selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
@@ -447,7 +454,8 @@ struct PairingView: View {
             }
             pictureInPicture.start()
             pairingPictureInPicture = pictureInPicture
-            selfPairingStatus = "Pairable host is starting. Waiting for Wi-Fi and Bonjour registration. You can show the pairing card over Settings with Picture-in-Picture."
+            selfPairingStatus =
+                "Pairable host is starting. Waiting for Wi-Fi and Bonjour registration. You can show the pairing card over Settings with Picture-in-Picture."
         } catch {
             selfPairingStatus = error.localizedDescription
         }
@@ -472,11 +480,13 @@ struct PairingView: View {
     @MainActor
     private func connectSavedSelfPairing(deviceUDID: String) async {
         guard !isConnectingSelfPairing else { return }
-        guard let record = store.records.first(where: {
-            $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
-                && $0.format == .remotePairing
-                && $0.identityKind == .deviceIdentifier
-        }) else {
+        guard
+            let record = store.records.first(where: {
+                $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+                    && $0.format == .remotePairing
+                    && $0.identityKind == .deviceIdentifier
+            })
+        else {
             selfPairingStatus = "The saved RemotePairing credential could not be found. Pair again or import the correct credential."
             return
         }
@@ -500,9 +510,11 @@ struct PairingView: View {
         } catch {
             switch RemotePairingTransportFailure.code(for: error) {
             case .pairingRejected:
-                selfPairingStatus = "The device explicitly rejected this saved pairing. Start a new computer-free Pair-Setup in Settings; the old credential remains stored until you replace it."
+                selfPairingStatus =
+                    "The device explicitly rejected this saved pairing. Start a new computer-free Pair-Setup in Settings; the old credential remains stored until you replace it."
             case .peerIdentityMismatch, .peerAuthenticationFailed:
-                selfPairingStatus = "The discovered device did not prove the Pair-Setup identity. Connection was refused; verify the device and trust state before retrying."
+                selfPairingStatus =
+                    "The discovered device did not prove the Pair-Setup identity. Connection was refused; verify the device and trust state before retrying."
             case .protocolFailure:
                 selfPairingStatus = "The authenticated device protocol could not complete: " + error.localizedDescription
             case nil:
@@ -577,7 +589,6 @@ struct PairingView: View {
         exportPayload = data.base64EncodedString()
     }
 }
-
 
 /// Returns the concrete hardware identifier (for example, "iPhone16,2")
 /// used by RemotePairing metadata. UIDevice.model is only a generic family

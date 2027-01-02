@@ -54,10 +54,11 @@ final class RemotePairingPairingPictureInPicture: NSObject,
 
         displayLayer.videoGravity = .resizeAspect
         var timebase: CMTimebase?
-        guard CMTimebaseCreateWithSourceClock(
-            allocator: kCFAllocatorDefault,
-            sourceClock: CMClockGetHostTimeClock(),
-            timebaseOut: &timebase) == noErr,
+        guard
+            CMTimebaseCreateWithSourceClock(
+                allocator: kCFAllocatorDefault,
+                sourceClock: CMClockGetHostTimeClock(),
+                timebaseOut: &timebase) == noErr,
             let timebase
         else {
             try? AVAudioSession.sharedInstance().setActive(
@@ -211,13 +212,14 @@ final class RemotePairingPairingPictureInPicture: NSObject,
             kCVPixelBufferIOSurfacePropertiesKey: [:],
         ]
         var pixelBuffer: CVPixelBuffer?
-        guard CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            Self.width,
-            Self.height,
-            kCVPixelFormatType_32BGRA,
-            attributes as CFDictionary,
-            &pixelBuffer) == kCVReturnSuccess,
+        guard
+            CVPixelBufferCreate(
+                kCFAllocatorDefault,
+                Self.width,
+                Self.height,
+                kCVPixelFormatType_32BGRA,
+                attributes as CFDictionary,
+                &pixelBuffer) == kCVReturnSuccess,
             let pixelBuffer
         else { return }
 
@@ -237,10 +239,11 @@ final class RemotePairingPairingPictureInPicture: NSObject,
         bitmap.draw(cgImage, in: CGRect(x: 0, y: 0, width: Self.width, height: Self.height))
 
         if formatDescription == nil {
-            guard CMVideoFormatDescriptionCreateForImageBuffer(
-                allocator: kCFAllocatorDefault,
-                imageBuffer: pixelBuffer,
-                formatDescriptionOut: &formatDescription) == noErr
+            guard
+                CMVideoFormatDescriptionCreateForImageBuffer(
+                    allocator: kCFAllocatorDefault,
+                    imageBuffer: pixelBuffer,
+                    formatDescriptionOut: &formatDescription) == noErr
             else { return }
         }
         guard let formatDescription else { return }
@@ -249,12 +252,13 @@ final class RemotePairingPairingPictureInPicture: NSObject,
             presentationTimeStamp: CMTimebaseGetTime(timebase),
             decodeTimeStamp: .invalid)
         var sampleBuffer: CMSampleBuffer?
-        guard CMSampleBufferCreateReadyWithImageBuffer(
-            allocator: kCFAllocatorDefault,
-            imageBuffer: pixelBuffer,
-            formatDescription: formatDescription,
-            sampleTiming: &timing,
-            sampleBufferOut: &sampleBuffer) == noErr,
+        guard
+            CMSampleBufferCreateReadyWithImageBuffer(
+                allocator: kCFAllocatorDefault,
+                imageBuffer: pixelBuffer,
+                formatDescription: formatDescription,
+                sampleTiming: &timing,
+                sampleBufferOut: &sampleBuffer) == noErr,
             let sampleBuffer
         else { return }
         CMSetAttachment(

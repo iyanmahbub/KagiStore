@@ -21,14 +21,20 @@ final class DeviceAppLedgerTests: XCTestCase {
         let first = Date(timeIntervalSince1970: 1_000)
         let second = Date(timeIntervalSince1970: 2_000)
 
-        let firstApplied = try ledger.apply(page: page(
-            device: "device-a", date: first,
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1.0")]))
-        let secondApplied = try ledger.apply(page: page(
-            device: "device-b", date: second,
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2.0")]))
+        let firstApplied = try ledger.apply(
+            page: page(
+                device: "device-a", date: first,
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1.0")
+                ]))
+        let secondApplied = try ledger.apply(
+            page: page(
+                device: "device-b", date: second,
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2.0")
+                ]))
         XCTAssertTrue(firstApplied)
         XCTAssertTrue(secondApplied)
 
@@ -43,13 +49,16 @@ final class DeviceAppLedgerTests: XCTestCase {
 
     func testLedgerRetainsBuildVersionSeparately() throws {
         var ledger = DeviceAppLedger()
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader",
-                name: "Reader",
-                versionString: "2.4",
-                buildVersion: "204")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader",
+                        name: "Reader",
+                        versionString: "2.4",
+                        buildVersion: "204")
+                ]))
         let observed = ledger.installations(for: "com.example.reader").first
         XCTAssertEqual(observed?.versionString, "2.4")
         XCTAssertEqual(observed?.buildVersion, "204")
@@ -79,22 +88,29 @@ final class DeviceAppLedgerTests: XCTestCase {
     func testCompleteListingMarksMissingAppsAbsentOnlyOnThatDevice() throws {
         var ledger = DeviceAppLedger()
         let date = Date(timeIntervalSince1970: 1_000)
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: date,
-            apps: [
-                DeviceAppRecord(bundleIdentifier: "com.example.one", name: "One", versionString: "1"),
-                DeviceAppRecord(bundleIdentifier: "com.example.two", name: "Two", versionString: "1")
-            ]))
-        _ = try ledger.apply(page: page(
-            device: "device-b", date: date,
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.two", name: "Two", versionString: "1")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: date,
+                apps: [
+                    DeviceAppRecord(bundleIdentifier: "com.example.one", name: "One", versionString: "1"),
+                    DeviceAppRecord(bundleIdentifier: "com.example.two", name: "Two", versionString: "1"),
+                ]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-b", date: date,
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.two", name: "Two", versionString: "1")
+                ]))
 
-        _ = try ledger.apply(page: page(
-            device: "device-a",
-            date: Date(timeIntervalSince1970: 2_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.one", name: "One", versionString: "2")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a",
+                date: Date(timeIntervalSince1970: 2_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.one", name: "One", versionString: "2")
+                ]))
 
         let one = ledger.installations(for: "com.example.one")
         let two = ledger.installations(for: "com.example.two")
@@ -105,13 +121,17 @@ final class DeviceAppLedgerTests: XCTestCase {
 
     func testIncompleteListingNeverMarksAnUnlistedAppAbsent() throws {
         var ledger = DeviceAppLedger()
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")]))
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 2_000),
-            apps: [], complete: false))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")
+                ]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 2_000),
+                apps: [], complete: false))
 
         XCTAssertEqual(
             ledger.installations(for: "com.example.reader").first?.isPresent, true)
@@ -119,14 +139,20 @@ final class DeviceAppLedgerTests: XCTestCase {
 
     func testOutOfOrderListingCannotOverwriteNewerDeviceState() throws {
         var ledger = DeviceAppLedger()
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 2_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2")]))
-        let changed = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 2_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2")
+                ]))
+        let changed = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")
+                ]))
 
         XCTAssertFalse(changed)
         XCTAssertEqual(
@@ -136,14 +162,20 @@ final class DeviceAppLedgerTests: XCTestCase {
     func testSameTimestampListingCannotReplaceAnAcceptedPage() throws {
         var ledger = DeviceAppLedger()
         let timestamp = Date(timeIntervalSince1970: 1_000)
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: timestamp,
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")]))
-        let changed = try ledger.apply(page: page(
-            device: "device-a", date: timestamp,
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: timestamp,
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")
+                ]))
+        let changed = try ledger.apply(
+            page: page(
+                device: "device-a", date: timestamp,
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2")
+                ]))
 
         XCTAssertFalse(changed)
         XCTAssertEqual(
@@ -152,19 +184,20 @@ final class DeviceAppLedgerTests: XCTestCase {
 
     func testNonSideloadedAndMalformedRecordsAreNotTracked() throws {
         var ledger = DeviceAppLedger()
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: [
-                DeviceAppRecord(
-                    bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1"),
-                DeviceAppRecord(
-                    bundleIdentifier: "com.apple.mobilemail", name: "Mail",
-                    versionString: "1", isSideloaded: false),
-                DeviceAppRecord(
-                    bundleIdentifier: "invalid", name: "Invalid", versionString: "1"),
-                DeviceAppRecord(
-                    bundleIdentifier: "com.example.reader", name: "Duplicate", versionString: "9")
-            ]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1"),
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.apple.mobilemail", name: "Mail",
+                        versionString: "1", isSideloaded: false),
+                    DeviceAppRecord(
+                        bundleIdentifier: "invalid", name: "Invalid", versionString: "1"),
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Duplicate", versionString: "9"),
+                ]))
 
         let records = ledger.installations(for: "com.example.reader")
         XCTAssertEqual(records.count, 1)
@@ -175,10 +208,13 @@ final class DeviceAppLedgerTests: XCTestCase {
 
     func testLedgerRoundTripsAndValidatesItsPersistedShape() throws {
         var ledger = DeviceAppLedger()
-        _ = try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")]))
+        _ = try ledger.apply(
+            page: page(
+                device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")
+                ]))
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let decoder = JSONDecoder()
@@ -196,16 +232,19 @@ final class DeviceAppLedgerTests: XCTestCase {
                 bundleIdentifier: "com.example.app\(index)",
                 name: "App \(index)", versionString: "1")
         }
-        XCTAssertThrowsError(try ledger.apply(page: page(
-            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
-            apps: oversized)))
+        XCTAssertThrowsError(
+            try ledger.apply(
+                page: page(
+                    device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+                    apps: oversized)))
         XCTAssertTrue(ledger.devices.isEmpty)
 
         for index in 0..<(DeviceAppLedger.maximumDevices + 1) {
-            _ = try ledger.apply(page: page(
-                device: "device-\(index)",
-                date: Date(timeIntervalSince1970: Double(index + 1)),
-                apps: []))
+            _ = try ledger.apply(
+                page: page(
+                    device: "device-\(index)",
+                    date: Date(timeIntervalSince1970: Double(index + 1)),
+                    apps: []))
         }
         XCTAssertEqual(ledger.devices.count, DeviceAppLedger.maximumDevices)
         XCTAssertFalse(ledger.devices.contains { $0.deviceUDID == "DEVICE-0" })

@@ -17,7 +17,7 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
         var entitlements: [String: Any] = [
             "application-identifier": appID ?? self.appID,
             "com.apple.developer.team-identifier": "ABCDE12345",
-            "com.apple.security.application-groups": ["group.com.example.reader"]
+            "com.apple.security.application-groups": ["group.com.example.reader"],
         ]
         for (key, value) in additionalEntitlements { entitlements[key] = value }
         let root: [String: Any] = [
@@ -28,7 +28,7 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
             "TeamIdentifier": ["ABCDE12345"],
             "DeveloperCertificates": certificates ?? [certificate],
             "ProvisionedDevices": devices ?? [deviceID],
-            "ProvisionsAllDevices": allDevices
+            "ProvisionsAllDevices": allDevices,
         ]
         let data = try PropertyListSerialization.data(
             fromPropertyList: root, format: .xml, options: 0)
@@ -40,8 +40,9 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
         let current = try profile(expires: now.addingTimeInterval(86_400))
         let renewed = try profile(expires: now.addingTimeInterval(7 * 86_400))
 
-        XCTAssertNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed, deviceUDID: deviceID, now: now))
+        XCTAssertNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed, deviceUDID: deviceID, now: now))
     }
 
     func testAdditionalEntitlementRequiresFullResign() throws {
@@ -51,8 +52,9 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
             expires: now.addingTimeInterval(7 * 86_400),
             additionalEntitlements: ["com.apple.developer.networking.networkextension": true])
 
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed, deviceUDID: deviceID, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed, deviceUDID: deviceID, now: now))
     }
 
     func testChangedCertificateRequiresFullResign() throws {
@@ -62,8 +64,9 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
             expires: now.addingTimeInterval(7 * 86_400),
             certificates: [Data([0x09, 0x08, 0x07])])
 
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed, deviceUDID: deviceID, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed, deviceUDID: deviceID, now: now))
     }
 
     func testDeviceBoundRenewalRequiresExactTargetDevice() throws {
@@ -71,11 +74,13 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
         let current = try profile(expires: now.addingTimeInterval(86_400))
         let renewed = try profile(expires: now.addingTimeInterval(7 * 86_400))
 
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed, deviceUDID: nil, now: now))
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed,
-            deviceUDID: "00008030-OTHERDEVICE", now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed, deviceUDID: nil, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed,
+                deviceUDID: "00008030-OTHERDEVICE", now: now))
     }
 
     func testRenewalMustExtendAnUnexpiredCurrentProfile() throws {
@@ -84,10 +89,12 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
         let sameExpiry = try profile(expires: current.expirationDate)
         let expired = try profile(expires: now.addingTimeInterval(-60))
 
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: sameExpiry, deviceUDID: deviceID, now: now))
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: expired, deviceUDID: deviceID, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: sameExpiry, deviceUDID: deviceID, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: expired, deviceUDID: deviceID, now: now))
     }
 
     func testDifferentAppIDCannotUseProfileOnlyRenewal() throws {
@@ -97,7 +104,8 @@ final class ProfileOnlyRefreshCompatibilityTests: XCTestCase {
             appID: "ABCDE12345.com.example.other",
             expires: now.addingTimeInterval(7 * 86_400))
 
-        XCTAssertNotNil(ProfileOnlyRefreshCompatibility.incompatibility(
-            current: current, renewed: renewed, deviceUDID: deviceID, now: now))
+        XCTAssertNotNil(
+            ProfileOnlyRefreshCompatibility.incompatibility(
+                current: current, renewed: renewed, deviceUDID: deviceID, now: now))
     }
 }

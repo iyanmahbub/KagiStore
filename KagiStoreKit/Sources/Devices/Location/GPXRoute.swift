@@ -260,7 +260,8 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
             if let latitude = pointLat, let longitude = pointLon {
                 if !latitude.isFinite || !longitude.isFinite
                     || !(-90...90).contains(latitude)
-                    || !(-180...180).contains(longitude) {
+                    || !(-180...180).contains(longitude)
+                {
                     invalidCoordinate = true
                 }
             } else {
@@ -293,7 +294,8 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
             "wpt" where insidePoint:
             insidePoint = false
             if let lat = pointLat, let lon = pointLon,
-                !invalidCoordinate, !exceededPointLimit {
+                !invalidCoordinate, !exceededPointLimit
+            {
                 if rawPoints.count >= GPXRoute.maximumPointCount {
                     exceededPointLimit = true
                 } else {

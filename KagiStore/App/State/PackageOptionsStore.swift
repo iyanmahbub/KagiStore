@@ -130,9 +130,10 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
             !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else { return false }
         let components = value.split(separator: "/", omittingEmptySubsequences: false)
-        return !components.isEmpty && components.allSatisfy {
-            !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
-        }
+        return !components.isEmpty
+            && components.allSatisfy {
+                !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
+            }
     }
 }
 
@@ -419,9 +420,10 @@ final class PackageOptionsStore: ObservableObject {
     }
 
     func removeInjections(at offsets: IndexSet) {
-        let removedNames = Set(offsets.compactMap { index in
-            injections.indices.contains(index) ? injections[index].lastPathComponent : nil
-        })
+        let removedNames = Set(
+            offsets.compactMap { index in
+                injections.indices.contains(index) ? injections[index].lastPathComponent : nil
+            })
         for index in offsets where injections.indices.contains(index) {
             try? FileManager.default.removeItem(at: injections[index].deletingLastPathComponent())
         }
@@ -451,7 +453,9 @@ final class PackageOptionsStore: ObservableObject {
         guard ["dylib", "deb", "framework", "bundle", "appex"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
-        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, resource .bundle, or validated .appex payload.") }
+        else {
+            throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, resource .bundle, or validated .appex payload.")
+        }
 
         if ext == "dylib" || ext == "deb" {
             let maximum = ext == "deb" ? 256 * 1_024 * 1_024 : 512 * 1_024 * 1_024
@@ -508,7 +512,8 @@ final class PackageOptionsStore: ObservableObject {
                 !extensionPoint.isEmpty,
                 let executable = Bundle(url: url)?.executableURL
             else {
-                throw StoreError.preconditionFailed("The selected .appex has invalid XPC! metadata, bundle identifier, extension point, or executable.")
+                throw StoreError.preconditionFailed(
+                    "The selected .appex has invalid XPC! metadata, bundle identifier, extension point, or executable.")
             }
             try validateAppExtensionExecutable(at: executable)
         } else {
@@ -547,10 +552,11 @@ final class PackageOptionsStore: ObservableObject {
 
     private static func isValidExtensionBundleIdentifier(_ value: String) -> Bool {
         let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-        return parts.count >= 3 && parts.allSatisfy { part in
-            !part.isEmpty && part.first!.isLetter
-                && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
-        } && value.utf8.count <= 255
+        return parts.count >= 3
+            && parts.allSatisfy { part in
+                !part.isEmpty && part.first!.isLetter
+                    && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+            } && value.utf8.count <= 255
     }
 
     /// Every app group any imported profile grants, for the picker.

@@ -1111,12 +1111,13 @@ final class LibraryStore: ObservableObject {
             return false
         }
 
-        guard let provenance = LibraryEntry.InstalledBuildProvenance(
-            packageSHA256: digest,
-            versionString: info.versionString,
-            buildVersion: info.buildVersion,
-            signedWith: entries[index].signedWith,
-            deviceUDID: deviceUDID)
+        guard
+            let provenance = LibraryEntry.InstalledBuildProvenance(
+                packageSHA256: digest,
+                versionString: info.versionString,
+                buildVersion: info.buildVersion,
+                signedWith: entries[index].signedWith,
+                deviceUDID: deviceUDID)
         else { return false }
 
         let previous = entries[index]
@@ -1151,9 +1152,10 @@ final class LibraryStore: ObservableObject {
         bundleIdentifier: String,
         profileExpiries: [LibraryEntry.ProfileExpiryRecord]
     ) -> Bool {
-        guard let index = entries.firstIndex(where: {
-            $0.bundleIdentifier == bundleIdentifier
-        }), !profileExpiries.isEmpty,
+        guard
+            let index = entries.firstIndex(where: {
+                $0.bundleIdentifier == bundleIdentifier
+            }), !profileExpiries.isEmpty,
             profileExpiries.count <= 32,
             Set(profileExpiries.map(\.bundleIdentifier)).count == profileExpiries.count,
             profileExpiries.allSatisfy({
@@ -1188,9 +1190,11 @@ final class LibraryStore: ObservableObject {
     /// export pipeline is reading it. Call `endPackageUse` on every exit path.
     @discardableResult
     func beginPackageUse(bundleIdentifier: String) -> Bool {
-        guard entries.contains(where: {
-            $0.bundleIdentifier == bundleIdentifier && $0.packageURL != nil && !$0.isOffloaded
-        }) else { return false }
+        guard
+            entries.contains(where: {
+                $0.bundleIdentifier == bundleIdentifier && $0.packageURL != nil && !$0.isOffloaded
+            })
+        else { return false }
         return packageTransactions.insert(bundleIdentifier).inserted
     }
 
@@ -1236,7 +1240,8 @@ final class LibraryStore: ObservableObject {
             detail: "Package offload started; the retained archive will be removed only after the Library index is durably updated.",
             retryEligible: true, id: operationID)
         guard operationHistory?.persistenceError == nil else {
-            persistenceError = operationHistory?.persistenceError
+            persistenceError =
+                operationHistory?.persistenceError
                 ?? "The offload journal could not be persisted; no package bytes were removed."
             return false
         }

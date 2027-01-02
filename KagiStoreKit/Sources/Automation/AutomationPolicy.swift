@@ -250,11 +250,12 @@ public final class AutomationStore: @unchecked Sendable {
             }
             for job in exhausted {
                 if let rule = state.rules.first(where: { $0.id == job.ruleID }) {
-                    state.history.append(AutomationRunRecord(
-                        ruleID: rule.id, ruleName: rule.name, action: job.action,
-                        outcome: .failed, startedAt: job.createdAt, finishedAt: now,
-                        attempt: job.attempt,
-                        detail: "The previous process ended during this job and its retry budget was exhausted."))
+                    state.history.append(
+                        AutomationRunRecord(
+                            ruleID: rule.id, ruleName: rule.name, action: job.action,
+                            outcome: .failed, startedAt: job.createdAt, finishedAt: now,
+                            attempt: job.attempt,
+                            detail: "The previous process ended during this job and its retry budget was exhausted."))
                 }
             }
             let exhaustedIDs = Set(exhausted.map(\.id))
@@ -386,14 +387,15 @@ public final class AutomationStore: @unchecked Sendable {
             try ensureLoaded()
             let previousState = state
             guard !state.jobs.contains(where: { $0.state == .running }) else { return nil }
-            guard let index = state.jobs.indices
-                .filter({ state.jobs[$0].nextAttemptAt <= now && state.jobs[$0].state != .running })
-                .sorted(by: {
-                    if state.jobs[$0].priority != state.jobs[$1].priority {
-                        return state.jobs[$0].priority > state.jobs[$1].priority
-                    }
-                    return state.jobs[$0].createdAt < state.jobs[$1].createdAt
-                }).first
+            guard
+                let index = state.jobs.indices
+                    .filter({ state.jobs[$0].nextAttemptAt <= now && state.jobs[$0].state != .running })
+                    .sorted(by: {
+                        if state.jobs[$0].priority != state.jobs[$1].priority {
+                            return state.jobs[$0].priority > state.jobs[$1].priority
+                        }
+                        return state.jobs[$0].createdAt < state.jobs[$1].createdAt
+                    }).first
             else { return nil }
             state.jobs[index].state = .running
             state.jobs[index].attempt += 1
@@ -418,14 +420,16 @@ public final class AutomationStore: @unchecked Sendable {
             }
             let job = state.jobs[index]
             let retry = !cancelled && !succeeded && retryable && job.attempt < Self.maximumAttempts
-            let outcome: AutomationRunOutcome = cancelled
+            let outcome: AutomationRunOutcome =
+                cancelled
                 ? .cancelled : succeeded ? .succeeded : (retry ? .retryScheduled : .failed)
             let finished = now
-            state.history.append(AutomationRunRecord(
-                ruleID: rule.id, ruleName: rule.name, action: rule.action,
-                outcome: outcome, startedAt: job.createdAt, finishedAt: finished,
-                attempt: job.attempt, requiresUserAction: requiresUserAction,
-                requiresSignIn: requiresSignIn, detail: detail))
+            state.history.append(
+                AutomationRunRecord(
+                    ruleID: rule.id, ruleName: rule.name, action: rule.action,
+                    outcome: outcome, startedAt: job.createdAt, finishedAt: finished,
+                    attempt: job.attempt, requiresUserAction: requiresUserAction,
+                    requiresSignIn: requiresSignIn, detail: detail))
             state.history = Array(state.history.suffix(Self.maximumHistory))
             if retry {
                 state.jobs[index].state = .retryWaiting
@@ -441,7 +445,8 @@ public final class AutomationStore: @unchecked Sendable {
                     state.rules[ruleIndex].failureCount = min(state.rules[ruleIndex].failureCount + 1, 16)
                 }
                 state.rules[ruleIndex].lastOutcome = outcome
-                state.rules[ruleIndex].nextRunAt = retry
+                state.rules[ruleIndex].nextRunAt =
+                    retry
                     ? state.jobs[index].nextAttemptAt
                     : now.addingTimeInterval(state.rules[ruleIndex].minimumInterval)
             }
@@ -470,10 +475,11 @@ public final class AutomationStore: @unchecked Sendable {
             guard job.state != .running else { throw StoreError.invalidState }
             state.jobs.remove(at: index)
             if let rule = state.rules.first(where: { $0.id == job.ruleID }) {
-                state.history.append(AutomationRunRecord(
-                    ruleID: rule.id, ruleName: rule.name, action: job.action,
-                    outcome: .cancelled, startedAt: job.createdAt, finishedAt: now,
-                    attempt: job.attempt, detail: "Queued automation was cancelled before execution."))
+                state.history.append(
+                    AutomationRunRecord(
+                        ruleID: rule.id, ruleName: rule.name, action: job.action,
+                        outcome: .cancelled, startedAt: job.createdAt, finishedAt: now,
+                        attempt: job.attempt, detail: "Queued automation was cancelled before execution."))
                 state.history = Array(state.history.suffix(Self.maximumHistory))
             }
             try persistMutationLocked(previousState: previousState)

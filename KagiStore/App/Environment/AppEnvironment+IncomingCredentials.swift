@@ -48,17 +48,20 @@ extension AppEnvironment {
             .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
         let profileFilename = profileData == nil ? nil : "PendingProfile-\(UUID().uuidString).mobileprovision"
         do {
-            try FileManager.default.createDirectory(at: incomingCredentialsDirectory,
+            try FileManager.default.createDirectory(
+                at: incomingCredentialsDirectory,
                 withIntermediateDirectories: true)
             if let profileData, let profileFilename {
-                try profileData.write(to: incomingCredentialsDirectory.appendingPathComponent(profileFilename),
+                try profileData.write(
+                    to: incomingCredentialsDirectory.appendingPathComponent(profileFilename),
                     options: [.atomic, .completeFileProtection])
             }
             let manifest = PendingCertificateHandoff(
                 identityFilename: identity.lastPathComponent,
                 profileFilename: profileFilename)
             let encoded = try JSONEncoder().encode(manifest)
-            try encoded.write(to: pendingHandoffManifestURL,
+            try encoded.write(
+                to: pendingHandoffManifestURL,
                 options: [.atomic, .completeFileProtection])
         } catch {
             log.error("credentials", "Pending certificate recovery metadata could not be saved.")
@@ -69,7 +72,8 @@ extension AppEnvironment {
             removeManagedIncomingCredential(previous)
         }
         if let oldIdentity = oldManifest?.identityFilename,
-            oldIdentity != identity.lastPathComponent {
+            oldIdentity != identity.lastPathComponent
+        {
             removeManagedIncomingCredential(incomingCredentialsDirectory.appendingPathComponent(oldIdentity))
         }
         if let oldProfile = oldManifest?.profileFilename, oldProfile != profileFilename {
@@ -161,11 +165,13 @@ extension AppEnvironment {
         olderThan age: TimeInterval = 7 * 24 * 60 * 60
     ) {
         let directory = incomingCredentialsDirectory
-        guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
-            options: [.skipsHiddenFiles]
-        ) else { return }
+        guard
+            let urls = try? FileManager.default.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles]
+            )
+        else { return }
 
         let manifest = (try? Data(contentsOf: pendingHandoffManifestURL))
             .flatMap { try? JSONDecoder().decode(PendingCertificateHandoff.self, from: $0) }
@@ -177,7 +183,7 @@ extension AppEnvironment {
                 (filename.hasPrefix("Certificate-") && url.pathExtension.lowercased() == "p12")
                     || (filename.hasPrefix("PendingProfile-") && url.pathExtension.lowercased() == "mobileprovision"),
                 let values = try? url.resourceValues(forKeys: [
-                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey
+                    .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey,
                 ]),
                 values.isRegularFile == true,
                 values.isSymbolicLink != true,
@@ -321,8 +327,9 @@ extension AppEnvironment {
             }
             // Keep a failed handoff available for the Certificates review
             // sheet instead of losing the file or reporting a false success.
-            guard replacePendingCertificateHandoff(
-                with: destination, profileData: nil, password: password)
+            guard
+                replacePendingCertificateHandoff(
+                    with: destination, profileData: nil, password: password)
             else {
                 try? FileManager.default.removeItem(at: destination)
                 throw StoreError.preconditionFailed("The certificate could not be staged for secure recovery.")
@@ -330,8 +337,9 @@ extension AppEnvironment {
             return "Certificate saved for review. The automatic import did not complete: "
                 + (signingStore.lastError ?? "Check the password and certificate pairing.")
         }
-        guard replacePendingCertificateHandoff(
-            with: destination, profileData: nil, password: nil)
+        guard
+            replacePendingCertificateHandoff(
+                with: destination, profileData: nil, password: nil)
         else {
             try? FileManager.default.removeItem(at: destination)
             throw StoreError.preconditionFailed("The certificate could not be staged for secure recovery.")

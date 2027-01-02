@@ -236,10 +236,10 @@ import Foundation
             escrowBag: Data?
         ) async throws -> NetworkAFCStreamConnection {
             let plan: RemoteServiceDiscoveryConnectionPlan
-            do { plan = try session.connectionPlan(for: serviceName) }
-            catch { throw ClientError.wrongService }
+            do { plan = try session.connectionPlan(for: serviceName) } catch { throw ClientError.wrongService }
             guard plan.kind == .lockdownCheckin else { throw ClientError.wrongService }
-            let stream = try await RemoteServiceDiscoveryNetworkServiceConnector
+            let stream =
+                try await RemoteServiceDiscoveryNetworkServiceConnector
                 .connectLockdownService(using: plan, escrowBag: escrowBag)
             do {
                 let service = RemoteServiceDiscoveryPlistService(stream: stream)
@@ -360,9 +360,10 @@ import Foundation
                 throw ClientError.malformedResponse
             }
             let names = packet.payload.split(
-                separator: 0, omittingEmptySubsequences: true).map {
-                    String(decoding: $0, as: UTF8.self)
-                }
+                separator: 0, omittingEmptySubsequences: true
+            ).map {
+                String(decoding: $0, as: UTF8.self)
+            }
             guard names.count <= maximumFiles,
                 names.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 255 })
             else { throw ClientError.tooManyFiles }

@@ -29,7 +29,6 @@ final class DeviceDiscoveryTests: XCTestCase {
         XCTAssertEqual(snapshot["one"]?.trust, .unverified)
     }
 
-
     func testDiscoveryCarriesTXTIdentifierSeparatelyFromServiceName() {
         let device = DiscoveredDevice(
             id: "friendly-name|_remotepairing._tcp|local.",
@@ -54,7 +53,6 @@ final class DeviceDiscoveryTests: XCTestCase {
 
         XCTAssertNil(device.peerIdentifier)
     }
-
 
     func testPeerDiscoveryMatchesTheTXTIdentifierNotTheServiceName() {
         let expected = "A0B1C2D3-E4F5-4678-9012-3456789ABCDE"
@@ -98,7 +96,8 @@ final class DeviceDiscoveryTests: XCTestCase {
         XCTAssertTrue(
             DeviceDiscoverySnapshot.matchingPeerIdentifier(
                 "A0B1C2D3-E4F5-4678-9012-3456789ABCDE",
-                in: [malformed, missing]).isEmpty)
+                in: [malformed, missing]
+            ).isEmpty)
     }
 
     func testBonjourServiceIdentityNeverPromotesAdvertisementToTrustedDevice() {

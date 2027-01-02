@@ -223,8 +223,9 @@ public actor UpdateRollbackStore {
     }
 
     private func loadRecords() -> [BackupRecord] {
-        guard let values = try? indexURL.resourceValues(
-            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+        guard
+            let values = try? indexURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             values.isRegularFile == true,
             values.isSymbolicLink != true,
             let size = values.fileSize, size >= 0, size <= 256 * 1_024,
@@ -266,8 +267,9 @@ public actor UpdateRollbackStore {
                 == directoryURL.standardizedFileURL
         else { return false }
         guard FileManager.default.fileExists(atPath: url.path) else { return true }
-        guard let values = try? url.resourceValues(
-            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+        guard
+            let values = try? url.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             values.isRegularFile == true, values.isSymbolicLink != true,
             let size = values.fileSize, size > 0,
             Int64(size) <= Self.maximumBackupBytes

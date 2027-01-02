@@ -18,7 +18,8 @@ extension ImportCertificateSheet {
         guard passwordValid == true,
             selectedProvisionURL == nil || profileMatched == true
         else {
-            errorMessage = selectedProvisionURL == nil
+            errorMessage =
+                selectedProvisionURL == nil
                 ? "Validate the certificate password before importing."
                 : "The selected provisioning profile must be verified against this certificate before importing."
             return

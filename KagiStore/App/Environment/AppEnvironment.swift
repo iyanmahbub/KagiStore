@@ -98,17 +98,19 @@ final class AppEnvironment: ObservableObject {
                         retryable: true)
                 }
                 let due = self.sourceStore.records.filter {
-                    $0.isEnabled && SourceRefreshSchedule.isDue(
-                        policy: self.settingsStore.refreshPolicy,
-                        lastChecked: $0.lastChecked)
+                    $0.isEnabled
+                        && SourceRefreshSchedule.isDue(
+                            policy: self.settingsStore.refreshPolicy,
+                            lastChecked: $0.lastChecked)
                 }
                 guard !due.isEmpty else {
                     return .success("No enabled source is due for refresh.")
                 }
                 await self.sourceStore.refreshIfDue(policy: self.settingsStore.refreshPolicy)
                 let failures = due.compactMap { record -> String? in
-                    guard let message = self.sourceStore.lastRefreshErrors[
-                        record.feedURL.absoluteString]
+                    guard
+                        let message = self.sourceStore.lastRefreshErrors[
+                            record.feedURL.absoluteString]
                     else { return nil }
                     return "\(record.feedURL.host ?? "Source"): \(message)"
                 }
@@ -544,19 +546,29 @@ final class AppEnvironment: ObservableObject {
                 fileValues.isSymbolicLink != true,
                 let fileSize = fileValues.fileSize, fileSize > 0
             else {
-                failures.append((entry.name, .failure(
-                    "No safe retained IPA and verified target-device provenance are available.",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "No safe retained IPA and verified target-device provenance are available.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
-            guard pairingStoreForTargets.records.contains(where: {
-                $0.format == .remotePairing
-                    && $0.identityKind == .deviceIdentifier
-                    && $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
-            }) else {
-                failures.append((entry.name, .failure(
-                    "The paired device record for this installed build is missing. Reconnect the intended device in Device Center.",
-                    retryable: false, requiresUserAction: true)))
+            guard
+                pairingStoreForTargets.records.contains(where: {
+                    $0.format == .remotePairing
+                        && $0.identityKind == .deviceIdentifier
+                        && $0.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame
+                })
+            else {
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "The paired device record for this installed build is missing. Reconnect the intended device in Device Center.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
 
@@ -566,18 +578,26 @@ final class AppEnvironment: ObservableObject {
                 packageInfo = try inspector.inspect(contentsOf: packageURL)
                 sourceDigest = try InstallPipeline.artifactSHA256(at: packageURL)
             } catch {
-                failures.append((entry.name, .failure(
-                    "The retained IPA could not be inspected: \(error.localizedDescription)",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "The retained IPA could not be inspected: \(error.localizedDescription)",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
             guard packageInfo.bundleIdentifier == entry.bundleIdentifier,
                 packageInfo.versionString == provenance.versionString,
                 packageInfo.buildVersion == provenance.buildVersion
             else {
-                failures.append((entry.name, .failure(
-                    "The retained IPA no longer matches the exact installed bundle, version and build. Import the correct package before retrying.",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "The retained IPA no longer matches the exact installed bundle, version and build. Import the correct package before retrying.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
 
@@ -589,9 +609,13 @@ final class AppEnvironment: ObservableObject {
                 material = try await signingStore.signingMaterial(
                     identityReference: nil, bundleHint: entry.bundleIdentifier)
             } catch {
-                failures.append((entry.name, .failure(
-                    "No current, non-revoked signing identity/profile set is ready: \(error.localizedDescription)",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "No current, non-revoked signing identity/profile set is ready: \(error.localizedDescription)",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
             guard let signingTeam = material.identity.teamIdentifier,
@@ -601,24 +625,30 @@ final class AppEnvironment: ObservableObject {
                 let revocation = material.revocationStatus,
                 revocation.isFreshVerifiedGood(for: material.identity.certificateDER)
             else {
-                failures.append((entry.name, .failure(
-                    "The selected signing identity is expired or lacks fresh verified-good revocation status.",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "The selected signing identity is expired or lacks fresh verified-good revocation status.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
             let eligibleProfiles = [material.profile] + material.extensionProfiles
             var profileAssignments = [entry.bundleIdentifier: material.profile.uuid]
             var profileAssignmentFailed = false
             for appExtension in packageInfo.extensions {
-                guard let profile = eligibleProfiles
-                    .filter({
-                        $0.isValid()
-                            && $0.covers(bundleIdentifier: appExtension.bundleIdentifier)
-                            && $0.matches(teamIdentifier: signingTeam)
-                            && $0.developerCertificates.contains(material.identity.certificateDER)
-                            && $0.isEligible(forDeviceUDID: deviceUDID)
-                    })
-                    .max(by: { $0.expirationDate < $1.expirationDate })
+                guard
+                    let profile =
+                        eligibleProfiles
+                        .filter({
+                            $0.isValid()
+                                && $0.covers(bundleIdentifier: appExtension.bundleIdentifier)
+                                && $0.matches(teamIdentifier: signingTeam)
+                                && $0.developerCertificates.contains(material.identity.certificateDER)
+                                && $0.isEligible(forDeviceUDID: deviceUDID)
+                        })
+                        .max(by: { $0.expirationDate < $1.expirationDate })
                 else {
                     profileAssignmentFailed = true
                     break
@@ -626,9 +656,13 @@ final class AppEnvironment: ObservableObject {
                 profileAssignments[appExtension.bundleIdentifier] = profile.uuid
             }
             guard !profileAssignmentFailed else {
-                failures.append((entry.name, .failure(
-                    "A current provisioning profile for one or more extensions is unavailable. Review the app's profile assignments before retrying.",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "A current provisioning profile for one or more extensions is unavailable. Review the app's profile assignments before retrying.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
 
@@ -661,13 +695,18 @@ final class AppEnvironment: ObservableObject {
                 failures.append((entry.name, outcome))
                 continue
             }
-            guard recordRenewedProfiles(
-                for: packageInfo, bundleIdentifier: entry.bundleIdentifier,
-                deviceUDID: deviceUDID, material: material)
+            guard
+                recordRenewedProfiles(
+                    for: packageInfo, bundleIdentifier: entry.bundleIdentifier,
+                    deviceUDID: deviceUDID, material: material)
             else {
-                failures.append((entry.name, .failure(
-                    "The device install was confirmed, but the renewed app/extension profile expiries could not be saved to Library. Review the signing profiles before another refresh.",
-                    retryable: false, requiresUserAction: true)))
+                failures.append(
+                    (
+                        entry.name,
+                        .failure(
+                            "The device install was confirmed, but the renewed app/extension profile expiries could not be saved to Library. Review the signing profiles before another refresh.",
+                            retryable: false, requiresUserAction: true)
+                    ))
                 continue
             }
             completed += 1
@@ -713,29 +752,33 @@ final class AppEnvironment: ObservableObject {
                 return .failure("Automatic install was cancelled.", retryable: false)
             }
             guard let item = downloadStore.items.first(where: { $0.id == jobID }) else {
-                do { try await Task.sleep(nanoseconds: 250_000_000) }
-                catch { return .failure("Automatic install was cancelled.", retryable: false) }
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch {
+                    return .failure("Automatic install was cancelled.", retryable: false)
+                }
                 continue
             }
             switch item.state {
             case .finished:
-                guard item.completionNotice?.hasPrefix(
-                    "InstallationProxy confirmed installation") == true
+                guard
+                    item.completionNotice?.hasPrefix(
+                        "InstallationProxy confirmed installation") == true
                 else {
                     return .failure(
                         "The signing queue finished without a device-authoritative installation receipt.",
                         retryable: false, requiresUserAction: true)
                 }
-                guard libraryStore.entries.contains(where: { entry in
-                    guard entry.bundleIdentifier == bundleIdentifier,
-                        let installed = entry.installedBuildProvenance,
-                        let installedDevice = installed.deviceUDID
-                    else { return false }
-                    return installedDevice.caseInsensitiveCompare(deviceUDID) == .orderedSame
-                        && installed.versionString == expectedVersion
-                        && installed.buildVersion == expectedBuildVersion
-                        && installed.installedAt >= startedAt
-                }) else {
+                guard
+                    libraryStore.entries.contains(where: { entry in
+                        guard entry.bundleIdentifier == bundleIdentifier,
+                            let installed = entry.installedBuildProvenance,
+                            let installedDevice = installed.deviceUDID
+                        else { return false }
+                        return installedDevice.caseInsensitiveCompare(deviceUDID) == .orderedSame
+                            && installed.versionString == expectedVersion
+                            && installed.buildVersion == expectedBuildVersion
+                            && installed.installedAt >= startedAt
+                    })
+                else {
                     return .failure(
                         "The device install receipt was returned, but Library could not persist matching installed-build provenance.",
                         retryable: false, requiresUserAction: true)
@@ -752,8 +795,7 @@ final class AppEnvironment: ObservableObject {
                     "The install was cancelled before completion.",
                     retryable: false, requiresUserAction: true)
             case .queued, .running, .paused, .verifying:
-                do { try await Task.sleep(nanoseconds: 250_000_000) }
-                catch {
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch {
                     downloadStore.cancel(id: jobID)
                     return .failure("Automatic install was cancelled.", retryable: false)
                 }
@@ -777,24 +819,29 @@ final class AppEnvironment: ObservableObject {
             revocation.isFreshVerifiedGood(for: material.identity.certificateDER)
         else { return false }
 
-        let identifiers = Array(Set(
-            [bundleIdentifier] + info.extensions.map(\.bundleIdentifier))).sorted()
+        let identifiers = Array(
+            Set(
+                [bundleIdentifier] + info.extensions.map(\.bundleIdentifier))
+        ).sorted()
         guard !identifiers.isEmpty, identifiers.count <= 32 else { return false }
         let candidates = [material.profile] + material.extensionProfiles
         var records: [LibraryEntry.ProfileExpiryRecord] = []
         for identifier in identifiers {
-            guard let profile = candidates
-                .filter({
-                    $0.signatureVerified && $0.isValid()
-                        && $0.covers(bundleIdentifier: identifier)
-                        && $0.matches(teamIdentifier: teamIdentifier)
-                        && $0.developerCertificates.contains(material.identity.certificateDER)
-                        && $0.isEligible(forDeviceUDID: deviceUDID)
-                })
-                .max(by: { $0.expirationDate < $1.expirationDate })
+            guard
+                let profile =
+                    candidates
+                    .filter({
+                        $0.signatureVerified && $0.isValid()
+                            && $0.covers(bundleIdentifier: identifier)
+                            && $0.matches(teamIdentifier: teamIdentifier)
+                            && $0.developerCertificates.contains(material.identity.certificateDER)
+                            && $0.isEligible(forDeviceUDID: deviceUDID)
+                    })
+                    .max(by: { $0.expirationDate < $1.expirationDate })
             else { return false }
-            records.append(LibraryEntry.ProfileExpiryRecord(
-                bundleIdentifier: identifier, expiresAt: profile.expirationDate))
+            records.append(
+                LibraryEntry.ProfileExpiryRecord(
+                    bundleIdentifier: identifier, expiresAt: profile.expirationDate))
         }
         return libraryStore.recordProfileRefresh(
             bundleIdentifier: bundleIdentifier, profileExpiries: records)
@@ -842,16 +889,19 @@ final class AppEnvironment: ObservableObject {
         bundleIdentifier: String,
         access: AppDataAccess
     ) async -> String {
-        guard let entry = libraryStore.entries.first(where: {
-            $0.bundleIdentifier == bundleIdentifier
-        }) else { return "The selected app is no longer in Library." }
+        guard
+            let entry = libraryStore.entries.first(where: {
+                $0.bundleIdentifier == bundleIdentifier
+            })
+        else { return "The selected app is no longer in Library." }
         if access == .full,
             !signingStore.matchingProfiles(covering: bundleIdentifier).contains(where: {
                 $0.signatureVerified && $0.isValid()
                     && ($0.entitlements["get-task-allow"] as? Bool) == true
             })
         {
-            return "Documents and Library access requires a verified development profile with get-task-allow. Choose Documents-only backup instead."
+            return
+                "Documents and Library access requires a verified development profile with get-task-allow. Choose Documents-only backup instead."
         }
         guard case .ready = await deviceLink.state else {
             return "Connect the authenticated target device before offloading app data."
@@ -894,8 +944,10 @@ final class AppEnvironment: ObservableObject {
             try FileManager.default.createDirectory(
                 at: root, withIntermediateDirectories: true,
                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-            let name = UUID().uuidString + "-" + AppDataBackupRules.fileName(
-                appName: entry.name, date: Date())
+            let name =
+                UUID().uuidString + "-"
+                + AppDataBackupRules.fileName(
+                    appName: entry.name, date: Date())
             let destination = root.appendingPathComponent(name)
             try FileManager.default.copyItem(at: sharedArchive, to: destination)
             let values = try destination.resourceValues(
@@ -929,7 +981,8 @@ final class AppEnvironment: ObservableObject {
                 return "The data archive is safe, but app removal failed. The app remains installed: \(error.localizedDescription)"
             }
             guard appDataArchiveStore.setState(.offloaded, for: bundleIdentifier) else {
-                return "The app was removed and the archive remains on disk, but the offload state could not be persisted. Reopen Library and verify the archive record."
+                return
+                    "The app was removed and the archive remains on disk, but the offload state could not be persisted. Reopen Library and verify the archive record."
             }
             _ = await refreshDevicePresence()
             return AppDataArchiveManager.offloadSummary(
@@ -985,9 +1038,10 @@ final class AppEnvironment: ObservableObject {
     /// The new Apple-issued grants must preserve App ID, entitlements, certificate
     /// continuity and target-device eligibility before any Misagent operation begins.
     func refreshProfilesOnly(bundleIdentifier: String) async -> String {
-        guard let entry = libraryStore.entries.first(where: {
-            $0.bundleIdentifier == bundleIdentifier
-        }), let packageURL = entry.packageURL,
+        guard
+            let entry = libraryStore.entries.first(where: {
+                $0.bundleIdentifier == bundleIdentifier
+            }), let packageURL = entry.packageURL,
             packageURL.isFileURL,
             let packageValues = try? packageURL.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
@@ -1008,12 +1062,13 @@ final class AppEnvironment: ObservableObject {
             let revocation = signingStore.revocationStatus(for: identity),
             revocation.isFreshVerifiedGood(for: identity.certificateDER)
         else {
-            return "Profile-only refresh requires a fresh, cryptographically verified OCSP good response for the signing certificate. Recheck certificate status or use a full re-sign with a healthy identity."
+            return
+                "Profile-only refresh requires a fresh, cryptographically verified OCSP good response for the signing certificate. Recheck certificate status or use a full re-sign with a healthy identity."
         }
         if let certificateExpiry = identity.notAfter, certificateExpiry <= Date() {
-            return "The signing certificate has expired. A provisioning profile cannot renew an expired certificate; issue or import a new certificate and perform a full re-sign."
+            return
+                "The signing certificate has expired. A provisioning profile cannot renew an expired certificate; issue or import a new certificate and perform a full re-sign."
         }
-
 
         let embedded: [(bundleIdentifier: String, displayName: String, profile: ProvisioningProfile)]
         do {
@@ -1080,7 +1135,8 @@ final class AppEnvironment: ObservableObject {
                 else {
                     return "The current profile for \(rawBundleID) is not verified for the selected team, identity and device."
                 }
-                let displayName = (info["CFBundleDisplayName"] as? String)
+                let displayName =
+                    (info["CFBundleDisplayName"] as? String)
                     ?? (info["CFBundleName"] as? String)
                     ?? rawBundleID
                 results.append((rawBundleID, String(displayName.prefix(160)), profile))
@@ -1099,26 +1155,32 @@ final class AppEnvironment: ObservableObject {
         } catch {
             return "The authenticated device profile inventory could not be read: \(error.localizedDescription)"
         }
-        let deviceProfileIDs = Set(deviceProfiles.filter(\.signatureVerified).map {
-            $0.uuid.lowercased()
-        })
-        guard embedded.allSatisfy({
-            deviceProfileIDs.contains($0.profile.uuid.lowercased())
-        }) else {
-            return "The installed device profile inventory does not contain every embedded app/extension profile. Profile-only renewal was refused."
+        let deviceProfileIDs = Set(
+            deviceProfiles.filter(\.signatureVerified).map {
+                $0.uuid.lowercased()
+            })
+        guard
+            embedded.allSatisfy({
+                deviceProfileIDs.contains($0.profile.uuid.lowercased())
+            })
+        else {
+            return
+                "The installed device profile inventory does not contain every embedded app/extension profile. Profile-only renewal was refused."
         }
 
-        var replacements: [(
-            bundleIdentifier: String,
-            old: ProvisioningProfile,
-            new: ProvisioningProfile
-        )] = []
+        var replacements:
+            [(
+                bundleIdentifier: String,
+                old: ProvisioningProfile,
+                new: ProvisioningProfile
+            )] = []
         for item in embedded {
-            guard let renewed = await signingStore.requestProfileForRefresh(
-                bundleIdentifier: item.bundleIdentifier,
-                displayName: item.displayName,
-                teamIdentifier: team,
-                deviceUDID: deviceUDID)
+            guard
+                let renewed = await signingStore.requestProfileForRefresh(
+                    bundleIdentifier: item.bundleIdentifier,
+                    displayName: item.displayName,
+                    teamIdentifier: team,
+                    deviceUDID: deviceUDID)
             else {
                 return signingStore.lastError
                     ?? "Apple did not issue a replacement profile for \(item.bundleIdentifier)."
@@ -1129,10 +1191,12 @@ final class AppEnvironment: ObservableObject {
             {
                 return "Profile-only refresh was refused for \(item.bundleIdentifier): \(reason)"
             }
-            replacements.append((
-                bundleIdentifier: item.bundleIdentifier,
-                old: item.profile,
-                new: renewed))
+            replacements.append(
+                (
+                    bundleIdentifier: item.bundleIdentifier,
+                    old: item.profile,
+                    new: renewed
+                ))
         }
 
         var attemptedPairs: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
@@ -1145,11 +1209,13 @@ final class AppEnvironment: ObservableObject {
             let accepted = Dictionary(
                 deviceAfterRefresh.map { ($0.uuid.lowercased(), $0) },
                 uniquingKeysWith: { _, latest in latest })
-            guard replacements.allSatisfy({ pair in
-                guard let summary = accepted[pair.new.uuid.lowercased()] else { return false }
-                return summary.signatureVerified
-                    && summary.expirationDate == pair.new.expirationDate
-            }) else {
+            guard
+                replacements.allSatisfy({ pair in
+                    guard let summary = accepted[pair.new.uuid.lowercased()] else { return false }
+                    return summary.signatureVerified
+                        && summary.expirationDate == pair.new.expirationDate
+                })
+            else {
                 throw StoreError.profileUnavailable(
                     "Misagent did not confirm every renewed profile in the device profile inventory.")
             }
@@ -1161,7 +1227,8 @@ final class AppEnvironment: ObservableObject {
                     try? await deviceLink.removeProvisioningProfile(identifier: pair.new.uuid)
                 }
             }
-            return "The device did not accept every renewed profile. Rollback of already-installed profile changes was attempted; reconnect and verify the device profile list before retrying. \(error.localizedDescription)"
+            return
+                "The device did not accept every renewed profile. Rollback of already-installed profile changes was attempted; reconnect and verify the device profile list before retrying. \(error.localizedDescription)"
         }
 
         // Persist every verified profile locally before retiring any old device
@@ -1171,7 +1238,8 @@ final class AppEnvironment: ObservableObject {
             signingStore.persistVerifiedRenewedProfile($0.new)
         }
         guard localPersistenceResults.allSatisfy({ $0 }) else {
-            return "The device accepted the renewed profiles, but one or more local profile records could not be persisted. The previous device profiles were retained; review Profile → Certificates and retry before signing."
+            return
+                "The device accepted the renewed profiles, but one or more local profile records could not be persisted. The previous device profiles were retained; review Profile → Certificates and retry before signing."
         }
 
         let profileExpiries = replacements.map {
@@ -1179,10 +1247,12 @@ final class AppEnvironment: ObservableObject {
                 bundleIdentifier: $0.bundleIdentifier,
                 expiresAt: $0.new.expirationDate)
         }
-        guard libraryStore.recordProfileRefresh(
-            bundleIdentifier: bundleIdentifier, profileExpiries: profileExpiries)
+        guard
+            libraryStore.recordProfileRefresh(
+                bundleIdentifier: bundleIdentifier, profileExpiries: profileExpiries)
         else {
-            return "The device and local signing store accepted the renewed profiles, but Library expiry persistence failed. Previous device profiles were retained; reopen Library and reconcile profile state before retrying."
+            return
+                "The device and local signing store accepted the renewed profiles, but Library expiry persistence failed. Previous device profiles were retained; reopen Library and reconcile profile state before retrying."
         }
 
         // Retire old UUIDs only after device verification, local persistence and
@@ -1197,9 +1267,11 @@ final class AppEnvironment: ObservableObject {
             }
         }
         if cleanupFailures > 0 {
-            return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). \(cleanupFailures) obsolete profile(s) could not be removed and remain installed; the renewed grants are active. The installed app package was not re-signed."
+            return
+                "Profile-only refresh completed for \(replacements.count) app/extension profile(s). \(cleanupFailures) obsolete profile(s) could not be removed and remain installed; the renewed grants are active. The installed app package was not re-signed."
         }
-        return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
+        return
+            "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
     }
 
     /// Takes one device listing and hands the *same* result to the Library and

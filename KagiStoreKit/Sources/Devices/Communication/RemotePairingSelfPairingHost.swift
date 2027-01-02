@@ -295,7 +295,9 @@ import Foundation
             }
 
             let delays: [TimeInterval] = [1, 2, 4]
-            onStatus("Reopening the Wi-Fi pairing listener (attempt \\(attempt)/\\(Self.maximumListenerRecoveryAttempts)): \\(error.localizedDescription)")
+            onStatus(
+                "Reopening the Wi-Fi pairing listener (attempt \\(attempt)/\\(Self.maximumListenerRecoveryAttempts)): \\(error.localizedDescription)"
+            )
             let work = DispatchWorkItem { [weak self] in
                 guard let self, self.isStarted else { return }
                 self.lock.lock()
@@ -441,17 +443,19 @@ import Foundation
                 // device can start a fresh M1 exchange with a new code.
                 pairingSession = nil
                 onCodeIssued("")
-                let rejection = Data(TLV8.encode([
-                    TLV8.Item(type: 0x06, value: [0x04]),
-                    TLV8.Item(type: 0x07, value: [0x02]),
-                ]))
+                let rejection = Data(
+                    TLV8.encode([
+                        TLV8.Item(type: 0x06, value: [0x04]),
+                        TLV8.Item(type: 0x07, value: [0x02]),
+                    ]))
                 let mayRetry = onInvalidCodeAttempt()
                 if mayRetry {
                     try sendPairingData(rejection)
                 } else {
                     try sendPairingData(rejection) { [weak self] in
-                        self?.finish(.failure(
-                            RemotePairingSelfPairingHost.HostError.tooManyInvalidCodes))
+                        self?.finish(
+                            .failure(
+                                RemotePairingSelfPairingHost.HostError.tooManyInvalidCodes))
                     }
                 }
                 return
@@ -527,13 +531,15 @@ import Foundation
                 originatedBy: RemotePairingEnvelope.Origin.device.rawValue,
                 sequenceNumber: outgoingSequence)
             outgoingSequence &+= 1
-            connection.send(content: envelope.frame(), completion: .contentProcessed { [weak self] error in
-                if let error {
-                    self?.fail(error)
-                } else {
-                    completion()
-                }
-            })
+            connection.send(
+                content: envelope.frame(),
+                completion: .contentProcessed { [weak self] error in
+                    if let error {
+                        self?.fail(error)
+                    } else {
+                        completion()
+                    }
+                })
         }
 
         func fail(_ error: Error) {

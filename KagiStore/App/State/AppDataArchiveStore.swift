@@ -95,9 +95,11 @@ final class AppDataArchiveStore: ObservableObject {
 
     @discardableResult
     func setState(_ state: AppDataArchive.State, for bundleIdentifier: String) -> Bool {
-        guard let index = archives.firstIndex(where: {
-            $0.bundleIdentifier == bundleIdentifier
-        }) else { return false }
+        guard
+            let index = archives.firstIndex(where: {
+                $0.bundleIdentifier == bundleIdentifier
+            })
+        else { return false }
         let previous = archives[index]
         let changed = AppDataArchive(
             bundleIdentifier: previous.bundleIdentifier,

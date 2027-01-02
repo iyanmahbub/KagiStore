@@ -30,7 +30,8 @@ public struct ProvisionedAnisetteProvider: AnisetteProvider {
     /// that produced it. Callers persisting Apple sessions must retain this URL:
     /// ADI state is endpoint-specific unless a signed compatibility contract says otherwise.
     public func bundle() async throws -> AnisetteHeaderBundle {
-        let selection = serverURL?.absoluteString
+        let selection =
+            serverURL?.absoluteString
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "auto"
         let isAutomatic = ["", "auto", "default"].contains(selection.lowercased())
         let endpoint =

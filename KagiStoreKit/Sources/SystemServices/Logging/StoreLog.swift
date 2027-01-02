@@ -88,7 +88,8 @@ public final class StoreLog: @unchecked Sendable {
         let value = error as NSError
         self.error(
             category,
-            "\(context) failed" + (operationID.map { " [operation:\($0.uuidString)]" } ?? "") + " [\(String(reflecting: type(of: error))) | \(value.domain):\(value.code)]: \(error.localizedDescription) (\(file):\(line))"
+            "\(context) failed" + (operationID.map { " [operation:\($0.uuidString)]" } ?? "")
+                + " [\(String(reflecting: type(of: error))) | \(value.domain):\(value.code)]: \(error.localizedDescription) (\(file):\(line))"
         )
     }
 
@@ -161,7 +162,9 @@ public final class StoreLog: @unchecked Sendable {
                 withTemplate: "<redacted-email>"
             )
         }
-        if let bearer = try? NSRegularExpression(pattern: "(?i)(bearer|token|password|passphrase|secret|api[_-]?key|private[_ -]?key)\\s*[:=]\\s*\\S+") {
+        if let bearer = try? NSRegularExpression(
+            pattern: "(?i)(bearer|token|password|passphrase|secret|api[_-]?key|private[_ -]?key)\\s*[:=]\\s*\\S+")
+        {
             result = bearer.stringByReplacingMatches(
                 in: result, range: NSRange(result.startIndex..., in: result),
                 withTemplate: "$1=<redacted>"

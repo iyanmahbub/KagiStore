@@ -264,7 +264,8 @@ final class PairingStore: ObservableObject {
         // Earlier builds stored the host IRK only in the last self-pairing
         // record. Reuse that non-signing advertisement key during migration.
         if retainedAltIRK == nil,
-            let previousRecord = records
+            let previousRecord =
+                records
                 .filter({
                     $0.format == .remotePairing
                         && $0.identityKind == .deviceIdentifier
@@ -285,9 +286,10 @@ final class PairingStore: ObservableObject {
             altIRK = retainedAltIRK
         } else {
             var generator = SystemRandomNumberGenerator()
-            altIRK = Data((0..<16).map {
-                _ in UInt8.random(in: .min ... .max, using: &generator)
-            })
+            altIRK = Data(
+                (0..<16).map {
+                    _ in UInt8.random(in: .min ... .max, using: &generator)
+                })
         }
 
         do {
@@ -337,7 +339,8 @@ final class PairingStore: ObservableObject {
                         return true
                     } catch RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable {
                         try localTrustStore.save(pin)
-                        errorMessage = "Pairing is saved locally, but the shared Keychain entitlement is unavailable. Packet Tunnel connection remains disabled."
+                        errorMessage =
+                            "Pairing is saved locally, but the shared Keychain entitlement is unavailable. Packet Tunnel connection remains disabled."
                         return true
                     } catch {
                         if let previousLocalPin {
@@ -404,7 +407,8 @@ final class PairingStore: ObservableObject {
             }
             reconcileDevices()
             if sharedStore == nil {
-                errorMessage = "Pairing was saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection is not enabled."
+                errorMessage =
+                    "Pairing was saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection is not enabled."
             }
             return true
         } catch {
@@ -487,7 +491,9 @@ final class PairingStore: ObservableObject {
         for record in incoming.values.sorted(by: { $0.id < $1.id }) {
             if let existing = merged.first(where: { $0.id == record.id }) {
                 guard existing.payload == record.payload else {
-                    throw StoreError.preconditionFailed("A vault pairing record conflicts with a credential already stored. Resolve that replacement explicitly in Devices before restoring.")
+                    throw StoreError.preconditionFailed(
+                        "A vault pairing record conflicts with a credential already stored. Resolve that replacement explicitly in Devices before restoring."
+                    )
                 }
                 continue
             }
@@ -552,7 +558,8 @@ final class PairingStore: ObservableObject {
                 pendingReplacementTrustPin = nil
                 reconcileDevices()
                 if sharedStore == nil {
-                    errorMessage = "The new pairing is saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection remains disabled."
+                    errorMessage =
+                        "The new pairing is saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection remains disabled."
                 }
             } catch {
                 records = previousRecords
@@ -571,7 +578,8 @@ final class PairingStore: ObservableObject {
                             try sharedStore.remove(deviceUDID: candidate.deviceUDID)
                         }
                     } catch {
-                        errorMessage = "Replacement failed and the previous shared trust state could not be restored. Reconcile the pairing state before reconnecting."
+                        errorMessage =
+                            "Replacement failed and the previous shared trust state could not be restored. Reconcile the pairing state before reconnecting."
                         return
                     }
                 }

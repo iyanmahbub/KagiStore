@@ -308,7 +308,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         installedBuildProvenance = try container.decodeIfPresent(
             InstalledBuildProvenance.self, forKey: .installedBuildProvenance)
         packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
-        isOffloaded = (try container.decodeIfPresent(Bool.self, forKey: .isOffloaded) ?? false)
+        isOffloaded =
+            (try container.decodeIfPresent(Bool.self, forKey: .isOffloaded) ?? false)
             && packageURL == nil
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
         installedVersionString =
@@ -317,8 +318,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             ?? (status == .installed ? versionString : nil)
         importedAt = try container.decodeIfPresent(Date.self, forKey: .importedAt) ?? Date()
         profileExpiry = try container.decodeIfPresent(Date.self, forKey: .profileExpiry)
-        embeddedProfileExpiries = try container.decodeIfPresent(
-            [ProfileExpiryRecord].self, forKey: .embeddedProfileExpiries) ?? []
+        embeddedProfileExpiries =
+            try container.decodeIfPresent(
+                [ProfileExpiryRecord].self, forKey: .embeddedProfileExpiries) ?? []
         signedWith = try container.decodeIfPresent(String.self, forKey: .signedWith)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
         updateAvailableVersion = try container.decodeIfPresent(

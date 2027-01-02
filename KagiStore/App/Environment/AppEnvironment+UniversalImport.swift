@@ -34,7 +34,8 @@ extension AppEnvironment {
                 "Tweak payloads (.deb, .dylib) are attached while signing, in a package's Customize & Tweaks step. This file was not imported."
         case .unsupported:
             if url.pathExtension.lowercased() == "cer" {
-                return "A .cer file is an Apple-issued public certificate, not a password-protected .p12. Import it from Certificates › Import issued certificate after creating its matching certificate request."
+                return
+                    "A .cer file is an Apple-issued public certificate, not a password-protected .p12. Import it from Certificates › Import issued certificate after creating its matching certificate request."
             }
             let suffix = url.pathExtension.isEmpty ? "that" : url.pathExtension
             return

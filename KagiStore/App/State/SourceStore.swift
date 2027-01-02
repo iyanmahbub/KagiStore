@@ -659,7 +659,8 @@ final class SourceStore: ObservableObject {
                                 $0.feedURL == validation.feedURL
                             })
                         {
-                            records[index].displayName = importedSettings.displayName
+                            records[index].displayName =
+                                importedSettings.displayName
                                 ?? Self.safeDisplayName(
                                     validation.source.name,
                                     fallback: validation.feedURL.host ?? "Source")
@@ -685,7 +686,8 @@ final class SourceStore: ObservableObject {
                 save()
             }
             let rejectedCount = invalid + duplicates
-            importError = limitReached
+            importError =
+                limitReached
                 ? "Added \(added) source(s). The \(SourceListCodec.maximumEntries)-source limit was reached; the remaining entries were not imported."
                 : (rejectedCount > 0
                     ? "Added \(added) validated source(s); skipped \(invalid) invalid or incompatible and \(duplicates) duplicate entries."

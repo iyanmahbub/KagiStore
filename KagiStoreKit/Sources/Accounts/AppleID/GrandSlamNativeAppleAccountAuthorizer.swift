@@ -305,7 +305,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 anisette: latest.challenge.anisette,
                 sessionHeaders: preparation.sessionHeaders,
                 credentials: latest.challenge.credentials,
-                trustedPhoneNumbers: preparation.trustedPhoneNumbers.isEmpty ? latest.challenge.trustedPhoneNumbers : preparation.trustedPhoneNumbers,
+                trustedPhoneNumbers: preparation.trustedPhoneNumbers.isEmpty
+                    ? latest.challenge.trustedPhoneNumbers : preparation.trustedPhoneNumbers,
                 selectedPhoneNumberID: preparation.selectedPhoneNumberID)
             latest.resendCount += 1
             latest.isResending = false
@@ -418,7 +419,8 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 from: savedAnisetteURL, to: requestedAnisetteURL)
         else {
             throw AppleIDServiceError.invalidInput(
-                "This Apple session is bound to a different or unknown Anisette identity. Select its original endpoint and try again; the saved session was not changed.")
+                "This Apple session is bound to a different or unknown Anisette identity. Select its original endpoint and try again; the saved session was not changed."
+            )
         }
         let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
         let generation = await sessionRevocation.generation(for: accountKey)
@@ -503,7 +505,7 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 var retry = originalRequest
                 retry.httpBody = try JSONSerialization.data(withJSONObject: [
                     "phoneNumber": ["id": selected],
-                    "mode": challenge.delivery == .voiceCall ? "voice" : "sms"
+                    "mode": challenge.delivery == .voiceCall ? "voice" : "sms",
                 ])
                 response = try await perform(retry, addingSessionHeaders: headers)
             }

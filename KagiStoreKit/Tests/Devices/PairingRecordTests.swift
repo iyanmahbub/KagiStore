@@ -69,8 +69,9 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertEqual(record.remotePairingPeerIdentifier, "PEER-ACCOUNT-ID")
         XCTAssertEqual(record.remotePairingPeerAltIRK, Data(repeating: 0x24, count: 16))
         XCTAssertEqual(record.remotePairingPeerPublicKey?.count, 32)
-        let exported = try PropertyListSerialization.propertyList(
-            from: record.exportPlist(), options: [], format: nil) as? [String: Any]
+        let exported =
+            try PropertyListSerialization.propertyList(
+                from: record.exportPlist(), options: [], format: nil) as? [String: Any]
         XCTAssertEqual(exported?["private_key"] as? Data, privateKey.rawRepresentation)
         XCTAssertNil(exported?["peer_udid"])
         XCTAssertNil(exported?["peer_name"])

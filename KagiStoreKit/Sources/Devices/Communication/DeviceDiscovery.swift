@@ -120,7 +120,9 @@ public enum DeviceDiscoveryError: Error, LocalizedError, Sendable {
         case .peerNotFound: return "The paired device is not advertising its RemotePairing service on the local network."
         case .ambiguousPeer: return "More than one RemotePairing service claims the paired peer identifier; connection was refused."
         case .invalidPeerIdentifier: return "The saved peer identifier is invalid; device discovery was not started."
-        case .missingPeerAuthenticationTag: return "This pairing record does not contain the peer's 16-byte altIRK. Its Bonjour service cannot be matched safely; pair again or import a complete RemotePairing record."
+        case .missingPeerAuthenticationTag:
+            return
+                "This pairing record does not contain the peer's 16-byte altIRK. Its Bonjour service cannot be matched safely; pair again or import a complete RemotePairing record."
         }
     }
 }

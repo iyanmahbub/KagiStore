@@ -49,7 +49,8 @@ extension AppEnvironment {
         // index persistence rolled back. Do not report success or enqueue
         // auto-sign work unless the retained package is indexed.
         guard libraryStore.entries.contains(where: { $0.packageURL == imported }) else {
-            libraryStore.importError = libraryStore.persistenceError
+            libraryStore.importError =
+                libraryStore.persistenceError
                 ?? "The package could not be retained in your Library."
             return nil
         }
@@ -71,7 +72,8 @@ extension AppEnvironment {
         do {
             let staged = try await stageSelection(from: url, maximumSize: 8_589_934_592)
             guard let imported = await importStagedPackageAndMaybeSign(at: staged) else {
-                importStatus = libraryStore.importError
+                importStatus =
+                    libraryStore.importError
                     ?? "The inspected package could not be added to the Library."
                 return false
             }
@@ -84,7 +86,8 @@ extension AppEnvironment {
         } catch {
             StoreLog.shared.capture(
                 error, category: "imports.inspector", context: "Import inspected IPA or TIPA")
-            importStatus = "Could not add the inspected package to the Library: "
+            importStatus =
+                "Could not add the inspected package to the Library: "
                 + error.localizedDescription
             return false
         }
@@ -110,12 +113,13 @@ extension AppEnvironment {
             else {
                 return "The selected package does not match this Library bundle identifier. The retained package was not changed."
             }
-            guard let retainedURL = await libraryStore.importStagedPackage(
-                at: staged, origin: .file, replaceExisting: true,
-                expectedBundleIdentifier: bundleIdentifier,
-                expectedVersion: info.versionString,
-                expectedPackageSHA256: expectedPackageSHA256,
-                expectedExistingSHA256: expectedExistingSHA256),
+            guard
+                let retainedURL = await libraryStore.importStagedPackage(
+                    at: staged, origin: .file, replaceExisting: true,
+                    expectedBundleIdentifier: bundleIdentifier,
+                    expectedVersion: info.versionString,
+                    expectedPackageSHA256: expectedPackageSHA256,
+                    expectedExistingSHA256: expectedExistingSHA256),
                 libraryStore.entries.contains(where: {
                     $0.bundleIdentifier == bundleIdentifier && $0.packageURL == retainedURL
                 })
@@ -160,7 +164,8 @@ extension AppEnvironment {
 
         let expectedIdentity = downloadStore.expectedPackageIdentity(for: id)
         if downloadStore.hasExpectedPackageIdentityMetadata(for: id), expectedIdentity == nil {
-            let message = "The update is missing part of its expected package identity. No Library entry was changed; keep the download for review and select a source release again."
+            let message =
+                "The update is missing part of its expected package identity. No Library entry was changed; keep the download for review and select a source release again."
             downloadStore.recordLibraryImportFailure(message, id: id)
             importStatus = message
             return
@@ -171,7 +176,8 @@ extension AppEnvironment {
                 version: expectedIdentity.version
             ).matches(bundleIdentifier: info.bundleIdentifier, version: info.versionString)
         {
-            let message = "The downloaded package does not match the selected update bundle and version. No Library entry was changed. The downloaded archive remains in Downloads for review or retry."
+            let message =
+                "The downloaded package does not match the selected update bundle and version. No Library entry was changed. The downloaded archive remains in Downloads for review or retry."
             downloadStore.recordLibraryImportFailure(message, id: id)
             importStatus = message
             return
@@ -184,7 +190,8 @@ extension AppEnvironment {
                 $0.bundleIdentifier == info.bundleIdentifier
             }), let existingURL = existing.packageURL
         {
-            let conflict = existing.sourceProvenance != nil && provenance != nil
+            let conflict =
+                existing.sourceProvenance != nil && provenance != nil
                 && existing.sourceProvenance != provenance
             var observationSaved = false
             if let provenance {
@@ -195,7 +202,8 @@ extension AppEnvironment {
             downloadStore.recordLibraryPackage(
                 id: id, bundleIdentifier: existing.bundleIdentifier,
                 retainedURL: existingURL, alreadyPresent: true)
-            importStatus = conflict
+            importStatus =
+                conflict
                 ? (observationSaved
                     ? "These archives have identical bytes but different feed/app/version/link provenance. Original attribution was retained and the second observation was saved."
                     : "These archives have identical bytes but different provenance. Original attribution was retained; the second observation could not be saved.")
@@ -204,16 +212,18 @@ extension AppEnvironment {
         }
 
         let origin = downloadStore.libraryOrigin(for: id) ?? .file
-        guard let retainedURL = await libraryStore.importStagedPackage(
-            at: resolved, origin: origin, sourceProvenance: provenance,
-            replaceExisting: replaceExisting,
-            expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
-            expectedVersion: expectedIdentity?.version,
-            expectedPackageSHA256: expectedPackageSHA256,
-            expectedExistingSHA256: expectedExistingSHA256),
+        guard
+            let retainedURL = await libraryStore.importStagedPackage(
+                at: resolved, origin: origin, sourceProvenance: provenance,
+                replaceExisting: replaceExisting,
+                expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
+                expectedVersion: expectedIdentity?.version,
+                expectedPackageSHA256: expectedPackageSHA256,
+                expectedExistingSHA256: expectedExistingSHA256),
             libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
         else {
-            let message = libraryStore.importError
+            let message =
+                libraryStore.importError
                 ?? libraryStore.persistenceError
                 ?? "The download could not be committed to the Library index."
             downloadStore.recordLibraryImportFailure(message, id: id)
@@ -281,7 +291,8 @@ extension AppEnvironment {
             StoreLog.shared.capture(
                 error, category: "imports.archive", context: "Classify imported ZIP archive")
             refreshDurableExtractionSessions()
-            importStatus = "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
+            importStatus =
+                "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
         }
     }
 
@@ -362,7 +373,8 @@ extension AppEnvironment {
             } catch {
                 StoreLog.shared.capture(
                     error, category: "imports.archive", context: "Prepare ZIP-contained app package")
-                importStatus = "Could not prepare the ZIP-contained app for import: "
+                importStatus =
+                    "Could not prepare the ZIP-contained app for import: "
                     + error.localizedDescription
                 return false
             }
@@ -407,8 +419,9 @@ extension AppEnvironment {
             try identityData.write(to: stored, options: [.atomic, .completeFileProtection])
             // Publish only after the complete P12 file is durably staged.
             // Replacing an earlier handoff also clears its managed orphan file.
-            guard replacePendingCertificateHandoff(
-                with: stored, profileData: profileData, password: password)
+            guard
+                replacePendingCertificateHandoff(
+                    with: stored, profileData: profileData, password: password)
             else {
                 throw StoreError.preconditionFailed(
                     "The certificate handoff could not be saved for secure recovery.")

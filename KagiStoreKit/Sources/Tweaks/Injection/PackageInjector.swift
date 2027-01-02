@@ -171,9 +171,10 @@ public struct PackageInjector: Sendable {
         var destinationPaths = Set<String>()
         let targetImages = try extensionExecutables(in: appDirectory, main: target)
         let hostBundleIdentifier = Bundle(url: appDirectory)?.bundleIdentifier
-        var resolvedExtensionIdentifiers = Set(targetImages.compactMap {
-            Bundle(url: $0.deletingLastPathComponent())?.bundleIdentifier
-        })
+        var resolvedExtensionIdentifiers = Set(
+            targetImages.compactMap {
+                Bundle(url: $0.deletingLastPathComponent())?.bundleIdentifier
+            })
 
         for payload in batch.payloads {
             let destination = try destinationURL(for: payload, in: appDirectory)
@@ -198,7 +199,8 @@ public struct PackageInjector: Sendable {
                     resolvedExtensionIdentifiers.insert(extensionIdentifier).inserted,
                     let executable = bundle.executableURL
                 else {
-                    blockers.append("\(payload.url.lastPathComponent) is not a compatible, uniquely identified app extension for this host app.")
+                    blockers.append(
+                        "\(payload.url.lastPathComponent) is not a compatible, uniquely identified app extension for this host app.")
                     continue
                 }
                 let image = try readImage(at: executable)
@@ -270,9 +272,10 @@ public struct PackageInjector: Sendable {
         }
 
         if options.injectIntoExtensions {
-            let discoveredExtensionNames = Set(targetImages.map {
-                $0.deletingLastPathComponent().lastPathComponent
-            })
+            let discoveredExtensionNames = Set(
+                targetImages.map {
+                    $0.deletingLastPathComponent().lastPathComponent
+                })
             for payload in batch.payloads where !payload.isResourceBundle && !payload.isAppExtension {
                 if let selected = options.extensionTargetsByPayload?[payload.url.lastPathComponent] {
                     for name in selected where !discoveredExtensionNames.contains(name) {
@@ -294,7 +297,9 @@ public struct PackageInjector: Sendable {
                 for payload in batch.payloads where !payload.isResourceBundle && !payload.isAppExtension {
                     if let selected = options.extensionTargetsByPayload?[payload.url.lastPathComponent],
                         !selected.contains(extensionName)
-                    { continue }
+                    {
+                        continue
+                    }
                     let image = try readImage(at: payloadExecutable(payload))
                     if image.architectureName != extensionImage.architectureName {
                         blockers.append(
@@ -452,12 +457,15 @@ public struct PackageInjector: Sendable {
             for extensionExecutable in try extensionExecutables(in: appDirectory, main: mainExecutable) {
                 let extensionName = extensionExecutable.deletingLastPathComponent().lastPathComponent
                 for dylib in copiedDylibs {
-                    let sourcePayloadName = dylib.pathExtension.lowercased() == "dylib"
+                    let sourcePayloadName =
+                        dylib.pathExtension.lowercased() == "dylib"
                         ? dylib.lastPathComponent
                         : dylib.deletingLastPathComponent().lastPathComponent
                     if let selected = options.extensionTargetsByPayload?[sourcePayloadName],
                         !selected.contains(extensionName)
-                    { continue }
+                    {
+                        continue
+                    }
                     try Task.checkCancellation()
                     let reference = try extensionReference(
                         for: dylib, appDirectory: appDirectory,
@@ -549,7 +557,8 @@ public struct PackageInjector: Sendable {
                         return leftDepth == rightDepth ? $0 < $1 : leftDepth < rightDepth
                     }
                     var payloadRoots: [String] = []
-                    for candidate in orderedRoots where !payloadRoots.contains(
+                    for candidate in orderedRoots
+                    where !payloadRoots.contains(
                         where: { candidate.hasPrefix($0 + "/") })
                     {
                         payloadRoots.append(candidate)
@@ -591,7 +600,8 @@ public struct PackageInjector: Sendable {
                         if ext == "appex" {
                             guard let bundle = Bundle(url: payloadURL),
                                 bundle.infoDictionary?["CFBundlePackageType"] as? String == "XPC!",
-                                let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                                let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?[
+                                    "NSExtensionPointIdentifier"] as? String,
                                 !extensionPoint.isEmpty,
                                 bundle.bundleIdentifier != nil,
                                 bundle.executableURL != nil
@@ -599,8 +609,9 @@ public struct PackageInjector: Sendable {
                                 throw InjectionError.unsafePayload(
                                     payloadURL.lastPathComponent + " (invalid app extension metadata)")
                             }
-                            prepared.append(.init(
-                                url: payloadURL, isFramework: false, isAppExtension: true))
+                            prepared.append(
+                                .init(
+                                    url: payloadURL, isFramework: false, isAppExtension: true))
                         } else if ext == "framework" {
                             guard Bundle(url: payloadURL)?.executableURL != nil else {
                                 throw InjectionError.unsafePayload(
@@ -619,7 +630,8 @@ public struct PackageInjector: Sendable {
                         }
                     }
 
-                    for entry in entries where !entry.isDirectory
+                    for entry in entries
+                    where !entry.isDirectory
                         && entry.path.hasSuffix(".dylib")
                         && !payloadRoots.contains(where: { entry.path.hasPrefix($0 + "/") })
                     {
@@ -637,7 +649,8 @@ public struct PackageInjector: Sendable {
                     try Self.validateTree(url)
                     guard let bundle = Bundle(url: url),
                         bundle.infoDictionary?["CFBundlePackageType"] as? String == "XPC!",
-                        let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                        let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"]
+                            as? String,
                         !extensionPoint.isEmpty,
                         bundle.bundleIdentifier != nil,
                         bundle.executableURL != nil
@@ -784,7 +797,8 @@ public struct PackageInjector: Sendable {
         case .frameworks:
             relativeDirectory = "Frameworks"
         case .custom:
-            relativeDirectory = options.customPathsByPayload?[fileName]
+            relativeDirectory =
+                options.customPathsByPayload?[fileName]
                 ?? options.customRelativePath
                 ?? "Frameworks/Injected"
         }
@@ -810,9 +824,10 @@ public struct PackageInjector: Sendable {
             !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else { return false }
         let components = value.split(separator: "/", omittingEmptySubsequences: false)
-        return !components.isEmpty && components.allSatisfy {
-            !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
-        }
+        return !components.isEmpty
+            && components.allSatisfy {
+                !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
+            }
     }
 
     private func rpathReference(
@@ -843,11 +858,13 @@ public struct PackageInjector: Sendable {
             } else {
                 continue
             }
-            let resolved = suffix.isEmpty
+            let resolved =
+                suffix.isEmpty
                 ? base.standardizedFileURL
                 : base.appendingPathComponent(suffix).standardizedFileURL
-            guard resolved.path == targetDirectory.path
-                || targetDirectory.path.hasPrefix(resolved.path + "/")
+            guard
+                resolved.path == targetDirectory.path
+                    || targetDirectory.path.hasPrefix(resolved.path + "/")
             else { continue }
             let relative = String(targetDirectory.path.dropFirst(resolved.path.count))
                 .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -869,8 +886,9 @@ public struct PackageInjector: Sendable {
 
         let relativeDylib = String(dylibPath.dropFirst(appPath.count + 1))
         if options.loadPath == .rpath {
-            guard let reference = rpathReference(
-                for: dylib, appDirectory: appDirectory, mainExecutable: mainExecutable)
+            guard
+                let reference = rpathReference(
+                    for: dylib, appDirectory: appDirectory, mainExecutable: mainExecutable)
             else { throw InjectionError.missingRunPath(dylib.lastPathComponent) }
             return reference
         }

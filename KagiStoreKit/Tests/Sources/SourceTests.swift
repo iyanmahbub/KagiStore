@@ -454,10 +454,12 @@ final class SourceTests: XCTestCase {
             }
             """
         let settingsResult = try SourceListCodec.importList(settings, format: .json)
-        XCTAssertEqual(settingsResult.urls, [
-            URL(string: "https://one.test/feed.json")!,
-            URL(string: "http://insecure.test/f")!,
-        ])
+        XCTAssertEqual(
+            settingsResult.urls,
+            [
+                URL(string: "https://one.test/feed.json")!,
+                URL(string: "http://insecure.test/f")!,
+            ])
         XCTAssertEqual(
             settingsResult.settingsByURL[URL(string: "https://one.test/feed.json")!],
             SourceListCodec.PortableSourceSettings(
@@ -537,10 +539,12 @@ final class SourceTests: XCTestCase {
         // Generated using the pinned AltSourceKit public share key format.
         let obfuscated = "source[5GHxhb1U7LczkY9gsTYKeNS0eg5D1LEPTrbwg3Of0OJxMQSdBGt9pCr6Ny0y4LqxOog6opDbmcSHOgg=]"
         let decoded = try SourceListCodec.importList(obfuscated, format: .text)
-        XCTAssertEqual(decoded.urls, [
-            URL(string: "https://one.example/feed.json")!,
-            URL(string: "https://two.example/feed.json")!,
-        ])
+        XCTAssertEqual(
+            decoded.urls,
+            [
+                URL(string: "https://one.example/feed.json")!,
+                URL(string: "https://two.example/feed.json")!,
+            ])
 
         let delimited = "aHR0cHM6Ly9vbmUuZXhhbXBsZS9mZWVkLmpzb25bSyRdaHR0cHM6Ly90d28uZXhhbXBsZS9mZWVkLmpzb24="
         let decodedDelimited = try SourceListCodec.importList(delimited, format: .text)

@@ -103,7 +103,8 @@ public struct NativeSigner: CodeSigner {
                     } else {
                         let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
                         let omittedCount = max(0, review.dependencyWarnings.count - 20)
-                        warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
+                        warningDetail =
+                            "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
                             + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
                     }
                     request.report(.injecting, 0.25, detail: warningDetail)

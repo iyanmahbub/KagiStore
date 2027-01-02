@@ -40,8 +40,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         public let status: Int
         public let byteCount: Int64
 
-        public init(id: UUID = UUID(), date: Date = Date(), method: String, path: String,
-                    status: Int, byteCount: Int64 = 0) {
+        public init(
+            id: UUID = UUID(), date: Date = Date(), method: String, path: String,
+            status: Int, byteCount: Int64 = 0
+        ) {
             self.id = id
             self.date = date
             self.method = method
@@ -325,7 +327,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                         if state.receivedBytes == head.contentLength {
                             self.finishUpload(connection, state: state)
                         } else if complete || error != nil {
-                            self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete upload".utf8))
+                            self.respond(
+                                connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete upload".utf8))
                         } else if body.isEmpty,
                             head.headers["expect"]?.lowercased() == "100-continue"
                         {
@@ -334,7 +337,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                                 completion: .contentProcessed { [weak self, weak connection] sendError in
                                     guard let self, let connection else { return }
                                     if sendError != nil {
-                                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Upload connection failed".utf8))
+                                        self.respond(
+                                            connection, method: head.method, path: head.target, status: 400,
+                                            body: Data("Upload connection failed".utf8))
                                     } else {
                                         self.queue.async { self.receive(connection) }
                                     }
@@ -346,16 +351,20 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                         guard head.contentLength <= Int64(Self.maximumControlBodyBytes),
                             Int64(body.count) <= head.contentLength
                         else {
-                            self.respond(connection, method: head.method, path: head.target, status: 413, body: Data("Request too large".utf8))
+                            self.respond(
+                                connection, method: head.method, path: head.target, status: 413, body: Data("Request too large".utf8))
                             return
                         }
                         state.buffer = body
                         if Int64(state.buffer.count) == head.contentLength {
-                            self.handle(connection, request: Request(
-                                method: head.method, target: head.target,
-                                headers: head.headers, body: state.buffer))
+                            self.handle(
+                                connection,
+                                request: Request(
+                                    method: head.method, target: head.target,
+                                    headers: head.headers, body: state.buffer))
                         } else if complete || error != nil {
-                            self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
+                            self.respond(
+                                connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
                         } else {
                             self.receive(connection)
                         }
@@ -372,13 +381,17 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 } else if let head = state.head {
                     state.buffer.append(chunk)
                     if Int64(state.buffer.count) > head.contentLength {
-                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Unexpected request bytes".utf8))
+                        self.respond(
+                            connection, method: head.method, path: head.target, status: 400, body: Data("Unexpected request bytes".utf8))
                     } else if Int64(state.buffer.count) == head.contentLength {
-                        self.handle(connection, request: Request(
-                            method: head.method, target: head.target,
-                            headers: head.headers, body: state.buffer))
+                        self.handle(
+                            connection,
+                            request: Request(
+                                method: head.method, target: head.target,
+                                headers: head.headers, body: state.buffer))
                     } else if complete || error != nil {
-                        self.respond(connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
+                        self.respond(
+                            connection, method: head.method, path: head.target, status: 400, body: Data("Incomplete request body".utf8))
                     } else {
                         self.receive(connection)
                     }
@@ -392,7 +405,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         guard let first = lines.first else { return nil }
         if lines.dropFirst().contains(where: {
             $0.lowercased().hasPrefix("transfer-encoding:")
-        }) { return nil }
+        }) {
+            return nil
+        }
         let parts = first.split(separator: " ", omittingEmptySubsequences: true)
         guard parts.count == 3, parts[2].hasPrefix("HTTP/1.") else { return nil }
         var headers: [String: String] = [:]
@@ -419,9 +434,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     ) -> Bool {
         let path = head.target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "/"
         guard authorized(head.headers["authorization"]) else {
-            respond(connection, method: head.method, path: path, status: 401,
-                    body: Data("Authentication required".utf8),
-                    extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
+            respond(
+                connection, method: head.method, path: path, status: 401,
+                body: Data("Authentication required".utf8),
+                extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
             return false
         }
         guard let rootURL else {
@@ -559,8 +575,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     /// Returns the byte size of a regular file or a safe directory tree.
     /// A symlink or an excessively large tree is rejected rather than copied.
     private func fileTreeSize(at url: URL) -> Int64? {
-        guard let rootValues = try? url.resourceValues(
-            forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
+        guard
+            let rootValues = try? url.resourceValues(
+                forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
             rootValues.isSymbolicLink != true
         else { return nil }
         if rootValues.isRegularFile == true {
@@ -579,8 +596,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             inspected += 1
             if inspected > 10_000 { return nil }
             if isServerTemporaryFile(item.lastPathComponent) { return nil }
-            guard let values = try? item.resourceValues(
-                forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
+            guard
+                let values = try? item.resourceValues(
+                    forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
                 values.isSymbolicLink != true
             else { return nil }
             if values.isRegularFile == true, let size = values.fileSize {
@@ -593,10 +611,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     /// Interrupted PUTs leave only incomplete staging bytes, never a
     /// committed destination. They can be safely discarded at next startup.
     private func cleanupOrphanedUploads(root: URL) throws {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [])
         else { throw ServerError.unsafeRoot }
         while let item = enumerator.nextObject() as? URL {
             guard isServerTemporaryFile(item.lastPathComponent),
@@ -614,18 +633,17 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private func isServerTemporaryFile(_ name: String) -> Bool {
         guard name.hasPrefix(".webdav-") else { return false }
         let suffix: String
-        if name.hasSuffix(".upload") { suffix = ".upload" }
-        else if name.hasSuffix(".backup") { suffix = ".backup" }
-        else { return false }
+        if name.hasSuffix(".upload") { suffix = ".upload" } else if name.hasSuffix(".backup") { suffix = ".backup" } else { return false }
         let identifier = name.dropFirst(".webdav-".count).dropLast(suffix.count)
         return UUID(uuidString: String(identifier)) != nil
     }
 
     private func inboxUsage(_ root: URL) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
         else { return Self.maximumInboxBytes }
         var total: Int64 = 0
         var inspected = 0
@@ -634,9 +652,12 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             if inspected > 10_000 { return Self.maximumInboxBytes }
             if isServerTemporaryFile(item.lastPathComponent),
                 item.lastPathComponent.hasSuffix(".upload")
-            { continue }
-            guard let values = try? item.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            {
+                continue
+            }
+            guard
+                let values = try? item.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             else { return Self.maximumInboxBytes }
             if values.isSymbolicLink == true {
                 enumerator.skipDescendants()
@@ -654,9 +675,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private func handle(_ connection: NWConnection, request: Request) {
         let path = request.target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "/"
         guard authorized(request.headers["authorization"]) else {
-            respond(connection, method: request.method, path: path, status: 401,
-                    body: Data("Authentication required".utf8),
-                    extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
+            respond(
+                connection, method: request.method, path: path, status: 401,
+                body: Data("Authentication required".utf8),
+                extra: ["WWW-Authenticate: Basic realm=\"KagiStore WebDAV\""])
             return
         }
         guard let rootURL else {
@@ -666,17 +688,21 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         do {
             switch request.method {
             case "OPTIONS":
-                respond(connection, method: request.method, path: path, status: 200, body: Data(),
-                        extra: ["DAV: 1, 2", "MS-Author-Via: DAV",
-                                "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
+                respond(
+                    connection, method: request.method, path: path, status: 200, body: Data(),
+                    extra: [
+                        "DAV: 1, 2", "MS-Author-Via: DAV",
+                        "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY, LOCK, UNLOCK",
+                    ])
             case "GET", "HEAD":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
                 if target == rootURL || isDirectory(target) {
                     let html = Data(try directoryHTML(at: target).utf8)
-                    respond(connection, method: request.method, path: path, status: 200,
-                            body: request.method == "HEAD" ? Data() : html,
-                            contentType: "text/html; charset=utf-8",
-                            declaredLength: Int64(html.count))
+                    respond(
+                        connection, method: request.method, path: path, status: 200,
+                        body: request.method == "HEAD" ? Data() : html,
+                        contentType: "text/html; charset=utf-8",
+                        declaredLength: Int64(html.count))
                 } else {
                     let values = try target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
                     guard values.isRegularFile == true, values.isSymbolicLink != true,
@@ -686,9 +712,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                         return
                     }
                     if request.method == "HEAD" {
-                        respond(connection, method: request.method, path: path, status: 200,
-                                body: Data(), contentType: Self.mimeType(for: target.pathExtension),
-                                declaredLength: Int64(size))
+                        respond(
+                            connection, method: request.method, path: path, status: 200,
+                            body: Data(), contentType: Self.mimeType(for: target.pathExtension),
+                            declaredLength: Int64(size))
                     } else {
                         sendFileResponse(
                             connection, path: path, fileURL: target,
@@ -705,16 +732,18 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 let xml = try propfindXML(target: target, href: path, depth: depth)
-                respond(connection, method: request.method, path: path, status: 207,
-                        body: Data(xml.utf8), contentType: "application/xml; charset=utf-8")
+                respond(
+                    connection, method: request.method, path: path, status: 207,
+                    body: Data(xml.utf8), contentType: "application/xml; charset=utf-8")
             case "PUT":
                 let target = try resolve(path, root: rootURL, allowRoot: false)
                 guard !isLocked(target, request: request) else {
                     respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
                     return
                 }
-                guard target.deletingLastPathComponent().standardizedFileURL == rootURL
-                    || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
+                guard
+                    target.deletingLastPathComponent().standardizedFileURL == rootURL
+                        || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
                 else { throw ServerError.unsafeRoot }
                 try request.body.write(to: target, options: .atomic)
                 record(method: request.method, path: path, status: 201, bytes: request.body.count)
@@ -749,7 +778,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     let destinationPath = Self.destinationPath(
                         destinationHeader, requestHost: request.headers["host"])
                 else {
-                    respond(connection, method: request.method, path: path, status: 400, body: Data("Destination must be a same-origin HTTPS URL or an absolute inbox path".utf8))
+                    respond(
+                        connection, method: request.method, path: path, status: 400,
+                        body: Data("Destination must be a same-origin HTTPS URL or an absolute inbox path".utf8))
                     return
                 }
                 let destination = try resolve(destinationPath, root: rootURL, allowRoot: false)
@@ -793,10 +824,13 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     } else {
                         replacedSize = 0
                     }
-                    let projected = max(0, inboxUsage(rootURL) - replacedSize)
+                    let projected =
+                        max(0, inboxUsage(rootURL) - replacedSize)
                         + reservedUploadBytes + sourceSize
                     guard projected <= Self.maximumInboxBytes else {
-                        respond(connection, method: request.method, path: path, status: 507, body: Data("Remote inbox storage limit reached".utf8))
+                        respond(
+                            connection, method: request.method, path: path, status: 507,
+                            body: Data("Remote inbox storage limit reached".utf8))
                         return
                     }
                 }
@@ -838,9 +872,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 }
                 let token = "opaquelocktoken:\(UUID().uuidString)"
                 locks[target.path] = (token, Date().addingTimeInterval(60 * 60))
-                let xml = "<?xml version=\"1.0\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>\(token)</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>"
-                respond(connection, method: request.method, path: path, status: 200, body: Data(xml.utf8),
-                        contentType: "application/xml", extra: ["Lock-Token: <\(token)>"])
+                let xml =
+                    "<?xml version=\"1.0\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>\(token)</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>"
+                respond(
+                    connection, method: request.method, path: path, status: 200, body: Data(xml.utf8),
+                    contentType: "application/xml", extra: ["Lock-Token: <\(token)>"])
             case "UNLOCK":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
                 let supplied = (request.headers["lock-token"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
@@ -853,8 +889,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 locks.removeValue(forKey: target.path)
                 respond(connection, method: request.method, path: path, status: 204, body: Data())
             default:
-                respond(connection, method: request.method, path: path, status: 405, body: Data("Method Not Allowed".utf8),
-                        extra: ["Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
+                respond(
+                    connection, method: request.method, path: path, status: 405, body: Data("Method Not Allowed".utf8),
+                    extra: ["Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
             }
         } catch {
             let status: Int
@@ -899,8 +936,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.pendingUploads[key] = nil
-            guard let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            guard
+                let values = try? url.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                 values.isRegularFile == true, values.isSymbolicLink != true,
                 let size = values.fileSize, size > 0,
                 Int64(size) <= Self.maximumUploadBytes
@@ -928,7 +966,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         }
         let suppliedUser = String(pair[..<separator])
         let suppliedPassword = String(pair[pair.index(after: separator)...])
-        let matches = Self.constantTimeEquals(suppliedUser, username)
+        let matches =
+            Self.constantTimeEquals(suppliedUser, username)
             && Self.constantTimeEquals(suppliedPassword, password)
         if matches {
             failedAuthAttempts = 0
@@ -988,7 +1027,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private func directoryHTML(at directory: URL) throws -> String {
         let items = try FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]).prefix(Self.maximumDirectoryEntries)
+            options: [.skipsHiddenFiles]
+        ).prefix(Self.maximumDirectoryEntries)
         let rows = items.map { item -> String in
             let name = item.lastPathComponent
             let href = Self.urlEncode(name)
@@ -998,16 +1038,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             return "<li><a href=\"\(href)\">\(label)</a> \(action)</li>"
         }.joined()
         return """
-        <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-        <title>KagiStore WebDAV</title><style>body{font:16px -apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}li{padding:.5rem 0}button{margin-left:1rem}small{color:#666}</style></head>
-        <body><h1>KagiStore Remote Inbox</h1><p>Authenticated HTTPS file access. Uploads are staged in this inbox; import or install still requires the KagiStore app's normal review and signing flow.</p>
-        <form id="upload"><input id="file" type="file" required><button>Upload</button></form><p id="status" role="status"></p><ul>\(rows)</ul>
-        <small>Maximum upload: \(Self.maximumUploadBytes / 1_073_741_824) GiB. Inbox storage cap: \(Self.maximumInboxBytes / 1_073_741_824) GiB. Do not share this address or password.</small>
-        <script>
-        document.getElementById('upload').addEventListener('submit',async e=>{e.preventDefault();const f=document.getElementById('file').files[0];if(!f)return;const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',body:f});document.getElementById('status').textContent=r.ok?'Uploaded. Refresh the page to see the file.':'Upload failed: '+r.status;});
-        document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Delete this file?')){const r=await fetch('/'+b.dataset.delete,{method:'DELETE'});if(r.ok)location.reload();}}));
-        </script></body></html>
-        """
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>KagiStore WebDAV</title><style>body{font:16px -apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}li{padding:.5rem 0}button{margin-left:1rem}small{color:#666}</style></head>
+            <body><h1>KagiStore Remote Inbox</h1><p>Authenticated HTTPS file access. Uploads are staged in this inbox; import or install still requires the KagiStore app's normal review and signing flow.</p>
+            <form id="upload"><input id="file" type="file" required><button>Upload</button></form><p id="status" role="status"></p><ul>\(rows)</ul>
+            <small>Maximum upload: \(Self.maximumUploadBytes / 1_073_741_824) GiB. Inbox storage cap: \(Self.maximumInboxBytes / 1_073_741_824) GiB. Do not share this address or password.</small>
+            <script>
+            document.getElementById('upload').addEventListener('submit',async e=>{e.preventDefault();const f=document.getElementById('file').files[0];if(!f)return;const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',body:f});document.getElementById('status').textContent=r.ok?'Uploaded. Refresh the page to see the file.':'Upload failed: '+r.status;});
+            document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Delete this file?')){const r=await fetch('/'+b.dataset.delete,{method:'DELETE'});if(r.ok)location.reload();}}));
+            </script></body></html>
+            """
     }
 
     private func propfindXML(target: URL, href: String, depth: String) throws -> String {
@@ -1015,15 +1055,21 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         if depth == "1", isDirectory(target) {
             items += try FileManager.default.contentsOfDirectory(
                 at: target, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
-                options: [.skipsHiddenFiles]).prefix(Self.maximumDirectoryEntries)
+                options: [.skipsHiddenFiles]
+            ).prefix(Self.maximumDirectoryEntries)
         }
         let entries = items.map { item -> String in
             let directory = isDirectory(item)
             let size = (try? item.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date(timeIntervalSince1970: 0)
+            let modified =
+                (try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date(timeIntervalSince1970: 0)
             let suffix = directory ? "/" : ""
-            let path = item == target ? href : href.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + Self.urlEncode(item.lastPathComponent) + suffix
-            return "<D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:prop><D:displayname>\(Self.xmlEscape(item.lastPathComponent))</D:displayname><D:getcontentlength>\(size)</D:getcontentlength><D:getlastmodified>\(Self.httpDate(modified))</D:getlastmodified><D:resourcetype>\(directory ? "<D:collection/>" : "")</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+            let path =
+                item == target
+                ? href
+                : href.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + Self.urlEncode(item.lastPathComponent) + suffix
+            return
+                "<D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:prop><D:displayname>\(Self.xmlEscape(item.lastPathComponent))</D:displayname><D:getcontentlength>\(size)</D:getcontentlength><D:getlastmodified>\(Self.httpDate(modified))</D:getlastmodified><D:resourcetype>\(directory ? "<D:collection/>" : "")</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
         }.joined()
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:multistatus xmlns:D=\"DAV:\">\(entries)</D:multistatus>"
     }
@@ -1044,7 +1090,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 "Connection: close",
                 "Cache-Control: no-store",
                 "X-Content-Type-Options: nosniff",
-                "\r\n"
+                "\r\n",
             ]
             record(method: "GET", path: path, status: 200, bytes: Int(min(size, Int64(Int.max))))
             connection.send(
@@ -1086,22 +1132,24 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 connection.cancel()
                 return
             }
-            connection.send(content: chunk, completion: .contentProcessed { [weak self, weak connection] error in
-                guard let self, let connection else {
-                    try? handle.handle.close()
-                    return
-                }
-                if error != nil {
-                    try? handle.handle.close()
-                    connection.cancel()
-                } else {
-                    self.queue.async {
-                        self.sendNextFileChunk(
-                            connection, handle: handle,
-                            remaining: remaining - Int64(chunk.count), path: path)
+            connection.send(
+                content: chunk,
+                completion: .contentProcessed { [weak self, weak connection] error in
+                    guard let self, let connection else {
+                        try? handle.handle.close()
+                        return
                     }
-                }
-            })
+                    if error != nil {
+                        try? handle.handle.close()
+                        connection.cancel()
+                    } else {
+                        self.queue.async {
+                            self.sendNextFileChunk(
+                                connection, handle: handle,
+                                remaining: remaining - Int64(chunk.count), path: path)
+                        }
+                    }
+                })
         } catch {
             try? handle.handle.close()
             record(method: "GET", path: path, status: 500, bytes: 0)
@@ -1124,7 +1172,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             "Content-Length: \(length)",
             "Connection: close",
             "Cache-Control: no-store",
-            "X-Content-Type-Options: nosniff"
+            "X-Content-Type-Options: nosniff",
         ]
         headers.append(contentsOf: extra)
         headers.append("\r\n")

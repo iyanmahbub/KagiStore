@@ -12,10 +12,12 @@ final class TLV8StrictDecodingTests: XCTestCase {
         let wire: [UInt8] = [0x06, 0x01, 0x03, 0x06, 0x01, 0x04]
         let decoded = try TLV8.decode(wire)
 
-        XCTAssertEqual(decoded, [
-            TLV8.Item(type: 0x06, value: [0x03]),
-            TLV8.Item(type: 0x06, value: [0x04]),
-        ])
+        XCTAssertEqual(
+            decoded,
+            [
+                TLV8.Item(type: 0x06, value: [0x03]),
+                TLV8.Item(type: 0x06, value: [0x04]),
+            ])
         XCTAssertNil(TLV8.uniqueValue(of: 0x06, in: decoded))
         XCTAssertEqual(TLV8.values(of: 0x06, in: decoded), [[0x03], [0x04]])
     }

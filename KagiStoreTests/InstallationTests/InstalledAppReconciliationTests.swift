@@ -60,7 +60,6 @@ final class InstalledAppReconciliationTests: XCTestCase {
         XCTAssertNil(added.packageURL)
     }
 
-    
     func testCompleteListingDoesNotCountNonSideloadedBundleAsInstalledPresence() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("reconcile-\(UUID().uuidString).json")
@@ -78,11 +77,14 @@ final class InstalledAppReconciliationTests: XCTestCase {
         let store = LibraryStore(inspector: IPAInspector(), fileURL: file)
         store.load()
 
-        let changed = store.reconcile(page: DeviceListingPage(
-            provenance: DeviceListingProvenance(deviceUDID: "device-1"),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.kept", name: "Kept",
-                versionString: "2.0", isSideloaded: false)]))
+        let changed = store.reconcile(
+            page: DeviceListingPage(
+                provenance: DeviceListingProvenance(deviceUDID: "device-1"),
+                apps: [
+                    DeviceAppRecord(
+                        bundleIdentifier: "com.example.kept", name: "Kept",
+                        versionString: "2.0", isSideloaded: false)
+                ]))
 
         XCTAssertEqual(changed, 1)
         let restored = try XCTUnwrap(store.entries.first)
@@ -100,9 +102,11 @@ final class InstalledAppReconciliationTests: XCTestCase {
         let store = LibraryStore(inspector: IPAInspector(), fileURL: file)
         let page = DeviceListingPage(
             provenance: DeviceListingProvenance(deviceUDID: "device-1"),
-            apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.app", name: "Example",
-                versionString: "1.0")])
+            apps: [
+                DeviceAppRecord(
+                    bundleIdentifier: "com.example.app", name: "Example",
+                    versionString: "1.0")
+            ])
 
         XCTAssertEqual(store.reconcile(page: page), 1)
         let revisionAfterFirstApply = store.revision

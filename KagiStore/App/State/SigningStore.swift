@@ -54,7 +54,6 @@ private struct SigningStoreLoadSnapshot: Sendable {
     let warnings: [String]
 }
 
-
 /// Non-secret recovery metadata for the profile-first certificate restore transaction.
 /// It contains fingerprints and profile hashes only; never P12 bytes or passwords.
 private struct CertificateRestoreJournal: Codable {
@@ -536,7 +535,8 @@ final class SigningStore: ObservableObject {
                         !team.isEmpty,
                         profile.matches(teamIdentifier: team)
                     else {
-                        warnings.append("A certificate's saved profile backup failed certificate, team, or signature checks and was not restored.")
+                        warnings.append(
+                            "A certificate's saved profile backup failed certificate, team, or signature checks and was not restored.")
                         continue
                     }
                     let key = profile.uuid.lowercased()
@@ -567,10 +567,12 @@ final class SigningStore: ObservableObject {
                     guard directoryValues?.isDirectory == true,
                         directoryValues?.isSymbolicLink != true
                     else {
-                        warnings.append("A saved profile backup could not be recovered because the profile directory was unavailable or unsafe.")
+                        warnings.append(
+                            "A saved profile backup could not be recovered because the profile directory was unavailable or unsafe.")
                         continue
                     }
-                    let destination = profilesDirectory
+                    let destination =
+                        profilesDirectory
                         .appendingPathComponent("\(profile.uuid).mobileprovision")
                     if FileManager.default.fileExists(atPath: destination.path) {
                         let values = try? destination.resourceValues(
@@ -580,7 +582,8 @@ final class SigningStore: ObservableObject {
                             let size = values?.fileSize,
                             size <= ProvisioningProfile.maximumImportSize
                         else {
-                            warnings.append("A saved profile backup was not restored because an unsafe or oversized file occupies its UUID.")
+                            warnings.append(
+                                "A saved profile backup was not restored because an unsafe or oversized file occupies its UUID.")
                             continue
                         }
                         let existingData = try? Data(contentsOf: destination)
@@ -803,7 +806,8 @@ final class SigningStore: ObservableObject {
             // Remove only exact profile payloads named by the journal; unrelated,
             // replaced, or modified files are preserved.
             for artifact in journal.profiles {
-                let profileURL = profilesDirectory
+                let profileURL =
+                    profilesDirectory
                     .appendingPathComponent("\(artifact.uuid).mobileprovision")
                 guard FileManager.default.fileExists(atPath: profileURL.path) else { continue }
                 let fileValues = try profileURL.resourceValues(
@@ -918,7 +922,8 @@ final class SigningStore: ObservableObject {
                     profile.matches(teamIdentifier: team)
                 else {
                     throw StoreError.profileUnavailable(
-                        "The certificate Team ID is missing or does not match the provisioning profile Team ID. Import a profile issued for this certificate's team.")
+                        "The certificate Team ID is missing or does not match the provisioning profile Team ID. Import a profile issued for this certificate's team."
+                    )
                 }
             }
             var stored: [StoredSigningIdentity]
@@ -991,7 +996,8 @@ final class SigningStore: ObservableObject {
                 "Certificate imported, but its provisioning profile was not imported: \($0)"
             }
             if !matchingEntries.isEmpty, importNotice == nil {
-                importNotice = matchingEntries.count > 1
+                importNotice =
+                    matchingEntries.count > 1
                     ? "Duplicate entries for this certificate were consolidated into one signing identity."
                     : "This signing certificate was already imported. Its credential entry was refreshed without creating a duplicate."
             }
@@ -1167,9 +1173,11 @@ final class SigningStore: ObservableObject {
                 let membership = try await portalAction(session: session) { session, anisette in
                     let teams = try await self.developerPortal.teams(
                         session: session, anisette: anisette)
-                    guard let selected = teams.first(where: {
-                        $0.teamIdentifier.caseInsensitiveCompare(team) == .orderedSame
-                    }) else {
+                    guard
+                        let selected = teams.first(where: {
+                            $0.teamIdentifier.caseInsensitiveCompare(team) == .orderedSame
+                        })
+                    else {
                         throw AppleDeveloperPortalClient.Failure.rejected(
                             "The selected team is no longer present in Apple's account inventory.")
                     }
@@ -1188,7 +1196,8 @@ final class SigningStore: ObservableObject {
                         return notRevoked && notExpired
                     }
                     guard activeCertificates.isEmpty else {
-                        lastError = "Apple already lists an active development certificate for this free team. Import its matching .p12, or explicitly revoke the existing certificate before requesting another. KagiStore did not create a replacement."
+                        lastError =
+                            "Apple already lists an active development certificate for this free team. Import its matching .p12, or explicitly revoke the existing certificate before requesting another. KagiStore did not create a replacement."
                         log.notice("signing", "Skipped free-team certificate issuance because an active portal certificate already exists.")
                         return false
                     }
@@ -1197,7 +1206,9 @@ final class SigningStore: ObservableObject {
                 log.capture(
                     error, category: "apple-account.certificates",
                     context: "Check existing development certificates before issuance")
-                lastError = "Could not verify the existing Apple development certificates. No new certificate was requested: " + error.localizedDescription
+                lastError =
+                    "Could not verify the existing Apple development certificates. No new certificate was requested: "
+                    + error.localizedDescription
                 return false
             }
         }
@@ -1391,7 +1402,8 @@ final class SigningStore: ObservableObject {
         }
         var staged: [(temporary: URL, destination: URL)] = []
         var alreadyPresent: [ProvisioningProfile] = []
-        let restoreJournalURL = profilesDirectory
+        let restoreJournalURL =
+            profilesDirectory
             .appendingPathComponent(".certificate-restore-journal.json")
         let journal = CertificateRestoreJournal(
             version: 1,
@@ -1612,15 +1624,17 @@ final class SigningStore: ObservableObject {
             profile.developerCertificates.count == 1
                 && profile.developerCertificates[0] == removedIdentity.certificateDER
         }
-        let retainedProfileUUIDs = Set(retained.compactMap { entry -> String? in
-            guard let data = Data(base64Encoded: entry.profileBase64),
-                !data.isEmpty,
-                data.count <= ProvisioningProfile.maximumImportSize,
-                let profile = try? ProvisioningProfile.parse(data)
-            else { return nil }
-            return profile.uuid.lowercased()
-        })
-        let unusedProfileUUIDs = cleanupCandidates
+        let retainedProfileUUIDs = Set(
+            retained.compactMap { entry -> String? in
+                guard let data = Data(base64Encoded: entry.profileBase64),
+                    !data.isEmpty,
+                    data.count <= ProvisioningProfile.maximumImportSize,
+                    let profile = try? ProvisioningProfile.parse(data)
+                else { return nil }
+                return profile.uuid.lowercased()
+            })
+        let unusedProfileUUIDs =
+            cleanupCandidates
             .map(\.uuid)
             .filter { !retainedProfileUUIDs.contains($0.lowercased()) }
 
@@ -1657,7 +1671,8 @@ final class SigningStore: ObservableObject {
             } catch {
                 log.notice(
                     "certificates.cleanup",
-                    "Certificate removal succeeded, but unused profile \(uuid) was retained because safe cleanup failed: \(error.localizedDescription)")
+                    "Certificate removal succeeded, but unused profile \(uuid) was retained because safe cleanup failed: \(error.localizedDescription)"
+                )
             }
         }
     }
@@ -1702,12 +1717,15 @@ final class SigningStore: ObservableObject {
             guard directoryValues.isDirectory == true,
                 directoryValues.isSymbolicLink != true
             else { throw StoreError.preconditionFailed("The profile directory is not safe.") }
-            let destination = profilesDirectory
+            let destination =
+                profilesDirectory
                 .appendingPathComponent("\(profile.uuid).mobileprovision")
             if FileManager.default.fileExists(atPath: destination.path) {
-                guard let existing = profiles.first(where: {
-                    $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
-                }), try readBoundedProfileData(from: destination) == existing.rawData else {
+                guard
+                    let existing = profiles.first(where: {
+                        $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+                    }), try readBoundedProfileData(from: destination) == existing.rawData
+                else {
                     throw StoreError.preconditionFailed(
                         "An untracked or changed profile file already uses the renewed profile UUID.")
                 }
@@ -2076,7 +2094,8 @@ final class SigningStore: ObservableObject {
             portalCertificates = []
             portalAppGroups = []
             portalUsageUpdatedAt = nil
-            log.notice("apple-account.teams", "Rejected Developer Portal inventory refresh for a team not selected by the active Apple Account.")
+            log.notice(
+                "apple-account.teams", "Rejected Developer Portal inventory refresh for a team not selected by the active Apple Account.")
             return
         }
         isRefreshingPortalUsage = true
@@ -2257,8 +2276,9 @@ final class SigningStore: ObservableObject {
         guard isNativeAppleSessionAvailable(accountID) else {
             throw AppleIDServiceError.sessionInvalidated
         }
-        guard !session.portalCredentials.isExpired(
-            at: .now, margin: Self.nativePortalTokenExpiryMargin)
+        guard
+            !session.portalCredentials.isExpired(
+                at: .now, margin: Self.nativePortalTokenExpiryMargin)
         else {
             markAppleSessionExpired(session)
             throw AppleDeveloperPortalClient.Failure.sessionExpired
@@ -2939,7 +2959,8 @@ final class SigningStore: ObservableObject {
             if let pendingNativeChallenge {
                 let requestedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard requestedEmail == pendingNativeChallenge.email else {
-                    lastError = "A verification challenge is already active for another Apple Account. Complete or cancel that sign-in first."
+                    lastError =
+                        "A verification challenge is already active for another Apple Account. Complete or cancel that sign-in first."
                     return
                 }
                 guard let code, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -3067,8 +3088,8 @@ final class SigningStore: ObservableObject {
                     try Task.checkCancellation()
                     attemptsUsed += 1
                     return try await withAnisetteFailoverDeadline(
-                        remaining: clock.now.duration(to: deadline))
-                    {
+                        remaining: clock.now.duration(to: deadline)
+                    ) {
                         try await self.nativeAppleAuthorizer.beginSignIn(
                             email: email,
                             password: password,
@@ -3107,7 +3128,8 @@ final class SigningStore: ObservableObject {
             }
             var seenEndpoints = Set<String>()
             let alternateCandidates = alternatives.filter { endpoint in
-                let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
+                let key =
+                    AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
                     ?? endpoint.absoluteString
                 guard key != initialEndpoint else { return false }
                 return seenEndpoints.insert(key).inserted
@@ -3475,7 +3497,8 @@ final class SigningStore: ObservableObject {
             })
             let labelMatches = identities.filter { $0.label == reference }
             guard let match = exact ?? (labelMatches.count == 1 ? labelMatches[0] : nil) else {
-                let detail = labelMatches.count > 1
+                let detail =
+                    labelMatches.count > 1
                     ? "The saved signing request uses a certificate label shared by multiple identities. Re-select the certificate using its SHA-256 fingerprint."
                     : "The selected signing certificate is no longer stored. Choose an available identity explicitly."
                 throw InstallFailure.identityUnavailable(detail)

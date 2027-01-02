@@ -19,7 +19,8 @@ final class BackupEnvelopeIntegrityTests: XCTestCase {
             salt: valid.salt,
             iterations: valid.iterations)
         XCTAssertThrowsError(
-            try malformed.open(password: "a sufficiently long passphrase")) { error in
+            try malformed.open(password: "a sufficiently long passphrase")
+        ) { error in
             XCTAssertEqual(error as? BackupEnvelope.EnvelopeError, .tampered)
         }
     }
@@ -34,7 +35,8 @@ final class BackupEnvelopeIntegrityTests: XCTestCase {
             salt: valid.salt,
             iterations: valid.iterations)
         XCTAssertThrowsError(
-            try malformed.open(password: "a sufficiently long passphrase")) { error in
+            try malformed.open(password: "a sufficiently long passphrase")
+        ) { error in
             XCTAssertEqual(error as? BackupEnvelope.EnvelopeError, .tampered)
         }
     }

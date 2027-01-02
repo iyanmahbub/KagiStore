@@ -43,7 +43,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
                 mainProfileUUID: mainUUID,
                 explicitAssignments: [:],
                 candidateProfileUUIDsByBundle: [
-                    extensionID: [extensionUUID, "second-extension-profile"],
+                    extensionID: [extensionUUID, "second-extension-profile"]
                 ],
                 allowsImplicitProfileSelection: true))
     }
@@ -58,7 +58,7 @@ final class CoreSigningPlanValidationTests: XCTestCase {
                 extensionID: "selected-extension-profile",
             ],
             candidateProfileUUIDsByBundle: [
-                extensionID: [extensionUUID, "selected-extension-profile"],
+                extensionID: [extensionUUID, "selected-extension-profile"]
             ],
             allowsImplicitProfileSelection: false)
         XCTAssertEqual(resolved[extensionID], "selected-extension-profile")

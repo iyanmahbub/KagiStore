@@ -151,15 +151,18 @@ struct LibraryView: View {
     /// package. It never substitutes the newest version or a different publisher.
     private func redownloadOffloadedPackage(for entry: LibraryEntry) {
         guard entry.isOffloaded, let provenance = entry.sourceProvenance else {
-            batchNotice = "This package was imported from Files or has no stable source provenance. Re-import the original IPA to restore it."
+            batchNotice =
+                "This package was imported from Files or has no stable source provenance. Re-import the original IPA to restore it."
             return
         }
         let matches = sourceStore.catalog.publications(
             bundleIdentifier: entry.bundleIdentifier,
-            versionString: provenance.version)
-            .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
+            versionString: provenance.version
+        )
+        .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
         guard matches.count == 1, let publication = matches.first else {
-            batchNotice = "The exact original source publication is not currently available. Refresh that source or re-import the original IPA; KagiStore will not substitute another release."
+            batchNotice =
+                "The exact original source publication is not currently available. Refresh that source or re-import the original IPA; KagiStore will not substitute another release."
             return
         }
         Task {
@@ -173,7 +176,8 @@ struct LibraryView: View {
                 librarySourceProvenance: provenance,
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: provenance.version)
-            batchNotice = refusal?.detail
+            batchNotice =
+                refusal?.detail
                 ?? "Re-downloading the exact retained source version for \(entry.name)."
         }
     }
@@ -1715,10 +1719,11 @@ struct LibraryRow: View {
                         format: NSLocalizedString(
                             entry.isOffloaded ? "%@ · Offloaded package %@" : "%@ · Package %@",
                             comment: ""),
-                        entry.bundleIdentifier, entry.versionString))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                        entry.bundleIdentifier, entry.versionString)
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
                 if let installedVersion = entry.installedVersionString,
                     entry.packageURL != nil, installedVersion != entry.versionString
                 {
@@ -2001,8 +2006,9 @@ private struct LibraryDetailView: View {
         guard entry.isOffloaded, let provenance = entry.sourceProvenance else { return nil }
         let matches = sourceStore.catalog.publications(
             bundleIdentifier: entry.bundleIdentifier,
-            versionString: provenance.version)
-            .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
+            versionString: provenance.version
+        )
+        .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
         return matches.count == 1 ? matches.first : nil
     }
 
@@ -2025,7 +2031,8 @@ private struct LibraryDetailView: View {
                 librarySourceProvenance: provenance,
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: provenance.version)
-            updateActionMessage = refusal?.detail
+            updateActionMessage =
+                refusal?.detail
                 ?? "Re-downloading the exact original source package for \(entry.name)."
         }
     }
@@ -2348,10 +2355,12 @@ private struct LibraryDetailView: View {
                     .foregroundStyle(.secondary)
             }
             if let entry, !entry.embeddedProfileExpiries.isEmpty {
-                ForEach(entry.embeddedProfileExpiries.sorted {
-                    $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier)
-                        == .orderedAscending
-                }) { profile in
+                ForEach(
+                    entry.embeddedProfileExpiries.sorted {
+                        $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier)
+                            == .orderedAscending
+                    }
+                ) { profile in
                     LabeledContent(
                         profile.bundleIdentifier,
                         value: profile.expiresAt.formatted(date: .abbreviated, time: .omitted))
@@ -2633,10 +2642,12 @@ private struct LibraryDetailView: View {
                     }
                     .padding(.vertical, 3)
                 }
-                Text("Each device is tracked separately. An app is marked absent only after a complete listing from that same device; a partial or unavailable listing never clears its history.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Each device is tracked separately. An app is marked absent only after a complete listing from that same device; a partial or unavailable listing never clears its history."
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -2819,9 +2830,11 @@ private struct LibraryDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.danger)
             }
-            Text("Force quit the app before offloading or restoring to avoid concurrent writes. App data is accessed only for the selected bundle through the authenticated device tunnel; restore requires the same app to be installed first.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            Text(
+                "Force quit the app before offloading or restoring to avoid concurrent writes. App data is accessed only for the selected bundle through the authenticated device tunnel; restore requires the same app to be installed first."
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
         }
     }
 
@@ -2869,9 +2882,11 @@ private struct LibraryDetailView: View {
                 Text("Artifact SHA-256 · \(build.packageSHA256)")
                     .font(.caption2.monospaced())
                     .textSelection(.enabled)
-                Text("This record is written only after a complete listing confirms the exact bundle, marketing version and build number on the authenticated device.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "This record is written only after a complete listing confirms the exact bundle, marketing version and build number on the authenticated device."
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
     }
@@ -2913,9 +2928,11 @@ private struct LibraryDetailView: View {
     private func packageActionsSection(for entry: LibraryEntry) -> some View {
         if entry.isOffloaded {
             Section("Package offloaded") {
-                Text("The local IPA was removed to free storage. Library metadata, source provenance and the last device-reported installation state were preserved.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "The local IPA was removed to free storage. Library metadata, source provenance and the last device-reported installation state were preserved."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
                 if exactOffloadedPublication(for: entry) != nil {
                     Button {
                         redownloadOffloadedPackage(entry)
@@ -2923,9 +2940,11 @@ private struct LibraryDetailView: View {
                         Label("Re-download exact original version", systemImage: "arrow.down.circle")
                     }
                 } else {
-                    Text("The exact original source publication is not available in the current catalog. Refresh that source or re-import the original IPA.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.warning)
+                    Text(
+                        "The exact original source publication is not available in the current catalog. Refresh that source or re-import the original IPA."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Theme.warning)
                 }
             }
         } else if entry.packageURL != nil {
@@ -3005,15 +3024,18 @@ private struct LibraryDetailView: View {
                         .foregroundStyle(Theme.warning)
                 }
                 Button(role: .destructive) {
-                    updateActionMessage = libraryStore.offloadPackage(bundleIdentifier: entry.bundleIdentifier)
+                    updateActionMessage =
+                        libraryStore.offloadPackage(bundleIdentifier: entry.bundleIdentifier)
                         ? "The local IPA was offloaded. The Library record and installed-device state were preserved."
                         : "The package could not be safely offloaded. No package bytes were intentionally removed."
                 } label: {
                     Label("Offload local package", systemImage: "externaldrive.badge.minus")
                 }
-                Text("Offloading removes only the retained IPA from managed storage. It does not uninstall the app from the paired device or remove its data.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Offloading removes only the retained IPA from managed storage. It does not uninstall the app from the paired device or remove its data."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
     }

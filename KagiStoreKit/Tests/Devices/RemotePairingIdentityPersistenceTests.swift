@@ -65,7 +65,8 @@ final class RemotePairingIdentityPersistenceTests: XCTestCase {
         XCTAssertTrue(
             DeviceDiscoverySnapshot.matchingPeerAuthTag(
                 altIRK: wrongKey,
-                in: [device]).isEmpty)
+                in: [device]
+            ).isEmpty)
     }
 
     func testPairingRecordExposesOnlyPeerAltIRKForPeerDiscovery() throws {

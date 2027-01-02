@@ -79,7 +79,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "install-other-device", group: "Install",
             title: "Install onto a second iPhone from this one",
-            detail: "Uses the paired device's authenticated Packet Tunnel and RSD installation services. Apple must grant the Network Extension entitlement in the signed profile; otherwise the app refuses direct install and offers export or OTA handoff.",
+            detail:
+                "Uses the paired device's authenticated Packet Tunnel and RSD installation services. Apple must grant the Network Extension entitlement in the signed profile; otherwise the app refuses direct install and offers export or OTA handoff.",
             availability: .native),
 
         // Sources
@@ -184,7 +185,8 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-pair", group: "Devices",
             title: "Pair a device from the phone",
-            detail: "On iOS 27 and later, the app hosts the computer-free RemotePairing Pair-Setup flow, pins the independently authenticated peer identity, and starts the authenticated session. Settings interoperability and background continuity still require physical-device verification.",
+            detail:
+                "On iOS 27 and later, the app hosts the computer-free RemotePairing Pair-Setup flow, pins the independently authenticated peer identity, and starts the authenticated session. Settings interoperability and background continuity still require physical-device verification.",
             availability: .native),
         Workflow(
             id: "device-pairing-file", group: "Devices",
@@ -194,12 +196,14 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "device-install-direct", group: "Devices",
             title: "Install straight to a paired device",
-            detail: "The app includes the authenticated RemotePairing → TLS-PSK/CDTunnel → QUIC → RSD path and InstallationProxy operations. It is usable only when the peer is pinned and the installed Packet Tunnel extension has Apple's required Network Extension entitlement; physical-device interoperability remains unverified.",
+            detail:
+                "The app includes the authenticated RemotePairing → TLS-PSK/CDTunnel → QUIC → RSD path and InstallationProxy operations. It is usable only when the peer is pinned and the installed Packet Tunnel extension has Apple's required Network Extension entitlement; physical-device interoperability remains unverified.",
             availability: .native),
         Workflow(
             id: "device-loopback", group: "Devices",
             title: "Loopback tunnel through the device",
-            detail: "A Packet Tunnel provider is included and owns the authenticated CDTunnel/QUIC/RSD session. Activation depends on an Apple-signed profile carrying the Network Extension entitlement.",
+            detail:
+                "A Packet Tunnel provider is included and owns the authenticated CDTunnel/QUIC/RSD session. Activation depends on an Apple-signed profile carrying the Network Extension entitlement.",
             availability: .native),
 
         // Tools
@@ -238,12 +242,14 @@ public enum CompanionCapabilityCatalogue {
         Workflow(
             id: "data-backup", group: "Data",
             title: "Back up library state",
-            detail: "The encrypted .kagivault carries sources, settings, signing identities and profiles, pairing records, appearance preferences, and persistent per-app tweak payload bytes with their target assignments and enabled state.",
+            detail:
+                "The encrypted .kagivault carries sources, settings, signing identities and profiles, pairing records, appearance preferences, and persistent per-app tweak payload bytes with their target assignments and enabled state.",
             availability: .native),
         Workflow(
             id: "data-restore", group: "Data",
             title: "Restore a backup",
-            detail: "Authenticates the encrypted vault, validates the bundle and pairing records, then restores content-addressed tweak payloads with their per-app assignments and enablement state. Unsafe paths or digest mismatches are refused.",
+            detail:
+                "Authenticates the encrypted vault, validates the bundle and pairing records, then restores content-addressed tweak payloads with their per-app assignments and enablement state. Unsafe paths or digest mismatches are refused.",
             availability: .native),
         Workflow(
             id: "data-history", group: "Data",

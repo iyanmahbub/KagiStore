@@ -42,7 +42,8 @@ public enum NativeAppleAccountReadiness: Equatable, Sendable {
             return .nativeAuthorizerUnavailable
         }
 
-        let selection = anisetteServerURL?.absoluteString
+        let selection =
+            anisetteServerURL?.absoluteString
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased() ?? ""
         let usesSavedPool = selection.isEmpty || selection == "auto" || selection == "default"

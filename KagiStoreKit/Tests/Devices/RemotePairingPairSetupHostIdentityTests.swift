@@ -17,9 +17,10 @@ final class RemotePairingPairSetupHostIdentityTests: XCTestCase {
         XCTAssertEqual(identity.bluetoothAddress.count, 6)
         XCTAssertEqual(identity.bluetoothAddress[0] & 0x03, 0x02)
         XCTAssertEqual(identity.serialNumber.count, 12)
-        XCTAssertTrue(identity.serialNumber.allSatisfy {
-            "0123456789ABCDEF".contains($0)
-        })
+        XCTAssertTrue(
+            identity.serialNumber.allSatisfy {
+                "0123456789ABCDEF".contains($0)
+            })
     }
 
     func testSeparateHostIdentitiesDoNotReusePlaceholderMetadata() throws {

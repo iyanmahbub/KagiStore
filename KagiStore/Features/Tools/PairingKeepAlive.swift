@@ -62,8 +62,9 @@ final class PairingKeepAlive {
             engine.connect(player, to: engine.mainMixerNode, format: format)
 
             let frameCount = AVAudioFrameCount(format.sampleRate)
-            guard let buffer = AVAudioPCMBuffer(
-                pcmFormat: format, frameCapacity: frameCount)
+            guard
+                let buffer = AVAudioPCMBuffer(
+                    pcmFormat: format, frameCapacity: frameCount)
             else { return false }
             buffer.frameLength = frameCount
             if let channels = buffer.floatChannelData {
@@ -108,7 +109,7 @@ final class PairingKeepAlive {
                     return
                 }
                 guard let self, !Task.isCancelled,
-                      self.isRunning, !self.isInterrupted, !self.isPlaying
+                    self.isRunning, !self.isInterrupted, !self.isPlaying
                 else { return }
                 if self.restart() { return }
             }
@@ -129,14 +130,15 @@ final class PairingKeepAlive {
             _ name: Notification.Name,
             handler: @escaping @MainActor (PairingKeepAlive, Notification) -> Void
         ) {
-            observers.append(center.addObserver(
-                forName: name, object: nil, queue: .main
-            ) { [weak self] note in
-                Task { @MainActor in
-                    guard let self else { return }
-                    handler(self, note)
-                }
-            })
+            observers.append(
+                center.addObserver(
+                    forName: name, object: nil, queue: .main
+                ) { [weak self] note in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        handler(self, note)
+                    }
+                })
         }
 
         observe(AVAudioSession.interruptionNotification) { owner, note in

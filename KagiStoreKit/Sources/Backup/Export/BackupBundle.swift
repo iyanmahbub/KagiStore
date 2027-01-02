@@ -147,7 +147,8 @@ public enum BackupBundle {
                         ? nil : stem + ".mobileprovision"))
         }
 
-        let archiveEntryCount = 1
+        let archiveEntryCount =
+            1
             + (contents.sourcesJSON.isEmpty ? 0 : 1)
             + (contents.settingsJSON.isEmpty ? 0 : 1)
             + (index.isEmpty ? 0 : 1)
@@ -156,7 +157,8 @@ public enum BackupBundle {
             throw BackupError.archiveLimitExceeded
         }
 
-        let indexData = index.isEmpty
+        let indexData =
+            index.isEmpty
             ? nil : try JSONEncoder().encode(CertificateIndex(items: index))
         if let indexData, Int64(indexData.count) > maximumIndexBytes {
             throw BackupError.archiveLimitExceeded

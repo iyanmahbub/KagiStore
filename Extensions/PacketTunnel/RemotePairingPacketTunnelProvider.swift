@@ -441,7 +441,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard values.isDirectory == true, values.isSymbolicLink != true else { return nil }
         let fileURL = directory.appendingPathComponent(identifier.uuidString + suffix)
-        guard fileURL.standardizedFileURL.deletingLastPathComponent()
+        guard
+            fileURL.standardizedFileURL.deletingLastPathComponent()
                 == directory.standardizedFileURL,
             !FileManager.default.fileExists(atPath: fileURL.path)
         else { return nil }
