@@ -601,7 +601,7 @@ final class AppEnvironment: ObservableObject {
                 bundleIdentifier: item.bundleIdentifier,
                 displayName: item.displayName,
                 teamIdentifier: team,
-                deviceUDIDs: [deviceUDID])
+                deviceUDID: deviceUDID)
             else {
                 return signingStore.lastError
                     ?? "Apple did not issue a replacement profile for \(item.bundleIdentifier)."
@@ -630,6 +630,13 @@ final class AppEnvironment: ObservableObject {
             return "The device did not accept every renewed profile. Previous profiles were retained; retry after reconnecting. \(error.localizedDescription)"
         }
 
+        // Commit verified profile bytes to the local signing store only after
+        // the device accepted every replacement. UUID reuse is handled as an
+        // explicit verified replacement, never by the ordinary import path.
+        let localPersistenceSucceeded = replacements.allSatisfy {
+            signingStore.persistVerifiedRenewedProfile($0.new)
+        }
+
         // The new profile set is installed. Retire old UUIDs only after all
         // replacements succeeded; a cleanup failure does not undo accepted grants.
         for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
@@ -640,6 +647,9 @@ final class AppEnvironment: ObservableObject {
             bundleIdentifier: bundleIdentifier, expiry: expiry)
         else {
             return "The device accepted the renewed profiles, but Library expiry persistence failed. Reopen Library and refresh device/profile state before retrying."
+        }
+        guard localPersistenceSucceeded else {
+            return "The device accepted the renewed profiles and Library expiry was updated, but one or more local profile records could not be persisted. Review Profile → Certificates before signing again."
         }
         return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
     }
