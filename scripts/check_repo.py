@@ -74,11 +74,11 @@ INFRASTRUCTURE_PATTERN = re.compile(r"\bInfrastructure\b")
 #: Modules a Swift source may import: platform frameworks, this package,
 #: and the test runner. Anything else is a third-party dependency.
 IMPORT_ALLOWLIST = {
-    "AVFoundation", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
+    "AVFoundation", "AVFAudio", "AVKit", "AppIntents", "AppKit", "BackgroundTasks", "CFNetwork",
     "Darwin", "Dispatch",
     "Combine", "CommonCrypto", "Compression", "CCompression", "CPKCS12Fallback", "CSRP", "Contacts", "CoreBluetooth", "CoreData", "CoreFoundation",
-    "CoreGraphics", "CoreImage", "CoreLocation", "CoreMotion", "CoreNFC", "CoreSpotlight",
-    "CoreText", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
+    "CoreGraphics", "CoreImage", "CoreLocation", "CoreMedia", "CoreMotion", "CoreNFC", "CoreSpotlight",
+    "CoreText", "CoreVideo", "CryptoKit", "EventKit", "ExternalAccessory", "FileProvider",
     "Foundation", "FoundationNetworking", "GameController", "Glibc", "ImageIO",
     "Intents", "IntentsUI", "JavaScriptCore", "KagiStore", "KagiStoreKit",
     "LinkPresentation",
