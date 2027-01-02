@@ -63,6 +63,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         return value
     }
 
+    /// The peer's Ed25519 public key authenticated by the Pair-Setup M5
+    /// signature. It is retained locally and excluded from portable host exports.
+    public var remotePairingPeerPublicKey: Data? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_public_key"] as? Data,
+            value.count == 32,
+            (try? Curve25519.Signing.PublicKey(rawRepresentation: value)) != nil
+        else { return nil }
+        return value
+    }
+
     /// The peer's RemotePairing account identifier. It is not the opaque
     /// identifier published in the peer's Bonjour TXT record.
     public var remotePairingPeerIdentifier: String? {
