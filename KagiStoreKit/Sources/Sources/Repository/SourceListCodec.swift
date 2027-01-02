@@ -187,6 +187,7 @@ public enum SourceListCodec {
 
     /// Serializes URL-only lists for compatibility with existing clients.
     public static func exportList(_ urls: [URL], format: Format) throws -> String {
+        guard urls.count <= maximumEntries else { throw ListError.tooManyEntries }
         switch format {
         case .text:
             return urls.map(\.absoluteString).joined(separator: "\n") + "\n"
@@ -204,6 +205,7 @@ public enum SourceListCodec {
     /// Exports all sources, including disabled ones, in a portable versioned
     /// format. Local cache, refresh history and discovery credentials are omitted.
     public static func exportSettings(_ records: [SourceRecord]) throws -> String {
+        guard records.count <= maximumEntries else { throw ListError.tooManyEntries }
         let entries: [[String: Any]] = records.sorted {
             if $0.isFavorite != $1.isFavorite { return $0.isFavorite }
             if $0.sortOrder != $1.sortOrder { return $0.sortOrder < $1.sortOrder }
