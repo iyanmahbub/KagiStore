@@ -44,6 +44,19 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
 }
 
 enum DeviceDiscoverySnapshot {
+    static func matchingPeerIdentifier(
+        _ expectedIdentifier: String,
+        in devices: [DiscoveredDevice]
+    ) -> [DiscoveredDevice] {
+        guard let expected = UUID(uuidString: expectedIdentifier) else { return [] }
+        return devices.filter { device in
+            guard let candidate = device.peerIdentifier,
+                let candidateUUID = UUID(uuidString: candidate)
+            else { return false }
+            return candidateUUID == expected
+        }
+    }
+
     static func replacing(
         _ current: [String: DiscoveredDevice], with results: [DiscoveredDevice]
     ) -> [String: DiscoveredDevice] {
@@ -117,12 +130,8 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             throw DeviceDiscoveryError.invalidPeerIdentifier
         }
         let discovered = try await discover(timeout: timeout)
-        let results = discovered.filter { device in
-            guard let candidate = device.peerIdentifier,
-                let candidateUUID = UUID(uuidString: candidate)
-            else { return false }
-            return candidateUUID == expected
-        }
+        let results = DeviceDiscoverySnapshot.matchingPeerIdentifier(
+            expected.uuidString, in: discovered)
         guard let first = results.first else { throw DeviceDiscoveryError.peerNotFound }
         guard results.count == 1 else { throw DeviceDiscoveryError.ambiguousPeer }
         return first
@@ -195,7 +204,7 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
                 }
             }
             let advertisement = RemotePairingAdvertisement(
-                identifier: safeName, txtRecord: txt)
+                identifier: txt["identifier"] ?? safeName, txtRecord: txt)
             return DiscoveredDevice(
                 id: id, serviceName: safeName,
                 serviceType: safeType, domain: safeDomain,
