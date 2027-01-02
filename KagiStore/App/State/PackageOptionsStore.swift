@@ -431,7 +431,7 @@ final class PackageOptionsStore: ObservableObject {
         guard ["dylib", "deb", "framework", "bundle", "appex"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
-        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, or resource .bundle payload.") }
+        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, resource .bundle, or validated .appex payload.") }
 
         if ext == "dylib" || ext == "deb" {
             let maximum = ext == "deb" ? 256 * 1_024 * 1_024 : 512 * 1_024 * 1_024
