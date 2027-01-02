@@ -588,6 +588,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         return total
     }
 
+    private func isServerTemporaryFile(_ name: String) -> Bool {
+        guard name.hasPrefix(".webdav-") else { return false }
+        let suffix: String
+        if name.hasSuffix(".upload") { suffix = ".upload" }
+        else if name.hasSuffix(".backup") { suffix = ".backup" }
+        else { return false }
+        let identifier = name.dropFirst(".webdav-".count).dropLast(suffix.count)
+        return UUID(uuidString: String(identifier)) != nil
+    }
+
     private func inboxUsage(_ root: URL) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(
             at: root,
@@ -599,7 +609,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         while let item = enumerator.nextObject() as? URL {
             inspected += 1
             if inspected > 10_000 { return Self.maximumInboxBytes }
-            if item.lastPathComponent.hasPrefix(".webdav-") { continue }
+            if isServerTemporaryFile(item.lastPathComponent) { continue }
             guard let values = try? item.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             else { return Self.maximumInboxBytes }
