@@ -170,6 +170,10 @@ extension LibraryLifecycleTests {
         XCTAssertTrue(offloaded.origin == entry.origin)
         XCTAssertFalse(FileManager.default.fileExists(atPath: archive.path))
         XCTAssertEqual(history.records.last?.outcome, .succeeded)
+        await history.refresh(entries: store.entries)
+        let lifecycle = try XCTUnwrap(history.snapshot?.lifecycle.first)
+        XCTAssertTrue(lifecycle.flags.contains(.offloaded))
+        XCTAssertTrue(lifecycle.validationSummary?.contains("intentionally offloaded") == true)
 
         let reopened = LibraryStore(
             inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
