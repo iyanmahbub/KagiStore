@@ -18,7 +18,7 @@ final class AutomationPolicyTests: XCTestCase {
         XCTAssertEqual(store.rules.count, 3)
         XCTAssertTrue(store.rules.contains { $0.action == .refreshProfiles && $0.isEnabled })
         XCTAssertTrue(store.rules.contains {
-            $0.action == .refreshSources && $0.trigger == .sourceRefreshDue && $0.isEnabled
+            $0.action == .refreshDueSources && $0.trigger == .sourceRefreshDue && $0.isEnabled
         })
         XCTAssertTrue(store.rules.contains { $0.action == .refreshApps && !$0.isEnabled })
     }
