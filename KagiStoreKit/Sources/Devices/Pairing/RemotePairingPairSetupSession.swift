@@ -1,0 +1,317 @@
+//
+//  RemotePairingPairSetupSession.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import CryptoKit
+import Foundation
+
+/// A peer identity authenticated by a completed Pair-Setup SRP exchange and
+/// the peer's Ed25519 signature. Its initializer is file-scoped so callers
+/// cannot manufacture proof by passing an arbitrary key.
+public struct RemotePairingPairSetupPeerProof: Equatable, Sendable {
+    public let deviceUDID: String
+    public let peerIdentifier: String
+    public let publicKey: Data
+
+    fileprivate init(deviceUDID: String, peerIdentifier: String, publicKey: Data) {
+        self.deviceUDID = deviceUDID
+        self.peerIdentifier = peerIdentifier
+        self.publicKey = publicKey
+    }
+}
+
+/// Host-side RemotePairing Pair-Setup M1–M6 state machine.
+///
+/// This layer consumes TLV8 Pair-Setup payloads. A network listener must still
+/// own framing, sequence validation, handshake negotiation, timeout and UI
+/// lifecycle; this type never treats a raw socket as authenticated.
+public final class RemotePairingPairSetupSession {
+    public enum State: Equatable, Sendable {
+        case awaitingM1
+        case awaitingM3
+        case awaitingM5
+        case completed
+        case failed
+    }
+
+    public enum SessionError: Error, Equatable, Sendable {
+        case invalidState
+        case malformedMessage
+        case unsupportedMethod
+        case invalidClientProof
+        case invalidEncryptedPayload
+        case invalidPeerIdentity
+        case invalidPeerSignature
+        case missingDeviceIdentifier
+        case cryptographicFailure
+    }
+
+    public struct Result: Equatable, Sendable {
+        public let pairingRecord: PairingRecord
+        public let peerProof: RemotePairingPairSetupPeerProof
+        public let hostIdentifier: String
+        public let hostPublicKey: Data
+    }
+
+    private enum TLV {
+        static let method: UInt8 = 0x00
+        static let identifier: UInt8 = 0x01
+        static let salt: UInt8 = 0x02
+        static let publicKey: UInt8 = 0x03
+        static let proof: UInt8 = 0x04
+        static let encryptedData: UInt8 = 0x05
+        static let state: UInt8 = 0x06
+        static let error: UInt8 = 0x07
+        static let signature: UInt8 = 0x0A
+        static let info: UInt8 = 0x11
+    }
+
+    private let srpServer: RemotePairingPairSetupSRPServer
+    private let hostName: String
+    private let hostModel: String
+    private let hostIdentifier: String
+    private var sessionKey: Data?
+    private var hostIdentity: Curve25519.Signing.PrivateKey?
+    private var storedState: State = .awaitingM1
+    private var storedResult: Result?
+
+    public init(
+        setupCode: String,
+        hostName: String,
+        hostModel: String,
+        hostIdentifier: String = UUID().uuidString
+    ) throws {
+        let safeName = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeModel = hostModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safeName.isEmpty, safeName.utf8.count <= 100,
+            !safeModel.isEmpty, safeModel.utf8.count <= 100,
+            !hostIdentifier.isEmpty, hostIdentifier.utf8.count <= 160
+        else { throw SessionError.invalidPeerIdentity }
+        self.hostName = safeName
+        self.hostModel = safeModel
+        self.hostIdentifier = hostIdentifier
+        srpServer = try RemotePairingPairSetupSRPServer(setupCode: setupCode)
+        hostIdentity = Curve25519.Signing.PrivateKey()
+    }
+
+    public var state: State { storedState }
+    public var result: Result? { storedResult }
+
+    /// Consumes one device Pair-Setup TLV and returns the host's next TLV.
+    /// M1→M2, M3→M4, M5→M6. Any malformed or unauthenticated message
+    /// permanently fails this session and releases transient identity material.
+    public func receive(_ data: Data) throws -> Data {
+        do {
+            switch storedState {
+            case .awaitingM1:
+                return try receiveM1(data)
+            case .awaitingM3:
+                return try receiveM3(data)
+            case .awaitingM5:
+                return try receiveM5(data)
+            case .completed, .failed:
+                throw SessionError.invalidState
+            }
+        } catch {
+            invalidate()
+            if let typed = error as? SessionError { throw typed }
+            if let typed = error as? RemotePairingPairSetupSRPServer.ServerError {
+                if typed == .invalidClientProof { throw SessionError.invalidClientProof }
+            }
+            throw SessionError.malformedMessage
+        }
+    }
+
+    private func receiveM1(_ data: Data) throws -> Data {
+        let items = try TLV8.decode(Array(data))
+        guard value(TLV.method, items) == [0x00],
+            value(TLV.state, items) == [0x01]
+        else { throw SessionError.unsupportedMethod }
+        let challenge = srpServer.challenge
+        storedState = .awaitingM3
+        return Data(TLV8.encode([
+            TLV8.Item(type: TLV.state, value: [0x02]),
+            TLV8.Item(type: TLV.salt, value: Array(challenge.salt)),
+            TLV8.Item(type: TLV.publicKey, value: Array(challenge.serverPublicKey)),
+        ]))
+    }
+
+    private func receiveM3(_ data: Data) throws -> Data {
+        let items = try TLV8.decode(Array(data))
+        guard value(TLV.state, items) == [0x03],
+            let clientPublic = value(TLV.publicKey, items),
+            clientPublic.count == 384,
+            let clientProof = value(TLV.proof, items),
+            clientProof.count == 64
+        else { throw SessionError.malformedMessage }
+        let exchange = try srpServer.verify(
+            clientPublicKey: Data(clientPublic),
+            clientProof: Data(clientProof))
+        sessionKey = exchange.sessionKey
+        storedState = .awaitingM5
+        return Data(TLV8.encode([
+            TLV8.Item(type: TLV.state, value: [0x04]),
+            TLV8.Item(type: TLV.proof, value: Array(exchange.serverProof)),
+        ]))
+    }
+
+    private func receiveM5(_ data: Data) throws -> Data {
+        let items = try TLV8.decode(Array(data))
+        guard value(TLV.state, items) == [0x05],
+            let encrypted = value(TLV.encryptedData, items),
+            let sessionKey
+        else { throw SessionError.malformedMessage }
+
+        let encryptionKey = try deriveKey(
+            sessionKey,
+            salt: "Pair-Setup-Encrypt-Salt",
+            info: "Pair-Setup-Encrypt-Info")
+        let controllerSignKey = try deriveKey(
+            sessionKey,
+            salt: "Pair-Setup-Controller-Sign-Salt",
+            info: "Pair-Setup-Controller-Sign-Info")
+        let controllerPlaintext = try open(
+            Data(encrypted), key: encryptionKey, nonceLabel: "PS-Msg05")
+        let controllerItems = try TLV8.decode(Array(controllerPlaintext))
+        guard let peerIdentifierBytes = value(TLV.identifier, controllerItems),
+            let peerIdentifier = String(bytes: peerIdentifierBytes, encoding: .utf8),
+            !peerIdentifier.isEmpty, peerIdentifier.utf8.count <= 160,
+            let peerPublicKey = value(TLV.publicKey, controllerItems),
+            peerPublicKey.count == 32,
+            let peerSignature = value(TLV.signature, controllerItems),
+            peerSignature.count == 64
+        else { throw SessionError.invalidPeerIdentity }
+
+        let peerKey = try Curve25519.Signing.PublicKey(rawRepresentation: Data(peerPublicKey))
+        let peerTranscript = controllerSignKey
+            + Data(peerIdentifier.utf8)
+            + Data(peerPublicKey)
+        guard peerKey.isValidSignature(Data(peerSignature), for: peerTranscript) else {
+            throw SessionError.invalidPeerSignature
+        }
+
+        guard let rawInfo = value(TLV.info, controllerItems),
+            case .dictionary(let peerInfo) = try OPACK.decode(rawInfo)
+        else { throw SessionError.invalidPeerIdentity }
+        guard let peerUDID = peerInfo["remotepairing_udid"]?.stringValue,
+            !peerUDID.isEmpty, peerUDID.utf8.count <= 160
+        else { throw SessionError.missingDeviceIdentifier }
+        let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
+        let peerIRK = peerInfo["altIRK"]?.dataValue ?? []
+
+        guard let hostIdentity else { throw SessionError.invalidState }
+        let hostPublicKey = hostIdentity.publicKey.rawRepresentation
+        let hostPrivateKey = hostIdentity.rawRepresentation
+        let hostSignKey = try deriveKey(
+            sessionKey,
+            salt: "Pair-Setup-Accessory-Sign-Salt",
+            info: "Pair-Setup-Accessory-Sign-Info")
+        let hostTranscript = hostSignKey
+            + Data(hostIdentifier.utf8)
+            + hostPublicKey
+        let hostSignature = try hostIdentity.signature(for: hostTranscript)
+
+        var generator = SystemRandomNumberGenerator()
+        let hostIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        var hostInfo: [String: OPACK.Value] = [
+            "altIRK": .data(Array(hostIRK)),
+            "accountID": .string(hostIdentifier),
+            "model": .string(hostModel),
+            "name": .string(hostName),
+            "remotepairing_udid": .string(""),
+        ]
+        // Preserve only correctly typed, bounded peer metadata in the local record.
+        if peerIRK.count != 16 { hostInfo.removeValue(forKey: "altIRK") }
+
+        let hostInfoBytes = OPACK.encode(.dictionary(hostInfo))
+        let hostPlaintext = Data(TLV8.encode([
+            TLV8.Item(type: TLV.identifier, string: hostIdentifier),
+            TLV8.Item(type: TLV.publicKey, value: Array(hostPublicKey)),
+            TLV8.Item(type: TLV.signature, value: Array(hostSignature)),
+            TLV8.Item(type: TLV.info, value: hostInfoBytes),
+        ]))
+        let sealed = try seal(hostPlaintext, key: encryptionKey, nonceLabel: "PS-Msg06")
+
+        let plist: [String: Any] = [
+            "identifier": hostIdentifier,
+            "public_key": hostPublicKey,
+            "private_key": hostPrivateKey,
+            "alt_irk": hostIRK,
+            "peer_udid": peerUDID,
+            "peer_name": peerName,
+            "peer_public_key": Data(peerPublicKey),
+        ]
+        let payload = try PropertyListSerialization.data(
+            fromPropertyList: plist, format: .binary, options: 0)
+        let record = PairingRecord(
+            deviceUDID: peerUDID,
+            deviceName: peerName,
+            identityKind: .deviceIdentifier,
+            tag: String(hostIdentifier.prefix(32)),
+            format: .remotePairing,
+            payload: payload,
+            originDescription: "Computer-free RemotePairing Pair-Setup")
+        let peerProof = RemotePairingPairSetupPeerProof(
+            deviceUDID: peerUDID,
+            peerIdentifier: peerIdentifier,
+            publicKey: Data(peerPublicKey))
+        storedResult = Result(
+            pairingRecord: record,
+            peerProof: peerProof,
+            hostIdentifier: hostIdentifier,
+            hostPublicKey: hostPublicKey)
+        storedState = .completed
+        self.sessionKey = nil
+        self.hostIdentity = nil
+        return Data(TLV8.encode([
+            TLV8.Item(type: TLV.encryptedData, value: Array(sealed)),
+            TLV8.Item(type: TLV.state, value: [0x06]),
+        ]))
+    }
+
+    private func value(_ type: UInt8, _ items: [TLV8.Item]) -> [UInt8]? {
+        TLV8.value(of: type, in: items)
+    }
+
+    private func deriveKey(_ key: Data, salt: String, info: String) throws -> SymmetricKey {
+        guard key.count == 64 else { throw SessionError.cryptographicFailure }
+        return HKDF<SHA512>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: key),
+            salt: Data(salt.utf8),
+            info: Data(info.utf8),
+            outputByteCount: 32)
+    }
+
+    private func nonce(_ label: String) throws -> ChaChaPoly.Nonce {
+        let bytes = Data([0, 0, 0, 0]) + Data(label.utf8)
+        guard bytes.count == 12 else { throw SessionError.cryptographicFailure }
+        return try ChaChaPoly.Nonce(data: bytes)
+    }
+
+    private func open(_ combined: Data, key: SymmetricKey, nonceLabel: String) throws -> Data {
+        do {
+            let box = try ChaChaPoly.SealedBox(combined: combined)
+            return try ChaChaPoly.open(box, using: key, nonce: nonce(nonceLabel))
+        } catch {
+            throw SessionError.invalidEncryptedPayload
+        }
+    }
+
+    private func seal(_ plaintext: Data, key: SymmetricKey, nonceLabel: String) throws -> Data {
+        do {
+            let box = try ChaChaPoly.seal(plaintext, using: key, nonce: nonce(nonceLabel))
+            return box.ciphertext + box.tag
+        } catch {
+            throw SessionError.cryptographicFailure
+        }
+    }
+
+    private func invalidate() {
+        storedState = .failed
+        sessionKey = nil
+        hostIdentity = nil
+        storedResult = nil
+    }
+}
