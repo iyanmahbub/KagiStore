@@ -8,53 +8,49 @@ import AppIntents
 import Foundation
 import KagiStoreKit
 
-/// Shortcuts for the things a user actually automates: see what is about to
-/// expire, renew one app or all of them, install from a link, turn JIT on, and
-/// check whether the phone can still see the device.
+/// Shortcuts for the things KagiStore can actually perform: refresh source
+/// feeds, renew eligible profiles, stage and download packages, review JIT
+/// readiness, and inspect the authenticated device connection.
 ///
 /// The intents report only what the app's own stores and engines produced. A
 /// renewal that needs a sign-in says so; an install link that is not an https
 /// `.ipa` is refused with the reason; a connection check names the transport the
 /// router would try and the reason the others are out.
 
-/// Every app whose profile is inside the renewal window.
+/// Renews every eligible profile through the same durable automation path used
+/// by scheduled profile refresh. Full re-sign/reinstall is never implied.
 struct RefreshAllAppsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Renew KagiStore Apps"
+    static let title: LocalizedStringResource = "Refresh Expiring App Profiles"
     static let description = IntentDescription(
-        "Lists the apps whose profiles are about to expire and opens My Apps to renew them.")
-    static let openAppWhenRun = true
+        "Renews eligible provisioning profiles using the configured Apple Developer Portal session.")
+    static let openAppWhenRun = false
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let environment = AppEnvironment.shared
         await environment.bootstrap()
-        let expiring = environment.libraryStore.expiringSoon
-        guard !expiring.isEmpty else {
-            return .result(dialog: "Every profile is still inside its window.")
+        guard !environment.libraryStore.expiringSoon.isEmpty else {
+            return .result(dialog: "No app profiles are currently due for refresh.")
         }
-        environment.pendingRoute = .library
-        // Built as one string first: `dialog:` takes an `IntentDialog`, and a
-        // concatenation expression cannot be converted to one in place.
-        let names = expiring.prefix(3).map(\.name).joined(separator: ", ")
-        let more = expiring.count > 3 ? "…" : ""
-        let message = "\(expiring.count) app(s) need renewing: \(names)\(more). My Apps is open."
-        let dialog = IntentDialog(stringLiteral: message)
-        return .result(dialog: dialog)
+        _ = await environment.automationCoordinator.runManual(
+            action: .refreshProfiles, title: "Shortcut profile refresh")
+        return .result(dialog: environment.automationCoordinator.lastSummary)
     }
 }
 
-/// One app, chosen from the library.
-struct RefreshAppIntent: AppIntent {
-    static let title: LocalizedStringResource = "Renew a KagiStore App"
-    static let description = IntentDescription(
-        "Shows how long one app's profile lasts and opens it in My Apps.")
+/// One app, chosen from the library. Runs the profile-only refresh transaction;
+/// it does not silently fall back to a full re-sign or install.
     static let openAppWhenRun = true
 
     @Parameter(title: "App")
     var application: LibraryAppEntity?
 
+    static let title: LocalizedStringResource = "Refresh One App Profile"
+    static let description = IntentDescription(
+        "Renews the selected app's embedded provisioning profiles when the existing signing grant is compatible.")
+
     static var parameterSummary: some ParameterSummary {
-        Summary("Renew \(\.$application)")
+        Summary("Refresh the profile for \(\.$application)")
     }
 
     @MainActor
@@ -71,27 +67,17 @@ struct RefreshAppIntent: AppIntent {
         else {
             return .result(dialog: "\(application.name) is not in the library any more.")
         }
-        let now = Date()
-        let remaining: String
-        if let expiry = entry.profileExpiry {
-            let seconds = expiry.timeIntervalSince(now)
-            remaining =
-                seconds <= 0
-                ? "its profile has expired"
-                : "its profile lasts another \(Int(seconds / 3_600)) h"
-        } else {
-            remaining = "no profile expiry is recorded"
-        }
-        environment.requestAppDetail(bundleIdentifier: entry.bundleIdentifier, tab: .library)
-        return .result(dialog: "\(application.name): \(remaining). Opening it in My Apps.")
+        let result = await environment.refreshProfilesOnly(
+            bundleIdentifier: entry.bundleIdentifier)
+        return .result(dialog: "\(application.name): \(result)")
     }
 }
 
 /// Starts a JIT session for one app with the mode the user chose.
 struct EnableJITIntent: AppIntent {
-    static let title: LocalizedStringResource = "Enable JIT in KagiStore"
+    static let title: LocalizedStringResource = "Review JIT Readiness"
     static let description = IntentDescription(
-        "Opens the JIT row for one app so the debugger attach can be started.")
+        "Opens JIT diagnostics. This build does not include a debugger-attach transport, so the action cannot enable JIT.")
     static let openAppWhenRun = true
 
     @Parameter(title: "App")
@@ -109,10 +95,10 @@ struct EnableJITIntent: AppIntent {
         let environment = AppEnvironment.shared
         await environment.bootstrap()
         environment.pendingRoute = .jit
-        let target = application?.name ?? "the app in the foreground"
+        let target = application?.name ?? "the selected app"
         let message =
-            "JIT is open for \(target). Attach with \(mode.engineMode.title); the mode is "
-            + "resolved against this device before anything is attempted."
+            "JIT diagnostics are open for \(target). The debugger-attach transport is not implemented in this build; "
+            + "\(mode.engineMode.title) was not attempted and JIT was not enabled."
         let dialog = IntentDialog(stringLiteral: message)
         return .result(dialog: dialog)
     }
@@ -253,8 +239,8 @@ struct KagiStoreShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: RefreshAllAppsIntent(),
-            phrases: ["Renew my apps in \(.applicationName)"],
-            shortTitle: "Renew apps",
+            phrases: ["Refresh expiring app profiles in \(.applicationName)"],
+            shortTitle: "Refresh profiles",
             systemImageName: "arrow.clockwise")
         AppShortcut(
             intent: CheckConnectionIntent(),
