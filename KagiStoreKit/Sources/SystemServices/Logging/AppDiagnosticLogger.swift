@@ -133,6 +133,9 @@ public actor AppDiagnosticLogger {
     public static let shared = AppDiagnosticLogger()
 
     private let capacity: Int
+    private let maximumMessageCharacters = 4_096
+    private let maximumCategoryCharacters = 96
+    private let maximumPersistedBytes = 64 * 1_024 * 1_024
     private var storageURL: URL?
     private var records: [DiagnosticRecord] = []
     private var seenKeys: [String] = []
@@ -169,8 +172,8 @@ public actor AppDiagnosticLogger {
         let record = DiagnosticRecord(
             date: date,
             level: level,
-            category: category,
-            message: StoreLog.redact(message))
+            category: Self.bounded(category, to: maximumCategoryCharacters),
+            message: StoreLog.redact(Self.bounded(message, to: maximumMessageCharacters)))
         append(record)
         flush()
         return record
@@ -186,8 +189,8 @@ public actor AppDiagnosticLogger {
                 DiagnosticRecord(
                     date: entry.date,
                     level: entry.level,
-                    category: entry.category,
-                    message: StoreLog.redact(entry.message)))
+                    category: Self.bounded(entry.category, to: maximumCategoryCharacters),
+                    message: StoreLog.redact(Self.bounded(entry.message, to: maximumMessageCharacters))))
             appended += 1
         }
         if appended > 0 { flush() }
@@ -251,6 +254,10 @@ public actor AppDiagnosticLogger {
 
     // MARK: - Persistence
 
+    private static func bounded(_ value: String, to maximumCharacters: Int) -> String {
+        String(value.prefix(maximumCharacters))
+    }
+
     private static func key(for entry: StoreLog.Entry) -> String {
         "\(entry.date.timeIntervalSince1970)|\(entry.level.rawValue)|\(entry.category)|\(entry.message)"
     }
@@ -265,9 +272,14 @@ public actor AppDiagnosticLogger {
         // configure(storageURL:) must still be able to merge the previous launch.
         guard !didLoad, let storageURL else { return }
         didLoad = true
-        guard let data = try? Data(contentsOf: storageURL),
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: storageURL.path),
+            let size = attributes[.size] as? NSNumber,
+            size.int64Value >= 0, size.int64Value <= Int64(maximumPersistedBytes),
+            let data = try? Data(contentsOf: storageURL),
             !data.isEmpty
         else {
+            // Refuse an unexpectedly large or unreadable log instead of loading
+            // an unbounded file into memory during app startup.
             return
         }
         let decoder = JSONDecoder()
