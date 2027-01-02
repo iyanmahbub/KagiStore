@@ -9,8 +9,9 @@ import Foundation
 /// An app's data, archived so the app can be removed and later returned.
 public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashable {
     public enum State: String, Codable, Sendable, Equatable {
-        /// The zip was written and the app has been removed: the slot is free.
+        /// A verified archive exists; the app is still installed while removal is pending.
         case backingUp
+        /// The app was removed after its archive was durably saved: the slot is free.
         case offloaded
         /// The app was reinstalled and its data restored.
         case restored
@@ -21,8 +22,8 @@ public struct AppDataArchive: Codable, Sendable, Equatable, Identifiable, Hashab
 
         public var isUsingASlot: Bool {
             switch self {
-            case .restored, .reactivating, .backingUp: return true
-            case .offloaded, .failed: return false
+            case .restored, .reactivating, .backingUp, .failed: return true
+            case .offloaded: return false
             }
         }
     }
