@@ -21,14 +21,16 @@ final class DeviceAppLedgerTests: XCTestCase {
         let first = Date(timeIntervalSince1970: 1_000)
         let second = Date(timeIntervalSince1970: 2_000)
 
-        XCTAssertTrue(try ledger.apply(page: page(
+        let firstApplied = try ledger.apply(page: page(
             device: "device-a", date: first,
             apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1.0")]))))
-        XCTAssertTrue(try ledger.apply(page: page(
+                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1.0")]))
+        let secondApplied = try ledger.apply(page: page(
             device: "device-b", date: second,
             apps: [DeviceAppRecord(
-                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2.0")]))))
+                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2.0")]))
+        XCTAssertTrue(firstApplied)
+        XCTAssertTrue(secondApplied)
 
         let records = ledger.installations(for: "com.example.reader")
         XCTAssertEqual(records.count, 2)
