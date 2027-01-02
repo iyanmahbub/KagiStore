@@ -144,8 +144,29 @@ final class RollbackAndCloneTests: XCTestCase {
             FileManager.default.fileExists(atPath: keptFirst.backupArchiveURL.path),
             "the superseded copy is deleted, not left behind")
         XCTAssertTrue(FileManager.default.fileExists(atPath: keptSecond.backupArchiveURL.path))
+        XCTAssertNotNil(keptSecond.archiveSHA256, "new rollback copies pin their exact bytes")
         let current = await store.backup(for: "com.example.reader")
         XCTAssertEqual(current?.id, keptSecond.id)
+    }
+
+    func testRollbackRestoreRejectsTamperedArchiveBytes() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rollback-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let store = UpdateRollbackStore(directoryURL: root.appendingPathComponent("store"))
+        let package = try makePackage(in: root, named: "reader.ipa")
+        let backup = try await store.createBackup(
+            bundleIdentifier: "com.example.reader", appName: "Reader",
+            version: "1.0", archiveURL: package)
+
+        try Data(repeating: 0x41, count: 4_096).write(to: backup.backupArchiveURL)
+        do {
+            _ = try await store.verifiedArchiveURL(for: backup.id)
+            XCTFail("a modified rollback package must not be restored")
+        } catch let error as UpdateRollbackStore.StoreError {
+            XCTAssertEqual(error, .archiveHashMismatch)
+        }
     }
 
     func testPruningForgetsAppsNoLongerInTheLibrary() async throws {
