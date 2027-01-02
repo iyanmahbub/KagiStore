@@ -163,9 +163,9 @@ struct TweakRecoverySheet: View {
             Text("\(scan.candidates.count) payload(s) in \(scan.appDirectory.lastPathComponent)")
         } footer: {
             Text(
-                "A validated resource .bundle can be copied into the target app. An .appex "
-                    + "remains attached to its original host and cannot be transplanted into "
-                    + "another app; it is listed for reference but is not selectable."
+                "A resource .bundle is copied as app data. An .appex can be recovered only "
+                    + "when its bundle identifier belongs to the selected app; signing still "
+                    + "requires a separate matching provisioning profile and authorized entitlements."
             )
         }
     }
