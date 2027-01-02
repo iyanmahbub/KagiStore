@@ -605,10 +605,41 @@ final class SourceStore: ObservableObject {
                 }
                 do {
                     let validation = try await validateSource(url: rawURL)
-                    if await addValidatedSource(validation, origin: .imported) { added += 1 } else { duplicates += 1 }
+                    if await addValidatedSource(validation, origin: .imported) {
+                        added += 1
+                        let validatedIdentity = try? SourceURLIdentity.identity(
+                            for: validation.feedURL, requireHTTPS: false)
+                        if let importedSettings = result.settingsByURL.first(where: {
+                            (try? SourceURLIdentity.identity(for: $0.key, requireHTTPS: false))
+                                == validatedIdentity
+                        })?.value,
+                            let index = records.firstIndex(where: {
+                                $0.feedURL == validation.feedURL
+                            })
+                        {
+                            records[index].displayName = importedSettings.displayName
+                                ?? Self.safeDisplayName(
+                                    validation.source.name,
+                                    fallback: validation.feedURL.host ?? "Source")
+                            records[index].hasCustomDisplayName = importedSettings.displayName != nil
+                            records[index].isEnabled = importedSettings.isEnabled
+                            records[index].isFavorite = importedSettings.isFavorite
+                            records[index].sortOrder = importedSettings.sortOrder
+                        }
+                    } else {
+                        duplicates += 1
+                    }
                 } catch {
                     invalid += 1
                 }
+            }
+            if !result.settingsByURL.isEmpty {
+                records = Self.orderedRecords(records)
+                for (position, _) in records.enumerated() {
+                    records[position].sortOrder = position
+                }
+                await rebuildCatalogAsync()
+                save()
             }
             let rejectedCount = invalid + duplicates
             importError =
@@ -637,6 +668,11 @@ final class SourceStore: ObservableObject {
     func exportList(format: SourceListCodec.Format) -> String? {
         let urls = records.filter(\.isEnabled).map(\.feedURL)
         return try? SourceListCodec.exportList(urls, format: format)
+    }
+
+    /// Portable migration export retains disabled sources, favorites and order.
+    func exportSettings() -> String? {
+        try? SourceListCodec.exportSettings(records)
     }
 
     // MARK: - Refresh
