@@ -2270,7 +2270,7 @@ private struct LibraryDetailView: View {
             if let profileRefreshMessage {
                 Text(profileRefreshMessage)
                     .font(.footnote)
-                    .foregroundStyle(profileRefreshMessage.contains("completed") ? Theme.success : Theme.secondary)
+                    .foregroundStyle(profileRefreshMessage.contains("completed") ? Theme.success : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
