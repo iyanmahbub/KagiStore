@@ -29,6 +29,36 @@ final class PersistentTweakVaultPortableArchiveTests: XCTestCase {
         XCTAssertEqual(restored.verifiedPayloads(for: "com.example.first").count, 1)
     }
 
+    func testPortableArchivePreservesResourceBundleTreeAndRejectsTraversal() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TweakVaultPortableBundle-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundle = root.appendingPathComponent("Locale.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(
+            fromPropertyList: ["CFBundlePackageType": "BNDL"],
+            format: .xml, options: 0)
+        try info.write(to: bundle.appendingPathComponent("Info.plist"))
+        try Data("strings".utf8).write(to: bundle.appendingPathComponent("strings.data"))
+
+        let original = PerAppTweakVault(root: root.appendingPathComponent("original"))
+        _ = try original.add(bundle, bundleIdentifier: "com.example.app")
+        let archive = try original.exportPortableArchive()
+        let restored = PerAppTweakVault(root: root.appendingPathComponent("restored"))
+        try restored.restorePortableArchive(archive)
+        XCTAssertEqual(restored.verifiedPayloads(for: "com.example.app").count, 1)
+
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: archive) as? [String: Any])
+        var entries = try XCTUnwrap(object["entries"] as? [[String: Any]])
+        var files = try XCTUnwrap(entries[0]["files"] as? [[String: Any]])
+        files[0]["relativePath"] = "../outside"
+        entries[0]["files"] = files
+        object["entries"] = entries
+        let traversal = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertThrowsError(try restored.validatePortableArchive(traversal))
+    }
+
     func testPortableArchiveRejectsCorruptPayloadWithoutChangingExistingManifest() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("TweakVaultPortableCorrupt-\(UUID().uuidString)", isDirectory: true)
