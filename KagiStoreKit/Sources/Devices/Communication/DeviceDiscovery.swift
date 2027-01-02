@@ -25,16 +25,20 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
     /// Carrying it here lets a screen compare it with the pairing record before any
     /// connection is attempted; the tag itself proves nothing on its own.
     public let authTag: RemotePairingAuthTag?
+    /// Stable RemotePairing peer identifier from the TXT record. It is a locator hint only;
+    /// the peer key must still pass Pair-Verify before the endpoint is trusted.
+    public let peerIdentifier: String?
 
     public init(
         id: String, serviceName: String, serviceType: String, domain: String,
-        authTag: RemotePairingAuthTag? = nil
+        authTag: RemotePairingAuthTag? = nil, peerIdentifier: String? = nil
     ) {
         self.id = id
         self.serviceName = serviceName
         self.serviceType = serviceType
         self.domain = domain
         self.authTag = authTag
+        self.peerIdentifier = peerIdentifier.map { String($0.prefix(160)) }
         self.trust = .unverified
     }
 }
@@ -51,12 +55,18 @@ public enum DeviceDiscoveryError: Error, LocalizedError, Sendable {
     case alreadyScanning
     case unavailable
     case failed
+    case peerNotFound
+    case ambiguousPeer
+    case invalidPeerIdentifier
 
     public var errorDescription: String? {
         switch self {
         case .alreadyScanning: return "A device discovery scan is already running."
         case .unavailable: return "Local-network device discovery is unavailable on this platform."
         case .failed: return "The local-network discovery scan failed. Check Local Network permission and Wi-Fi, then retry."
+        case .peerNotFound: return "The paired device is not advertising its RemotePairing service on the local network."
+        case .ambiguousPeer: return "More than one RemotePairing service claims the paired peer identifier; connection was refused."
+        case .invalidPeerIdentifier: return "The saved peer identifier is invalid; device discovery was not started."
         }
     }
 }
@@ -94,6 +104,27 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
         #else
             throw DeviceDiscoveryError.unavailable
         #endif
+    }
+
+    /// Resolves the one live advertisement whose TXT identifier matches the saved,
+    /// authenticated peer identifier. Names and service instance labels are never used
+    /// as identity. Multiple matches fail closed rather than selecting an arbitrary host.
+    public func discover(
+        peerIdentifier: String,
+        timeout: TimeInterval = 8
+    ) async throws -> DiscoveredDevice {
+        guard let expected = UUID(uuidString: peerIdentifier) else {
+            throw DeviceDiscoveryError.invalidPeerIdentifier
+        }
+        let results = try await discover(timeout: timeout).filter { device in
+            guard let candidate = device.peerIdentifier,
+                let candidateUUID = UUID(uuidString: candidate)
+            else { return false }
+            return candidateUUID == expected
+        }
+        guard let first = results.first else { throw DeviceDiscoveryError.peerNotFound }
+        guard results.count == 1 else { throw DeviceDiscoveryError.ambiguousPeer }
+        return first
     }
 
     public func cancel() {
@@ -158,7 +189,7 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             // `authTag` nil, so it can be listed without being promoted.
             var txt: [String: String] = [:]
             if case let .bonjour(record) = result.metadata {
-                for key in ["authTag", "ver", "model"] {
+                for key in ["identifier", "authTag", "ver", "model"] {
                     if let value = record[key] { txt[key] = value }
                 }
             }
@@ -167,7 +198,8 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
             return DiscoveredDevice(
                 id: id, serviceName: safeName,
                 serviceType: safeType, domain: safeDomain,
-                authTag: advertisement.authTag)
+                authTag: advertisement.authTag,
+                peerIdentifier: txt["identifier"])
         }
 
         private func merge(_ devices: [DiscoveredDevice], generation: UInt64) {
