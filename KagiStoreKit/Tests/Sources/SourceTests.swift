@@ -80,6 +80,23 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(app.latestVersion?.minOSVersion, "15.0")
     }
 
+    func testMalformedAppEntryDoesNotDiscardValidAppsFromFeed() throws {
+        let json = """
+            {
+              "name": "Mixed Feed",
+              "apps": [
+                {"bundleIdentifier":"com.example.valid","name":"Valid","versions":[]},
+                {"name":"Broken","versions":"not-an-array"},
+                {"bundleIdentifier":42,"name":"Wrong identifier type","versions":[]}
+              ]
+            }
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://mixed.example/feed.json")!)
+        XCTAssertEqual(source.apps.map(\.bundleIdentifier), ["com.example.valid"])
+    }
+
     func testFeaturedAppsListPromotesMatchingCatalogEntries() throws {
         let json = """
             {
