@@ -1226,11 +1226,13 @@ final class AppEnvironment: ObservableObject {
             log.notice("credentials", "Optional source authentication could not be restored.")
         }
 
-        // Apply the user's refresh policy once the source cache and optional
-        // credentials are restored. The cached catalog remains renderable and
-        // is retained if the due refresh fails.
-        Task {
-            await sourceStore.refreshIfDue(policy: settingsStore.refreshPolicy)
+        // Source due checks enter the same persisted automation queue as
+        // background and manual refreshes; the cache remains renderable while
+        // a due refresh runs or retries.
+        if sourceStore.hasDueSources(policy: settingsStore.refreshPolicy) {
+            Task {
+                _ = await automationCoordinator.run(trigger: .sourceRefreshDue)
+            }
         }
 
         // The cleaner is scoped to stale, app-prefixed temporary folders and
