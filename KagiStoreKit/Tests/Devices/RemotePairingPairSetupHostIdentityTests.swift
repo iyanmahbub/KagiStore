@@ -4,6 +4,7 @@
 //
 //  Copyright © 2027 KagiStore. All rights reserved.
 //
+import Foundation
 import XCTest
 @testable import KagiStoreKit
 
