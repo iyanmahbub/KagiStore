@@ -655,9 +655,11 @@ final class AppEnvironment: ObservableObject {
         for pair in replacements where pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) != .orderedSame {
             try? await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
         }
-        let profileExpiries = Dictionary(uniqueKeysWithValues: replacements.map {
-            ($0.bundleIdentifier, $0.new.expirationDate)
-        })
+        let profileExpiries = replacements.map {
+            LibraryEntry.ProfileExpiryRecord(
+                bundleIdentifier: $0.bundleIdentifier,
+                expiresAt: $0.new.expirationDate)
+        }
         guard libraryStore.recordProfileRefresh(
             bundleIdentifier: bundleIdentifier, profileExpiries: profileExpiries)
         else {
