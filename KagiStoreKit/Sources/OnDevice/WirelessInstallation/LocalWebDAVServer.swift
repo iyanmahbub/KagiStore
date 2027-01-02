@@ -497,7 +497,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         guard let enumerator = FileManager.default.enumerator(
             at: root,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: [.skipsHiddenFiles])
+            options: [])
         else { return Self.maximumInboxBytes }
         var total: Int64 = 0
         var inspected = 0
