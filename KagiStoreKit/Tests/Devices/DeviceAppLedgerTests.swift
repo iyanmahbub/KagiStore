@@ -147,7 +147,7 @@ final class DeviceAppLedgerTests: XCTestCase {
             apps: oversized)))
         XCTAssertTrue(ledger.devices.isEmpty)
 
-        for index in 0..<DeviceAppLedger.maximumDevices + 1 {
+        for index in 0..<(DeviceAppLedger.maximumDevices + 1) {
             _ = try ledger.apply(page: page(
                 device: "device-\(index)",
                 date: Date(timeIntervalSince1970: Double(index + 1)),
