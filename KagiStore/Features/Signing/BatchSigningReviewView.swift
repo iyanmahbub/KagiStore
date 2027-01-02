@@ -316,6 +316,26 @@ struct BatchSigningReviewView: View {
                 ForEach(package.injections, id: \.self) { url in
                     HStack {
                         Text(url.lastPathComponent).lineLimit(1)
+                        Toggle(
+                            "Enabled",
+                            isOn: Binding(
+                                get: {
+                                    !(package.injectionOptions.disabledPayloadNames?
+                                        .contains(url.lastPathComponent) ?? false)
+                                },
+                                set: { enabled in
+                                    var options = package.injectionOptions
+                                    var disabled = options.disabledPayloadNames ?? []
+                                    if enabled {
+                                        disabled.remove(url.lastPathComponent)
+                                    } else {
+                                        disabled.insert(url.lastPathComponent)
+                                    }
+                                    options.disabledPayloadNames = disabled.isEmpty ? nil : disabled
+                                    update(package.id) { $0.replacing(injectionOptions: options) }
+                                }))
+                        .labelsHidden()
+                        .accessibilityLabel("Enable \(url.lastPathComponent)")
                         Spacer()
                         Button(role: .destructive) {
                             update(package.id) { current in
@@ -394,6 +414,35 @@ struct BatchSigningReviewView: View {
                         options.injectIntoExtensions = value
                         update(package.id) { $0.replacing(injectionOptions: options) }
                     }))
+            if package.injectionOptions.injectIntoExtensions {
+                ForEach(package.injections.filter {
+                    !["appex", "deb"].contains($0.pathExtension.lowercased())
+                }, id: \.self) { url in
+                    TextField(
+                        "Target extensions for \(url.lastPathComponent)",
+                        text: Binding(
+                            get: {
+                                package.injectionOptions.extensionTargetsByPayload?[url.lastPathComponent]?.joined(separator: ", ") ?? ""
+                            },
+                            set: { value in
+                                var options = package.injectionOptions
+                                var targets = options.extensionTargetsByPayload ?? [:]
+                                let selected = value.split(separator: ",")
+                                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                                    .filter { !$0.isEmpty }
+                                if selected.isEmpty {
+                                    targets.removeValue(forKey: url.lastPathComponent)
+                                } else {
+                                    targets[url.lastPathComponent] = selected
+                                }
+                                options.extensionTargetsByPayload = targets.isEmpty ? nil : targets
+                                update(package.id) { $0.replacing(injectionOptions: options) }
+                            }))
+                    .font(.caption.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                }
+            }
         }
     }
 
