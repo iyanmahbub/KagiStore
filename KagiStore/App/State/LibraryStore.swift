@@ -1148,19 +1148,21 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func recordProfileRefresh(
         bundleIdentifier: String,
-        profileExpiries: [String: Date]
+        profileExpiries: [LibraryEntry.ProfileExpiryRecord]
     ) -> Bool {
         guard let index = entries.firstIndex(where: {
             $0.bundleIdentifier == bundleIdentifier
         }), !profileExpiries.isEmpty,
             profileExpiries.count <= 32,
+            Set(profileExpiries.map(\.bundleIdentifier)).count == profileExpiries.count,
             profileExpiries.allSatisfy({
-                BundleIdentifierPolicy.isValid($0.key) && $0.value > Date()
+                BundleIdentifierPolicy.isValid($0.bundleIdentifier)
+                    && $0.expiresAt > Date()
             })
         else { return false }
         let previous = entries[index]
         entries[index].embeddedProfileExpiries = profileExpiries
-        entries[index].profileExpiry = profileExpiries.values.min()
+        entries[index].profileExpiry = profileExpiries.map(\.expiresAt).min()
         entries[index].lastError = nil
         guard save() else {
             entries[index] = previous
