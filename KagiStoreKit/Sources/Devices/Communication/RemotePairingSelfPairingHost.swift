@@ -70,7 +70,7 @@ import Foundation
             started = true
             lock.unlock()
 
-            guard let authTag = identity.authTag?.hex else {
+            guard let authTag = identity.pairableHostAuthTag else {
                 lock.lock()
                 started = false
                 lock.unlock()
@@ -182,7 +182,7 @@ import Foundation
         private let onCompleted: RemotePairingSelfPairingHost.CompletionHandler
         private let onRejected: @Sendable () -> Void
         private var decoder = RemotePairingFrameDecoder()
-        private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .host)
+        private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .device)
         private var outgoingSequence: UInt32 = 0
         private var pairingSession: RemotePairingPairSetupSession?
         private var didFinish = false
