@@ -781,3 +781,16 @@ Validation status:
 - Picture-in-Picture and Settings hand-off must be exercised on physical iOS 27 hardware. PiP can present the code but does not override iOS network/background scheduling guarantees.
 - End-to-end Pair-Verify, authenticated CDTunnel/QUIC packet route, RSD connection, and provider entitlement behavior still require a physical iOS 27 device with the required signed Network Extension profile.
 - No Xcode build, XCTest, Python suite or CI was run; validation remains deferred until all 12 implementation units are complete.
+
+
+## Unit 4 source-pool continuation — endpoint discovery and retry behavior
+
+Additional behavior-only review at the pinned source revisions:
+
+- AltLoad `core/src/install/tunnel.rs` and `ios/App/Core/Device/RemotePairingPort.swift` distinguish the RemotePairing listener from the RSD endpoint, browse and resolve `_remotepairing._tcp`, inspect the TXT identity/authTag, and retain a tunnel only while a real service request still answers. AltLoad also has fallback port probing and tunnel reuse tied to its loopback-VPN architecture.
+- SideInstaller `rust-core/src/pairing_port.rs` documents dynamic-port probing and a protocol handshake probe before dialing. Its implementation and iLoaderX's related pairing lineage are restricted/custom-source references, not code sources.
+- KagiStore deliberately keeps the safer app-to-device path: exact Bonjour TXT peer-UUID matching, a resolved service endpoint, a separately pinned peer key, and authenticated Pair-Verify before tunnel setup. It does not scan dynamic ports, guess the default port, or treat a successful TCP connect as peer authentication. AltLoad's long-lived loopback-VPN tunnel reuse is not applicable to KagiStore's NetworkExtension packet route and was not copied.
+- The previous UI said the native host itself was “in progress” even though its implementation now exists. The copy now identifies it as implemented while clearly retaining physical iOS 27 Settings/PiP/background validation as outstanding.
+- Added a retry action after successful Pair-Setup when Bonjour discovery or Packet Tunnel startup fails. It reuses the saved pairing record and authenticated peer pin, rediscovers only the exact pinned UUID, and retries the authenticated provider start. It does not repeat Pair-Setup, rotate keys, or trust a new advertisement.
+
+No third-party source code, UI, or implementation was copied. The source-pool revisions and licensing restrictions remain recorded above. Regression coverage was added but has not been executed; tests/build/CI remain deferred until the final 12-unit validation stage.
