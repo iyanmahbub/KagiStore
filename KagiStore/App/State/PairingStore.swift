@@ -212,6 +212,64 @@ final class PairingStore: ObservableObject {
         }
     }
 
+    /// Persists a newly completed, cryptographically authenticated self-pairing
+    /// result and its peer trust pin. If the record write fails, the previous
+    /// pin is restored so a half-paired credential set is never published.
+    @discardableResult
+    func storeSelfPairing(_ result: RemotePairingPairSetupSession.Result) -> Bool {
+        let record = result.pairingRecord
+        guard record.format == .remotePairing,
+            record.identityKind == .deviceIdentifier,
+            record.deviceUDID == result.peerProof.deviceUDID
+        else {
+            errorMessage = "The self-pairing result does not contain a matching device identity."
+            return false
+        }
+
+        do {
+            let pin = try RemotePairingPeerTrustPin.confirm(after: result.peerProof)
+            let trustStore = RemotePairingPeerTrustStore(vault: vault)
+            let previousPin: RemotePairingPeerTrustPin?
+            do {
+                previousPin = try trustStore.load(deviceUDID: record.deviceUDID)
+            } catch VaultError.notFound {
+                previousPin = nil
+            }
+
+            let previousRecords = records
+            if let existing = records.first(where: { $0.id == record.id }) {
+                guard existing.payload == record.payload else {
+                    errorMessage = "A different credential already uses this pairing identity."
+                    return false
+                }
+                errorMessage = "This self-pairing credential is already stored."
+                return false
+            }
+
+            try trustStore.save(pin)
+            records.append(record)
+            guard persist() else {
+                records = previousRecords
+                do {
+                    if let previousPin {
+                        try trustStore.save(previousPin)
+                    } else {
+                        try trustStore.remove(deviceUDID: record.deviceUDID)
+                    }
+                } catch {
+                    errorMessage = "The pairing record could not be saved and the previous peer trust pin could not be restored."
+                }
+                return false
+            }
+            reconcileDevices()
+            return true
+        } catch {
+            errorMessage = "The authenticated self-pairing credential could not be stored securely."
+            StoreLog.shared.error("pairing", "Self-pairing credential persistence failed.")
+            return false
+        }
+    }
+
     /// Imports a pairing plist from Files.
     func importFrom(_ url: URL) {
         cancelReplacement()
