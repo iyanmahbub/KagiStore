@@ -617,9 +617,10 @@ final class SourceStore: ObservableObject {
             var added = 0
             var duplicates = 0
             var invalid = result.rejected.count
+            var limitReached = false
             for rawURL in result.urls {
                 if records.count >= SourceListCodec.maximumEntries {
-                    invalid += result.urls.count - added - duplicates - invalid
+                    limitReached = true
                     break
                 }
                 guard let identity = try? SourceURLIdentity.identity(for: rawURL, requireHTTPS: false) else {
@@ -684,10 +685,11 @@ final class SourceStore: ObservableObject {
                 save()
             }
             let rejectedCount = invalid + duplicates
-            importError =
-                rejectedCount > 0
-                ? "Added \(added) validated source(s); skipped \(invalid) invalid or incompatible and \(duplicates) duplicate entries."
-                : nil
+            importError = limitReached
+                ? "Added \(added) source(s). The \(SourceListCodec.maximumEntries)-source limit was reached; the remaining entries were not imported."
+                : (rejectedCount > 0
+                    ? "Added \(added) validated source(s); skipped \(invalid) invalid or incompatible and \(duplicates) duplicate entries."
+                    : nil)
             log.info("sources", "Imported \(added) validated sources (\(rejectedCount) rejected or duplicate)")
         } catch let failure as SourceListCodec.ListError {
             switch failure {
