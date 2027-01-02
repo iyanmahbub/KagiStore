@@ -52,6 +52,24 @@ final class PairingStoreDeviceTests: XCTestCase {
             vault: vault)
     }
 
+    func testSelfPairingHostIdentitySurvivesPairingStoreRecreation() throws {
+        let vault = InMemoryCredentialVault()
+        let firstStore = makeStore(vault: vault)
+        let first = try firstStore.loadOrCreateSelfPairingHostIdentity(
+            name: "KagiStore",
+            model: "iPhone16,2")
+
+        let relaunchedStore = makeStore(vault: vault)
+        let restored = try relaunchedStore.loadOrCreateSelfPairingHostIdentity(
+            name: "KagiStore",
+            model: "iPhone16,2")
+
+        XCTAssertEqual(restored.identifier, first.identifier)
+        XCTAssertEqual(restored.altIRK, first.altIRK)
+        XCTAssertEqual(restored.pairableHostAuthTag, first.pairableHostAuthTag)
+        XCTAssertEqual(try restored.makeSigningKey().rawRepresentation, first.privateKeyData)
+    }
+
     func testImportingARecordAddsTheDeviceItBelongsTo() throws {
         let store = makeStore()
         try store.importFrom(recordFile(udid: "DEVICE-ONE", name: "Yan's iPhone"))
