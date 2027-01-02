@@ -24,6 +24,7 @@ import json
 import secrets
 import socket
 import sys
+import uuid
 from typing import Any
 
 try:
@@ -412,7 +413,7 @@ class PairingPeer:
             b"Pair-Setup-Controller-Sign-Salt",
             b"Pair-Setup-Controller-Sign-Info",
         )
-        device_identifier = str(__import__("uuid").uuid4()).upper()
+        device_identifier = str(uuid.uuid4()).upper()
         device_signing_key = Ed25519PrivateKey.generate()
         device_public_key = device_signing_key.public_key().public_bytes(
             Encoding.Raw, PublicFormat.Raw
