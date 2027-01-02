@@ -56,7 +56,7 @@ The following source families were checked against the existing source inventory
 
 ## Quill bounded-failover implementation
 
-KagiStore already has endpoint health probing, endpoint-scoped ADI records, and a circuit breaker. The native Apple sign-in fallback now enforces the Quill-derived ceiling of six alternate provider/identity attempts within one 75-second shared budget. Each attempt is cancellation-bounded by the remaining budget; the attempt loop stops once the deadline is exhausted. A focused policy test records the six-attempt and 75-second limits.
+KagiStore already has endpoint health probing, endpoint-scoped ADI records, and a circuit breaker. The native Apple sign-in path now enforces the Quill-derived ceiling of six total identity attempts (the initial endpoint plus at most five distinct alternates) within one shared 75-second budget. The deadline starts before the initial attempt and covers alternate-provider discovery and retries. Each network attempt is cancellation-bounded by the remaining budget. A focused policy test records the six-total-attempt and 75-second limits.
 
 KagiStore intentionally does not rotate ADI state across unrelated endpoints: each endpoint's identity remains isolated unless a verified compatibility group explicitly permits reuse. The bounded failover still excludes invalid credentials, rate limits, verification-code failures, and other non-Anisette account errors. Only structured Anisette-origin or explicit machine-identity rejection failures can move to another candidate.
 
