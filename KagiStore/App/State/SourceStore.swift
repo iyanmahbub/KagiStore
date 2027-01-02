@@ -118,6 +118,10 @@ final class SourceStore: ObservableObject {
     func restoreRecords(from data: Data) throws {
         let decoded = try JSONDecoder().decode([SourceRecord].self, from: data)
         let restored = Self.orderedRecords(decoded)
+        guard restored.count <= SourceListCodec.maximumEntries else {
+            throw StoreError.preconditionFailed(
+                "A source backup can contain at most \(SourceListCodec.maximumEntries) records.")
+        }
         var identities = Set<String>()
         for record in restored {
             guard
@@ -321,6 +325,10 @@ final class SourceStore: ObservableObject {
     }
 
     func addSource(url: URL) async {
+        guard records.count < SourceListCodec.maximumEntries else {
+            importError = "You can keep at most \(SourceListCodec.maximumEntries) sources. Remove one before adding another."
+            return
+        }
         guard let key = try? SourceURLIdentity.identity(for: url, requireHTTPS: true) else {
             importError = "Use a public HTTPS URL without credentials, private-network hosts, or authentication query parameters."
             return
@@ -610,6 +618,10 @@ final class SourceStore: ObservableObject {
             var duplicates = 0
             var invalid = result.rejected.count
             for rawURL in result.urls {
+                if records.count >= SourceListCodec.maximumEntries {
+                    invalid += result.urls.count - added - duplicates - invalid
+                    break
+                }
                 guard let identity = try? SourceURLIdentity.identity(for: rawURL, requireHTTPS: false) else {
                     invalid += 1
                     continue
