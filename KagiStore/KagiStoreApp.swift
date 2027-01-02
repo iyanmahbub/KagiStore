@@ -28,6 +28,7 @@ struct KagiStoreApp: App {
 /// The normal app composition root is a separate view so the boot-only
 /// diagnostic build does not instantiate stores, services, or bootstrap work.
 private struct KagiStoreRuntimeRoot: View {
+    @Environment(\\.scenePhase) private var scenePhase
     // The shared instance keeps Shortcuts and the UI on the same services.
     @StateObject private var environment = AppEnvironment.shared
     // Observing appearance re-renders the root when theme preferences change.
@@ -37,6 +38,14 @@ private struct KagiStoreRuntimeRoot: View {
         configuredTabs
             .onOpenURL { url in
                 environment.handleDeepLink(url)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { @MainActor in
+                    _ = await environment.automationCoordinator.run(trigger: .profileExpiry)
+                    _ = await environment.automationCoordinator.run(trigger: .foreground)
+                    try? BackgroundRefresh.schedule()
+                }
             }
             .task {
                 // Register before the first frame: the system only hands a
