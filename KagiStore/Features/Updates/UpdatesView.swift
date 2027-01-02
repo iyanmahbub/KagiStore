@@ -440,7 +440,7 @@ struct UpdatesView: View {
         do {
             source = try await rollbackStore.verifiedArchiveURL(for: record.id)
         } catch {
-            rollbackMessage = "The rollback archive failed its safety or SHA-256 check. The current Library package was left unchanged: \\(error.localizedDescription)"
+            rollbackMessage = "The rollback archive failed its safety or SHA-256 check. The current Library package was left unchanged: \(error.localizedDescription)"
             return
         }
         guard source.isFileURL,
