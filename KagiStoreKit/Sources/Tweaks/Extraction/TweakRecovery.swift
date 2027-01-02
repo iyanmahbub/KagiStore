@@ -169,6 +169,23 @@ public enum TweakRecovery {
                 if isDirectory { try walk(url, appDirectory: appDirectory, root: root, into: &found) }
                 continue
             }
+            if kind == .appex {
+                let hostIdentifier = Bundle(url: appDirectory)?.bundleIdentifier
+                let extensionInfo = Bundle(url: url)?.infoDictionary
+                guard extensionInfo?["CFBundlePackageType"] as? String == "XPC!",
+                    let hostIdentifier,
+                    let extensionIdentifier = Bundle(url: url)?.bundleIdentifier,
+                    extensionIdentifier.hasPrefix(hostIdentifier + "."),
+                    extensionIdentifier != hostIdentifier,
+                    let extensionPoint = (extensionInfo?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                    !extensionPoint.isEmpty,
+                    Bundle(url: url)?.executableURL != nil
+                else {
+                    // Keep malformed or foreign-host extensions out of the
+                    // selectable recovery list; the signing layer repeats checks.
+                    continue
+                }
+            }
             let size = values?.fileSize ?? 0
             // A directory payload (framework/bundle/appex) has no file size of its
             // own; its budget is checked against the tree it contains.
