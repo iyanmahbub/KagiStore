@@ -44,6 +44,7 @@ public enum AFCPacketOperation: UInt64, Sendable {
     case fileWrite = 0x0000_0010
     case fileSeek = 0x0000_0011
     case fileClose = 0x0000_0014
+    case renamePath = 0x0000_0018
 }
 
 /// One decoded AFC packet.
