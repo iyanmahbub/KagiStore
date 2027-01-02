@@ -461,9 +461,9 @@ public final class AutomationStore: @unchecked Sendable {
                 action: .refreshProfiles, isEnabled: true,
                 minimumInterval: 6 * 60 * 60),
             AutomationRule(
-                name: "Refresh enabled sources", trigger: .scheduled,
+                name: "Refresh enabled sources when due", trigger: .sourceRefreshDue,
                 action: .refreshSources, isEnabled: true,
-                minimumInterval: 12 * 60 * 60),
+                minimumInterval: 15 * 60),
             AutomationRule(
                 name: "Full app re-sign and reinstall", trigger: .profileExpiry,
                 action: .refreshApps, isEnabled: false,
