@@ -138,7 +138,8 @@ struct AutomationView: View {
                                 Text(item.ruleName)
                                     .font(.subheadline.weight(.medium))
                                 Spacer()
-                                Text(Self.outcomeLabel(item.outcome))
+                                Text(item.requiresUserAction == true
+                                    ? "Sign-in needed" : Self.outcomeLabel(item.outcome))
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(item.outcome == .succeeded ? Theme.success : Theme.warning)
                             }
