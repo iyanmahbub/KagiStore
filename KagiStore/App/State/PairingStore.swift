@@ -219,61 +219,76 @@ final class PairingStore: ObservableObject {
     /// Loads the stable self-pairing host identity from the device-only Keychain,
     /// creating it exactly once when no identity has been stored. Losing this
     /// identity would invalidate every peer's Pair-Verify pin and Bonjour authTag.
-    func loadOrCreateSelfPairingHostIdentity(
+    /// Creates a fresh host signing identity for each new Settings Pair-Setup.
+    /// Reusing the prior identifier/key makes iOS treat this as an already-known
+    /// host and may request Pair-Verify instead of showing a new setup code.
+    /// The install-scoped altIRK remains stable, while every run gets a fresh
+    /// identifier, Ed25519 key, and virtual host metadata.
+    func makeSelfPairingHostIdentity(
         name: String,
         model: String
     ) async throws -> RemotePairingPairSetupHostIdentity {
         if !didLoad { await reload() }
         guard didLoad else { throw VaultError.platformUnavailable }
-        let identityKey = "pairing.self-host-identity.v1"
-        do {
-            let stored = try vault.read(forKey: identityKey)
-            return try RemotePairingPairSetupHostIdentity(
+
+        let altIRKKey = "pairing.self-host-alt-irk.v1"
+        let legacyIdentityKey = "pairing.self-host-identity.v1"
+        var retainedAltIRK: Data?
+
+        if let stored = try? vault.read(forKey: altIRKKey), stored.count == 16 {
+            retainedAltIRK = stored
+        }
+
+        // Migrate only the advertisement IRK from older persisted host
+        // identities. Never reuse their signing key or account identifier for
+        // a new Pair-Setup run.
+        if retainedAltIRK == nil,
+            let stored = try? vault.read(forKey: legacyIdentityKey),
+            let previous = try? RemotePairingPairSetupHostIdentity(
                 persistentRepresentation: stored)
-        } catch VaultError.notFound {
-            // Migrate the most recent self-pairing identity created by older
-            // builds, which kept the key and IRK only inside its pairing record.
-            // Address/serial metadata is deterministically reconstructed because
-            // those fields are not used as trust credentials.
-            let legacySelfPairing = records
-                .filter {
+        {
+            retainedAltIRK = previous.altIRK
+        }
+
+        // Earlier builds stored the host IRK only in the last self-pairing
+        // record. Reuse that non-signing advertisement key during migration.
+        if retainedAltIRK == nil,
+            let previousRecord = records
+                .filter({
                     $0.format == .remotePairing
                         && $0.identityKind == .deviceIdentifier
                         && $0.originDescription == "Computer-free RemotePairing Pair-Setup"
-                }
-                .max { $0.createdAt < $1.createdAt }
-            let identity: RemotePairingPairSetupHostIdentity
-            if let legacySelfPairing,
-                let plist = try? PropertyListSerialization.propertyList(
-                    from: legacySelfPairing.payload, options: [], format: nil),
-                let values = plist as? [String: Any],
-                let identifier = values["identifier"] as? String,
-                let privateKey = values["private_key"] as? Data,
-                let altIRK = values["alt_irk"] as? Data,
-                privateKey.count == 32, altIRK.count == 16
-            {
-                let digest = Data(SHA256.hash(data: privateKey))
-                var address = Data(digest.prefix(6))
-                address[0] = (address[0] | 0x02) & 0xFE
-                let serial = digest.dropFirst(6).prefix(6)
-                    .map { String(format: "%02X", $0) }.joined()
-                identity = try RemotePairingPairSetupHostIdentity(
-                    name: name,
-                    model: model,
-                    identifier: identifier,
-                    altIRK: altIRK,
-                    privateKeyData: privateKey,
-                    bluetoothAddress: address,
-                    serialNumber: serial)
-            } else {
-                identity = try RemotePairingPairSetupHostIdentity(
-                    name: name,
-                    model: model)
-            }
-            let payload = try identity.persistentRepresentation()
-            try vault.store(payload, forKey: identityKey)
-            return identity
+                })
+                .max(by: { $0.createdAt < $1.createdAt }),
+            let plist = try? PropertyListSerialization.propertyList(
+                from: previousRecord.payload, options: [], format: nil),
+            let values = plist as? [String: Any],
+            let previousAltIRK = values["alt_irk"] as? Data,
+            previousAltIRK.count == 16
+        {
+            retainedAltIRK = previousAltIRK
         }
+
+        let altIRK: Data
+        if let retainedAltIRK {
+            altIRK = retainedAltIRK
+        } else {
+            var generator = SystemRandomNumberGenerator()
+            altIRK = Data((0..<16).map {
+                _ in UInt8.random(in: .min ... .max, using: &generator)
+            })
+        }
+
+        do {
+            try vault.store(altIRK, forKey: altIRKKey)
+            try? vault.delete(forKey: legacyIdentityKey)
+        } catch {
+            throw VaultError.platformUnavailable
+        }
+        return try RemotePairingPairSetupHostIdentity(
+            name: name,
+            model: model,
+            altIRK: altIRK)
     }
 
     /// Persists a newly completed, cryptographically authenticated self-pairing
