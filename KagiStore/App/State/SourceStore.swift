@@ -619,10 +619,6 @@ final class SourceStore: ObservableObject {
             var invalid = result.rejected.count
             var limitReached = false
             for rawURL in result.urls {
-                if records.count >= SourceListCodec.maximumEntries {
-                    limitReached = true
-                    break
-                }
                 guard let identity = try? SourceURLIdentity.identity(for: rawURL, requireHTTPS: false) else {
                     invalid += 1
                     continue
@@ -644,6 +640,10 @@ final class SourceStore: ObservableObject {
                         records[existingIndex].sortOrder = importedSettings.sortOrder
                     }
                     continue
+                }
+                if records.count >= SourceListCodec.maximumEntries {
+                    limitReached = true
+                    break
                 }
                 do {
                     let validation = try await validateSource(url: rawURL)
