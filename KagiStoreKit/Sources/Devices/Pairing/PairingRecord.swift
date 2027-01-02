@@ -50,6 +50,32 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     public let createdAt: Date
     /// The record payload as imported, kept byte-for-byte.
     public let payload: Data
+    /// The paired peer's authenticated discovery key, when the source supplied
+    /// it. This is distinct from alt_irk, which belongs to this record's host.
+    public var remotePairingPeerAltIRK: Data? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_alt_irk"] as? Data,
+            value.count == 16
+        else { return nil }
+        return value
+    }
+
+    /// The peer's RemotePairing account identifier. It is not the opaque
+    /// identifier published in the peer's Bonjour TXT record.
+    public var remotePairingPeerIdentifier: String? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_identifier"] as? String,
+            !value.isEmpty, value.utf8.count <= 160
+        else { return nil }
+        return value
+    }
+
     /// Maximum accepted serialized pairing plist size, shared with the import UI.
     /// Pairing records contain a small set of credentials; larger files are
     /// rejected before plist parsing to bound memory and parser work.
@@ -192,6 +218,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             if let rawIRK = root["alt_irk"] {
                 guard let altIRK = rawIRK as? Data, altIRK.count == 16 else {
                     throw PairingError.wrongType("alt_irk must be 16 bytes")
+                }
+            }
+            if let rawPeerIRK = root["peer_alt_irk"] {
+                guard let peerIRK = rawPeerIRK as? Data, peerIRK.count == 16 else {
+                    throw PairingError.wrongType("peer_alt_irk must be 16 bytes")
+                }
+            }
+            for key in ["peer_identifier", "peer_name", "peer_model"] {
+                if let raw = root[key] {
+                    guard let value = raw as? String,
+                        !value.isEmpty, value.utf8.count <= 160
+                    else {
+                        throw PairingError.wrongType(key)
+                    }
                 }
             }
 
