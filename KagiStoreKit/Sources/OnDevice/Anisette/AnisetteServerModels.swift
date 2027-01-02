@@ -293,6 +293,9 @@ protocol AnisetteProvisioningSocket: Sendable {
     ) async throws -> Data
 }
 
+/// Raised when one Anisette provisioning WebSocket step exceeds its deadline.
+struct AnisetteProvisioningStepTimeout: Error, Sendable, Equatable {}
+
 struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
     func provision(
         at socketURL: URL,
@@ -309,19 +312,33 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
         socketTask.resume()
         defer { socketTask.cancel(with: .normalClosure, reason: nil) }
 
+        let stepTimeout = min(max(1, requestTimeout), 15)
         while true {
-            let message = try await AnisetteGenerator.receiveJSON(from: socketTask)
+            let messageData = try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                try await AnisetteGenerator.receiveData(from: socketTask)
+            }
+            guard let message = (try? JSONSerialization.jsonObject(with: messageData)) as? [String: Any] else {
+                throw AppleIDServiceError.unavailable("Received malformed JSON from the Anisette WebSocket.")
+            }
             switch (message["result"] as? String) ?? "" {
             case "GiveIdentifier":
-                try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
+                try await Self.withStepTimeout(seconds: stepTimeout) {
+                    try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
+                }
             case "GiveStartProvisioningData":
-                try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
+                try await Self.withStepTimeout(seconds: stepTimeout) {
+                    try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
+                }
             case "GiveEndProvisioningData":
                 guard let cpim = message["cpim"] as? String else {
                     throw AppleIDServiceError.unavailable("Anisette server omitted cpim during provisioning.")
                 }
-                let result = try await finishProvisioning(cpim)
-                try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
+                let result = try await Self.withStepTimeout(seconds: stepTimeout) {
+                    try await finishProvisioning(cpim)
+                }
+                try await Self.withStepTimeout(seconds: stepTimeout) {
+                    try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
+                }
             case "ProvisioningSuccess":
                 guard let encoded = message["adi_pb"] as? String,
                     let data = Data(base64Encoded: encoded),
