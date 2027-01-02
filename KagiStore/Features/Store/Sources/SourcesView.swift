@@ -433,6 +433,14 @@ private struct SourceRow: View {
                         Label("Refresh source", systemImage: "arrow.clockwise")
                     }
                     .disabled(!record.isEnabled || sourceStore.refreshingSourceIDs.contains(record.feedURL))
+                    Toggle(
+                        isOn: Binding(
+                            get: { record.showsNews },
+                            set: { sourceStore.setNewsEnabled($0, id: record.feedURL) }
+                        )
+                    ) {
+                        Label("Show source news", systemImage: "newspaper")
+                    }
                     Button(role: .destructive, action: onRemove) {
                         Label("Remove source…", systemImage: "trash")
                     }
