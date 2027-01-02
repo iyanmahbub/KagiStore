@@ -204,6 +204,9 @@ struct AutomationView: View {
         .onChange(of: environment.webDAVServer.isRunning) { _, running in
             isServerRunning = running
         }
+        .onReceive(environment.automationCoordinator.$revision) { _ in
+            viewRevision &+= 1
+        }
         .sheet(isPresented: $showingAddRule) {
             addRuleSheet
         }
