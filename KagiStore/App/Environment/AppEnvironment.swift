@@ -498,7 +498,11 @@ final class AppEnvironment: ObservableObject {
             try? await deviceLink.removeProvisioningProfile(identifier: pair.old.uuid)
         }
         let expiry = replacements.map { $0.new.expirationDate }.min() ?? entry.profileExpiry
-        libraryStore.recordProfileRefresh(bundleIdentifier: bundleIdentifier, expiry: expiry)
+        guard libraryStore.recordProfileRefresh(
+            bundleIdentifier: bundleIdentifier, expiry: expiry)
+        else {
+            return "The device accepted the renewed profiles, but Library expiry persistence failed. Reopen Library and refresh device/profile state before retrying."
+        }
         return "Profile-only refresh completed for \(replacements.count) app/extension profile(s). The installed app package was not re-signed."
     }
 
