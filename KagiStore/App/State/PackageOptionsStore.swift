@@ -436,8 +436,10 @@ final class PackageOptionsStore: ObservableObject {
                 total = nextTotal
             }
         }
-        guard let infoURL = Bundle(url: url)?.url(forResource: "Info", withExtension: "plist"),
-            let info = NSDictionary(contentsOf: infoURL),
+        let infoURL = url.appendingPathComponent("Info.plist")
+        guard let infoData = try? Data(contentsOf: infoURL),
+            let info = try? PropertyListSerialization.propertyList(
+                from: infoData, options: [], format: nil) as? [String: Any],
             let packageType = info["CFBundlePackageType"] as? String
         else {
             throw StoreError.preconditionFailed("The selected bundle has no readable Info.plist.")
