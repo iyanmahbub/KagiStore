@@ -138,6 +138,9 @@ final class PairingStore: ObservableObject {
     /// diagnosis of the wrong bytes. An unaudited record is unknown, not bad.
     @Published private(set) var recordAudits: [String: PairingKeySetAudit.Report] = [:]
     private var replacementTargetID: String?
+    /// Present only when an explicit re-pairing operation produced a new
+    /// M5-authenticated peer pin for the same stable local record identity.
+    private var pendingReplacementTrustPin: RemotePairingPeerTrustPin?
 
     private let vault: CredentialVault
     private let legacyFileURL: URL
@@ -296,11 +299,36 @@ final class PairingStore: ObservableObject {
             let previousLocalPin = try? localTrustStore.load(deviceUDID: record.deviceUDID)
             let previousRecords = records
             if let existing = records.first(where: { $0.id == record.id }) {
-                guard existing.payload == record.payload else {
-                    errorMessage = "A different credential already uses this pairing identity."
-                    return false
+                guard existing.payload != record.payload else {
+                    // Repeating the same authenticated Pair-Setup is idempotent.
+                    // Re-stage the exact credential/pin so a prior app-group
+                    // handoff failure can be repaired without another record row.
+                    do {
+                        try localTrustStore.save(pin)
+                        let shared = try RemotePairingSharedCredentialStore()
+                        try shared.stage(pairingRecord: record, trustPin: pin)
+                        errorMessage = nil
+                        return true
+                    } catch RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable {
+                        try localTrustStore.save(pin)
+                        errorMessage = "Pairing is saved locally, but the shared Keychain entitlement is unavailable. Packet Tunnel connection remains disabled."
+                        return true
+                    } catch {
+                        if let previousLocalPin {
+                            try? localTrustStore.save(previousLocalPin)
+                        } else {
+                            try? localTrustStore.remove(deviceUDID: record.deviceUDID)
+                        }
+                        throw error
+                    }
                 }
-                errorMessage = "This self-pairing credential is already stored."
+                // The same host identity has now paired with a changed peer
+                // credential. Never replace either secret without an explicit
+                // confirmation; carry the M5 proof-derived pin with the candidate.
+                pendingReplacement = record
+                replacementTargetID = existing.id
+                pendingReplacementTrustPin = pin
+                errorMessage = "A new authenticated pairing credential is available for this device. Confirm replacement to update its saved peer trust."
                 return false
             }
 
@@ -467,6 +495,65 @@ final class PairingStore: ObservableObject {
             cancelReplacement()
             return
         }
+
+        if let newPin = pendingReplacementTrustPin {
+            let localTrustStore = RemotePairingPeerTrustStore(vault: vault)
+            let previousPin = try? localTrustStore.load(deviceUDID: candidate.deviceUDID)
+            let sharedStore: RemotePairingSharedCredentialStore?
+            do {
+                sharedStore = try RemotePairingSharedCredentialStore()
+            } catch RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable {
+                sharedStore = nil
+            } catch {
+                errorMessage = "The shared pairing credentials could not be opened; the existing record and trust pin were kept."
+                return
+            }
+            let previousSharedRecord = try? sharedStore?.loadPairingRecord(
+                deviceUDID: candidate.deviceUDID)
+            let previousSharedPin = try? sharedStore?.loadTrustPin(
+                deviceUDID: candidate.deviceUDID)
+            let previousRecords = records
+
+            do {
+                try localTrustStore.save(newPin)
+                if let sharedStore {
+                    try sharedStore.stage(pairingRecord: candidate, trustPin: newPin)
+                }
+                records[index] = candidate
+                guard persist() else { throw VaultError.platformUnavailable }
+                pendingReplacement = nil
+                replacementTargetID = nil
+                pendingReplacementTrustPin = nil
+                reconcileDevices()
+                if sharedStore == nil {
+                    errorMessage = "The new pairing is saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection remains disabled."
+                }
+            } catch {
+                records = previousRecords
+                if let previousPin {
+                    try? localTrustStore.save(previousPin)
+                } else {
+                    try? localTrustStore.remove(deviceUDID: candidate.deviceUDID)
+                }
+                if let sharedStore {
+                    do {
+                        if let previousSharedRecord, let previousSharedPin {
+                            try sharedStore.stage(
+                                pairingRecord: previousSharedRecord,
+                                trustPin: previousSharedPin)
+                        } else {
+                            try sharedStore.remove(deviceUDID: candidate.deviceUDID)
+                        }
+                    } catch {
+                        errorMessage = "Replacement failed and the previous shared trust state could not be restored. Reconcile the pairing state before reconnecting."
+                        return
+                    }
+                }
+                errorMessage = "The new pairing could not be saved; the previous pairing and trust state were restored."
+            }
+            return
+        }
+
         pendingReplacement = nil
         replacementTargetID = nil
         let previous = records
@@ -477,6 +564,7 @@ final class PairingStore: ObservableObject {
     func cancelReplacement() {
         pendingReplacement = nil
         replacementTargetID = nil
+        pendingReplacementTrustPin = nil
     }
 
     /// Serializes a record for explicit user sharing with another tool.
