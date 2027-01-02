@@ -635,6 +635,21 @@ final class AppEnvironment: ObservableObject {
             return "The retained IPA's embedded profiles could not be inspected safely: \(error.localizedDescription)"
         }
 
+        let deviceProfiles: [RemotePairingProvisioningProfileSummary]
+        do {
+            deviceProfiles = try await deviceLink.provisioningProfiles()
+        } catch {
+            return "The authenticated device profile inventory could not be read: \(error.localizedDescription)"
+        }
+        let deviceProfileIDs = Set(deviceProfiles.filter(\.signatureVerified).map {
+            $0.uuid.lowercased()
+        })
+        guard embedded.allSatisfy({
+            deviceProfileIDs.contains($0.profile.uuid.lowercased())
+        }) else {
+            return "The installed device profile inventory does not contain every embedded app/extension profile. Profile-only renewal was refused."
+        }
+
         var replacements: [(
             bundleIdentifier: String,
             old: ProvisioningProfile,
@@ -667,6 +682,19 @@ final class AppEnvironment: ObservableObject {
             for pair in replacements {
                 attemptedPairs.append((pair.old, pair.new))
                 try await deviceLink.installProvisioningProfile(pair.new.rawData)
+            }
+            let deviceAfterRefresh = try await deviceLink.provisioningProfiles()
+            let accepted = Dictionary(
+                uniqueKeysWithValues: deviceAfterRefresh.map {
+                    ($0.uuid.lowercased(), $0)
+                })
+            guard replacements.allSatisfy({ pair in
+                guard let summary = accepted[pair.new.uuid.lowercased()] else { return false }
+                return summary.signatureVerified
+                    && summary.expirationDate == pair.new.expirationDate
+            }) else {
+                throw StoreError.profileUnavailable(
+                    "Misagent did not confirm every renewed profile in the device profile inventory.")
             }
         } catch {
             for pair in attemptedPairs.reversed() {
