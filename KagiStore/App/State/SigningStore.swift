@@ -2944,12 +2944,45 @@ final class SigningStore: ObservableObject {
             where firstFailure.shouldFailoverAnisetteServer
         {
             var lastFailure: any Error = firstFailure
+            var attemptsUsed = 1
             if let endpoint = initialAnisette.serverURL {
                 await AnisetteServerCircuitBreaker.shared.recordFailure(firstFailure, for: endpoint)
             }
             let initialEndpoint = initialAnisette.serverURL.flatMap {
                 AnisetteServerCatalog.canonicalServerURL($0.absoluteString)?.absoluteString
             }
+
+            // A direct machine-identity rejection is different from a generic
+            // endpoint/header rejection. Clear only this endpoint's ADI record,
+            // provision one fresh identity, and spend one slot from the same
+            // six-attempt/75-second budget before moving to another provider.
+            if firstFailure.grandSlamCode == String(AnisetteIdentityRotation.identityRejectedCode),
+                let endpoint = initialAnisette.serverURL
+            {
+                let remaining = clock.now.duration(to: deadline)
+                guard remaining > .zero else {
+                    throw AnisetteFailoverDeadlineExceeded()
+                }
+                do {
+                    return try await withAnisetteFailoverDeadline(remaining: remaining) {
+                        let regenerated = try await self.currentAnisetteBundle(
+                            serverURL: endpoint, regenerate: true)
+                        try Task.checkCancellation()
+                        return try await self.nativeAppleAuthorizer.beginSignIn(
+                            email: email,
+                            password: password,
+                            serviceURL: serviceURL,
+                            anisette: regenerated)
+                    }
+                } catch let failure as AppleIDAuthenticationError
+                    where failure.shouldFailoverAnisetteServer
+                {
+                    attemptsUsed += 1
+                    lastFailure = failure
+                    await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
+                }
+            }
+
             guard clock.now < deadline else {
                 throw AppleIDServiceError.unavailable(
                     "Anisette provider failover exceeded its 75-second sign-in budget.")
@@ -2970,7 +3003,9 @@ final class SigningStore: ObservableObject {
                 guard key != initialEndpoint else { return false }
                 return seenEndpoints.insert(key).inserted
             }
-            for endpoint in alternateCandidates.prefix(AnisetteServerFailoverPolicy.maximumAlternateAttempts) {
+            let remainingAttempts = max(
+                0, AnisetteServerFailoverPolicy.maximumIdentityAttempts - attemptsUsed)
+            for endpoint in alternateCandidates.prefix(remainingAttempts) {
                 try Task.checkCancellation()
                 let remaining = clock.now.duration(to: deadline)
                 guard remaining > .zero else {
