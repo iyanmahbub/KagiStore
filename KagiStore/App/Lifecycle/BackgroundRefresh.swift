@@ -111,6 +111,8 @@ enum BackgroundRefresh {
         let automationWasRunning = environment.automationCoordinator.isRunning
         let profileRuns = await environment.automationCoordinator.run(
             trigger: .profileExpiry, now: now)
+        let skippedBecauseBusy = automationWasRunning
+            && environment.automationCoordinator.isRunning
         // Source refresh rules share the same persisted, single-flight queue;
         // profile renewal is excluded here because it was processed above.
         _ = await environment.automationCoordinator.run(
@@ -125,9 +127,9 @@ enum BackgroundRefresh {
                 outcome: outcome, at: latest.finishedAt, detail: latest.detail)
         } else {
             record = ExpirySnapshot.RefreshRecord(
-                outcome: automationWasRunning ? .failed : .renewed,
+                outcome: skippedBecauseBusy ? .failed : .renewed,
                 at: now,
-                detail: automationWasRunning
+                detail: skippedBecauseBusy
                     ? "Another automation was running; this background pass did not execute."
                     : "No profile refresh was due.")
         }
