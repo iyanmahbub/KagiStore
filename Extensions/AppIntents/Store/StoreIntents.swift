@@ -40,6 +40,7 @@ struct RefreshAllAppsIntent: AppIntent {
 
 /// One app, chosen from the library. Runs the profile-only refresh transaction;
 /// it does not silently fall back to a full re-sign or install.
+struct RefreshAppIntent: AppIntent {
     static let openAppWhenRun = true
 
     @Parameter(title: "App")
@@ -87,7 +88,7 @@ struct EnableJITIntent: AppIntent {
     var mode: JITModeOption
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Enable JIT for \(\.$application) using \(\.$mode)")
+        Summary("Review JIT readiness for \(\.$application)")
     }
 
     @MainActor
