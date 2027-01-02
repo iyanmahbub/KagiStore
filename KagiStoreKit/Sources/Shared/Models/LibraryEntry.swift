@@ -183,6 +183,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
 
     /// Local path of the package inside the app container, when retained.
     public var packageURL: URL?
+    /// True when the local IPA was intentionally offloaded to free storage.
+    /// This is distinct from a package that was never imported or is missing.
+    public var isOffloaded: Bool
     public var status: Status
     public var importedAt: Date
     /// Expiry of the profile the app is currently signed with.
@@ -242,7 +245,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
 
     public init(
         bundleIdentifier: String, name: String, versionString: String,
-        origin: Origin, packageURL: URL? = nil,
+        origin: Origin, packageURL: URL? = nil, isOffloaded: Bool = false,
         status: Status = .imported, importedAt: Date = Date(),
         installedVersionString: String? = nil,
         isFavorite: Bool = false, isPinned: Bool = false,
@@ -267,6 +270,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.packageLineage = packageLineage
         self.installedBuildProvenance = installedBuildProvenance
         self.packageURL = packageURL
+        self.isOffloaded = isOffloaded && packageURL == nil
         self.status = status
         self.importedAt = importedAt
         self.profileExpiry = profileExpiry
@@ -281,7 +285,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case bundleIdentifier, name, versionString, installedVersionString,
-            isFavorite, isPinned, origin, packageURL, status, importedAt,
+            isFavorite, isPinned, origin, packageURL, isOffloaded, status, importedAt,
             profileExpiry, embeddedProfileExpiries, signedWith, lastError, updateAvailableVersion,
             skippedVersion, updatesIgnored, sourceProvenance, packageLineage,
             installedBuildProvenance, preferredUpdateSourceURL
@@ -304,6 +308,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         installedBuildProvenance = try container.decodeIfPresent(
             InstalledBuildProvenance.self, forKey: .installedBuildProvenance)
         packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
+        isOffloaded = (try container.decodeIfPresent(Bool.self, forKey: .isOffloaded) ?? false)
+            && packageURL == nil
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
         installedVersionString =
             try container.decodeIfPresent(
