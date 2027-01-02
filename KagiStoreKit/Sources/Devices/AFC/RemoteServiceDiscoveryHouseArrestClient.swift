@@ -94,8 +94,6 @@ import Foundation
                 .appendingPathComponent(
                     "KagiStore-AppData-Verify-\(UUID().uuidString)",
                     isDirectory: true)
-            try FileManager.default.createDirectory(
-                at: staging, withIntermediateDirectories: true)
             do {
                 try reader.extract(
                     prefix: "", to: staging,
