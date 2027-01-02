@@ -470,6 +470,10 @@ final class AppEnvironment: ObservableObject {
         credentialVault.contains(Self.webDAVPasswordKey)
     }
 
+    func loadWebDAVPassword() -> String? {
+        try? credentialVault.readString(forKey: Self.webDAVPasswordKey)
+    }
+
     private func publishExpiryLifecycle(_ entries: [LibraryEntry]) {
         let now = Date()
         let expiryEntries = entries.compactMap { entry -> ExpirySnapshot.Entry? in
