@@ -70,20 +70,21 @@ final class AppEnvironment: ObservableObject {
             }
             switch action {
             case .refreshSources:
-                let enabled = self.sourceStore.records.filter(\\.isEnabled)
+                let enabled = self.sourceStore.records.filter(\.isEnabled)
                 guard !enabled.isEmpty else {
                     return .success("No enabled sources were configured.")
                 }
                 await self.sourceStore.refreshAll()
-                let failures = enabled.compactMap {
-                    self.sourceStore.lastRefreshErrors[$0.feedURL.absoluteString]
-                        .map { "\\($0.feedURL.host ?? "Source"): \\($0)" }
+                let failures = enabled.compactMap { record -> String? in
+                    guard let message = self.sourceStore.lastRefreshErrors[record.feedURL.absoluteString]
+                    else { return nil }
+                    return "\(record.feedURL.host ?? "Source"): \(message)"
                 }
                 if failures.isEmpty {
-                    return .success("Refreshed enabled sources; catalog contains \\(self.sourceStore.catalog.appCount) apps.")
+                    return .success("Refreshed enabled sources; catalog contains \(self.sourceStore.catalog.appCount) apps.")
                 }
                 return .failure(
-                    "Some sources failed: \\(failures.joined(separator: " | "))",
+                    "Some sources failed: \(failures.joined(separator: " | "))",
                     retryable: true)
             case .refreshProfiles:
                 let record = await BackgroundRefresh.refreshExpiring(
@@ -429,7 +430,7 @@ final class AppEnvironment: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.log.info(
                     "webdav",
-                    "Received a remote file in the inbox: \\(uploadedURL.lastPathComponent)")
+                    "Received a remote file in the inbox: \(uploadedURL.lastPathComponent)")
             }
         }
         UserDefaults.standard.set(username, forKey: Self.webDAVUsernameKey)
@@ -453,7 +454,7 @@ final class AppEnvironment: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.log.info(
                     "webdav",
-                    "Received a remote file in the inbox: \\(uploadedURL.lastPathComponent)")
+                    "Received a remote file in the inbox: \(uploadedURL.lastPathComponent)")
             }
         }
         UserDefaults.standard.set(true, forKey: Self.webDAVEnabledKey)
