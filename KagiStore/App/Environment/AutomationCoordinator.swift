@@ -1,0 +1,130 @@
+//
+//  AutomationCoordinator.swift
+//  KagiStore
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+import SwiftUI
+import KagiStoreKit
+
+struct AutomationActionResult: Sendable {
+    let succeeded: Bool
+    let retryable: Bool
+    let detail: String
+
+    static func success(_ detail: String) -> AutomationActionResult {
+        AutomationActionResult(succeeded: true, retryable: false, detail: detail)
+    }
+
+    static func failure(_ detail: String, retryable: Bool = true) -> AutomationActionResult {
+        AutomationActionResult(succeeded: false, retryable: retryable, detail: detail)
+    }
+}
+
+/// One serial coordinator for foreground, background, App Intent and manual
+/// automation. Rules and queue checkpoints are durable before work is started.
+@MainActor
+final class AutomationCoordinator: ObservableObject {
+    typealias Runner = @MainActor (AutomationAction) async -> AutomationActionResult
+
+    let store: AutomationStore
+    @Published private(set) var isRunning = false
+    @Published private(set) var activeAction: AutomationAction?
+    @Published private(set) var lastSummary = "Automation has not run yet."
+    @Published private(set) var revision: UInt64 = 0
+
+    private let runner: Runner
+
+    init(store: AutomationStore, runner: @escaping Runner) {
+        self.store = store
+        self.runner = runner
+    }
+
+    func load() throws {
+        try store.load()
+        revision &+= 1
+    }
+
+    func setEnabled(_ enabled: Bool, ruleID: UUID) throws {
+        try store.setEnabled(enabled, for: ruleID)
+        revision &+= 1
+    }
+
+    func run(
+        trigger: AutomationTrigger,
+        excluding actions: Set<AutomationAction> = [],
+        now: Date = Date()
+    ) async -> [AutomationRunRecord] {
+        guard !isRunning else { return [] }
+        isRunning = true
+        defer {
+            isRunning = false
+            activeAction = nil
+            revision &+= 1
+        }
+
+        do {
+            for rule in store.dueRules(for: trigger, at: now) where !actions.contains(rule.action) {
+                _ = try store.enqueue(
+                    rule: rule,
+                    priority: rule.action == .refreshProfiles ? 90 : 50,
+                    now: now)
+            }
+        } catch {
+            lastSummary = "Automation could not persist its queue: \(error.localizedDescription)"
+            return []
+        }
+
+        var completed: [AutomationRunRecord] = []
+        while !Task.isCancelled {
+            let job: RefreshJob
+            do {
+                guard let next = try store.claimNext(now: Date()) else { break }
+                job = next
+            } catch {
+                lastSummary = "Automation queue could not be read: \(error.localizedDescription)"
+                break
+            }
+            guard let rule = store.rules.first(where: { $0.id == job.ruleID }) else {
+                // Orphaned jobs are cancelled by removing their queue entry.
+                do { try store.cancel(jobID: job.id) } catch { }
+                continue
+            }
+            activeAction = job.action
+            let startedAt = Date()
+            let result = await runner(job.action)
+            do {
+                try store.finish(
+                    jobID: job.id, rule: rule,
+                    succeeded: result.succeeded,
+                    detail: result.detail,
+                    now: Date(),
+                    retryable: result.retryable && !Task.isCancelled)
+                if let latest = store.history.last { completed.append(latest) }
+            } catch {
+                lastSummary = "Automation result could not be persisted. The job remains recoverable: \(error.localizedDescription)"
+                break
+            }
+            if Task.isCancelled {
+                lastSummary = "Automation was cancelled. Unfinished work remains queued for recovery."
+                break
+            }
+            _ = startedAt
+        }
+        let succeeded = completed.filter { $0.outcome == .succeeded }.count
+        let failed = completed.filter { $0.outcome == .failed }.count
+        let retrying = completed.filter { $0.outcome == .retryScheduled }.count
+        lastSummary = completed.isEmpty
+            ? "No automation was due."
+            : "\(succeeded) succeeded, \(retrying) retry scheduled, \(failed) failed."
+        return completed
+    }
+
+    func cancelPending() {
+        for job in store.jobs where job.state != .running {
+            try? store.cancel(jobID: job.id)
+        }
+        revision &+= 1
+    }
+}
