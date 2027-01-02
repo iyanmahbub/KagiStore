@@ -399,7 +399,7 @@ final class PackageOptionsStore: ObservableObject {
         guard ["dylib", "deb", "framework", "bundle"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
-        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, or dynamic .framework payload.") }
+        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, or resource .bundle payload.") }
 
         if ext == "dylib" || ext == "deb" {
             let maximum = ext == "deb" ? 256 * 1_024 * 1_024 : 512 * 1_024 * 1_024
@@ -426,12 +426,12 @@ final class PackageOptionsStore: ObservableObject {
             count += 1
             guard count <= 10_000, values.isSymbolicLink != true,
                 values.isDirectory == true || values.isRegularFile == true
-            else { throw StoreError.preconditionFailed("Framework contains an unsafe file or symbolic link.") }
+            else { throw StoreError.preconditionFailed("Bundle contains an unsafe file or symbolic link.") }
             if values.isRegularFile == true {
                 let size = Int64(values.fileSize ?? -1)
                 let (nextTotal, overflow) = total.addingReportingOverflow(size)
                 guard !overflow, size >= 0, size <= 536_870_912, nextTotal <= 1_073_741_824 else {
-                    throw StoreError.preconditionFailed("Framework exceeds the safe import size limits.")
+                    throw StoreError.preconditionFailed("Bundle exceeds the safe import size limits.")
                 }
                 total = nextTotal
             }
