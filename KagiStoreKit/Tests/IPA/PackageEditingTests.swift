@@ -879,6 +879,69 @@ final class PackageEditingTests: XCTestCase {
             atPath: app.appendingPathComponent("PlugIns/Share.appex/Share").path))
     }
 
+    func testPerPayloadExtensionTargetingLinksOnlySelectedExtension() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        var executables: [String: URL] = [:]
+        for name in ["Widget", "Share"] {
+            let directory = app.appendingPathComponent("PlugIns/\(name).appex", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let info = try PropertyListSerialization.data(
+                fromPropertyList: [
+                    "CFBundleIdentifier": "com.example.demo.\(name.lowercased())",
+                    "CFBundlePackageType": "XPC!",
+                    "CFBundleExecutable": name,
+                    "NSExtension": ["NSExtensionPointIdentifier": "com.apple.\(name.lowercased())"],
+                ],
+                format: .xml, options: 0)
+            try info.write(to: directory.appendingPathComponent("Info.plist"))
+            let executable = directory.appendingPathComponent(name)
+            try makeSectionedMachO().write(to: executable)
+            executables[name] = executable
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inject-targeted-extension-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let payload = directory.appendingPathComponent("Targeted.dylib")
+        try makeSectionedMachO(fileType: 6).write(to: payload)
+
+        let injector = PackageInjector(options: InjectionOptions(
+            folder: .root,
+            injectIntoExtensions: true,
+            extensionTargetsByPayload: ["Targeted.dylib": ["Widget.appex"]]))
+        let review = try injector.review(payloads: [payload], into: app)
+        XCTAssertTrue(review.canInject, "\(review.blockers)")
+        try injector.inject(payloads: [payload], into: app)
+
+        XCTAssertEqual(
+            try MachOImage(data: Data(contentsOf: try XCTUnwrap(executables["Widget"]))).dylibLoadPaths,
+            ["@executable_path/../../Targeted.dylib"])
+        XCTAssertTrue(
+            try MachOImage(data: Data(contentsOf: try XCTUnwrap(executables["Share"]))).dylibLoadPaths.isEmpty)
+    }
+
+    func testDisabledPayloadIsRetainedInSelectionButNotInjected() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("inject-disabled-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let payload = directory.appendingPathComponent("Disabled.dylib")
+        try makeSectionedMachO(fileType: 6).write(to: payload)
+        let original = try Data(contentsOf: app.appendingPathComponent("Demo"))
+
+        let changes = try PackageInjector(options: InjectionOptions(
+            disabledPayloadNames: ["Disabled.dylib"]))
+            .inject(payloads: [payload], into: app)
+
+        XCTAssertTrue(changes.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: app.appendingPathComponent("Demo")), original)
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: app.appendingPathComponent("Frameworks/Disabled.dylib").path))
+    }
+
     func testDebInjectsFrameworkAndResourceBundlePayloadTrees() throws {
         let app = try makeAppDirectory()
         defer { try? FileManager.default.removeItem(at: app) }
