@@ -16,6 +16,24 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
         case unverified
     }
 
+    /// Confirms that this untrusted Bonjour result carries the paired peer's
+    /// expected authTag. The TXT identifier is opaque and is deliberately not
+    /// compared with the RemotePairing account identifier or service name.
+    ///
+    /// This is a discovery filter only; Pair-Verify must still authenticate
+    /// the live peer against the independently approved Ed25519 trust pin.
+    public func matchesPairingRecord(_ record: PairingRecord) -> Bool {
+        guard serviceType == DeviceDiscoveryService.remotePairingServiceType,
+            record.format == .remotePairing,
+            record.identityKind == .deviceIdentifier,
+            let peerAltIRK = record.remotePairingPeerAltIRK
+        else { return false }
+        return DeviceDiscoverySnapshot.matchingPeerAuthTag(
+            altIRK: peerAltIRK,
+            in: [self]
+        ).count == 1
+    }
+
     public let id: String
     public let serviceName: String
     public let serviceType: String
