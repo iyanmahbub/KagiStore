@@ -63,6 +63,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private var onUpload: (@Sendable (URL) -> Void)?
     private var events: [Event] = []
     private var pendingUploads: [String: DispatchWorkItem] = [:]
+    private var locks: [String: (token: String, expiresAt: Date)] = [:]
     private var lastFailure: String?
 
     public init() {}
@@ -137,6 +138,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             password = ""
             pendingUploads.values.forEach { $0.cancel() }
             pendingUploads.removeAll()
+            locks.removeAll()
             onUpload = nil
         }
     }
@@ -301,6 +303,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                         body: Data(xml.utf8), contentType: "application/xml; charset=utf-8")
             case "PUT":
                 let target = try resolve(path, root: rootURL, allowRoot: false)
+                guard !isLocked(target, request: request) else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                    return
+                }
                 guard target.deletingLastPathComponent().standardizedFileURL == rootURL
                     || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
                 else { throw ServerError.unsafeRoot }
@@ -311,10 +317,18 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 return
             case "MKCOL":
                 let target = try resolve(path, root: rootURL, allowRoot: false)
+                guard !isLocked(target, request: request) else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                    return
+                }
                 try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
                 respond(connection, method: request.method, path: path, status: 201, body: Data())
             case "DELETE":
                 let target = try resolve(path, root: rootURL, allowRoot: false)
+                guard !isLocked(target, request: request) else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                    return
+                }
                 guard FileManager.default.fileExists(atPath: target.path) else {
                     respond(connection, method: request.method, path: path, status: 404, body: Data("Not Found".utf8))
                     return
@@ -330,6 +344,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 let destination = try resolve(destinationPath, root: rootURL, allowRoot: false)
+                guard !isLocked(source, request: request), !isLocked(destination, request: request) else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                    return
+                }
                 let fm = FileManager.default
                 let overwrite = (request.headers["overwrite"] ?? "T").uppercased() != "F"
                 let existed = fm.fileExists(atPath: destination.path)
@@ -337,24 +355,47 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     respond(connection, method: request.method, path: path, status: 412, body: Data("Destination exists".utf8))
                     return
                 }
-                if existed { try fm.removeItem(at: destination) }
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if request.method == "MOVE" {
-                    try fm.moveItem(at: source, to: destination)
-                } else {
-                    try fm.copyItem(at: source, to: destination)
+                let backup = destination.deletingLastPathComponent()
+                    .appendingPathComponent(".webdav-\\(UUID().uuidString).backup")
+                if existed { try fm.moveItem(at: destination, to: backup) }
+                do {
+                    if request.method == "MOVE" {
+                        try fm.moveItem(at: source, to: destination)
+                    } else {
+                        try fm.copyItem(at: source, to: destination)
+                    }
+                    if existed { try? fm.removeItem(at: backup) }
+                } catch {
+                    if existed { try? fm.moveItem(at: backup, to: destination) }
+                    throw error
                 }
-                if isDirectory(destination) == false { scheduleUpload(destination) }
+                if !isDirectory(destination) { scheduleUpload(destination) }
                 respond(connection, method: request.method, path: path, status: existed ? 204 : 201, body: Data())
             case "PROPPATCH":
                 let xml = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"
                 respond(connection, method: request.method, path: path, status: 207, body: Data(xml.utf8), contentType: "application/xml")
             case "LOCK":
+                let target = try resolve(path, root: rootURL, allowRoot: true)
+                if let existing = locks[target.path], existing.expiresAt > Date() {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                    return
+                }
                 let token = "opaquelocktoken:\(UUID().uuidString)"
-                let xml = "<?xml version=\"1.0\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>infinity</D:depth><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>\(token)</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>"
+                locks[target.path] = (token, Date().addingTimeInterval(60 * 60))
+                let xml = "<?xml version=\"1.0\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><D:write/></D:locktype><D:lockscope><D:exclusive/></D:lockscope><D:depth>0</D:depth><D:timeout>Second-3600</D:timeout><D:locktoken><D:href>\(token)</D:href></D:locktoken></D:activelock></D:lockdiscovery></D:prop>"
                 respond(connection, method: request.method, path: path, status: 200, body: Data(xml.utf8),
                         contentType: "application/xml", extra: ["Lock-Token: <\(token)>"])
             case "UNLOCK":
+                let target = try resolve(path, root: rootURL, allowRoot: true)
+                let supplied = (request.headers["lock-token"] ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+                guard let existing = locks[target.path], existing.expiresAt > Date(),
+                    supplied == existing.token
+                else {
+                    respond(connection, method: request.method, path: path, status: 409, body: Data("Lock token mismatch".utf8))
+                    return
+                }
+                locks.removeValue(forKey: target.path)
                 respond(connection, method: request.method, path: path, status: 204, body: Data())
             default:
                 respond(connection, method: request.method, path: path, status: 405, body: Data("Method Not Allowed".utf8),
@@ -364,6 +405,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             let status = (error as? CocoaError)?.code == .fileWriteFileExists ? 409 : 400
             respond(connection, method: request.method, path: path, status: status, body: Data("Request rejected".utf8))
         }
+    }
+
+    private func isLocked(_ url: URL, request: Request) -> Bool {
+        guard let lock = locks[url.standardizedFileURL.path] else { return false }
+        guard lock.expiresAt > Date() else {
+            locks.removeValue(forKey: url.standardizedFileURL.path)
+            return false
+        }
+        let supplied = request.headers["lock-token"] ?? request.headers["if"] ?? ""
+        return !supplied.contains(lock.token)
     }
 
     /// Coalesces staged/zero-byte writes and MOVE-based uploads. Import only
@@ -573,6 +624,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         case 409: "Conflict"
         case 412: "Precondition Failed"
         case 413: "Payload Too Large"
+        case 423: "Locked"
         case 503: "Service Unavailable"
         default: "Internal Server Error"
         }
