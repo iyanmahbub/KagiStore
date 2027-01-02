@@ -287,9 +287,13 @@ public final class RemotePairingPairSetupSession {
     }
 
     private func open(_ combined: Data, key: SymmetricKey, nonceLabel: String) throws -> Data {
+        guard combined.count >= 16 else { throw SessionError.invalidEncryptedPayload }
         do {
-            let box = try ChaChaPoly.SealedBox(combined: combined)
-            return try ChaChaPoly.open(box, using: key, nonce: nonce(nonceLabel))
+            let box = try ChaChaPoly.SealedBox(
+                nonce: nonce(nonceLabel),
+                ciphertext: Data(combined.dropLast(16)),
+                tag: Data(combined.suffix(16)))
+            return try ChaChaPoly.open(box, using: key)
         } catch {
             throw SessionError.invalidEncryptedPayload
         }
