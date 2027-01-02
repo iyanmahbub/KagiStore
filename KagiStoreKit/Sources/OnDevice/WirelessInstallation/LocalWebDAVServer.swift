@@ -86,6 +86,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "app.kagistore.webdav", qos: .utility)
     private var listener: NWListener?
+    private var listenerReady = false
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var inbound: [ObjectIdentifier: InboundState] = [:]
     private var rootURL: URL?
@@ -103,7 +104,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
 
     public init() {}
 
-    public var isRunning: Bool { queue.sync { listener != nil } }
+    public var isRunning: Bool { queue.sync { listenerReady } }
     public var recentEvents: [Event] { queue.sync { Array(events.suffix(100)) } }
     public var failureDescription: String? { queue.sync { lastFailure } }
 
@@ -153,10 +154,23 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 self?.accept(connection)
             }
             newListener.stateUpdateHandler = { [weak self] state in
-                if case .failed(let error) = state {
-                    self?.queue.async { self?.lastFailure = String(describing: error) }
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.listenerReady = true
+                    self.lastFailure = nil
+                case .failed(let error):
+                    self.listenerReady = false
+                    self.lastFailure = String(describing: error)
+                    self.listener = nil
+                    for connection in self.connections.values { connection.cancel() }
+                case .cancelled:
+                    self.listenerReady = false
+                default:
+                    break
                 }
             }
+            listenerReady = false
             newListener.start(queue: queue)
             listener = newListener
             lastFailure = nil
@@ -167,6 +181,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         queue.sync {
             listener?.cancel()
             listener = nil
+            listenerReady = false
             for key in Array(inbound.keys) { cleanupInbound(key) }
             for connection in connections.values { connection.cancel() }
             connections.removeAll()
