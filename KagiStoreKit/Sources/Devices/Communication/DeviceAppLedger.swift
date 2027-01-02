@@ -18,6 +18,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
         public let bundleIdentifier: String
         public var name: String
         public var versionString: String?
+        public var buildVersion: String?
         public let firstSeenAt: Date
         public var lastSeenAt: Date
         public var isPresent: Bool
@@ -40,6 +41,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
         public let bundleIdentifier: String
         public let name: String
         public let versionString: String?
+        public let buildVersion: String?
         public let firstSeenAt: Date
         public let lastSeenAt: Date
         public let isPresent: Bool
@@ -111,6 +113,9 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
             if var old = appRecords[bundleID] {
                 old.name = name
                 if let version { old.versionString = version }
+                if let buildVersion = source.buildVersion, !buildVersion.isEmpty {
+                    old.buildVersion = String(buildVersion.prefix(128))
+                }
                 old.lastSeenAt = max(old.lastSeenAt, page.retrievedAt)
                 old.isPresent = true
                 appRecords[bundleID] = old
@@ -119,6 +124,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
                     bundleIdentifier: bundleID,
                     name: name,
                     versionString: version,
+                    buildVersion: source.buildVersion.map { String($0.prefix(128)) },
                     firstSeenAt: page.retrievedAt,
                     lastSeenAt: page.retrievedAt,
                     isPresent: true)
@@ -161,6 +167,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
                 bundleIdentifier: app.bundleIdentifier,
                 name: app.name,
                 versionString: app.versionString,
+                buildVersion: app.buildVersion,
                 firstSeenAt: app.firstSeenAt,
                 lastSeenAt: app.lastSeenAt,
                 isPresent: app.isPresent,
@@ -185,6 +192,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
                         && $0.bundleIdentifier.count <= 255
                         && !$0.name.isEmpty && $0.name.count <= 512
                         && ($0.versionString?.count ?? 0) <= 128
+                        && ($0.buildVersion?.count ?? 0) <= 128
                         && $0.firstSeenAt <= $0.lastSeenAt
                         && $0.lastSeenAt <= device.lastObservedAt
                 }
