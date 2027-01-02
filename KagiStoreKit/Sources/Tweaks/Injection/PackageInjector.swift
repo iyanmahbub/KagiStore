@@ -250,7 +250,7 @@ public struct PackageInjector: Sendable {
                 !payload.isResourceBundle,
                 rpathReference(for: destination, appDirectory: appDirectory, mainExecutable: target) == nil
             {
-                blockers.append("No LC_RPATH resolves the selected placement for \(payload.url.lastPathComponent); choose @executable_path or add a matching run path.")
+                throw InjectionError.missingRunPath(destination.lastPathComponent)
             }
             let executable = try payloadExecutable(payload)
             let image = try readImage(at: executable)
