@@ -591,6 +591,18 @@ final class AppEnvironment: ObservableObject {
                     retryable: false, requiresUserAction: true)))
                 continue
             }
+            guard let signingTeam = material.identity.teamIdentifier,
+                !signingTeam.isEmpty,
+                let certificateExpiry = material.identity.notAfter,
+                certificateExpiry > Date(),
+                let revocation = material.revocationStatus,
+                revocation.isFreshVerifiedGood(for: material.identity.certificateDER)
+            else {
+                failures.append((entry.name, .failure(
+                    "The selected signing identity is expired or lacks fresh verified-good revocation status.",
+                    retryable: false, requiresUserAction: true)))
+                continue
+            }
             let eligibleProfiles = [material.profile] + material.extensionProfiles
             var profileAssignments = [entry.bundleIdentifier: material.profile.uuid]
             var profileAssignmentFailed = false
@@ -599,7 +611,7 @@ final class AppEnvironment: ObservableObject {
                     .filter({
                         $0.isValid()
                             && $0.covers(bundleIdentifier: appExtension.bundleIdentifier)
-                            && $0.matches(teamIdentifier: material.identity.teamIdentifier ?? "")
+                            && $0.matches(teamIdentifier: signingTeam)
                             && $0.developerCertificates.contains(material.identity.certificateDER)
                             && $0.isEligible(forDeviceUDID: deviceUDID)
                     })
