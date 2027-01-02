@@ -504,7 +504,7 @@ struct PackageOptionsSheet: View {
                             .buttonStyle(.plain)
                         }
                         if packageOptionsStore.injectionOptions.folder == .custom,
-                            url.pathExtension.lowercased() != "appex"
+                            !["appex", "deb"].contains(url.pathExtension.lowercased())
                         {
                             TextField(
                                 "App-relative path for this payload",
