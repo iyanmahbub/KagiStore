@@ -39,9 +39,14 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
     ) throws {
         let safeName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasControlCharacters =
+            safeName.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+            || safeModel.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+            || identifier.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
         guard !safeName.isEmpty, safeName.utf8.count <= 100,
             !safeModel.isEmpty, safeModel.utf8.count <= 100,
-            !identifier.isEmpty, identifier.utf8.count <= 160
+            !identifier.isEmpty, identifier == identifier.trimmingCharacters(in: .whitespacesAndNewlines),
+            identifier.utf8.count <= 160, !hasControlCharacters
         else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
         let signingKey = Curve25519.Signing.PrivateKey()
         var generator = SystemRandomNumberGenerator()
@@ -220,7 +225,10 @@ public final class RemotePairingPairSetupSession {
         let controllerItems = try TLV8.decode(Array(controllerPlaintext))
         guard let peerIdentifierBytes = value(TLV.identifier, controllerItems),
             let peerIdentifier = String(bytes: peerIdentifierBytes, encoding: .utf8),
-            !peerIdentifier.isEmpty, peerIdentifier.utf8.count <= 160,
+            !peerIdentifier.isEmpty,
+            peerIdentifier == peerIdentifier.trimmingCharacters(in: .whitespacesAndNewlines),
+            peerIdentifier.utf8.count <= 160,
+            !peerIdentifier.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
             let peerPublicKey = value(TLV.publicKey, controllerItems),
             peerPublicKey.count == 32,
             let peerSignature = value(TLV.signature, controllerItems),
@@ -239,7 +247,10 @@ public final class RemotePairingPairSetupSession {
             case .dictionary(let peerInfo) = try OPACK.decode(rawInfo)
         else { throw SessionError.invalidPeerIdentity }
         guard let peerUDID = peerInfo["remotepairing_udid"]?.stringValue,
-            !peerUDID.isEmpty, peerUDID.utf8.count <= 160
+            !peerUDID.isEmpty,
+            peerUDID == peerUDID.trimmingCharacters(in: .whitespacesAndNewlines),
+            peerUDID.utf8.count <= 160,
+            !peerUDID.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else { throw SessionError.missingDeviceIdentifier }
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
 
