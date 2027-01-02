@@ -41,31 +41,109 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         model: String,
         identifier: String = UUID().uuidString
     ) throws {
+        let signingKey = Curve25519.Signing.PrivateKey()
+        var generator = SystemRandomNumberGenerator()
+        let irk = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        var address = Data((0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        // Locally administered + unicast: unique virtual-host metadata without
+        // impersonating a globally assigned hardware vendor address.
+        address[0] = (address[0] | 0x02) & 0xFE
+        let serial = (0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+            .map { String(format: "%02X", $0) }.joined()
+        try self.init(
+            name: name,
+            model: model,
+            identifier: identifier,
+            altIRK: irk,
+            privateKeyData: signingKey.rawRepresentation,
+            bluetoothAddress: address,
+            serialNumber: serial)
+    }
+
+    /// Restores a previously generated host identity. These credentials must
+    /// remain stable across launches: paired peers derive the Bonjour authTag
+    /// from altIRK and verify this host's Ed25519 key during Pair-Verify.
+    public init(
+        name: String,
+        model: String,
+        identifier: String,
+        altIRK: Data,
+        privateKeyData: Data,
+        bluetoothAddress: Data,
+        serialNumber: String
+    ) throws {
         let safeName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasControlCharacters =
             safeName.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
             || safeModel.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
             || identifier.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+        let validSerial = serialNumber.utf8.count == 12
+            && serialNumber.unicodeScalars.allSatisfy {
+                CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0)
+            }
         guard !safeName.isEmpty, safeName.utf8.count <= 100,
             !safeModel.isEmpty, safeModel.utf8.count <= 100,
             !identifier.isEmpty, identifier == identifier.trimmingCharacters(in: .whitespacesAndNewlines),
-            identifier.utf8.count <= 160, !hasControlCharacters
+            identifier.utf8.count <= 160, !hasControlCharacters,
+            altIRK.count == 16,
+            privateKeyData.count == 32,
+            (try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)) != nil,
+            bluetoothAddress.count == 6,
+            (bluetoothAddress[0] & 0x03) == 0x02,
+            validSerial
         else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
-        let signingKey = Curve25519.Signing.PrivateKey()
-        var generator = SystemRandomNumberGenerator()
+
         self.identifier = identifier
         self.name = safeName
         self.model = safeModel
-        privateKeyData = signingKey.rawRepresentation
-        altIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
-        var address = Data((0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
-        // Locally administered + unicast: unique virtual-host metadata without
-        // impersonating a globally assigned hardware vendor address.
-        address[0] = (address[0] | 0x02) & 0xFE
-        bluetoothAddress = address
-        let serialBytes = (0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
-        serialNumber = serialBytes.map { String(format: "%02X", $0) }.joined()
+        self.altIRK = altIRK
+        self.privateKeyData = privateKeyData
+        self.bluetoothAddress = bluetoothAddress
+        self.serialNumber = serialNumber.uppercased()
+    }
+
+    /// Encodes only the host's long-lived identity material. Callers must
+    /// store this representation in Keychain, never preferences or a shared file.
+    public func persistentRepresentation() throws -> Data {
+        try PropertyListSerialization.data(
+            fromPropertyList: [
+                "identifier": identifier,
+                "name": name,
+                "model": model,
+                "alt_irk": altIRK,
+                "private_key": privateKeyData,
+                "bluetooth_address": bluetoothAddress,
+                "serial_number": serialNumber,
+            ],
+            format: .binary,
+            options: 0)
+    }
+
+    /// Reconstitutes a host identity from its Keychain payload and rejects
+    /// malformed lengths, invalid Ed25519 material, and invalid address metadata.
+    public init(persistentRepresentation data: Data) throws {
+        guard data.count <= 4_096,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: data, options: [], format: nil),
+            let values = plist as? [String: Any],
+            let identifier = values["identifier"] as? String,
+            let name = values["name"] as? String,
+            let model = values["model"] as? String,
+            let altIRK = values["alt_irk"] as? Data,
+            let privateKey = values["private_key"] as? Data,
+            let bluetoothAddress = values["bluetooth_address"] as? Data,
+            let serialNumber = values["serial_number"] as? String
+        else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
+
+        try self.init(
+            name: name,
+            model: model,
+            identifier: identifier,
+            altIRK: altIRK,
+            privateKeyData: privateKey,
+            bluetoothAddress: bluetoothAddress,
+            serialNumber: serialNumber)
     }
 
     func makeSigningKey() throws -> Curve25519.Signing.PrivateKey {
