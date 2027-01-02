@@ -38,17 +38,20 @@ public enum SourceListCodec {
         public let displayName: String?
         public let isEnabled: Bool
         public let isFavorite: Bool
+        public let showsNews: Bool
         public let sortOrder: Int
 
         public init(
             displayName: String? = nil,
             isEnabled: Bool = true,
             isFavorite: Bool = false,
+            showsNews: Bool = true,
             sortOrder: Int = 0
         ) {
             self.displayName = displayName
             self.isEnabled = isEnabled
             self.isFavorite = isFavorite
+            self.showsNews = showsNews
             self.sortOrder = sortOrder
         }
     }
@@ -83,6 +86,7 @@ public enum SourceListCodec {
         let displayName: String?
         let isEnabled: Bool?
         let isFavorite: Bool?
+        let showsNews: Bool?
         let sortOrder: Int?
     }
 
@@ -144,6 +148,7 @@ public enum SourceListCodec {
                             displayName: safeName?.isEmpty == false ? safeName : nil,
                             isEnabled: entry.isEnabled ?? true,
                             isFavorite: entry.isFavorite ?? false,
+                            showsNews: entry.showsNews ?? true,
                             sortOrder: max(0, min(entry.sortOrder ?? 0, maximumEntries * 10)))
                     }
                 } else {
@@ -209,6 +214,7 @@ public enum SourceListCodec {
                 "displayName": record.hasCustomDisplayName ? record.displayName : "",
                 "isEnabled": record.isEnabled,
                 "isFavorite": record.isFavorite,
+                "showsNews": record.showsNews,
                 "sortOrder": record.sortOrder,
             ]
         }
