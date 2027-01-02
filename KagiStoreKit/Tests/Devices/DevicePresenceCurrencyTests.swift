@@ -59,6 +59,28 @@ final class DevicePresenceCurrencyTests: XCTestCase {
         XCTAssertEqual(answer.listedAt, now)
     }
 
+    func testCompletePageDoesNotTreatANonSideloadedRecordAsInstalled() {
+        let systemRecord = DeviceAppRecord(
+            bundleIdentifier: "com.example.app", name: "Example",
+            versionString: "9.0", isSideloaded: false)
+        let snapshot = appliedSnapshot(page([systemRecord]))
+
+        XCTAssertEqual(snapshot.presence(of: "com.example.app", now: now), .absent)
+        XCTAssertEqual(snapshot.lastKnownPresence(of: "com.example.app"), .absent)
+    }
+
+    func testIncompletePageDoesNotTreatANonSideloadedRecordAsPresent() {
+        let systemRecord = DeviceAppRecord(
+            bundleIdentifier: "com.example.app", name: "Example",
+            versionString: "9.0", isSideloaded: false)
+        let snapshot = appliedSnapshot(page([systemRecord], complete: false))
+
+        XCTAssertEqual(
+            snapshot.presence(of: "com.example.app", now: now),
+            .unknown(.listingIncomplete))
+        XCTAssertNil(snapshot.lastKnownPresence(of: "com.example.app"))
+    }
+
     func testAnOldPageAnswersAsLastKnownRatherThanAbsent() {
         let snapshot = appliedSnapshot(page([record(version: "2.1")]))
         let later = now.addingTimeInterval(DeviceAppListing.defaultMaximumAge + 60)
