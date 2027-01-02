@@ -119,7 +119,9 @@ enum BackgroundRefresh {
         let record: ExpirySnapshot.RefreshRecord
         if let latest = profileRuns.last {
             let outcome: ExpirySnapshot.RefreshRecord.Outcome =
-                latest.outcome == .succeeded ? .renewed : .failed
+                latest.outcome == .succeeded
+                    ? .renewed
+                    : latest.requiresUserAction == true ? .requiresSignIn : .failed
             record = ExpirySnapshot.RefreshRecord(
                 outcome: outcome, at: latest.finishedAt, detail: latest.detail)
         } else {
