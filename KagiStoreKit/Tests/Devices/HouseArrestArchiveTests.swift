@@ -17,6 +17,13 @@ final class HouseArrestArchiveTests: XCTestCase {
         let includedPaths: [String]
     }
 
+    func testAFCReadAndFileInfoOperationsUseExpectedProtocolCodes() {
+        XCTAssertEqual(AFCPacketOperation.readDirectory.rawValue, 0x0000_0003)
+        XCTAssertEqual(AFCPacketOperation.getFileInfo.rawValue, 0x0000_000A)
+        XCTAssertEqual(AFCPacketOperation.fileRead.rawValue, 0x0000_000F)
+        XCTAssertEqual(AFCPacketOperation.fileWrite.rawValue, 0x0000_0010)
+    }
+
     func testValidDocumentsArchiveIsBoundToExactBundle() throws {
         let archive = try makeArchive(
             bundleIdentifier: "com.example.reader",
