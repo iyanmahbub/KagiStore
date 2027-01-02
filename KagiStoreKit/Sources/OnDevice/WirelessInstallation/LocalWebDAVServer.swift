@@ -474,7 +474,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             }
             if state.receivedBytes > 0 { scheduleUpload(target) }
             respond(
-                connection, method: "PUT", path: head.target, status: 201,
+                connection, method: "PUT", path: head.target, status: existed ? 204 : 201,
                 body: Data(), eventByteCount: state.receivedBytes)
         } catch {
             respond(connection, method: "PUT", path: head.target, status: 500, body: Data("Upload commit failed".utf8))
@@ -537,7 +537,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             case "OPTIONS":
                 respond(connection, method: request.method, path: path, status: 200, body: Data(),
                         extra: ["DAV: 1, 2", "MS-Author-Via: DAV",
-                                "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
+                                "Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
             case "GET", "HEAD":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
                 if target == rootURL {
@@ -652,8 +652,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 if !isDirectory(destination) { scheduleUpload(destination) }
                 respond(connection, method: request.method, path: path, status: existed ? 204 : 201, body: Data())
             case "PROPPATCH":
-                let xml = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"
-                respond(connection, method: request.method, path: path, status: 207, body: Data(xml.utf8), contentType: "application/xml")
+                // Metadata is read-only in the remote inbox; do not claim a
+                // property update succeeded when no property store exists.
+                respond(connection, method: request.method, path: path, status: 403, body: Data("Properties are read-only".utf8))
             case "LOCK":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
                 locks = locks.filter { $0.value.expiresAt > Date() }
@@ -686,7 +687,19 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                         extra: ["Allow: OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"])
             }
         } catch {
-            let status = (error as? CocoaError)?.code == .fileWriteFileExists ? 409 : 400
+            let status: Int
+            if let serverError = error as? ServerError, serverError == .unsafeRoot {
+                status = 403
+            } else if let cocoaError = error as? CocoaError {
+                switch cocoaError.code {
+                case .fileReadNoSuchFile: status = 404
+                case .fileWriteFileExists: status = 409
+                case .fileWriteNoPermission: status = 403
+                default: status = 400
+                }
+            } else {
+                status = 400
+            }
             respond(connection, method: request.method, path: path, status: status, body: Data("Request rejected".utf8))
         }
     }
