@@ -461,10 +461,10 @@ final class SourceTests: XCTestCase {
         let records = [
             SourceRecord(
                 feedURL: firstURL, displayName: "Pinned Feed",
-                isEnabled: false, sortOrder: 1, isFavorite: true),
+                isEnabled: false, sortOrder: 1, isFavorite: true, showsNews: false),
             SourceRecord(
                 feedURL: secondURL, displayName: "Enabled Feed",
-                isEnabled: true, sortOrder: 0, isFavorite: false),
+                isEnabled: true, sortOrder: 0, isFavorite: false, showsNews: true),
         ]
         let exported = try SourceListCodec.exportSettings(records)
         XCTAssertEqual(SourceListCodec.detectFormat(exported), .json)
@@ -475,12 +475,25 @@ final class SourceTests: XCTestCase {
             imported.settingsByURL[firstURL],
             SourceListCodec.PortableSourceSettings(
                 displayName: "Pinned Feed", isEnabled: false,
-                isFavorite: true, sortOrder: 1))
+                isFavorite: true, showsNews: false, sortOrder: 1))
         XCTAssertEqual(
             imported.settingsByURL[secondURL],
             SourceListCodec.PortableSourceSettings(
                 displayName: "Enabled Feed", isEnabled: true,
-                isFavorite: false, sortOrder: 0))
+                isFavorite: false, showsNews: true, sortOrder: 0))
+    }
+
+    func testSourceRecordNewsPreferenceRoundTripsAndLegacyDefaultsOn() throws {
+        let feed = URL(string: "https://news.example/feed.json")!
+        var record = SourceRecord(feedURL: feed)
+        record.showsNews = false
+        let encoded = try JSONEncoder().encode(record)
+        let decoded = try JSONDecoder().decode(SourceRecord.self, from: encoded)
+        XCTAssertFalse(decoded.showsNews)
+
+        let legacy = Data(#"{"feedURL":"https://news.example/feed.json","displayName":"News","isEnabled":true,"sortOrder":0}"#.utf8)
+        let migrated = try JSONDecoder().decode(SourceRecord.self, from: legacy)
+        XCTAssertTrue(migrated.showsNews, "older source records keep their news enabled")
     }
 
     func testPortableSettingsRejectUnknownSchemaVersion() {
