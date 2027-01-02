@@ -1023,12 +1023,13 @@ final class DownloadStore: ObservableObject {
         persistHistory()
     }
 
+    @discardableResult
     func startInstall(
         _ request: InstallRequest, title: String,
         retryAttempt: Int = 1,
         idempotencyKey: String? = nil,
         sourceProvenance: LibraryEntry.SourceProvenance? = nil
-    ) async {
+    ) async -> UUID {
         guard let queue = installQueue else {
             let id = UUID()
             let message = "Installation services are not ready."
@@ -1051,7 +1052,7 @@ final class DownloadStore: ObservableObject {
                 id: id, request: request, title: title,
                 result: nil, failureReason: message, cancelled: false)
             persistHistory()
-            return
+            return id
         }
         // Revalidate immediately before the request is queued: delivering an
         // unavailable channel would fail only after the download and signing work
@@ -1079,14 +1080,14 @@ final class DownloadStore: ObservableObject {
                 id: id, request: request, title: title,
                 result: nil, failureReason: message, cancelled: false)
             persistHistory()
-            return
+            return id
         }
         let jobID = await queue.submit(
             request, title: title,
             idempotencyKey: idempotencyKey,
             attempt: max(1, retryAttempt))
         installQueueNotice = await queue.statusMessage()
-        guard !items.contains(where: { $0.id == jobID }) else { return }
+        guard !items.contains(where: { $0.id == jobID }) else { return jobID }
         installRequests[jobID] = request
         installAttempts[jobID] = max(1, retryAttempt)
         items.append(
@@ -1099,6 +1100,7 @@ final class DownloadStore: ObservableObject {
                 deliveryChannel: request.channel,
                 librarySourceProvenance: sourceProvenance))
         await observeInstall(queue: queue, id: jobID, title: title)
+        return jobID
     }
 
     /// An operation that never reached the queue, recorded with its obstacle so
