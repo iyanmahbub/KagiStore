@@ -93,7 +93,7 @@ extension InstallProviderSet {
                     ? "The authenticated device session can install packages."
                     : (canHandoff
                         ? "A local handoff is available; iOS must complete the installation."
-                        : "Neither direct installation nor a local handoff is available."),
+                        : "Neither direct installation nor a local handoff is available.")
             ),
             DeclaredInstallProvider(
                 stage: .verification,
@@ -102,7 +102,7 @@ extension InstallProviderSet {
                     ? "The linked device can be queried after installation."
                     : (canHandoff
                         ? "Delivery can be confirmed, but this handoff cannot verify device installation."
-                        : "No installation-result verification path is available."),
+                        : "No installation-result verification path is available.")
             ),
             DeclaredInstallProvider(
                 stage: .recovery,
