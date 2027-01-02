@@ -187,6 +187,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     public var importedAt: Date
     /// Expiry of the profile the app is currently signed with.
     public var profileExpiry: Date?
+    /// Expiry by embedded app/extension bundle identifier, retained separately.
+    public var embeddedProfileExpiries: [String: Date]
     /// Display name of the signing identity used, if any.
     public var signedWith: String?
     public var lastError: String?
@@ -234,7 +236,9 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         status: Status = .imported, importedAt: Date = Date(),
         installedVersionString: String? = nil,
         isFavorite: Bool = false, isPinned: Bool = false,
-        profileExpiry: Date? = nil, signedWith: String? = nil,
+        profileExpiry: Date? = nil,
+        embeddedProfileExpiries: [String: Date] = [:],
+        signedWith: String? = nil,
         lastError: String? = nil,
         packageLineage: [PackageLineage] = [],
         installedBuildProvenance: InstalledBuildProvenance? = nil,
@@ -256,6 +260,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.status = status
         self.importedAt = importedAt
         self.profileExpiry = profileExpiry
+        self.embeddedProfileExpiries = embeddedProfileExpiries
         self.signedWith = signedWith
         self.lastError = lastError
         self.updateAvailableVersion = nil
@@ -267,7 +272,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case bundleIdentifier, name, versionString, installedVersionString,
             isFavorite, isPinned, origin, packageURL, status, importedAt,
-            profileExpiry, signedWith, lastError, updateAvailableVersion,
+            profileExpiry, embeddedProfileExpiries, signedWith, lastError, updateAvailableVersion,
             skippedVersion, updatesIgnored, sourceProvenance, packageLineage,
             installedBuildProvenance, preferredUpdateSourceURL
     }
@@ -296,6 +301,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             ?? (status == .installed ? versionString : nil)
         importedAt = try container.decodeIfPresent(Date.self, forKey: .importedAt) ?? Date()
         profileExpiry = try container.decodeIfPresent(Date.self, forKey: .profileExpiry)
+        embeddedProfileExpiries = try container.decodeIfPresent(
+            [String: Date].self, forKey: .embeddedProfileExpiries) ?? [:]
         signedWith = try container.decodeIfPresent(String.self, forKey: .signedWith)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
         updateAvailableVersion = try container.decodeIfPresent(
