@@ -951,3 +951,29 @@ Implemented:
 SideInstaller's `DirectLockdownTransport` is a distinct on-device path for a computer-generated classic Lockdown record and a local `lockdownd` service. Desktop iLoader's usbmuxd route is also a different transport. Neither is a substitute for iOS 27 self-pairing. The current product setup is computer-free and the authenticated Unit 4 route is RemotePairing → Pair-Verify → TLS/CDTunnel → QUIC → RSD; no unsupported Lockdown transport is claimed or silently selected.
 
 All tests remain authored but not executed, as requested by the project-wide all-12-units validation freeze. No Xcode build, XCTest, CI, or physical-device run was started.
+## Source-history correction — fresh identity per new Settings Pair-Setup
+
+The earlier section titled **stable host identity and authenticated Bonjour rediscovery** is superseded for the *new Pair-Setup run* lifecycle. It correctly identified that an already-paired record must retain its own host key and peer trust pin, but incorrectly applied that requirement to the next, new Pair-Setup run.
+
+A second, deeper source review resolved the distinction:
+
+- [BariStore `announcer.py`](https://github.com/barismd/BariStore/blob/main/baristore/pairing/announcer.py) explicitly creates a fresh host identity for every pairing because a device that already knows the previous host may request Pair-Verify instead of presenting a new setup code.
+- [AltLoad `PairingController.swift`](https://github.com/mirazbakis/AltLoad/blob/main/ios/App/Core/Pairing/PairingController.swift) clears the pairing identity at the start of a new run for the same reason.
+- [iLoaderX `PairingController.swift`](https://github.com/iamgasgass/iLoaderX/blob/main/ios-app/PairingController.swift) distinguishes the per-run pairing identity from an install-scoped altIRK that can be retained for advertisement behavior.
+- [Odysseus `ODPairingController.swift`](https://github.com/mirazbakis/Odysseus/blob/master/Feather/Backend/Odysseus/ODPairingController.swift) independently confirms the Settings-driven Pair-Setup lifecycle and replacement handling. Odysseus is GPL-3.0; no source code was copied.
+
+Correct KagiStore model:
+
+1. Each new Settings Pair-Setup gets a fresh host Ed25519 key and fresh host account identifier, ensuring Settings can treat it as a new Pair-Setup rather than attempting Pair-Verify against a host that only serves Pair-Setup.
+2. The install-scoped host altIRK is retained in device-only Keychain, following the useful iLoaderX identity/advertisement separation.
+3. Each successful pairing record retains its own host private key, peer identifier, peer public key, and peer altIRK. Existing paired-device reconnects use that record and its peer trust pin; they do not depend on the next run's fresh host identity.
+4. The previous `pairing.self-host-identity.v1` entry is migrated only for its altIRK, then removed. Its signing key and identifier are not reused for a new Pair-Setup.
+
+Implemented:
+
+- Added a fresh-key/fresh-identifier initializer to `RemotePairingPairSetupHostIdentity` that accepts the retained 16-byte install altIRK.
+- Replaced `PairingStore.loadOrCreateSelfPairingHostIdentity` with `makeSelfPairingHostIdentity`; it migrates the altIRK from the old Keychain identity or latest self-pairing record, persists only the altIRK, and returns a new signing identity for each run.
+- Updated Pairing UI to request a fresh identity for every new Settings Pair-Setup.
+- Added source-level tests asserting that consecutive runs get different identifiers and Ed25519 private keys while retaining the same altIRK, and that legacy migration carries forward only the altIRK.
+
+This correction supersedes the old statements above that every new Pair-Setup should reuse the same host signing key and identifier. Existing records remain unchanged and keep their original per-device credentials.
