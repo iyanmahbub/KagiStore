@@ -126,7 +126,7 @@ struct PersistentTweakVaultSection: View {
             Text("Per-app Tweak Vault")
         } footer: {
             Text(
-                "Assignments persist across launches and are isolated by bundle identifier. Payload integrity is checked again before signing. Supported payloads: validated .dylib and .deb files, plus dynamic .framework bundles. Framework symlinks and non-Mach-O executables are rejected."
+                "Assignments persist across launches and are isolated by bundle identifier. Payload integrity is checked again before signing. Supported payloads: validated .dylib, .deb, dynamic .framework and resource .bundle packages. Symbolic links, malformed bundle metadata and non-Mach-O dynamic executables are rejected."
             )
         }
         .fileImporter(
