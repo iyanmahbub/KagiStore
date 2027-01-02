@@ -19,6 +19,7 @@ public enum AutomationTrigger: String, Codable, Sendable, CaseIterable, Hashable
 /// application service. Automation never silently authorizes signing or install.
 public enum AutomationAction: String, Codable, Sendable, CaseIterable, Hashable {
     case refreshSources
+    case refreshDueSources
     case refreshProfiles
     /// Full re-sign and authenticated reinstall, explicitly opt-in.
     case refreshApps
@@ -462,7 +463,7 @@ public final class AutomationStore: @unchecked Sendable {
                 minimumInterval: 6 * 60 * 60),
             AutomationRule(
                 name: "Refresh enabled sources when due", trigger: .sourceRefreshDue,
-                action: .refreshSources, isEnabled: true,
+                action: .refreshDueSources, isEnabled: true,
                 minimumInterval: 15 * 60),
             AutomationRule(
                 name: "Full app re-sign and reinstall", trigger: .profileExpiry,
