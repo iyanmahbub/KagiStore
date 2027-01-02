@@ -130,8 +130,8 @@ final class PersistentTweakVaultTests: XCTestCase {
         try Data("tampered resources".utf8).write(to: stored.appendingPathComponent("strings.data"))
         XCTAssertTrue(vault.verifiedPayloads(for: "com.example.app").isEmpty)
     }
-}
-func testFrameworkPersistsWithTreeIntegrityAndSharedAppAssignments() throws {
+
+    func testFrameworkPersistsWithTreeIntegrityAndSharedAppAssignments() throws {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("TweakVaultFrameworkTests-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -172,6 +172,7 @@ func testFrameworkRejectsSymbolicLinks() throws {
         at: framework.appendingPathComponent("Linked"), withDestinationURL: outside)
     let vault = PerAppTweakVault(root: root.appendingPathComponent("vault"))
     XCTAssertThrowsError(try vault.add(framework, bundleIdentifier: "com.example.app"))
+    }
 }
 
 private func makeMinimalDylibMachO(fileType: UInt32 = 6) -> Data {
