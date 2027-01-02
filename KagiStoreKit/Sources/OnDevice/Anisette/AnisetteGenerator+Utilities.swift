@@ -136,17 +136,20 @@ extension AnisetteGenerator {
         try await task.send(.string(text))
     }
 
-    static func receiveJSON(from task: URLSessionWebSocketTask) async throws -> [String: Any] {
+    static func receiveData(from task: URLSessionWebSocketTask) async throws -> Data {
         let message = try await task.receive()
-        let data: Data
         switch message {
         case .string(let text):
-            data = Data(text.utf8)
+            return Data(text.utf8)
         case .data(let raw):
-            data = raw
+            return raw
         @unknown default:
-            data = Data()
+            return Data()
         }
+    }
+
+    static func receiveJSON(from task: URLSessionWebSocketTask) async throws -> [String: Any] {
+        let data = try await receiveData(from: task)
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw AppleIDServiceError.unavailable("Received malformed JSON from the Anisette WebSocket.")
         }
