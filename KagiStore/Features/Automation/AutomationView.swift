@@ -261,7 +261,7 @@ struct AutomationView: View {
                 Text("Install the KagiStore Local Install CA trust profile on the connecting device first. You can export it from Settings → Installation Methods.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text("Uploads are staged in RemoteInbox. They are not automatically signed or installed.")
+                Text("Uploads are staged in RemoteInbox, then IPA/TIPA and ZIP files enter KagiStore's normal validated import flow. Uploads are never silently signed or installed.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
