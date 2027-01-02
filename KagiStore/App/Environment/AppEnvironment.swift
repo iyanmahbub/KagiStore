@@ -576,8 +576,6 @@ final class AppEnvironment: ObservableObject {
             }
             let staging = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-ProfileRefresh-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(
-                at: staging, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: staging) }
             try reader.extract(
                 prefix: "Payload/", to: staging,
