@@ -79,10 +79,23 @@ import Foundation
             else { throw ClientError.invalidArchive }
             let partition = AppDataBackupRules.partition(
                 manifest.includedPaths, access: manifest.access)
+            let declaredPaths = Set(manifest.includedPaths)
+            let archiveNames = Set(reader.allEntries.map(\.name))
             guard partition.rejected.isEmpty, partition.skipped.isEmpty,
-                Set(partition.included) == Set(manifest.includedPaths),
-                Set(manifest.includedPaths).count == manifest.includedPaths.count
+                partition.included.count == manifest.includedPaths.count,
+                declaredPaths == Set(partition.included),
+                declaredPaths.count == manifest.includedPaths.count,
+                archiveNames == declaredPaths.union([manifestName]),
+                reader.allEntries.allSatisfy({ !$0.isDirectory && !$0.isSymlink }),
+                reader.allEntries.reduce(Int64(0), { $0 + $1.uncompressedSize })
+                    <= Int64(maximumTotalBytes) + 1_048_576
             else { throw ClientError.invalidArchive }
+            // Verify every member CRC before the archive is accepted for offload.
+            for member in reader.allEntries {
+                let limit = member.name == manifestName
+                    ? Int64(1_048_576) : Int64(maximumFileBytes)
+                _ = try reader.extract(member, maximumUncompressedBytes: limit)
+            }
             return (manifest.access, manifest.includedPaths.sorted())
         }
 
