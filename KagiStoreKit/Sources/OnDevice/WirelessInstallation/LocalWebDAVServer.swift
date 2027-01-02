@@ -76,6 +76,13 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         var receivedBytes: Int64 = 0
     }
 
+    /// FileHandle is confined to the server's serial queue; this wrapper allows
+    /// the NWConnection completion callbacks to carry that confinement safely.
+    private final class OutboundFileHandle: @unchecked Sendable {
+        let handle: FileHandle
+        init(_ handle: FileHandle) { self.handle = handle }
+    }
+
     private let queue = DispatchQueue(label: "app.kagistore.webdav", qos: .utility)
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
@@ -769,7 +776,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     ) {
         cleanupInbound(ObjectIdentifier(connection))
         do {
-            let handle = try FileHandle(forReadingFrom: fileURL)
+            let handle = OutboundFileHandle(try FileHandle(forReadingFrom: fileURL))
             let headers = [
                 "HTTP/1.1 200 OK",
                 "Content-Type: \(contentType)",
@@ -784,11 +791,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 content: Data(headers.joined(separator: "\r\n").utf8),
                 completion: .contentProcessed { [weak self, weak connection] error in
                     guard let self, let connection else {
-                        try? handle.close()
+                        try? handle.handle.close()
                         return
                     }
                     if error != nil {
-                        try? handle.close()
+                        try? handle.handle.close()
                         connection.cancel()
                     } else {
                         self.queue.async {
@@ -803,16 +810,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     }
 
     private func sendNextFileChunk(
-        _ connection: NWConnection, handle: FileHandle,
+        _ connection: NWConnection, handle: OutboundFileHandle,
         remaining: Int64, path: String
     ) {
         guard remaining > 0 else {
-            try? handle.close()
+            try? handle.handle.close()
             connection.cancel()
             return
         }
         do {
-            let chunk = try handle.read(upToCount: min(64 * 1_024, Int(remaining))) ?? Data()
+            let chunk = try handle.handle.read(upToCount: min(64 * 1_024, Int(remaining))) ?? Data()
             guard !chunk.isEmpty else {
                 try? handle.close()
                 record(method: "GET", path: path, status: 500, bytes: 0)
