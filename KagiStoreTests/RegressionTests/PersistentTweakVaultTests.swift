@@ -74,6 +74,33 @@ final class PersistentTweakVaultTests: XCTestCase {
         XCTAssertThrowsError(try vault.add(source, bundleIdentifier: "not-a-bundle-id"))
         XCTAssertTrue(vault.entries(for: "not-a-bundle-id").isEmpty)
     }
+
+    func testResourceBundlePersistsAndVerifiesTreeIntegrity() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TweakVaultBundleTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundle = root.appendingPathComponent("Locale.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.locale",
+                "CFBundlePackageType": "BNDL",
+            ],
+            format: .xml, options: 0)
+        try info.write(to: bundle.appendingPathComponent("Info.plist"))
+        try Data("localized resources".utf8).write(
+            to: bundle.appendingPathComponent("strings.data"))
+
+        let vaultRoot = root.appendingPathComponent("vault")
+        let vault = PerAppTweakVault(root: vaultRoot)
+        let entry = try vault.add(bundle, bundleIdentifier: "com.example.app")
+        XCTAssertEqual(entry.kind, "bundle")
+        XCTAssertEqual(vault.verifiedPayloads(for: "com.example.app").count, 1)
+
+        let stored = vaultRoot.appendingPathComponent(entry.relativePath)
+        try Data("tampered resources".utf8).write(to: stored.appendingPathComponent("strings.data"))
+        XCTAssertTrue(vault.verifiedPayloads(for: "com.example.app").isEmpty)
+    }
 }
 func testFrameworkPersistsWithTreeIntegrityAndSharedAppAssignments() throws {
     let root = FileManager.default.temporaryDirectory
