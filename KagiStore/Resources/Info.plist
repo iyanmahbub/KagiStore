@@ -145,10 +145,11 @@
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>KagiStore reads packages and signing files you select and makes signed IPA exports available in Files.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>KagiStore uses your local network for optional device discovery and for the Web Manager file-transfer server when you explicitly start it.</string>
+	<string>KagiStore uses your local network for optional device discovery, computer-free device pairing, and the Web Manager file-transfer server when you explicitly start it.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans source QR codes so you don't have to type URLs.</string>
