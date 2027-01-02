@@ -428,9 +428,11 @@ final class AppEnvironment: ObservableObject {
             rootDirectory: root
         ) { [weak self] uploadedURL in
             Task { @MainActor [weak self] in
-                self?.log.info(
+                guard let self else { return }
+                self.log.info(
                     "webdav",
                     "Received a remote file in the inbox: \(uploadedURL.lastPathComponent)")
+                await self.routeStagedSelection(uploadedURL)
             }
         }
         UserDefaults.standard.set(username, forKey: Self.webDAVUsernameKey)
@@ -452,9 +454,11 @@ final class AppEnvironment: ObservableObject {
             rootDirectory: root
         ) { [weak self] uploadedURL in
             Task { @MainActor [weak self] in
-                self?.log.info(
+                guard let self else { return }
+                self.log.info(
                     "webdav",
                     "Received a remote file in the inbox: \(uploadedURL.lastPathComponent)")
+                await self.routeStagedSelection(uploadedURL)
             }
         }
         UserDefaults.standard.set(true, forKey: Self.webDAVEnabledKey)
