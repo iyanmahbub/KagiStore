@@ -81,12 +81,14 @@ public struct AutomationRunRecord: Codable, Sendable, Equatable, Identifiable {
     public let startedAt: Date
     public let finishedAt: Date
     public let attempt: Int
+    public let requiresUserAction: Bool?
     public let detail: String
 
     public init(
         id: UUID = UUID(), ruleID: UUID, ruleName: String,
         action: AutomationAction, outcome: AutomationRunOutcome,
-        startedAt: Date, finishedAt: Date, attempt: Int = 1, detail: String
+        startedAt: Date, finishedAt: Date, attempt: Int = 1,
+        requiresUserAction: Bool? = nil, detail: String
     ) {
         self.id = id
         self.ruleID = ruleID
@@ -96,6 +98,7 @@ public struct AutomationRunRecord: Codable, Sendable, Equatable, Identifiable {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.attempt = min(max(attempt, 1), 16)
+        self.requiresUserAction = requiresUserAction
         self.detail = String(detail.prefix(1_000))
     }
 }
@@ -359,7 +362,7 @@ public final class AutomationStore: @unchecked Sendable {
     public func finish(
         jobID: UUID, rule: AutomationRule, succeeded: Bool,
         detail: String, now: Date = Date(), retryable: Bool = true,
-        cancelled: Bool = false
+        cancelled: Bool = false, requiresUserAction: Bool = false
     ) throws {
         try lock.withLock {
             try ensureLoaded()
@@ -374,7 +377,7 @@ public final class AutomationStore: @unchecked Sendable {
             state.history.append(AutomationRunRecord(
                 ruleID: rule.id, ruleName: rule.name, action: rule.action,
                 outcome: outcome, startedAt: job.createdAt, finishedAt: finished,
-                attempt: job.attempt, detail: detail))
+                attempt: job.attempt, requiresUserAction: requiresUserAction, detail: detail))
             state.history = Array(state.history.suffix(Self.maximumHistory))
             if retry {
                 state.jobs[index].state = .retryWaiting
