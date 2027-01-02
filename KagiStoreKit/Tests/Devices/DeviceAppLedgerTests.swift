@@ -96,6 +96,23 @@ final class DeviceAppLedgerTests: XCTestCase {
             ledger.installations(for: "com.example.reader").first?.versionString, "2")
     }
 
+    func testSameTimestampListingCannotReplaceAnAcceptedPage() throws {
+        var ledger = DeviceAppLedger()
+        let timestamp = Date(timeIntervalSince1970: 1_000)
+        _ = try ledger.apply(page: page(
+            device: "device-a", date: timestamp,
+            apps: [DeviceAppRecord(
+                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "1")]))
+        let changed = try ledger.apply(page: page(
+            device: "device-a", date: timestamp,
+            apps: [DeviceAppRecord(
+                bundleIdentifier: "com.example.reader", name: "Reader", versionString: "2")]))
+
+        XCTAssertFalse(changed)
+        XCTAssertEqual(
+            ledger.installations(for: "com.example.reader").first?.versionString, "1")
+    }
+
     func testNonSideloadedAndMalformedRecordsAreNotTracked() throws {
         var ledger = DeviceAppLedger()
         _ = try ledger.apply(page: page(
