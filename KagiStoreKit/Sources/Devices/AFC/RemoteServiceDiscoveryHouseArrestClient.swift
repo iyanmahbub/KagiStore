@@ -76,7 +76,10 @@ import Foundation
             guard manifest.schemaVersion == 1,
                 manifest.bundleIdentifier == bundleIdentifier,
                 !manifest.includedPaths.isEmpty,
-                manifest.includedPaths.count <= maximumFiles
+                manifest.includedPaths.count <= maximumFiles,
+                manifest.includedPaths.allSatisfy({
+                    $0.split(separator: "/").count <= 32
+                })
             else { throw ClientError.invalidArchive }
             let partition = AppDataBackupRules.partition(
                 manifest.includedPaths, access: manifest.access)
@@ -140,7 +143,7 @@ import Foundation
                 try FileManager.default.createDirectory(at: localRoot, withIntermediateDirectories: true)
                 try await copyRemoteDirectory(
                     "/" + root, to: localRoot, access: access, afc: afc,
-                    budget: budget)
+                    budget: budget, depth: 0)
             }
             let paths = await budget.snapshot()
             guard !paths.isEmpty else { throw ClientError.invalidArchive }
@@ -258,8 +261,11 @@ import Foundation
             to localDirectory: URL,
             access: AppDataAccess,
             afc: ExchangeSession,
-            budget: CopyBudget
+            budget: CopyBudget,
+            depth: Int
         ) async throws {
+            guard depth <= 32 else { throw ClientError.unsafePath(remotePath) }
+            try await budget.visitDirectory()
             let names = try await readDirectory(remotePath, afc: afc)
             for name in names where name != "." && name != ".." {
                 guard !name.contains("/"), !name.contains("\\"),
@@ -283,7 +289,7 @@ import Foundation
                     try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
                     try await copyRemoteDirectory(
                         remote, to: child, access: access,
-                        afc: afc, budget: budget)
+                        afc: afc, budget: budget, depth: depth + 1)
                 case "S_IFREG":
                     guard info.size <= maximumFileBytes else { throw ClientError.fileTooLarge(safe) }
                     try await budget.reserve(path: safe, bytes: info.size)
@@ -298,6 +304,14 @@ import Foundation
         private actor CopyBudget {
             private var paths: [String] = []
             private var total: UInt64 = 0
+            private var directoryCount = 0
+
+            func visitDirectory() throws {
+                guard directoryCount < maximumFiles else {
+                    throw ClientError.tooManyFiles
+                }
+                directoryCount += 1
+            }
 
             func reserve(path: String, bytes: UInt64) throws {
                 guard paths.count < maximumFiles else { throw ClientError.tooManyFiles }
@@ -342,9 +356,14 @@ import Foundation
             guard packet.operation == AFCPacketOperation.data.rawValue else {
                 throw ClientError.malformedResponse
             }
-            return packet.payload.split(separator: 0, omittingEmptySubsequences: true).map {
-                String(decoding: $0, as: UTF8.self)
-            }
+            let names = packet.payload.split(
+                separator: 0, omittingEmptySubsequences: true).map {
+                    String(decoding: $0, as: UTF8.self)
+                }
+            guard names.count <= maximumFiles,
+                names.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 255 })
+            else { throw ClientError.tooManyFiles }
+            return names
         }
 
         private static func readRemoteFile(
