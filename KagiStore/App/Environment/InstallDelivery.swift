@@ -115,14 +115,48 @@ enum EnvironmentDelivery {
                 throw InstallFailure.channelUnavailable(
                     "The authenticated provider session is connected to a different device than this install request.")
             }
+            let packageInfo: AppBundleInfo
+            do {
+                packageInfo = try inspector.inspect(contentsOf: url)
+            } catch {
+                throw InstallFailure.invalidPackage(
+                    "The signed IPA could not be inspected before device installation: "
+                        + error.localizedDescription)
+            }
+            if let expectedIdentifier = request.expectedBundleIdentifier,
+                expectedIdentifier != packageInfo.bundleIdentifier
+            {
+                throw InstallFailure.invalidPackage(
+                    "The signed IPA bundle identifier changed before device installation.")
+            }
             let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
             try await controller.installPackage(
                 at: url, deviceUDID: deviceUDID, operationID: operationID,
-                bundleIdentifier: request.expectedBundleIdentifier,
+                bundleIdentifier: packageInfo.bundleIdentifier,
                 expectedSHA256: expectedDigest
             ) { fraction, stage in
                 progress.report(fraction, stage)
             }
+
+            // InstallationProxy's Complete response is the end of its command,
+            // not independent evidence that the intended app is now present.
+            // Ask the same authenticated device for a complete listing before
+            // returning a deviceInstalled receipt to the signing pipeline.
+            let listing = await controller.installedApps(deviceUDID: deviceUDID)
+            do {
+                _ = try DeviceInstallVerification.verify(
+                    listing: listing,
+                    deviceUDID: deviceUDID,
+                    bundleIdentifier: packageInfo.bundleIdentifier,
+                    expectedVersion: packageInfo.versionString)
+            } catch {
+                throw InstallFailure.deliveryFailed(
+                    "The device completed the install request, but KagiStore could not verify "
+                        + "\(packageInfo.bundleIdentifier) on that device: "
+                        + String(error.localizedDescription.prefix(512))
+                        + ". Check the device's app list before retrying.")
+            }
+
             let finalDigest = try InstallPipeline.artifactSHA256(at: url)
             guard finalDigest == expectedDigest else {
                 throw InstallFailure.deliveryFailed(
