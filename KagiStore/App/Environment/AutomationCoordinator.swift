@@ -86,18 +86,19 @@ final class AutomationCoordinator: ObservableObject {
         }
 
         var completed: [AutomationRunRecord] = []
+        var terminalMessage: String?
         while !Task.isCancelled {
             let job: RefreshJob
             do {
                 guard let next = try store.claimNext(now: Date()) else { break }
                 job = next
             } catch {
-                lastSummary = "Automation queue could not be read: \(error.localizedDescription)"
+                terminalMessage = "Automation queue could not be read: \(error.localizedDescription)"
                 break
             }
             guard let rule = store.rules.first(where: { $0.id == job.ruleID }) else {
                 // Orphaned jobs are cancelled by removing their queue entry.
-                do { try store.cancel(jobID: job.id) } catch { }
+                do { try store.discardOrphanedJob(jobID: job.id) } catch { }
                 continue
             }
             activeAction = job.action
@@ -116,20 +117,24 @@ final class AutomationCoordinator: ObservableObject {
                     cancelled: wasCancelled)
                 if let latest = store.history.last { completed.append(latest) }
             } catch {
-                lastSummary = "Automation result could not be persisted. The job remains recoverable: \(error.localizedDescription)"
+                terminalMessage = "Automation result could not be persisted. The job remains recoverable: \(error.localizedDescription)"
                 break
             }
             if wasCancelled {
-                lastSummary = "Automation was cancelled. Pending work remains available for a later run."
+                terminalMessage = "Automation was cancelled. Pending work remains available for a later run."
                 break
             }
         }
         let succeeded = completed.filter { $0.outcome == .succeeded }.count
         let failed = completed.filter { $0.outcome == .failed }.count
         let retrying = completed.filter { $0.outcome == .retryScheduled }.count
-        lastSummary = completed.isEmpty
-            ? "No automation was due."
-            : "\(succeeded) succeeded, \(retrying) retry scheduled, \(failed) failed."
+        if let terminalMessage {
+            lastSummary = terminalMessage
+        } else {
+            lastSummary = completed.isEmpty
+                ? "No automation was due."
+                : "\(succeeded) succeeded, \(retrying) retry scheduled, \(failed) failed."
+        }
         return completed
     }
 
