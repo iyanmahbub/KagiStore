@@ -95,6 +95,23 @@ final class LibraryLifecycleTests: XCTestCase {
         XCTAssertNil(savedProvenance["downloadURL"], "Transient signed links are not provenance.")
     }
 
+    func testOffloadedStatePersistsAndLegacyEntriesDefaultToNotOffloaded() throws {
+        let offloaded = LibraryEntry(
+            bundleIdentifier: "org.example.offloaded", name: "Offloaded",
+            versionString: "2.0", origin: .file, isOffloaded: true)
+        let restored = try JSONDecoder().decode(
+            LibraryEntry.self, from: JSONEncoder().encode(offloaded))
+        XCTAssertTrue(restored.isOffloaded)
+        XCTAssertNil(restored.packageURL)
+
+        var legacy = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(offloaded)) as? [String: Any])
+        legacy.removeValue(forKey: "isOffloaded")
+        let migrated = try JSONDecoder().decode(
+            LibraryEntry.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertFalse(migrated.isOffloaded)
+    }
+
     func testLegacyInstalledEntryMigratesItsVersionAsInstalledVersion() throws {
         let entry = LibraryEntry(
             bundleIdentifier: "org.example.legacy",
@@ -119,6 +136,74 @@ final class LibraryLifecycleTests: XCTestCase {
 
 @MainActor
 extension LibraryLifecycleTests {
+    func testOffloadRemovesManagedIPAButPreservesInstalledLibraryState() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-offload-\(UUID().uuidString)", isDirectory: true)
+        let imports = root.appendingPathComponent("Imports", isDirectory: true)
+        try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let archive = imports.appendingPathComponent("Example.ipa")
+        try Data("verified test package bytes".utf8).write(to: archive)
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.offload", name: "Example",
+            versionString: "1.0", origin: .source(URL(string: "https://catalog.example/feed.json")!),
+            packageURL: archive, status: .installed, installedVersionString: "1.0")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let indexURL = root.appendingPathComponent("library.json")
+        try encoder.encode([entry]).write(to: indexURL)
+
+        let store = LibraryStore(
+            inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
+        let history = LibraryManagementStore(
+            workspaceDirectory: root, historyURL: root.appendingPathComponent("operations.json"))
+        store.configureOperationHistory(history)
+        store.load()
+
+        XCTAssertTrue(store.offloadPackage(bundleIdentifier: entry.bundleIdentifier))
+        let offloaded = try XCTUnwrap(store.entries.first)
+        XCTAssertTrue(offloaded.isOffloaded)
+        XCTAssertNil(offloaded.packageURL)
+        XCTAssertEqual(offloaded.status, .installed)
+        XCTAssertEqual(offloaded.installedVersionString, "1.0")
+        XCTAssertTrue(offloaded.origin == entry.origin)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: archive.path))
+        XCTAssertEqual(history.records.last?.outcome, .succeeded)
+
+        let reopened = LibraryStore(
+            inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
+        reopened.load()
+        XCTAssertTrue(reopened.entries.first?.isOffloaded == true)
+    }
+
+    func testOffloadRefusesPackageSharedByAnotherLibraryEntry() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-offload-shared-\(UUID().uuidString)", isDirectory: true)
+        let imports = root.appendingPathComponent("Imports", isDirectory: true)
+        try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = imports.appendingPathComponent("Shared.ipa")
+        try Data("shared test package bytes".utf8).write(to: archive)
+        let first = LibraryEntry(
+            bundleIdentifier: "org.example.first", name: "First",
+            versionString: "1.0", origin: .file, packageURL: archive)
+        let second = LibraryEntry(
+            bundleIdentifier: "org.example.second", name: "Second",
+            versionString: "1.0", origin: .file, packageURL: archive)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let indexURL = root.appendingPathComponent("library.json")
+        try encoder.encode([first, second]).write(to: indexURL)
+        let store = LibraryStore(
+            inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
+        store.load()
+
+        XCTAssertFalse(store.offloadPackage(bundleIdentifier: first.bundleIdentifier))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+        XCTAssertFalse(store.entries.first?.isOffloaded ?? true)
+    }
+
     func testLibraryIndexRejectsDuplicateBundleIdentifiersWithoutReplacingCurrentState() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("library-duplicate-index-\(UUID().uuidString)", isDirectory: true)
