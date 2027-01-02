@@ -142,6 +142,29 @@ final class AppDiagnosticLoggerTests: XCTestCase {
         XCTAssertEqual(messages, Set(["previous launch line", "early in-memory line"]))
     }
 
+    func testRecordAndCategoryLengthsAreBoundedBeforePersistence() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        let record = await logger.record(
+            .warning,
+            String(repeating: "c", count: 200),
+            String(repeating: "m", count: 5_000))
+        XCTAssertEqual(record.category.count, 96)
+        XCTAssertEqual(record.message.count, 4_096)
+    }
+
+    func testOversizedPersistedLogIsNotLoadedIntoMemory() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("diagnostics-oversized-\\(UUID().uuidString)", isDirectory: true)
+        let file = directory.appendingPathComponent("diagnostic-log.jsonl")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data(repeating: 0x41, count: 64 * 1_024 * 1_024 + 1).write(to: file)
+
+        let logger = AppDiagnosticLogger(capacity: 64)
+        await logger.configure(storageURL: file)
+        XCTAssertTrue(await logger.snapshot().isEmpty)
+    }
+
     func testRelaunchReadsTheLinesThePreviousLaunchWrote() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("diagnostics-\(UUID().uuidString)", isDirectory: true)
