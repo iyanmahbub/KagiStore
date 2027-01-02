@@ -685,9 +685,8 @@ final class AppEnvironment: ObservableObject {
             }
             let deviceAfterRefresh = try await deviceLink.provisioningProfiles()
             let accepted = Dictionary(
-                uniqueKeysWithValues: deviceAfterRefresh.map {
-                    ($0.uuid.lowercased(), $0)
-                })
+                deviceAfterRefresh.map { ($0.uuid.lowercased(), $0) },
+                uniquingKeysWith: { _, latest in latest })
             guard replacements.allSatisfy({ pair in
                 guard let summary = accepted[pair.new.uuid.lowercased()] else { return false }
                 return summary.signatureVerified
