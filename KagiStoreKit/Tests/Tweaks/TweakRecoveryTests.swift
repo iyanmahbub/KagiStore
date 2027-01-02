@@ -111,7 +111,7 @@ final class TweakRecoveryTests: XCTestCase {
         let (root, app) = try makePayloadPackage()
         let found = try TweakRecovery.payloads(inPackageRoot: root, appDirectory: app)
         let injectable = found.filter(\.isInjectable).map(\.name)
-        XCTAssertEqual(injectable, ["Locale.bundle", "Package.deb", "Hack.dylib", "Kagi.dylib"])
+        XCTAssertEqual(injectable, ["Widget.appex", "Locale.bundle", "Package.deb", "Hack.dylib", "Kagi.dylib"])
         XCTAssertTrue(found.first { $0.kind == .appex }?.isInjectable == true)
         XCTAssertTrue(found.first { $0.kind == .bundle }?.isInjectable == true)
     }
