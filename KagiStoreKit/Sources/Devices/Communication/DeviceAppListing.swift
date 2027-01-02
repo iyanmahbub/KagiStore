@@ -596,8 +596,9 @@ public struct DevicePresenceSnapshot: Sendable, Equatable {
         guard !identifier.isEmpty else { return .unknown(.neverListed) }
         guard
             let record = page.apps.first(where: {
-                $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-                    == identifier
+                $0.isSideloaded
+                    && $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        == identifier
             })
         else {
             return page.isComplete ? .absent : .unknown(.listingIncomplete)
@@ -618,8 +619,9 @@ public struct DevicePresenceSnapshot: Sendable, Equatable {
         guard !identifier.isEmpty else { return nil }
         guard
             let record = page.apps.first(where: {
-                $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
-                    == identifier
+                $0.isSideloaded
+                    && $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+                        == identifier
             })
         else {
             // A partial page can name an app it saw, but cannot say one is gone.
