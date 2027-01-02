@@ -1986,6 +1986,43 @@ private struct LibraryDetailView: View {
             linkID: publication.linkID)
     }
 
+    /// Resolves the exact publisher/version/link retained as provenance.
+    /// A different or newer publication is never substituted for an offloaded build.
+    private func exactOffloadedPublication(
+        for entry: LibraryEntry
+    ) -> SourceCatalog.Publication? {
+        guard entry.isOffloaded, let provenance = entry.sourceProvenance else { return nil }
+        let matches = sourceStore.catalog.publications(
+            bundleIdentifier: entry.bundleIdentifier,
+            versionString: provenance.version)
+            .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private func redownloadOffloadedPackage(_ entry: LibraryEntry) {
+        guard let provenance = entry.sourceProvenance,
+            let publication = exactOffloadedPublication(for: entry)
+        else {
+            updateActionMessage =
+                "The exact original source publication is unavailable. Refresh the original source or re-import the IPA; KagiStore will not substitute another publisher or version."
+            return
+        }
+        Task {
+            let refusal = await downloadStore.enqueueDownload(
+                url: publication.link.url,
+                title: "Restore · \(entry.name) · \(provenance.version)",
+                expectedChecksum: publication.link.checksum,
+                expectedSize: publication.link.size,
+                releaseChannel: publication.version.channel,
+                libraryOrigin: .source(publication.source.id),
+                librarySourceProvenance: provenance,
+                expectedBundleIdentifier: entry.bundleIdentifier,
+                expectedVersion: provenance.version)
+            updateActionMessage = refusal?.detail
+                ?? "Re-downloading the exact original source package for \(entry.name)."
+        }
+    }
+
     private func startUpdate(_ candidate: UpdateDiscovery.Candidate) {
         guard let entry, let refreshed = refreshedUpdateCandidate(candidate),
             let link = refreshed.link,
@@ -2520,6 +2557,9 @@ private struct LibraryDetailView: View {
             LabeledContent("Name", value: entry.name)
             LabeledContent("Bundle ID", value: entry.bundleIdentifier)
             LabeledContent("Package version", value: entry.versionString)
+            LabeledContent(
+                "Local package",
+                value: entry.isOffloaded ? "Offloaded" : (entry.packageURL == nil ? "Not retained" : "Retained"))
             if let installedVersion = entry.installedVersionString {
                 LabeledContent("Installed version", value: installedVersion)
             }
@@ -2864,7 +2904,24 @@ private struct LibraryDetailView: View {
 
     @ViewBuilder
     private func packageActionsSection(for entry: LibraryEntry) -> some View {
-        if entry.packageURL != nil {
+        if entry.isOffloaded {
+            Section("Package offloaded") {
+                Text("The local IPA was removed to free storage. Library metadata, source provenance and the last device-reported installation state were preserved.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                if exactOffloadedPublication(for: entry) != nil {
+                    Button {
+                        redownloadOffloadedPackage(entry)
+                    } label: {
+                        Label("Re-download exact original version", systemImage: "arrow.down.circle")
+                    }
+                } else {
+                    Text("The exact original source publication is not available in the current catalog. Refresh that source or re-import the original IPA.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.warning)
+                }
+            }
+        } else if entry.packageURL != nil {
             Section("Package actions") {
                 if let packageURL = entry.packageURL {
                     NavigationLink {
