@@ -98,6 +98,36 @@ final class KagiVaultArchiveTests: XCTestCase {
         }
     }
 
+    func testDuplicatePairingLabelsAreRejected() throws {
+        let duplicate = KagiVaultArchive.Payload(pairingRecords: [
+            .init(label: "Phone.mobiledevicepairing", data: Data("one".utf8)),
+            .init(label: "phone.mobiledevicepairing", data: Data("two".utf8)),
+        ])
+        XCTAssertThrowsError(try KagiVaultArchive.seal(duplicate, password: "passphrase"))
+    }
+
+    func testPairingRecordCountAndSizeAreBounded() throws {
+        let tooMany = KagiVaultArchive.Payload(pairingRecords: (0...64).map {
+            .init(label: "device-\\($0)", data: Data([1]))
+        })
+        XCTAssertThrowsError(try KagiVaultArchive.seal(tooMany, password: "passphrase"))
+
+        let tooLarge = KagiVaultArchive.Payload(pairingRecords: [
+            .init(label: "device", data: Data(repeating: 1, count: KagiVaultArchive.maximumPairingRecordBytes + 1))
+        ])
+        XCTAssertThrowsError(try KagiVaultArchive.seal(tooLarge, password: "passphrase"))
+    }
+
+    func testNonFinitePreferenceScaleIsRejected() throws {
+        let invalid = KagiVaultArchive.Payload(
+            preferences: .init(fontScale: .infinity))
+        XCTAssertThrowsError(try KagiVaultArchive.seal(invalid, password: "passphrase"))
+    }
+
+    func testVaultDetectionRequiresAValidContainerShape() {
+        XCTAssertFalse(KagiVaultArchive.isVault(Data(#"{"note":"KAGIVAULT"}"#.utf8)))
+    }
+
     func testTheFileNameSaysWhatItIs() {
         let name = KagiVaultArchive.suggestedFileName(
             for: Date(timeIntervalSince1970: 1_790_000_000))
