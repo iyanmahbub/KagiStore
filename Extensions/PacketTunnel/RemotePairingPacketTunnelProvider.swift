@@ -38,6 +38,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         case missingConfiguration
         case invalidConfiguration
         case unavailableCredentials
+        case invalidPeerIdentifier
         case duplicateStart
         case recoveryJournalUnavailable
         case staleStagingCleanupFailed
@@ -50,6 +51,8 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 return "The device connection configuration is invalid."
             case .unavailableCredentials:
                 return "The selected pairing record or confirmed peer trust pin is unavailable to the extension."
+            case .invalidPeerIdentifier:
+                return "The confirmed RemotePairing peer identifier is not a valid RSD UUID; the tunnel was not started."
             case .duplicateStart:
                 return "A device tunnel session is already starting or active."
             case .recoveryJournalUnavailable:
@@ -469,11 +472,18 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         }
 
         let pairingRecord: PairingRecord
+        let trustPin: RemotePairingPeerTrustPin
         do {
             pairingRecord = try sharedStore.loadPairingRecord(deviceUDID: deviceUDID)
-            _ = try sharedStore.loadTrustPin(deviceUDID: deviceUDID)
+            trustPin = try sharedStore.loadTrustPin(deviceUDID: deviceUDID)
         } catch {
             throw ProviderError.unavailableCredentials
+        }
+        guard pairingRecord.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame,
+            trustPin.deviceUDID.caseInsensitiveCompare(deviceUDID) == .orderedSame,
+            let rsdPeerIdentifier = UUID(uuidString: trustPin.peerIdentifier)
+        else {
+            throw ProviderError.invalidPeerIdentifier
         }
 
         let discovered = DiscoveredDevice(
@@ -504,7 +514,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     }
                 }
             },
-            rsdPeerIdentifier: UUID()
+            rsdPeerIdentifier: rsdPeerIdentifier
         )
     }
 }
