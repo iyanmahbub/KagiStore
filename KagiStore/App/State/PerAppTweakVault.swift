@@ -96,8 +96,10 @@ final class PerAppTweakVault {
         let frameworkSnapshot: FrameworkSnapshot?
         let fileData: Data?
 
-        if kind == "framework" {
-            let snapshot = try Self.snapshotFramework(at: source)
+        if kind == "framework" || kind == "bundle" {
+            let snapshot = try Self.snapshotDirectoryPayload(
+                at: source, expectedExtension: kind,
+                requiresDynamicExecutable: kind == "framework")
             frameworkSnapshot = snapshot
             fileData = nil
             digest = snapshot.digest
@@ -139,7 +141,9 @@ final class PerAppTweakVault {
         try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fileManager.fileExists(atPath: destination.path) {
             if let frameworkSnapshot {
-                guard let existing = try? Self.snapshotFramework(at: destination),
+                guard let existing = try? Self.snapshotDirectoryPayload(
+                    at: destination, expectedExtension: kind,
+                    requiresDynamicExecutable: kind == "framework"),
                     existing.digest == digest, existing.byteCount == byteCount
                 else { throw VaultError.integrityFailure }
             } else {
@@ -209,8 +213,10 @@ final class PerAppTweakVault {
             let url = root.appendingPathComponent(entry.relativePath).standardizedFileURL
             guard url.path.hasPrefix(root.path + "/") else { return nil }
 
-            if entry.kind == "framework" {
-                guard let snapshot = try? Self.snapshotFramework(at: url),
+            if entry.kind == "framework" || entry.kind == "bundle" {
+                guard let snapshot = try? Self.snapshotDirectoryPayload(
+                    at: url, expectedExtension: entry.kind,
+                    requiresDynamicExecutable: entry.kind == "framework"),
                     snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
                 else { return nil }
                 return url
@@ -226,10 +232,12 @@ final class PerAppTweakVault {
         }
     }
 
-    private static func snapshotFramework(at url: URL) throws -> FrameworkSnapshot {
+    private static func snapshotDirectoryPayload(
+        at url: URL, expectedExtension: String, requiresDynamicExecutable: Bool
+    ) throws -> FrameworkSnapshot {
         let rootValues = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true,
-            url.pathExtension.lowercased() == "framework"
+            url.pathExtension.lowercased() == expectedExtension
         else { throw VaultError.unsafePayload }
 
         var enumerationError: Error?
@@ -275,15 +283,25 @@ final class PerAppTweakVault {
             infoDictionary = try? PropertyListSerialization.propertyList(from: file.data, options: [], format: nil) as? [String: Any]
             break
         }
-        guard let executable = infoDictionary?["CFBundleExecutable"] as? String,
-            !executable.isEmpty,
-            let binary = files.first(where: { $0.relativePath == executable || $0.relativePath.hasSuffix("/" + executable) })
-        else { throw VaultError.unsafePayload }
-        do {
-            let image = try MachOImage(data: binary.data)
-            guard image.fileType == 6 else { throw VaultError.unsafePayload }
-        } catch {
-            throw VaultError.unsafePayload
+        guard let infoDictionary else { throw VaultError.unsafePayload }
+        if expectedExtension == "bundle" {
+            guard infoDictionary["CFBundlePackageType"] as? String == "BNDL" else {
+                throw VaultError.unsafePayload
+            }
+        }
+        if requiresDynamicExecutable {
+            guard let executable = infoDictionary["CFBundleExecutable"] as? String,
+                !executable.isEmpty,
+                let binary = files.first(where: {
+                    $0.relativePath == executable || $0.relativePath.hasSuffix("/" + executable)
+                })
+            else { throw VaultError.unsafePayload }
+            do {
+                let image = try MachOImage(data: binary.data)
+                guard image.fileType == 6 else { throw VaultError.unsafePayload }
+            } catch {
+                throw VaultError.unsafePayload
+            }
         }
         for file in files {
             let pathData = Data(file.relativePath.utf8)
