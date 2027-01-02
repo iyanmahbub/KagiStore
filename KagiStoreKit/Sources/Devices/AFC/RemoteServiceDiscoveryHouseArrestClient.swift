@@ -407,8 +407,9 @@ import Foundation
             _ source: URL, to path: String,
             afc: ExchangeSession
         ) async throws {
+            let temporaryPath = path + ".kagistore-" + UUID().uuidString + ".tmp"
             var openPayload = AFCPacketCodec.littleEndian(4)
-            openPayload.append(AFCPacketCodec.nullTerminatedString(path))
+            openPayload.append(AFCPacketCodec.nullTerminatedString(temporaryPath))
             let opened = try await afc.exchange(.fileOpen, payload: openPayload)
             guard opened.operation == AFCPacketOperation.fileOpenResponse.rawValue,
                 let handle = AFCPacketCodec.uint64(in: opened.payload)
@@ -423,10 +424,23 @@ import Foundation
                         try await afc.exchange(.fileWrite, payload: payload))
                 }
                 try await closeRemoteFile(handle, afc: afc)
+                var renamePayload = AFCPacketCodec.nullTerminatedString(temporaryPath)
+                renamePayload.append(AFCPacketCodec.nullTerminatedString(path))
+                try validateStatus(
+                    try await afc.exchange(.renamePath, payload: renamePayload))
             } catch {
                 try? await closeRemoteFile(handle, afc: afc)
+                try? await removeRemotePath(temporaryPath, afc: afc)
                 throw error
             }
+        }
+
+        private static func removeRemotePath(
+            _ path: String, afc: ExchangeSession
+        ) async throws {
+            try validateStatus(
+                try await afc.exchange(
+                    .removePath, payload: AFCPacketCodec.nullTerminatedString(path)))
         }
 
         private static func createRemoteParents(
