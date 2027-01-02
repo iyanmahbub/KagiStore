@@ -22,9 +22,10 @@ import Foundation
 /// The payload itself is the existing `BackupBundle` — sources, settings and the
 /// Keychain-sealed certificates with their provisioning profiles — plus the
 /// pairing records and the appearance preferences, which the bundle never
-/// carried. Nothing here holds a plaintext secret at rest: the certificate block
-/// inside the payload keeps its own Keychain-sealed form, and the passphrase is
-/// never written anywhere.
+/// carried. The payload also carries the content-addressed per-app tweak vault,
+/// including its payload bytes and assignment/enablement state. Nothing here
+/// holds a plaintext secret at rest: the certificate block inside the payload
+/// keeps its own Keychain-sealed form, and the passphrase is never written anywhere.
 ///
 /// The format is deliberately boring: JSON around a base64 ciphertext. A vault
 /// can be inspected with a text editor enough to tell its version and date, and
@@ -68,7 +69,7 @@ public enum KagiVaultArchive {
             case .wrongPassword:
                 return "The passphrase did not open this vault, or the file has been altered."
             case .emptyVault:
-                return "This vault is empty: it holds no sources, certificates, pairing records or settings."
+                return "This vault is empty: it holds no sources, certificates, pairing records, settings or tweak payloads."
             case .tooLarge:
                 return "This vault is larger than the supported size."
             case .invalidPayload:
