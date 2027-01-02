@@ -625,6 +625,7 @@ final class LibraryStore: ObservableObject {
             entries[index].sourceProvenance = sourceProvenance
             entries[index].importedAt = Date()
             entries[index].packageURL = packageURL
+            entries[index].isOffloaded = false
             entries[index].packageLineage = Array((priorLineage + [lineage]).suffix(100))
             // A newer local package does not change the device's installed state.
             if entries[index].status != .installed {
@@ -1181,6 +1182,92 @@ final class LibraryStore: ObservableObject {
         guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }) else { return }
         entries[index].isPinned.toggle()
         save()
+    }
+
+    /// Frees the retained IPA while preserving the Library row, package
+    /// identity, installed-device facts and source provenance. The operation
+    /// is journaled before the index changes; only a safe, unshared managed
+    /// package file can be removed.
+    @discardableResult
+    func offloadPackage(bundleIdentifier: String) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.bundleIdentifier == bundleIdentifier }),
+            !packageTransactions.contains(bundleIdentifier),
+            let packageURL = entries[index].packageURL,
+            !entries[index].isOffloaded,
+            Self.isSafePackageURL(packageURL)
+        else { return false }
+
+        let workspace = workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        let resolved = packageURL.standardizedFileURL.resolvingSymlinksInPath()
+        guard resolved.path.hasPrefix(workspace.path + "/"),
+            !entries.contains(where: {
+                $0.bundleIdentifier != bundleIdentifier
+                    && $0.packageURL?.standardizedFileURL == packageURL.standardizedFileURL
+            }),
+            let values = try? resolved.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let digest = try? InstallPipeline.artifactSHA256(at: resolved)
+        else { return false }
+
+        guard packageTransactions.insert(bundleIdentifier).inserted else { return false }
+        defer { packageTransactions.remove(bundleIdentifier) }
+
+        let previous = entries[index]
+        let operationID = UUID()
+        _ = operationHistory?.record(
+            .offloadPackage, outcome: .interrupted,
+            packageIdentifier: bundleIdentifier, packageSHA256: digest,
+            sourceName: resolved.lastPathComponent,
+            detail: "Package offload started; the retained archive will be removed only after the Library index is durably updated.",
+            retryEligible: true, id: operationID)
+        guard operationHistory?.persistenceError == nil else {
+            persistenceError = operationHistory?.persistenceError?.localizedDescription
+                ?? "The offload journal could not be persisted; no package bytes were removed."
+            return false
+        }
+
+        entries[index].packageURL = nil
+        entries[index].isOffloaded = true
+        if entries[index].status != .installed {
+            entries[index].status = .imported
+        }
+        guard save() else {
+            entries[index] = previous
+            _ = operationHistory?.record(
+                .offloadPackage, outcome: .failed,
+                packageIdentifier: bundleIdentifier, packageSHA256: digest,
+                sourceName: resolved.lastPathComponent,
+                detail: "The Library index could not persist the offloaded state; the package was preserved.",
+                retryEligible: true, id: operationID)
+            return false
+        }
+
+        removeRetainedPackageIfSafe(resolved)
+        guard !FileManager.default.fileExists(atPath: resolved.path) else {
+            entries[index] = previous
+            let rolledBack = save()
+            _ = operationHistory?.record(
+                .offloadPackage, outcome: .failed,
+                packageIdentifier: bundleIdentifier, packageSHA256: digest,
+                sourceName: resolved.lastPathComponent,
+                detail: rolledBack
+                    ? "The package file could not be removed; the original Library entry was restored."
+                    : "Package removal failed and the Library index rollback also failed. Inspect the package and Library record before retrying.",
+                retryEligible: true, id: operationID)
+            return false
+        }
+
+        _ = operationHistory?.record(
+            .offloadPackage, outcome: .succeeded,
+            packageIdentifier: bundleIdentifier, packageSHA256: digest,
+            sourceName: resolved.lastPathComponent,
+            detail: "The local IPA was removed; Library metadata, installed-device facts and source provenance were retained.",
+            id: operationID)
+        if operationHistory?.persistenceError != nil {
+            persistenceError = "The package was offloaded, but its final operation-journal entry could not be saved."
+        }
+        return true
     }
 
     func remove(bundleIdentifier: String, deleteManagedPackage: Bool = false) {
