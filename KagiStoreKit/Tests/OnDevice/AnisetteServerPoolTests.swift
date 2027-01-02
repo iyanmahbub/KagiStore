@@ -11,6 +11,7 @@ import XCTest
 final class AnisetteServerPoolTests: XCTestCase {
     func testIdentityFailoverPolicyMatchesQuillBounds() {
         XCTAssertEqual(AnisetteServerFailoverPolicy.maximumIdentityAttempts, 6)
+        XCTAssertEqual(AnisetteServerFailoverPolicy.maximumAlternateAttempts, 5)
         XCTAssertEqual(AnisetteServerFailoverPolicy.maximumDuration, .seconds(75))
     }
 
