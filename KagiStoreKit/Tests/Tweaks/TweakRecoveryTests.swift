@@ -47,6 +47,14 @@ final class TweakRecoveryTests: XCTestCase {
             .write(to: app.appendingPathComponent("Frameworks/Kagi.dylib/Kagi"))
         try Data(repeating: 5, count: 32)
             .write(to: app.appendingPathComponent("PlugIns/Widget.appex/Widget"))
+        let resourceBundleInfo = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.locale",
+                "CFBundlePackageType": "BNDL",
+            ],
+            format: .xml, options: 0)
+        try resourceBundleInfo.write(
+            to: app.appendingPathComponent("Resources/Locale.bundle/Info.plist"))
         try Data(repeating: 6, count: 16)
             .write(to: app.appendingPathComponent("Resources/Locale.bundle/strings"))
         return (root, app)
@@ -86,9 +94,9 @@ final class TweakRecoveryTests: XCTestCase {
         let (root, app) = try makePayloadPackage()
         let found = try TweakRecovery.payloads(inPackageRoot: root, appDirectory: app)
         let injectable = found.filter(\.isInjectable).map(\.name)
-        XCTAssertEqual(injectable, ["Package.deb", "Hack.dylib", "Kagi.dylib"])
+        XCTAssertEqual(injectable, ["Locale.bundle", "Package.deb", "Hack.dylib", "Kagi.dylib"])
         XCTAssertFalse(found.first { $0.kind == .appex }?.isInjectable == true)
-        XCTAssertFalse(found.first { $0.kind == .bundle }?.isInjectable == true)
+        XCTAssertTrue(found.first { $0.kind == .bundle }?.isInjectable == true)
     }
 
     func testFrameworkIsTakenWholeRatherThanDescendingIntoIt() throws {
