@@ -2716,7 +2716,7 @@ private struct LibraryDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.danger)
             }
-            Text("App data is accessed only for the selected bundle through the authenticated device tunnel. Restore requires the same app to be installed first.")
+            Text("Force quit the app before offloading or restoring to avoid concurrent writes. App data is accessed only for the selected bundle through the authenticated device tunnel; restore requires the same app to be installed first.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
