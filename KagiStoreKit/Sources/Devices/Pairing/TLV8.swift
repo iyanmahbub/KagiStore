@@ -119,7 +119,7 @@ public enum TLV8 {
 
     /// All decoded fields of a type, preserving distinct repeated values.
     public static func values(of type: UInt8, in items: [Item]) -> [[UInt8]] {
-        items.filter { $0.type == type }.map(\\.value)
+        items.filter { $0.type == type }.map(\.value)
     }
 
     /// The only item of a type, or `nil` when it is absent or duplicated.
