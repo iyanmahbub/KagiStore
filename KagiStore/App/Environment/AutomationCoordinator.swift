@@ -35,6 +35,8 @@ final class AutomationCoordinator: ObservableObject {
     @Published private(set) var revision: UInt64 = 0
 
     private let runner: Runner
+    private var activeTask: Task<AutomationActionResult, Never>?
+    private var cancellationRequested = false
 
     init(store: AutomationStore, runner: @escaping Runner) {
         self.store = store
@@ -58,7 +60,9 @@ final class AutomationCoordinator: ObservableObject {
     ) async -> [AutomationRunRecord] {
         guard !isRunning else { return [] }
         isRunning = true
+        cancellationRequested = false
         defer {
+            activeTask = nil
             isRunning = false
             activeAction = nil
             revision &+= 1
@@ -92,25 +96,28 @@ final class AutomationCoordinator: ObservableObject {
                 continue
             }
             activeAction = job.action
-            let startedAt = Date()
-            let result = await runner(job.action)
+            let task = Task { await runner(job.action) }
+            activeTask = task
+            let result = await task.value
+            activeTask = nil
+            let wasCancelled = cancellationRequested || Task.isCancelled
             do {
                 try store.finish(
                     jobID: job.id, rule: rule,
-                    succeeded: result.succeeded,
-                    detail: result.detail,
+                    succeeded: result.succeeded && !wasCancelled,
+                    detail: wasCancelled ? "Automation was cancelled; unfinished work was not replayed blindly." : result.detail,
                     now: Date(),
-                    retryable: result.retryable && !Task.isCancelled)
+                    retryable: result.retryable && !wasCancelled,
+                    cancelled: wasCancelled)
                 if let latest = store.history.last { completed.append(latest) }
             } catch {
                 lastSummary = "Automation result could not be persisted. The job remains recoverable: \(error.localizedDescription)"
                 break
             }
-            if Task.isCancelled {
-                lastSummary = "Automation was cancelled. Unfinished work remains queued for recovery."
+            if wasCancelled {
+                lastSummary = "Automation was cancelled. Pending work remains available for a later run."
                 break
             }
-            _ = startedAt
         }
         let succeeded = completed.filter { $0.outcome == .succeeded }.count
         let failed = completed.filter { $0.outcome == .failed }.count
@@ -126,5 +133,13 @@ final class AutomationCoordinator: ObservableObject {
             try? store.cancel(jobID: job.id)
         }
         revision &+= 1
+    }
+
+    /// Cancels the current service task and removes queued work. The active
+    /// checkpoint is recorded as cancelled, never replayed as a success.
+    func cancelCurrentRun() {
+        cancellationRequested = true
+        activeTask?.cancel()
+        cancelPending()
     }
 }
