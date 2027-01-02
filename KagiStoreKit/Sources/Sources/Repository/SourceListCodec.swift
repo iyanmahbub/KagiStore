@@ -117,7 +117,7 @@ public enum SourceListCodec {
                         }
                         return ""
                     }
-                } else if let object = root as? [String: Any] {
+                } else if root is [String: Any] {
                     let document: SettingsDocument
                     do {
                         document = try JSONDecoder().decode(SettingsDocument.self, from: data)
@@ -133,10 +133,12 @@ public enum SourceListCodec {
                             url.host != nil,
                             url.user == nil, url.password == nil
                         else { continue }
-                        let safeName = entry.displayName.map {
-                            String($0.unicodeScalars.filter {
+                        let safeName = entry.displayName.map { rawName in
+                            let scalars = rawName.unicodeScalars.filter {
                                 !CharacterSet.controlCharacters.contains($0)
-                            }.prefix(120)).trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                            return String(String.UnicodeScalarView(scalars.prefix(120)))
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
                         }
                         settings[url] = PortableSourceSettings(
                             displayName: safeName?.isEmpty == false ? safeName : nil,
