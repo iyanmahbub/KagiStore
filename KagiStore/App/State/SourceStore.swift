@@ -728,6 +728,17 @@ final class SourceStore: ObservableObject {
     /// Refreshes only sources due under the user's persisted policy. This is
     /// called when the app enters the foreground; it does not promise an iOS
     /// background refresh opportunity.
+    func hasDueSources(
+        policy: StoreConfiguration.RefreshPolicy,
+        now: Date = Date()
+    ) -> Bool {
+        records.contains { record in
+            record.isEnabled
+                && SourceRefreshSchedule.isDue(
+                    policy: policy, lastChecked: record.lastChecked, now: now)
+        }
+    }
+
     func refreshIfDue(
         policy: StoreConfiguration.RefreshPolicy,
         now: Date = Date()
