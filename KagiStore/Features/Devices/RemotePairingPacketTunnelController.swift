@@ -86,11 +86,12 @@ final class RemotePairingPacketTunnelController {
         guard let hostBundleID = Bundle.main.bundleIdentifier else {
             throw ControllerError.missingHostBundleIdentifier
         }
-        guard device.serviceType == DeviceDiscoveryService.remotePairingServiceType,
+        guard pairingRecord.format == .remotePairing,
+            pairingRecord.identityKind == .deviceIdentifier,
             pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame,
-            let advertisedPeer = device.peerIdentifier.flatMap({ UUID(uuidString: $0) }),
-            let pinnedPeer = UUID(uuidString: trustPin.peerIdentifier),
-            advertisedPeer == pinnedPeer
+            let pairedPeerIdentifier = pairingRecord.remotePairingPeerIdentifier,
+            pairedPeerIdentifier == trustPin.peerIdentifier,
+            device.matchesPairingRecord(pairingRecord)
         else { throw ControllerError.deviceMismatch }
 
         let startKey = pairingRecord.deviceUDID.lowercased()
