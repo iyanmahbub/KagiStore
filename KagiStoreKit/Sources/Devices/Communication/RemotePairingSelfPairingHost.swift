@@ -285,6 +285,11 @@ import Foundation
             oldConnection?.cancel()
 
             guard attempt <= Self.maximumListenerRecoveryAttempts else {
+                lock.lock()
+                started = false
+                listenerRecoveryWorkItem?.cancel()
+                listenerRecoveryWorkItem = nil
+                lock.unlock()
                 onCompleted(.failure(HostError.listenerFailed))
                 return
             }
