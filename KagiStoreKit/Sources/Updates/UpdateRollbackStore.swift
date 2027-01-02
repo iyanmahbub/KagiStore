@@ -22,6 +22,8 @@ public actor UpdateRollbackStore {
         public let version: String
         public let originalArchiveURL: URL?
         public let backupArchiveURL: URL
+        /// Digest of the exact retained package bytes; nil only for legacy records.
+        public let archiveSHA256: String?
         public let createdAt: Date
 
         public init(
@@ -31,6 +33,7 @@ public actor UpdateRollbackStore {
             version: String,
             originalArchiveURL: URL?,
             backupArchiveURL: URL,
+            archiveSHA256: String? = nil,
             createdAt: Date = Date()
         ) {
             self.id = id
@@ -39,6 +42,7 @@ public actor UpdateRollbackStore {
             self.version = version
             self.originalArchiveURL = originalArchiveURL
             self.backupArchiveURL = backupArchiveURL
+            self.archiveSHA256 = archiveSHA256
             self.createdAt = createdAt
         }
     }
@@ -46,11 +50,13 @@ public actor UpdateRollbackStore {
     public enum StoreError: LocalizedError, Equatable {
         case missingArchive
         case unreadableArchive
+        case archiveHashMismatch
 
         public var errorDescription: String? {
             switch self {
             case .missingArchive: "There is no local package to keep as a rollback copy."
             case .unreadableArchive: "The package could not be copied for rollback."
+            case .archiveHashMismatch: "The rollback package no longer matches its recorded SHA-256 digest."
             }
         }
     }
@@ -97,6 +103,12 @@ public actor UpdateRollbackStore {
             Int64(sourceSize) <= Self.maximumBackupBytes
         else { throw StoreError.unreadableArchive }
 
+        let sourceDigest: String
+        do {
+            sourceDigest = try InstallPipeline.artifactSHA256(at: archiveURL)
+        } catch {
+            throw StoreError.unreadableArchive
+        }
         try manager.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         let destination = directoryURL.appendingPathComponent(
             "\(Self.fileStem(for: bundleIdentifier))-\(UUID().uuidString).ipa")
@@ -106,7 +118,9 @@ public actor UpdateRollbackStore {
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             guard copiedValues.isRegularFile == true,
                 copiedValues.isSymbolicLink != true,
-                copiedValues.fileSize == sourceSize
+                copiedValues.fileSize == sourceSize,
+                try InstallPipeline.artifactSHA256(at: destination)
+                    .caseInsensitiveCompare(sourceDigest) == .orderedSame
             else {
                 try? manager.removeItem(at: destination)
                 throw StoreError.unreadableArchive
@@ -120,7 +134,8 @@ public actor UpdateRollbackStore {
             appName: appName,
             version: version,
             originalArchiveURL: archiveURL,
-            backupArchiveURL: destination)
+            backupArchiveURL: destination,
+            archiveSHA256: sourceDigest)
 
         var records = loadRecords()
         // Replacing an existing copy for this app first, then refusing to grow
@@ -151,6 +166,46 @@ public actor UpdateRollbackStore {
         records().first { $0.bundleIdentifier == bundleIdentifier }
     }
 
+    /// Returns only a rollback archive whose current bytes match its pinned digest.
+    /// Legacy records without a digest are migrated once by pinning their current
+    /// regular-file bytes before the package is handed to the Library importer.
+    public func verifiedArchiveURL(for id: UUID) throws -> URL {
+        var records = loadRecords()
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            throw StoreError.missingArchive
+        }
+        let record = records[index]
+        guard isSafeArchiveURL(record.backupArchiveURL),
+            let values = try? record.backupArchiveURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0,
+            Int64(size) <= Self.maximumBackupBytes
+        else { throw StoreError.unreadableArchive }
+
+        let actual = try InstallPipeline.artifactSHA256(at: record.backupArchiveURL)
+        if let expected = record.archiveSHA256 {
+            guard expected.utf8.count == 64, expected.allSatisfy(\\.isHexDigit),
+                actual.caseInsensitiveCompare(expected) == .orderedSame
+            else { throw StoreError.archiveHashMismatch }
+        } else {
+            // Older indexes predate digest pinning. Pin the existing safe copy
+            // before it can be restored; every subsequently opened restore is
+            // checked against this durable digest.
+            records[index] = BackupRecord(
+                id: record.id,
+                bundleIdentifier: record.bundleIdentifier,
+                appName: record.appName,
+                version: record.version,
+                originalArchiveURL: record.originalArchiveURL,
+                backupArchiveURL: record.backupArchiveURL,
+                archiveSHA256: actual,
+                createdAt: record.createdAt)
+            try persist(records)
+        }
+        return record.backupArchiveURL
+    }
+
     public func deleteBackup(id: UUID) throws {
         let records = loadRecords()
         guard let record = records.first(where: { $0.id == id }) else { return }
@@ -178,7 +233,12 @@ public actor UpdateRollbackStore {
             let records = try? JSONDecoder().decode([BackupRecord].self, from: data),
             records.count <= Self.maximumBackups,
             Set(records.map(\.id)).count == records.count,
-            records.allSatisfy({ isSafeArchiveURL($0.backupArchiveURL) })
+            records.allSatisfy({
+                isSafeArchiveURL($0.backupArchiveURL)
+                    && ($0.archiveSHA256 == nil
+                        || ($0.archiveSHA256?.utf8.count == 64
+                            && $0.archiveSHA256?.allSatisfy(\\.isHexDigit) == true))
+            })
         else { return [] }
         return records
     }
