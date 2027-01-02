@@ -512,6 +512,34 @@ final class PackageEditingTests: XCTestCase {
             ["@executable_path/Frameworks/Tweak.dylib"])
     }
 
+    func testSigningLayerDylibInjectorUsesTransactionalPackageInjection() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+        let executable = app.appendingPathComponent("Demo")
+        try makeSectionedMachO().write(to: executable)
+
+        let payloadDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("signing-inject-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: payloadDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: payloadDirectory) }
+        let payload = payloadDirectory.appendingPathComponent("SigningTweak.dylib")
+        try makeSectionedMachO(fileType: 6).write(to: payload)
+
+        let review = try DylibInjector.review(payloads: [payload], into: app)
+        XCTAssertTrue(review.canInject)
+        XCTAssertEqual(
+            try DylibInjector.inject(payloads: [payload], into: app),
+            ["SigningTweak.dylib"])
+
+        let linked = try MachOImage(data: Data(contentsOf: executable))
+        XCTAssertEqual(
+            linked.dylibLoadPaths,
+            ["@executable_path/Frameworks/SigningTweak.dylib"])
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Frameworks/SigningTweak.dylib").path))
+    }
+
     func testInjectionCollisionLeavesSourceBundleUnchanged() throws {
         let app = try makeAppDirectory()
         defer { try? FileManager.default.removeItem(at: app) }
