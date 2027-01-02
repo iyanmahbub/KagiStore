@@ -113,6 +113,10 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 }
                 completion.handler(nil)
             } catch {
+                // CDTunnel settings are installed before QUIC/RSD completes.
+                // If any later authentication or route step fails, remove the
+                // partially configured virtual interface before reporting failure.
+                await clearTunnelNetworkSettings()
                 stateLock.withLock {
                     startInProgress = false
                     startTask = nil
@@ -141,6 +145,7 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
             await installOperation.cancelCurrentAndWait()
             await pendingStart?.value
             await session?.closeAndRevokeRoute()
+            await clearTunnelNetworkSettings()
             completion.handler()
         }
     }
@@ -446,6 +451,16 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
         return components.allSatisfy { component in
             guard let first = component.first, first.isLetter || first == "_" else { return false }
             return component.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+        }
+    }
+
+    /// Removes any partially installed IPv6 routes after failed startup or stop.
+    /// This is idempotent and intentionally does not mask the original connection error.
+    private func clearTunnelNetworkSettings() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            setTunnelNetworkSettings(nil) { _ in
+                continuation.resume()
+            }
         }
     }
 
