@@ -11,7 +11,7 @@ import Foundation
 /// requested app on the same authenticated device. A successful transport
 /// receipt alone is not sufficient to claim installation success.
 public enum DeviceInstallVerification {
-    public enum VerificationError: Error, Equatable, Sendable {
+    public enum VerificationError: Error, LocalizedError, Equatable, Sendable {
         case invalidBundleIdentifier
         case listingUnavailable(DeviceListingUnavailability)
         case incompleteListing
@@ -19,6 +19,25 @@ public enum DeviceInstallVerification {
         case applicationNotFound(String)
         case versionUnavailable
         case versionMismatch(expected: String, actual: String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .invalidBundleIdentifier:
+                return "The package bundle identifier is invalid."
+            case .listingUnavailable(let reason):
+                return "The device app listing is unavailable: \(reason.title)."
+            case .incompleteListing:
+                return "The device returned an incomplete app listing."
+            case .wrongDevice:
+                return "The app listing belongs to a different device."
+            case .applicationNotFound(let identifier):
+                return "The device listing does not contain \(identifier)."
+            case .versionUnavailable:
+                return "The installed app version could not be read from the device."
+            case .versionMismatch(let expected, let actual):
+                return "The installed app version is \(actual), not the requested version \(expected)."
+            }
+        }
     }
 
     /// Returns the exact installed record only when a complete, fresh-enough
