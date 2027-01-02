@@ -12,6 +12,10 @@ import Foundation
     /// pairing record, a separately confirmed peer trust pin, and a packet route
     /// supplied by the platform Packet Tunnel Provider integration.
     public enum RemotePairingDeviceSessionBootstrap {
+        public enum BootstrapError: Error, Equatable, Sendable {
+            case discoveredPeerIdentityMismatch
+        }
+
         public typealias PacketTunnelConfigurator =
             @Sendable (RemotePairingCDTunnelInfo, String?) async throws -> Void
 
@@ -32,6 +36,12 @@ import Foundation
             timeout: TimeInterval = 12,
             escrowBag: Data? = nil
         ) async throws -> RemoteServiceDiscoveryDeviceSession {
+            guard let advertisedPeer = discoveredDevice.peerIdentifier.flatMap({ UUID(uuidString: $0) })
+            else { throw BootstrapError.discoveredPeerIdentityMismatch }
+            let pinned = try trustStore.load(deviceUDID: pairingRecord.deviceUDID)
+            guard let trustedPeer = UUID(uuidString: pinned.peerIdentifier),
+                advertisedPeer == trustedPeer
+            else { throw BootstrapError.discoveredPeerIdentityMismatch }
             try await open(
                 endpoint: discoveredDevice.remotePairingEndpoint,
                 pairingRecord: pairingRecord,
