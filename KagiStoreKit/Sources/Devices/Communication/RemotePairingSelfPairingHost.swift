@@ -71,7 +71,10 @@ import Foundation
         private var activeConnection: NWConnection?
         private var started = false
         private var invalidCodeAttempts = 0
+        private var listenerRecoveryAttempts = 0
+        private var listenerRecoveryWorkItem: DispatchWorkItem?
         private static let maximumInvalidCodeAttempts = 3
+        private static let maximumListenerRecoveryAttempts = 3
 
         public init(
             identity: RemotePairingPairSetupHostIdentity,
@@ -103,59 +106,14 @@ import Foundation
             invalidCodeAttempts = 0
             lock.unlock()
 
-            guard let authTag = identity.pairableHostAuthTag else {
+            guard identity.pairableHostAuthTag != nil else {
                 lock.lock()
                 started = false
                 lock.unlock()
                 throw HostError.invalidAdvertisement
             }
             do {
-                let parameters = NWParameters.tcp
-                // This is a same-LAN workflow: do not expose the pairing PIN
-                // listener on cellular or routed interfaces.
-                parameters.requiredInterfaceType = .wifi
-                parameters.acceptLocalOnly = true
-                let listener = try NWListener(using: parameters, on: .any)
-                listener.newConnectionLimit = 1
-                let txt = NWTXTRecord(dictionary: [
-                    "name": identity.name,
-                    "identifier": identity.identifier,
-                    "authTag": authTag,
-                    "model": identity.model,
-                    "flags": "1",
-                    "ver": "26",
-                    "minVer": "17",
-                ])
-                listener.service = NWListener.Service(
-                    name: identity.identifier,
-                    type: Self.serviceType,
-                    domain: "local.",
-                    txtRecord: txt)
-                listener.newConnectionHandler = { [weak self] connection in
-                    self?.accept(connection)
-                }
-                listener.serviceRegistrationUpdateHandler = { [weak self] change in
-                    self?.onStatus("Bonjour registration: \\(String(describing: change))")
-                }
-                listener.stateUpdateHandler = { [weak self] state in
-                    switch state {
-                    case .ready:
-                        self?.onStatus("Pairable host is advertising over Wi-Fi.")
-                    case .waiting(let error):
-                        self?.onStatus("Waiting for a local Wi-Fi network: \\(error.localizedDescription)")
-                    case .failed(let error):
-                        self?.onStatus("Bonjour listener failed: \\(error.localizedDescription)")
-                        self?.finishListenerFailure()
-                    case .cancelled:
-                        self?.onStatus("Pairable host stopped; Bonjour advertisement withdrawn.")
-                    default:
-                        break
-                    }
-                }
-                lock.lock()
-                self.listener = listener
-                lock.unlock()
-                listener.start(queue: queue)
+                try createAndStartListener()
             } catch {
                 lock.lock()
                 started = false
@@ -171,6 +129,9 @@ import Foundation
             self.listener = nil
             activeConnection = nil
             started = false
+            listenerRecoveryWorkItem?.cancel()
+            listenerRecoveryWorkItem = nil
+            listenerRecoveryAttempts = 0
             lock.unlock()
             listener?.cancel()
             connection?.cancel()
@@ -196,8 +157,20 @@ import Foundation
                     self?.release(connection)
                 },
                 onRejected: { [weak self] error in
-                    self?.onCompleted(.failure(error))
-                    self?.release(connection)
+                    guard let self else { connection.cancel(); return }
+                    if self.isStarted {
+                        if let hostError = error as? HostError,
+                            hostError == .tooManyInvalidCodes
+                        {
+                            self.onCompleted(.failure(hostError))
+                        } else {
+                            // A failed Settings connection is scoped to that
+                            // attempt. Keep the pairable listener available so
+                            // Settings can reconnect without relaunching KagiStore.
+                            self.onStatus(error.localizedDescription)
+                        }
+                    }
+                    self.release(connection)
                 },
                 onInvalidCodeAttempt: { [weak self] in
                     self?.registerInvalidCodeAttempt() ?? false
@@ -229,19 +202,121 @@ import Foundation
             connection.cancel()
         }
 
-        private func finishListenerFailure() {
+        private var isStarted: Bool {
             lock.lock()
-            let connection = activeConnection
-            activeConnection = nil
-            let listener = self.listener
-            self.listener = nil
-            started = false
-            lock.unlock()
-            connection?.cancel()
-            listener?.cancel()
-            if connection == nil {
-                onCompleted(.failure(HostError.listenerFailed))
+            defer { lock.unlock() }
+            return started
+        }
+
+        /// Rebuilds the local-only Bonjour listener after a transient Wi-Fi
+        /// or suspension failure. The host identity stays fixed for this
+        /// in-flight Pair-Setup run; a new user-initiated run gets a fresh one.
+        private func createAndStartListener() throws {
+            guard let authTag = identity.pairableHostAuthTag else {
+                throw HostError.invalidAdvertisement
             }
+            let parameters = NWParameters.tcp
+            parameters.requiredInterfaceType = .wifi
+            parameters.acceptLocalOnly = true
+            let listener = try NWListener(using: parameters, on: .any)
+            listener.newConnectionLimit = 1
+            listener.service = NWListener.Service(
+                name: identity.identifier,
+                type: RemotePairingSelfPairingHost.serviceType,
+                domain: "local.",
+                txtRecord: NWTXTRecord(dictionary: [
+                    "name": identity.name,
+                    "identifier": identity.identifier,
+                    "authTag": authTag,
+                    "model": identity.model,
+                    "flags": "1",
+                    "ver": "26",
+                    "minVer": "17",
+                ]))
+            listener.newConnectionHandler = { [weak self] connection in
+                self?.accept(connection)
+            }
+            listener.serviceRegistrationUpdateHandler = { [weak self] change in
+                self?.onStatus("Bonjour registration: \\(String(describing: change))")
+            }
+            listener.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.resetListenerRecovery()
+                    self.onStatus("Pairable host is advertising over Wi-Fi.")
+                case .waiting(let error):
+                    self.onStatus("Waiting for a local Wi-Fi network: \\(error.localizedDescription)")
+                case .failed(let error):
+                    self.onStatus("Local Wi-Fi listener interrupted: \\(error.localizedDescription). Recovering…")
+                    self.recoverListener(after: error)
+                case .cancelled:
+                    break
+                default:
+                    break
+                }
+            }
+            lock.lock()
+            guard started else {
+                lock.unlock()
+                listener.cancel()
+                throw HostError.connectionClosed
+            }
+            self.listener = listener
+            lock.unlock()
+            listener.start(queue: queue)
+        }
+
+        private func resetListenerRecovery() {
+            lock.lock()
+            listenerRecoveryAttempts = 0
+            listenerRecoveryWorkItem?.cancel()
+            listenerRecoveryWorkItem = nil
+            lock.unlock()
+        }
+
+        private func recoverListener(after error: Error) {
+            lock.lock()
+            guard started else {
+                lock.unlock()
+                return
+            }
+            listenerRecoveryAttempts += 1
+            let attempt = listenerRecoveryAttempts
+            let oldListener = listener
+            let oldConnection = activeConnection
+            listener = nil
+            activeConnection = nil
+            lock.unlock()
+
+            oldListener?.cancel()
+            oldConnection?.cancel()
+
+            guard attempt <= Self.maximumListenerRecoveryAttempts else {
+                onCompleted(.failure(HostError.listenerFailed))
+                return
+            }
+
+            let delays: [TimeInterval] = [1, 2, 4]
+            onStatus("Reopening the Wi-Fi pairing listener (attempt \\(attempt)/\\(Self.maximumListenerRecoveryAttempts)): \\(error.localizedDescription)")
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.isStarted else { return }
+                self.lock.lock()
+                self.listenerRecoveryWorkItem = nil
+                self.lock.unlock()
+                do {
+                    try self.createAndStartListener()
+                } catch {
+                    self.recoverListener(after: error)
+                }
+            }
+            lock.lock()
+            listenerRecoveryWorkItem?.cancel()
+            listenerRecoveryWorkItem = work
+            lock.unlock()
+            queue.asyncAfter(
+                deadline: .now() + delays[attempt - 1],
+                execute: work)
         }
     }
 
