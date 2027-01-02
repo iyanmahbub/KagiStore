@@ -1933,6 +1933,10 @@ private struct LibraryDetailView: View {
             .resolvingSymlinksInPath()
         let resolved = packageURL.standardizedFileURL.resolvingSymlinksInPath()
         guard resolved.path.hasPrefix(workspace.path + "/") else { return }
+        guard libraryStore.beginPackageUse(bundleIdentifier: entry.bundleIdentifier) else {
+            updateActionMessage = "This package is already being used by another Library operation or is no longer retained."
+            return
+        }
         let request = InstallRequest(
             source: .local(resolved),
             channel: channel,
@@ -1947,6 +1951,7 @@ private struct LibraryDetailView: View {
             expectedVersion: entry.versionString,
             displayNameOverride: entry.name)
         Task {
+            defer { libraryStore.endPackageUse(bundleIdentifier: entry.bundleIdentifier) }
             await downloadStore.startInstall(
                 request,
                 title: entry.name,
