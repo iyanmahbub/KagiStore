@@ -60,6 +60,8 @@ final class RemotePairingPairingPictureInPicture: NSObject,
             timebaseOut: &timebase) == noErr,
             let timebase
         else {
+            try? AVAudioSession.sharedInstance().setActive(
+                false, options: [.notifyOthersOnDeactivation])
             onStatus?("Picture-in-Picture could not prepare its playback clock.")
             return
         }
