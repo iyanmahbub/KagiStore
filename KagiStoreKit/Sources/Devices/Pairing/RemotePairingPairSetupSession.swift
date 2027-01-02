@@ -30,6 +30,10 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
     public let name: String
     public let model: String
     public let altIRK: Data
+    /// Stable, locally administered host address metadata for the M6 identity.
+    /// It is not presented as a physical network-interface MAC address.
+    let bluetoothAddress: Data
+    let serialNumber: String
     let privateKeyData: Data
 
     public init(
@@ -55,6 +59,13 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         self.model = safeModel
         privateKeyData = signingKey.rawRepresentation
         altIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        var address = Data((0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        // Locally administered + unicast: unique virtual-host metadata without
+        // impersonating a globally assigned hardware vendor address.
+        address[0] = (address[0] | 0x02) & 0xFE
+        bluetoothAddress = address
+        let serialBytes = (0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+        serialNumber = serialBytes.map { String(format: "%02X", $0) }.joined()
     }
 
     func makeSigningKey() throws -> Curve25519.Signing.PrivateKey {
@@ -269,11 +280,13 @@ public final class RemotePairingPairSetupSession {
         let hostSignature = try hostIdentity.signature(for: hostTranscript)
 
         let hostIRK = hostMaterial.altIRK
+        let hostAddress = hostMaterial.bluetoothAddress
+        let hostAddressString = hostAddress.map { String(format: "%02X", $0) }.joined(separator: ":")
         let hostInfo: [String: OPACK.Value] = [
             "altIRK": .data(Array(hostIRK)),
-            "btAddr": .string("11:22:33:44:55:66"),
-            "mac": .data([0x11, 0x22, 0x33, 0x44, 0x55, 0x66]),
-            "remotepairing_serial_number": .string("AAAAAAAAAAAA"),
+            "btAddr": .string(hostAddressString),
+            "mac": .data(Array(hostAddress)),
+            "remotepairing_serial_number": .string(hostMaterial.serialNumber),
             "accountID": .string(hostIdentifier),
             "model": .string(hostMaterial.model),
             "name": .string(hostMaterial.name),
