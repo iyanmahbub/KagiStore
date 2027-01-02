@@ -339,7 +339,20 @@ struct BatchSigningReviewView: View {
                         Spacer()
                         Button(role: .destructive) {
                             update(package.id) { current in
-                                current.replacing(injections: current.injections.filter { $0 != url })
+                                let remaining = current.injections.filter { $0 != url }
+                                var options = current.injectionOptions
+                                if !remaining.contains(where: { $0.lastPathComponent == url.lastPathComponent }) {
+                                    var customPaths = options.customPathsByPayload ?? [:]
+                                    var extensionTargets = options.extensionTargetsByPayload ?? [:]
+                                    var disabled = options.disabledPayloadNames ?? []
+                                    customPaths.removeValue(forKey: url.lastPathComponent)
+                                    extensionTargets.removeValue(forKey: url.lastPathComponent)
+                                    disabled.remove(url.lastPathComponent)
+                                    options.customPathsByPayload = customPaths.isEmpty ? nil : customPaths
+                                    options.extensionTargetsByPayload = extensionTargets.isEmpty ? nil : extensionTargets
+                                    options.disabledPayloadNames = disabled.isEmpty ? nil : disabled
+                                }
+                                return current.replacing(injections: remaining, injectionOptions: options)
                             }
                         } label: {
                             Image(systemName: "minus.circle")
