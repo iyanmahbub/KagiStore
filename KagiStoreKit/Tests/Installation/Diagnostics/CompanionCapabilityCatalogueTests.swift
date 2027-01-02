@@ -15,7 +15,7 @@ final class CompanionCapabilityCatalogueTests: XCTestCase {
         XCTAssertTrue(workflows["device-loopback"]?.detail.contains("Packet Tunnel provider") == true)
     }
 
-    func testBackupCatalogueDoesNotClaimPersistentTweakPayloadPortability() {
+    func testBackupCatalogueIncludesPersistentTweakPayloads() {
         let workflows = Dictionary(
             uniqueKeysWithValues: CompanionCapabilityCatalogue.workflows.map { ($0.id, $0) })
 
