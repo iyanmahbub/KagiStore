@@ -117,6 +117,12 @@ enum BackgroundRefresh {
         // profile renewal is excluded here because it was processed above.
         _ = await environment.automationCoordinator.run(
             trigger: .scheduled, excluding: [.refreshProfiles], now: now)
+        if environment.sourceStore.hasDueSources(
+            policy: environment.settingsStore.refreshPolicy, now: now)
+        {
+            _ = await environment.automationCoordinator.run(
+                trigger: .sourceRefreshDue, now: now)
+        }
         let record: ExpirySnapshot.RefreshRecord
         if let latest = profileRuns.last {
             let outcome: ExpirySnapshot.RefreshRecord.Outcome =
