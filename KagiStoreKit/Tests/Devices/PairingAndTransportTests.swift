@@ -442,3 +442,40 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
         }
     }
 }
+
+
+final class RemotePairingPairSetupSRPServerTests: XCTestCase {
+    func testPairSetupServerCreatesRFC5054WidthChallenge() throws {
+        let server = try RemotePairingPairSetupSRPServer(setupCode: "482731")
+        XCTAssertEqual(server.challenge.salt.count, 16)
+        XCTAssertEqual(server.challenge.serverPublicKey.count, 384)
+        XCTAssertNotEqual(server.challenge.serverPublicKey, Data(repeating: 0, count: 384))
+    }
+
+    func testPairSetupServerRejectsMalformedClientProofAndInvalidatesContext() throws {
+        let server = try RemotePairingPairSetupSRPServer(setupCode: "482731")
+        let clientPublic = Data(repeating: 0x01, count: 384)
+        let invalidProof = Data(repeating: 0, count: 64)
+
+        XCTAssertThrowsError(
+            try server.verify(clientPublicKey: clientPublic, clientProof: invalidProof)
+        ) { error in
+            XCTAssertEqual(
+                error as? RemotePairingPairSetupSRPServer.ServerError,
+                .invalidClientProof)
+        }
+
+        XCTAssertThrowsError(
+            try server.verify(clientPublicKey: clientPublic, clientProof: invalidProof)
+        ) { error in
+            XCTAssertEqual(
+                error as? RemotePairingPairSetupSRPServer.ServerError,
+                .alreadyFinished)
+        }
+    }
+
+    func testPairSetupServerRejectsInvalidSetupCode() {
+        XCTAssertThrowsError(try RemotePairingPairSetupSRPServer(setupCode: ""))
+        XCTAssertThrowsError(try RemotePairingPairSetupSRPServer(setupCode: "123\\n456"))
+    }
+}
