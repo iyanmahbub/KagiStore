@@ -17,21 +17,28 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
     public enum Folder: String, Sendable, Codable, CaseIterable {
         case root = "/"
         case frameworks = "/Frameworks/"
+        case custom = "Custom"
     }
 
     public var loadPath: LoadPath
     public var folder: Folder
+    public var customRelativePath: String?
+    public var customPathsByPayload: [String: String]?
     public var injectIntoExtensions: Bool
     public var removeLoadCommands: [String]
 
     public init(
         loadPath: LoadPath = .executablePath,
         folder: Folder = .frameworks,
+        customRelativePath: String? = nil,
+        customPathsByPayload: [String: String]? = nil,
         injectIntoExtensions: Bool = false,
         removeLoadCommands: [String] = []
     ) {
         self.loadPath = loadPath
         self.folder = folder
+        self.customRelativePath = customRelativePath
+        self.customPathsByPayload = customPathsByPayload
         self.injectIntoExtensions = injectIntoExtensions
         self.removeLoadCommands = removeLoadCommands
     }
@@ -110,11 +117,16 @@ public struct PackageInjector: Sendable {
         let url: URL
         let isFramework: Bool
         let isResourceBundle: Bool
+        let isAppExtension: Bool
 
-        init(url: URL, isFramework: Bool, isResourceBundle: Bool = false) {
+        init(
+            url: URL, isFramework: Bool, isResourceBundle: Bool = false,
+            isAppExtension: Bool = false
+        ) {
             self.url = url
             self.isFramework = isFramework
             self.isResourceBundle = isResourceBundle
+            self.isAppExtension = isAppExtension
         }
     }
 
@@ -145,25 +157,59 @@ public struct PackageInjector: Sendable {
             throw InjectionError.malformedMachO("target executable is not MH_EXECUTE")
         }
         let targetArchitecture = targetImage.architectureName
-        if options.loadPath == .rpath, options.folder == .frameworks,
-            !targetImage.runPaths.contains(where: { $0 == "@executable_path/Frameworks" || $0 == "@loader_path/Frameworks" })
-        {
-            throw InjectionError.missingRunPath("@rpath/Frameworks")
-        }
         var blockers: [String] = []
         var payloadArchitectures: [String] = []
         var dependencyWarnings = Set<String>()
         var destinationPaths = Set<String>()
         let targetImages = try extensionExecutables(in: appDirectory, main: target)
+        let hostBundleIdentifier = Bundle(url: appDirectory)?.bundleIdentifier
+        let existingExtensionIdentifiers = Set(targetImages.compactMap {
+            Bundle(url: $0.deletingLastPathComponent())?.bundleIdentifier
+        })
 
         for payload in batch.payloads {
-            let destination = destinationURL(for: payload.url.lastPathComponent, in: appDirectory)
+            let destination = try destinationURL(for: payload, in: appDirectory)
             let canonicalDestination = destination.standardizedFileURL.path
                 .precomposedStringWithCanonicalMapping.lowercased()
             if !destinationPaths.insert(canonicalDestination).inserted
                 || FileManager.default.fileExists(atPath: destination.path)
             {
                 blockers.append("Injection destination already exists or is duplicated: \(destination.lastPathComponent).")
+            }
+
+            if payload.isAppExtension {
+                guard let bundle = Bundle(url: payload.url),
+                    let info = bundle.infoDictionary,
+                    info["CFBundlePackageType"] as? String == "XPC!",
+                    let extensionPoint = (info["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                    !extensionPoint.isEmpty,
+                    let hostBundleIdentifier,
+                    let extensionIdentifier = bundle.bundleIdentifier,
+                    extensionIdentifier.hasPrefix(hostBundleIdentifier + "."),
+                    extensionIdentifier != hostBundleIdentifier,
+                    !existingExtensionIdentifiers.contains(extensionIdentifier),
+                    let executable = bundle.executableURL
+                else {
+                    blockers.append("\(payload.url.lastPathComponent) is not a compatible, uniquely identified app extension for this host app.")
+                    continue
+                }
+                let image = try readImage(at: executable)
+                guard image.fileType == 2 else {
+                    blockers.append("\(payload.url.lastPathComponent) executable is not MH_EXECUTE.")
+                    continue
+                }
+                let architecture = image.architectureName
+                payloadArchitectures.append("\(payload.url.lastPathComponent): \(architecture)")
+                if architecture.hasPrefix("cpu-") || architecture != targetArchitecture {
+                    blockers.append("\(payload.url.lastPathComponent) is \(architecture); target is \(targetArchitecture).")
+                }
+                for dependency in image.dylibDependencies where !isSystemDependency(dependency) {
+                    dependencyWarnings.insert(
+                        "\(payload.url.lastPathComponent) has non-system dependency \(dependency); static resolution is unverified.")
+                }
+                dependencyWarnings.insert(
+                    "Embedded extension \(extensionIdentifier) needs its own matching provisioning profile and authorized entitlements.")
+                continue
             }
 
             if payload.isResourceBundle {
@@ -192,6 +238,12 @@ public struct PackageInjector: Sendable {
                 continue
             }
 
+            if options.loadPath == .rpath,
+                !payload.isResourceBundle,
+                rpathReference(for: destination, appDirectory: appDirectory, mainExecutable: target) == nil
+            {
+                blockers.append("No LC_RPATH resolves the selected placement for \(payload.url.lastPathComponent); choose @executable_path or add a matching run path.")
+            }
             let executable = try payloadExecutable(payload)
             let image = try readImage(at: executable)
             guard image.fileType == 6 else {
@@ -318,9 +370,13 @@ public struct PackageInjector: Sendable {
         for payload in batch.payloads {
             try Task.checkCancellation()
             let url = payload.url
-            let destination = destinationURL(for: url.lastPathComponent, in: appDirectory)
+            let destination = try destinationURL(for: payload, in: appDirectory)
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fileManager.copyItem(at: url, to: destination)
+            if payload.isAppExtension {
+                linkPaths.append("PlugIns/\(url.lastPathComponent) (embedded extension)")
+                continue
+            }
             if payload.isResourceBundle {
                 linkPaths.append("resource bundle: \(url.lastPathComponent)")
             } else if payload.isFramework {
@@ -443,7 +499,7 @@ public struct PackageInjector: Sendable {
                         for index in components.indices {
                             let component = components[index]
                             let ext = (component as NSString).pathExtension.lowercased()
-                            if ext == "framework" || ext == "bundle" {
+                            if ext == "framework" || ext == "bundle" || ext == "appex" {
                                 discoveredRoots.insert(components[...index].joined(separator: "/"))
                             }
                         }
@@ -493,7 +549,20 @@ public struct PackageInjector: Sendable {
                             }
                         }
                         try Self.validateTree(payloadURL)
-                        if ext == "framework" {
+                        if ext == "appex" {
+                            guard let bundle = Bundle(url: payloadURL),
+                                bundle.infoDictionary?["CFBundlePackageType"] as? String == "XPC!",
+                                let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                                !extensionPoint.isEmpty,
+                                bundle.bundleIdentifier != nil,
+                                bundle.executableURL != nil
+                            else {
+                                throw InjectionError.unsafePayload(
+                                    payloadURL.lastPathComponent + " (invalid app extension metadata)")
+                            }
+                            prepared.append(.init(
+                                url: payloadURL, isFramework: false, isAppExtension: true))
+                        } else if ext == "framework" {
                             guard Bundle(url: payloadURL)?.executableURL != nil else {
                                 throw InjectionError.unsafePayload(
                                     payloadURL.lastPathComponent + " (framework executable missing)")
@@ -525,6 +594,19 @@ public struct PackageInjector: Sendable {
                         try entry.data.write(to: target, options: .atomic)
                         prepared.append(.init(url: target, isFramework: false))
                     }
+                case "appex":
+                    try Self.validateTree(url)
+                    guard let bundle = Bundle(url: url),
+                        bundle.infoDictionary?["CFBundlePackageType"] as? String == "XPC!",
+                        let extensionPoint = (bundle.infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                        !extensionPoint.isEmpty,
+                        bundle.bundleIdentifier != nil,
+                        bundle.executableURL != nil
+                    else {
+                        throw InjectionError.unsafePayload(
+                            url.lastPathComponent + " (invalid app extension metadata)")
+                    }
+                    prepared.append(.init(url: url, isFramework: false, isAppExtension: true))
                 case "bundle":
                     try Self.validateTree(url)
                     guard let bundle = Bundle(url: url),
