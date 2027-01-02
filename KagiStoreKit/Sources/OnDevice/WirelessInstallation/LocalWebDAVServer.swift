@@ -599,12 +599,13 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             if item.lastPathComponent.hasPrefix(".webdav-") { continue }
             guard let values = try? item.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            else { continue }
+            else { return Self.maximumInboxBytes }
             if values.isSymbolicLink == true {
                 enumerator.skipDescendants()
                 continue
             }
-            if values.isRegularFile == true, let size = values.fileSize {
+            if values.isRegularFile == true {
+                guard let size = values.fileSize else { return Self.maximumInboxBytes }
                 total += Int64(size)
                 if total > Self.maximumInboxBytes { return total }
             }
