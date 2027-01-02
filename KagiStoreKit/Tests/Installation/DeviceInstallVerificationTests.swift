@@ -20,6 +20,7 @@ final class DeviceInstallVerificationTests: XCTestCase {
                 bundleIdentifier: "com.example.app",
                 name: "Example",
                 versionString: "2.4",
+                buildVersion: "204",
                 isSideloaded: true)
         ]
     ) -> DeviceAppListing {
@@ -77,6 +78,49 @@ final class DeviceInstallVerificationTests: XCTestCase {
             XCTAssertEqual(
                 $0 as? DeviceInstallVerification.VerificationError,
                 .applicationNotFound(bundle))
+        }
+    }
+
+    func testVerifiesExactBuildVersion() throws {
+        let result = try DeviceInstallVerification.verify(
+            listing: listing(),
+            deviceUDID: device,
+            bundleIdentifier: bundle,
+            expectedVersion: "2.4",
+            expectedBuildVersion: "204")
+        XCTAssertEqual(result.buildVersion, "204")
+    }
+
+    func testRejectsBuildVersionMismatch() {
+        XCTAssertThrowsError(
+            try DeviceInstallVerification.verify(
+                listing: listing(),
+                deviceUDID: device,
+                bundleIdentifier: bundle,
+                expectedBuildVersion: "205")
+        ) {
+            XCTAssertEqual(
+                $0 as? DeviceInstallVerification.VerificationError,
+                .buildVersionMismatch(expected: "205", actual: "204"))
+        }
+    }
+
+    func testRejectsUnavailableBuildVersion() {
+        let noBuild = listing(apps: [
+            DeviceAppRecord(
+                bundleIdentifier: bundle, name: "Example",
+                versionString: "2.4", buildVersion: nil)
+        ])
+        XCTAssertThrowsError(
+            try DeviceInstallVerification.verify(
+                listing: noBuild,
+                deviceUDID: device,
+                bundleIdentifier: bundle,
+                expectedBuildVersion: "204")
+        ) {
+            XCTAssertEqual(
+                $0 as? DeviceInstallVerification.VerificationError,
+                .buildVersionUnavailable)
         }
     }
 
