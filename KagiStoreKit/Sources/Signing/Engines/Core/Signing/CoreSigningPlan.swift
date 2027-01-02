@@ -231,9 +231,15 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         && $0.developerCertificates.contains(request.identity.certificateDER)
                         && $0.isEligible(forDeviceUDID: request.deviceUDID)
                 }
-                let preferred = ProfileMatcher.preferredMatches(
-                    for: bundleIdentifier, among: eligible)
-                return (bundleIdentifier, preferred.map(\.uuid))
+                // An explicit user choice may intentionally select a
+                // valid wildcard profile even when an exact profile exists.
+                // Automatic selection uses the shared exact-before-wildcard
+                // preference and still refuses ambiguity.
+                let candidates = request.profileAssignments[bundleIdentifier] == nil
+                    ? ProfileMatcher.preferredMatches(
+                        for: bundleIdentifier, among: eligible)
+                    : eligible
+                return (bundleIdentifier, candidates.map(\.uuid))
             })
         let resolvedProfileUUIDs = try Self.resolveProfileAssignmentUUIDs(
             signingTargets: signingTargets,
