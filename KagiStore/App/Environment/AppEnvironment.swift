@@ -702,6 +702,7 @@ final class AppEnvironment: ObservableObject {
         await sourceStore.load()
         libraryManagementStore.load()
         libraryStore.load()
+        appDataArchiveStore.load()
         await libraryManagementStore.refresh(entries: libraryStore.entries)
         if let durableArchiveExtractionStore {
             try? durableArchiveExtractionStore.cleanupAbandonedData()
