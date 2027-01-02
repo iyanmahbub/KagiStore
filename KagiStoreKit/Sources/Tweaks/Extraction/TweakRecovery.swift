@@ -39,13 +39,13 @@ public struct RecoverableTweak: Identifiable, Sendable, Equatable, Hashable {
 
     /// Whether this payload can be added to the install-time injection list.
     ///
-    /// A `.bundle` and an `.appex` are reported because they are part of what the
-    /// package already carried, but neither is injected into another app's bundle
-    /// by this build, so neither is offered for re-injection.
+    /// Resource bundles are copied as package resources; app extensions remain
+    /// attached to their original host because transplanting an .appex into an
+    /// unrelated app would require a separate extension-point and signing plan.
     public var isInjectable: Bool {
         switch kind {
-        case .dylib, .deb, .framework: true
-        case .bundle, .appex: false
+        case .dylib, .deb, .framework, .bundle: true
+        case .appex: false
         }
     }
 }
