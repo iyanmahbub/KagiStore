@@ -188,7 +188,17 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
     /// Expiry of the profile the app is currently signed with.
     public var profileExpiry: Date?
     /// Expiry by embedded app/extension bundle identifier, retained separately.
-    public var embeddedProfileExpiries: [String: Date]
+    public struct ProfileExpiryRecord: Codable, Hashable, Sendable, Identifiable {
+        public let bundleIdentifier: String
+        public let expiresAt: Date
+        public var id: String { bundleIdentifier }
+
+        public init(bundleIdentifier: String, expiresAt: Date) {
+            self.bundleIdentifier = bundleIdentifier
+            self.expiresAt = expiresAt
+        }
+    }
+    public var embeddedProfileExpiries: [ProfileExpiryRecord]
     /// Display name of the signing identity used, if any.
     public var signedWith: String?
     public var lastError: String?
@@ -237,7 +247,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         installedVersionString: String? = nil,
         isFavorite: Bool = false, isPinned: Bool = false,
         profileExpiry: Date? = nil,
-        embeddedProfileExpiries: [String: Date] = [:],
+        embeddedProfileExpiries: [ProfileExpiryRecord] = [],
         signedWith: String? = nil,
         lastError: String? = nil,
         packageLineage: [PackageLineage] = [],
@@ -302,7 +312,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         importedAt = try container.decodeIfPresent(Date.self, forKey: .importedAt) ?? Date()
         profileExpiry = try container.decodeIfPresent(Date.self, forKey: .profileExpiry)
         embeddedProfileExpiries = try container.decodeIfPresent(
-            [String: Date].self, forKey: .embeddedProfileExpiries) ?? [:]
+            [ProfileExpiryRecord].self, forKey: .embeddedProfileExpiries) ?? []
         signedWith = try container.decodeIfPresent(String.self, forKey: .signedWith)
         lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
         updateAvailableVersion = try container.decodeIfPresent(
