@@ -20,6 +20,8 @@ public enum AutomationTrigger: String, Codable, Sendable, CaseIterable, Hashable
 public enum AutomationAction: String, Codable, Sendable, CaseIterable, Hashable {
     case refreshSources
     case refreshProfiles
+    /// Full re-sign and authenticated reinstall, explicitly opt-in.
+    case refreshApps
 }
 
 /// A persisted automation rule. Minimum intervals prevent repeated foreground
@@ -450,6 +452,10 @@ public final class AutomationStore: @unchecked Sendable {
                 name: "Refresh enabled sources", trigger: .scheduled,
                 action: .refreshSources, isEnabled: true,
                 minimumInterval: 12 * 60 * 60),
+            AutomationRule(
+                name: "Full app re-sign and reinstall", trigger: .profileExpiry,
+                action: .refreshApps, isEnabled: false,
+                minimumInterval: 24 * 60 * 60),
         ]
     }
 
