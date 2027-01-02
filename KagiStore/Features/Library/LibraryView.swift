@@ -2470,7 +2470,7 @@ private struct LibraryDetailView: View {
                             )
                             .font(.caption)
                             .foregroundStyle(
-                                installation.isPresent ? Theme.success : .secondary)
+                                installation.isPresent ? Theme.success : Theme.warning)
                         }
                         if let version = installation.versionString {
                             LabeledContent("Observed version", value: version)
