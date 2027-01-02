@@ -907,7 +907,7 @@ Older self-pairing runs created before the Keychain identity was introduced may 
 ### Still requires physical / Apple-platform evidence
 
 - Complete iOS 27 Settings Pair-Setup and post-pair Pair-Verify against a real device.
-- Verify the peer actually supplies the expected 16-byte altIRK in M5 on supported iOS versions; records without it remain importable but cannot use authTag-based automatic rediscovery.
+- Verify on supported iOS versions that Settings supplies the required 16-byte peer altIRK in M5. KagiStore now rejects a completed Pair-Setup result that omits or malforms this field, rather than saving a credential that cannot authenticate Bonjour rediscovery.
 - Confirm Bonjour registration, Wi-Fi address changes, app suspension/resume, PiP hand-off, and recovery on hardware.
 - Confirm the signed Apple provisioning profile grants the Packet Tunnel Network Extension entitlement and shared Keychain access group.
 - Complete authenticated TLS/CDTunnel/QUIC/RSD operation and actual device installation.
@@ -928,3 +928,26 @@ Implemented in KagiStore:
 The matching algorithm follows the distinct identifier/authTag roles described by the RemotePairing implementation references; see the [RPPairing protocol description](https://jkcoxson.com/blog/rppairing-spec) and the `AuthTag(altIRK, identifier)` API in [the independent rppair package documentation](https://pkg.go.dev/github.com/pavansaikodanda/Guide/ios/rppair).
 
 Tests remain authored but not executed under the project-wide all-12-units validation freeze. This software fix does not remove the real iOS 27 Settings, Apple-signed Network Extension entitlement, physical tunnel/RSD, PiP/suspend-resume, or actual installation gates.
+
+## Follow-up — complete software-side pairing identity and recovery checks
+
+Further source-informed review used the behavioral ideas in BariStore's bounded Pair-Setup retry, Quill's distinction between a revoked pairing and a transient network failure, AltLoad's dynamic RemotePairing service discovery, and SideInstaller/iLoaderX's separation of classic Lockdown records from RPPairing. No source code or UI was copied.
+
+Implemented:
+
+- Pair-Setup now requires a 16-byte peer `altIRK`. A pairing result without it is rejected before persistence because KagiStore cannot safely match the peer's Bonjour authTag or discover its dynamic listener.
+- `PairingRecord` exposes the M5-authenticated peer Ed25519 public key as local-only metadata, validates its 32-byte representation, and continues stripping it (along with peer UDID, account ID and altIRK) from portable host-identity exports.
+- Pair-Verify credential construction now requires the stored trust pin to match both the Pair-Setup peer account identifier and the M5-authenticated peer public key. This closes the same-identifier/key-substitution case.
+- `PairingStore.storeSelfPairing` verifies that the pairing record, M5 proof, peer identifier, peer public key and peer altIRK all agree before persisting the host record and trust pin.
+- The self-pairing host counts invalid SRP code proofs across reconnects and ends the current pairing run after three failures; reconnecting no longer resets the counter.
+- Pair-Verify errors now have actionable descriptions and stable, secret-free failure codes across the Network Extension boundary. An explicit peer rejection is surfaced as stale pairing; identity mismatch or bad signature remains a security failure, not a routine network timeout.
+- Packet Tunnel startup checks `lastDisconnectError` when the provider disconnects during startup, preserving provider-side authentication failures rather than waiting out the generic connection timeout.
+- The Pairing UI now stops before attempting direct transport when the shared Keychain access group is unavailable, and explains explicit pairing rejection and peer-authentication failures separately.
+- Classic Lockdown records now receive an explicit unsupported-capability explanation from the computer-free RemotePairing Packet Tunnel rather than being mislabeled as stale RemotePairing credentials.
+- Added source-level regression tests for required peer altIRK shape, retained peer public-key validation/export isolation, peer-key substitution rejection, and failure-code propagation.
+
+### Classic Lockdown boundary
+
+SideInstaller's `DirectLockdownTransport` is a distinct on-device path for a computer-generated classic Lockdown record and a local `lockdownd` service. Desktop iLoader's usbmuxd route is also a different transport. Neither is a substitute for iOS 27 self-pairing. The current product setup is computer-free and the authenticated Unit 4 route is RemotePairing → Pair-Verify → TLS/CDTunnel → QUIC → RSD; no unsupported Lockdown transport is claimed or silently selected.
+
+All tests remain authored but not executed, as requested by the project-wide all-12-units validation freeze. No Xcode build, XCTest, CI, or physical-device run was started.
