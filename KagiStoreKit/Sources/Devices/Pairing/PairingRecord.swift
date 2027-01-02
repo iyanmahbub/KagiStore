@@ -249,6 +249,16 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
                 }
             }
 
+            if let rawPeerPublicKey = root["peer_public_key"] {
+                guard let peerPublicKey = rawPeerPublicKey as? Data,
+                    peerPublicKey.count == 32,
+                    (try? Curve25519.Signing.PublicKey(
+                        rawRepresentation: peerPublicKey)) != nil
+                else {
+                    throw PairingError.wrongType("peer_public_key must be a 32-byte Ed25519 public key")
+                }
+            }
+
             var deviceIDs: [String] = []
             for key in ["peer_udid", "DeviceID", "UDID"] {
                 guard let raw = root[key] else { continue }
