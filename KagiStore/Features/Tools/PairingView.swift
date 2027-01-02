@@ -420,11 +420,11 @@ struct PairingView: View {
                                 Task { @MainActor in
                                     await connectAfterSelfPairing(pairingResult)
                                 }
+                            } else if store.pendingReplacement?.originDescription == "Computer-free RemotePairing Pair-Setup" {
+                                selfPairingStatus = "A new authenticated pairing is ready. Confirm replacement of the saved host credential and peer trust before reconnecting."
+                                pendingSelfPairingDeviceUDID = pairingResult.pairingRecord.deviceUDID
                             } else {
                                 selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
-                                if store.pendingReplacement?.originDescription == "Computer-free RemotePairing Pair-Setup" {
-                                    pendingSelfPairingDeviceUDID = pairingResult.pairingRecord.deviceUDID
-                                }
                             }
                         case .failure(let error):
                             selfPairingStatus = error.localizedDescription
