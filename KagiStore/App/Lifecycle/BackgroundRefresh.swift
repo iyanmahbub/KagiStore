@@ -106,24 +106,28 @@ enum BackgroundRefresh {
     @MainActor
     static func run(now: Date) async -> Bool {
         let environment = AppEnvironment.shared
-        let entries = environment.libraryStore.entries
-        let statuses = entries.compactMap { entry -> ExpirySnapshot.Entry? in
+        let appCount = environment.libraryStore.entries.count
+        let record = await refreshExpiring(environment: environment, now: now)
+        // Profile renewal can change the minimum expiry across the app and its
+        // extensions. Build the widget snapshot only after the pass has finished.
+        let statuses = environment.libraryStore.entries.compactMap { entry -> ExpirySnapshot.Entry? in
             guard let expiry = entry.profileExpiry else { return nil }
             return ExpirySnapshot.Entry(
                 bundleIdentifier: entry.bundleIdentifier, name: entry.name, expiresAt: expiry)
         }
-        let record = await refreshExpiring(environment: environment, now: now)
         let snapshot = ExpirySnapshot(
-            entries: statuses, writtenAt: now, appCount: entries.count, lastRefresh: record)
+            entries: statuses, writtenAt: now, appCount: appCount, lastRefresh: record)
         let written = write(snapshot)
-        // Reminders follow the snapshot: the same entries produce the same
-        // identifiers, so a background pass and a foreground pass cannot post
-        // the same reminder twice.
+        // Reminders follow the post-refresh snapshot, so they cannot keep
+        // notifying against an expiry that has already been renewed.
         await ExpiryNotificationScheduler.shared.reschedule(entries: statuses, now: now)
         return written
     }
 
-    /// Renews what the profile-only path can and describes the rest.
+    /// Runs the same verified profile-only transaction used by the Library.
+    /// A background pass is successful only when the device, Apple portal,
+    /// signing store and Library all confirm the renewal; merely scheduling work
+    /// is never reported as a renewal.
     @MainActor
     static func refreshExpiring(
         environment: AppEnvironment, now: Date
@@ -132,16 +136,37 @@ enum BackgroundRefresh {
         guard !expiring.isEmpty else {
             return ExpirySnapshot.RefreshRecord(outcome: .renewed, at: now, detail: "Nothing due.")
         }
-        // A queued refresh needs a signing identity; without one, say what the
-        // user has to do rather than reporting a renewal that did not happen.
         guard environment.certificatesAreUsableForRefresh else {
             return ExpirySnapshot.RefreshRecord(
                 outcome: .requiresSignIn, at: now,
                 detail: "\(expiring.count) profile(s) are due but no signing identity is ready.")
         }
+
+        var renewed: [String] = []
+        var failures: [String] = []
+        for entry in expiring {
+            guard !Task.isCancelled else {
+                failures.append("Background refresh was cancelled before all apps were processed.")
+                break
+            }
+            let message = await environment.refreshProfilesOnly(
+                bundleIdentifier: entry.bundleIdentifier)
+            if message.hasPrefix("Profile-only refresh completed") {
+                renewed.append(entry.bundleIdentifier)
+            } else {
+                failures.append("\(entry.name): \(message)")
+            }
+        }
+
+        if failures.isEmpty {
+            return ExpirySnapshot.RefreshRecord(
+                outcome: .renewed, at: now,
+                detail: "Renewed \(renewed.count) app(s) through the verified Apple profile and authenticated device flow.")
+        }
+        let detail = failures.joined(separator: " | ")
         return ExpirySnapshot.RefreshRecord(
-            outcome: .renewed, at: now,
-            detail: "\(expiring.count) profile(s) queued for renewal.")
+            outcome: .failed, at: now,
+            detail: "Renewed \(renewed.count) of \(expiring.count) app(s). \(String(detail.prefix(1_500)))")
     }
 
     /// Writes the snapshot to the app group, or to Application Support when the
