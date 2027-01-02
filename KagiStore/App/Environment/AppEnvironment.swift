@@ -399,6 +399,13 @@ final class AppEnvironment: ObservableObject {
         guard let entry = libraryStore.entries.first(where: {
             $0.bundleIdentifier == bundleIdentifier
         }) else { return "The selected app is no longer in Library." }
+        if access == .full,
+            !signingStore.matchingProfiles(covering: bundleIdentifier).contains(where: {
+                ($0.entitlements["get-task-allow"] as? Bool) == true
+            })
+        {
+            return "Documents and Library access requires a verified development profile with get-task-allow. Choose Documents-only backup instead."
+        }
         guard case .ready = await deviceLink.state else {
             return "Connect the authenticated target device before offloading app data."
         }
@@ -627,19 +634,21 @@ final class AppEnvironment: ObservableObject {
                 new: renewed))
         }
 
-        var installedNew: [ProvisioningProfile] = []
+        var installedPairs: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
         do {
             for pair in replacements {
                 try await deviceLink.installProvisioningProfile(pair.new.rawData)
-                installedNew.append(pair.new)
+                installedPairs.append((pair.old, pair.new))
             }
         } catch {
-            for profile in installedNew where !replacements.contains(where: {
-                $0.old.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
-            }) {
-                try? await deviceLink.removeProvisioningProfile(identifier: profile.uuid)
+            for pair in installedPairs.reversed() {
+                if pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) == .orderedSame {
+                    try? await deviceLink.installProvisioningProfile(pair.old.rawData)
+                } else {
+                    try? await deviceLink.removeProvisioningProfile(identifier: pair.new.uuid)
+                }
             }
-            return "The device did not accept every renewed profile. Previous profiles were retained; retry after reconnecting. \(error.localizedDescription)"
+            return "The device did not accept every renewed profile. Rollback of already-installed profile changes was attempted; reconnect and verify the device profile list before retrying. \(error.localizedDescription)"
         }
 
         // Commit verified profile bytes to the local signing store only after
