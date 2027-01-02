@@ -406,8 +406,8 @@ struct PairingView: View {
                             } else {
                                 selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
                             }
-                        case .failure:
-                            selfPairingStatus = "Pairing did not complete. Keep both devices awake and try again."
+                        case .failure(let error):
+                            selfPairingStatus = error.localizedDescription
                         }
                     }
                 },
