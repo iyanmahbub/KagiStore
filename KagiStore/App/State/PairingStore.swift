@@ -281,7 +281,10 @@ final class PairingStore: ObservableObject {
         let record = result.pairingRecord
         guard record.format == .remotePairing,
             record.identityKind == .deviceIdentifier,
-            record.deviceUDID == result.peerProof.deviceUDID
+            record.deviceUDID == result.peerProof.deviceUDID,
+            record.remotePairingPeerIdentifier == result.peerProof.peerIdentifier,
+            record.remotePairingPeerPublicKey == result.peerProof.publicKey,
+            record.remotePairingPeerAltIRK != nil
         else {
             errorMessage = "The self-pairing result does not contain a matching device identity."
             return false
