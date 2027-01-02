@@ -629,7 +629,7 @@ final class AppEnvironment: ObservableObject {
                     return installedDevice.caseInsensitiveCompare(deviceUDID) == .orderedSame
                         && installed.versionString == expectedVersion
                         && installed.buildVersion == expectedBuildVersion
-                        && installed.installedAt >= startedAt.addingTimeInterval(-5)
+                        && installed.installedAt >= startedAt
                 }) else {
                     return .failure(
                         "The device install receipt was returned, but Library could not persist matching installed-build provenance.",
