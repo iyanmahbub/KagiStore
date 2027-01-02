@@ -425,9 +425,16 @@ struct BackupView: View {
                 payload.pairingRecords.map { (label: $0.label, data: $0.data) })
             applyVaultAppearance(payload.preferences)
             pendingVaultRestore = nil
-            statusMessage = payload.backupBundle.isEmpty
-                ? "Vault settings and \(restoredPairings) pairing record(s) were applied."
-                : "Vault backup restored; \(restoredPairings) pairing record(s) added. Existing credentials were retained."
+            var restoredParts: [String] = []
+            if !payload.backupBundle.isEmpty { restoredParts.append("backup bundle") }
+            if !payload.preferences.isEmpty { restoredParts.append("preferences") }
+            if restoredPairings > 0 {
+                restoredParts.append("\(restoredPairings) pairing record(s)")
+            }
+            if let tweakArchive = payload.tweakVaultArchive, !tweakArchive.isEmpty {
+                restoredParts.append("persistent per-app tweak payloads and assignments")
+            }
+            statusMessage = "Vault restored: \(restoredParts.isEmpty ? "no changes" : restoredParts.joined(separator: ", ")). Existing credentials were retained."
         } catch {
             statusMessage = payload.backupBundle.isEmpty
                 ? "Vault pairing restore failed; no pairing records or appearance changes were applied: \(error.localizedDescription)"
