@@ -20,6 +20,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     public static let maximumHeaderBytes = 16 * 1_024
     public static let maximumBodyBytes = 256 * 1_024 * 1_024
     public static let maximumDirectoryEntries = 256
+    public static let maximumConnections = 8
+    public static let maximumLocks = 128
 
     public enum ServerError: Error, Equatable {
         case invalidConfiguration
@@ -176,6 +178,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
+        guard connections.count < Self.maximumConnections else {
+            connection.cancel()
+            return
+        }
         let key = ObjectIdentifier(connection)
         connections[key] = connection
         connection.stateUpdateHandler = { [weak self, weak connection] state in
@@ -220,7 +226,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 if body.count < requestHead.contentLength {
-                    self.receive(connection, buffer: accumulated)
+                    if complete || error != nil {
+                        self.respond(connection, method: requestHead.method, path: requestHead.target, status: 400, body: Data("Incomplete request body".utf8))
+                    } else {
+                        self.receive(connection, buffer: accumulated)
+                    }
                     return
                 }
                 let request = Request(
@@ -380,6 +390,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 respond(connection, method: request.method, path: path, status: 207, body: Data(xml.utf8), contentType: "application/xml")
             case "LOCK":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
+                locks = locks.filter { $0.value.expiresAt > Date() }
+                guard locks.count < Self.maximumLocks || locks[target.path] != nil else {
+                    respond(connection, method: request.method, path: path, status: 503, body: Data("Lock capacity reached".utf8))
+                    return
+                }
                 if let existing = locks[target.path], existing.expiresAt > Date() {
                     respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
                     return
