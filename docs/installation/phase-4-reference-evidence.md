@@ -637,3 +637,11 @@ This follow-up separates **self-pair setup** from the already-present **pair-ver
 - Existing KagiStore OPACK, TLV8, SipHash24, PairingRecord, RemotePairing envelope and CryptoKit/OpenSSL boundaries were reused as first-party components.
 
 **Status:** Pair-Setup and pairable-host source implementation has been added, but Unit 4 remains incomplete until background presentation/liveness, independent protocol vectors, full transport continuation and physical-device verification are complete. No XCTest, Xcode build, CI or physical-device result is claimed in this pass.
+
+## Unit 4 follow-up — wrong-code recovery and hardware model metadata
+
+- Pair-Setup now treats an incorrect six-digit proof as a failed exchange rather than terminating the pairable-host listener. It invalidates the failed SRP/session context, clears the displayed code, sends the protocol rejection, and leaves the host available for a fresh M1 exchange. A new code is generated only when the device begins that next exchange.
+- Pairing UI now distinguishes the cleared-code/retry state from an active six-digit code and gives an explicit retry instruction.
+- Pairable-host metadata now uses the concrete `hw.machine` hardware identifier (for example, `iPhone16,2`) rather than the generic `UIDevice.current.model` family label. A guarded fallback remains for environments where sysctl lookup is unavailable.
+
+**Remaining boundary:** this does not solve iOS background execution or PiP. No artificial/blank PiP playback or audio background-mode workaround was added; PiP must be a genuine user-visible supported media experience, and the app's TCP listener cannot be assumed to remain scheduled while Settings is foreground. Independent SRP known-answer vectors, full mock-device M1–M6, live Pair-Verify → CDTunnel → QUIC → RSD continuation, and physical iOS 27 validation remain outstanding. Unit 4 is still incomplete.
