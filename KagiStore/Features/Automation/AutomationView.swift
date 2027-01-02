@@ -284,6 +284,11 @@ struct AutomationView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.danger)
             }
+            if let failure = environment.webDAVServer.failureDescription {
+                Label("WebDAV listener: \(failure)", systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+            }
 
             if !environment.webDAVServer.recentEvents.isEmpty {
                 Divider()
