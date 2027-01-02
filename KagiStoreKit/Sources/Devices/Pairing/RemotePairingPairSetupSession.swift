@@ -60,6 +60,34 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
             serialNumber: serial)
     }
 
+    /// Creates a fresh host key and identifier for a new Settings
+    /// Pair-Setup while retaining the install-scoped IRK used by the host
+    /// advertisement implementation.
+    public init(
+        name: String,
+        model: String,
+        identifier: String = UUID().uuidString,
+        altIRK: Data
+    ) throws {
+        guard altIRK.count == 16 else {
+            throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity
+        }
+        let signingKey = Curve25519.Signing.PrivateKey()
+        var generator = SystemRandomNumberGenerator()
+        var address = Data((0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        address[0] = (address[0] | 0x02) & 0xFE
+        let serial = (0..<6).map { _ in UInt8.random(in: .min ... .max, using: &generator) }
+            .map { String(format: "%02X", $0) }.joined()
+        try self.init(
+            name: name,
+            model: model,
+            identifier: identifier,
+            altIRK: altIRK,
+            privateKeyData: signingKey.rawRepresentation,
+            bluetoothAddress: address,
+            serialNumber: serial)
+    }
+
     /// Restores a previously generated host identity. These credentials must
     /// remain stable across launches: paired peers derive the Bonjour authTag
     /// from altIRK and verify this host's Ed25519 key during Pair-Verify.
