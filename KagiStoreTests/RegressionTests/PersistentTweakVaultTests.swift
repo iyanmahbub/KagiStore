@@ -75,6 +75,35 @@ final class PersistentTweakVaultTests: XCTestCase {
         XCTAssertTrue(vault.entries(for: "not-a-bundle-id").isEmpty)
     }
 
+    func testHostCompatibleAppExtensionPersistsAndVerifiesIdentityAndTree() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TweakVaultAppexTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let extensionBundle = root.appendingPathComponent("Share.appex", isDirectory: true)
+        try FileManager.default.createDirectory(at: extensionBundle, withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.app.share",
+                "CFBundlePackageType": "XPC!",
+                "CFBundleExecutable": "Share",
+                "NSExtension": ["NSExtensionPointIdentifier": "com.apple.share-services"],
+            ],
+            format: .xml, options: 0)
+        try info.write(to: extensionBundle.appendingPathComponent("Info.plist"))
+        try makeMinimalDylibMachO(fileType: 2).write(to: extensionBundle.appendingPathComponent("Share"))
+
+        let vaultRoot = root.appendingPathComponent("vault")
+        let vault = PerAppTweakVault(root: vaultRoot)
+        let entry = try vault.add(extensionBundle, bundleIdentifier: "com.example.app")
+        XCTAssertEqual(entry.kind, "appex")
+        XCTAssertEqual(vault.verifiedPayloads(for: "com.example.app").count, 1)
+        XCTAssertThrowsError(try vault.add(extensionBundle, bundleIdentifier: "com.example.other"))
+
+        let stored = vaultRoot.appendingPathComponent(entry.relativePath)
+        try Data("tampered extension executable".utf8).write(to: stored.appendingPathComponent("Share"))
+        XCTAssertTrue(vault.verifiedPayloads(for: "com.example.app").isEmpty)
+    }
+
     func testResourceBundlePersistsAndVerifiesTreeIntegrity() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("TweakVaultBundleTests-\(UUID().uuidString)", isDirectory: true)
@@ -145,9 +174,9 @@ func testFrameworkRejectsSymbolicLinks() throws {
     XCTAssertThrowsError(try vault.add(framework, bundleIdentifier: "com.example.app"))
 }
 
-private func makeMinimalDylibMachO() -> Data {
+private func makeMinimalDylibMachO(fileType: UInt32 = 6) -> Data {
     var data = Data([0xCF, 0xFA, 0xED, 0xFE])
-    for value: UInt32 in [0x0100000C, 0, 6, 0, 0, 0, 0] {
+    for value: UInt32 in [0x0100000C, 0, fileType, 0, 0, 0, 0] {
         var littleEndian = value.littleEndian
         withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
     }
