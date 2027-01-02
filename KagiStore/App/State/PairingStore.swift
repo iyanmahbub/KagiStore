@@ -228,14 +228,8 @@ final class PairingStore: ObservableObject {
 
         do {
             let pin = try RemotePairingPeerTrustPin.confirm(after: result.peerProof)
-            let trustStore = RemotePairingPeerTrustStore(vault: vault)
-            let previousPin: RemotePairingPeerTrustPin?
-            do {
-                previousPin = try trustStore.load(deviceUDID: record.deviceUDID)
-            } catch VaultError.notFound {
-                previousPin = nil
-            }
-
+            let localTrustStore = RemotePairingPeerTrustStore(vault: vault)
+            let previousLocalPin = try? localTrustStore.load(deviceUDID: record.deviceUDID)
             let previousRecords = records
             if let existing = records.first(where: { $0.id == record.id }) {
                 guard existing.payload == record.payload else {
@@ -246,22 +240,54 @@ final class PairingStore: ObservableObject {
                 return false
             }
 
-            try trustStore.save(pin)
-            records.append(record)
-            guard persist() else {
-                records = previousRecords
+            // The shared Keychain group is needed by the Packet Tunnel extension.
+            // Pairing itself can still be retained locally when that optional
+            // entitlement is unavailable, but direct transport will remain gated.
+            let sharedStore: RemotePairingSharedCredentialStore?
+            do {
+                sharedStore = try RemotePairingSharedCredentialStore()
+            } catch RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable {
+                sharedStore = nil
+            }
+            let previousSharedRecord = try? sharedStore?.loadPairingRecord(deviceUDID: record.deviceUDID)
+            let previousSharedPin = try? sharedStore?.loadTrustPin(deviceUDID: record.deviceUDID)
+
+            if let sharedStore {
+                try sharedStore.stage(pairingRecord: record, trustPin: pin)
+            }
+            do {
+                try localTrustStore.save(pin)
+                records.append(record)
+                guard persist() else {
+                    records = previousRecords
+                    throw VaultError.unavailable
+                }
+            } catch {
                 do {
-                    if let previousPin {
-                        try trustStore.save(previousPin)
+                    if let sharedStore {
+                        if let previousSharedRecord, let previousSharedPin {
+                            try sharedStore.stage(
+                                pairingRecord: previousSharedRecord,
+                                trustPin: previousSharedPin)
+                        } else {
+                            try sharedStore.remove(deviceUDID: record.deviceUDID)
+                        }
+                    }
+                    if let previousLocalPin {
+                        try localTrustStore.save(previousLocalPin)
                     } else {
-                        try trustStore.remove(deviceUDID: record.deviceUDID)
+                        try? localTrustStore.remove(deviceUDID: record.deviceUDID)
                     }
                 } catch {
-                    errorMessage = "The pairing record could not be saved and the previous peer trust pin could not be restored."
+                    errorMessage = "The new pairing credential could not be saved and the previous trust state could not be restored."
+                    return false
                 }
-                return false
+                throw error
             }
             reconcileDevices()
+            if sharedStore == nil {
+                errorMessage = "Pairing was saved locally. The shared Keychain entitlement is unavailable, so Packet Tunnel connection is not enabled."
+            }
             return true
         } catch {
             errorMessage = "The authenticated self-pairing credential could not be stored securely."
