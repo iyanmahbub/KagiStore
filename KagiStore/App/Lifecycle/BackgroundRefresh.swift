@@ -113,6 +113,9 @@ enum BackgroundRefresh {
             trigger: .profileExpiry, now: now)
         let skippedBecauseBusy = automationWasRunning
             && environment.automationCoordinator.isRunning
+        let profileRecord = profileRuns.last {
+            $0.action == .refreshProfiles || $0.action == .refreshApps
+        }
         // Source refresh rules share the same persisted, single-flight queue;
         // profile renewal is excluded here because it was processed above.
         _ = await environment.automationCoordinator.run(
@@ -124,7 +127,7 @@ enum BackgroundRefresh {
                 trigger: .sourceRefreshDue, now: now)
         }
         let record: ExpirySnapshot.RefreshRecord
-        if let latest = profileRuns.last {
+        if let latest = profileRecord {
             let outcome: ExpirySnapshot.RefreshRecord.Outcome =
                 latest.outcome == .succeeded
                     ? .renewed
