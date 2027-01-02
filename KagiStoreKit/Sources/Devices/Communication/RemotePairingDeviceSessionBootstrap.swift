@@ -18,11 +18,20 @@ import Foundation
 
         static func validateDiscoveredPeerIdentity(
             _ discoveredDevice: DiscoveredDevice,
+            pairingRecord: PairingRecord,
             trustPin: RemotePairingPeerTrustPin
         ) throws {
-            guard let advertisedPeer = discoveredDevice.peerIdentifier.flatMap({ UUID(uuidString: $0) }),
-                let trustedPeer = UUID(uuidString: trustPin.peerIdentifier),
-                advertisedPeer == trustedPeer
+            // Bonjour's TXT identifier is opaque: it is not the account
+            // identifier captured in Pair-Setup M5. Match the advertised
+            // authTag with the peer altIRK from the pairing record instead.
+            // The independently approved Ed25519 pin remains the Pair-Verify
+            // trust anchor and must refer to the same M5 peer identity.
+            guard pairingRecord.format == .remotePairing,
+                pairingRecord.identityKind == .deviceIdentifier,
+                pairingRecord.deviceUDID.caseInsensitiveCompare(trustPin.deviceUDID) == .orderedSame,
+                let pairedPeerIdentifier = pairingRecord.remotePairingPeerIdentifier,
+                pairedPeerIdentifier == trustPin.peerIdentifier,
+                discoveredDevice.matchesPairingRecord(pairingRecord)
             else { throw BootstrapError.discoveredPeerIdentityMismatch }
         }
 
@@ -47,7 +56,7 @@ import Foundation
             escrowBag: Data? = nil
         ) async throws -> RemoteServiceDiscoveryDeviceSession {
             let pinned = try trustStore.load(deviceUDID: pairingRecord.deviceUDID)
-            try validateDiscoveredPeerIdentity(discoveredDevice, trustPin: pinned)
+            try validateDiscoveredPeerIdentity(\n                discoveredDevice, pairingRecord: pairingRecord, trustPin: pinned\n            )
             try await open(
                 endpoint: discoveredDevice.remotePairingEndpoint,
                 pairingRecord: pairingRecord,
