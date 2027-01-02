@@ -2954,25 +2954,28 @@ final class SigningStore: ObservableObject {
                 throw AppleIDServiceError.unavailable(
                     "Anisette provider failover exceeded its 75-second sign-in budget.")
             }
-            let alternatives = await AnisetteGenerator().rankedServerCandidates(
-                forSelection: "auto",
-                additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
+            let discoveryRemaining = clock.now.duration(to: deadline)
+            guard discoveryRemaining > .zero else {
+                throw AnisetteFailoverDeadlineExceeded()
+            }
+            let alternatives = try await withAnisetteFailoverDeadline(remaining: discoveryRemaining) {
+                await AnisetteGenerator().rankedServerCandidates(
+                    forSelection: "auto",
+                    additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
+            }
+            var seenEndpoints = Set<String>()
             let alternateCandidates = alternatives.filter { endpoint in
                 let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
                     ?? endpoint.absoluteString
-                return key != initialEndpoint
+                guard key != initialEndpoint else { return false }
+                return seenEndpoints.insert(key).inserted
             }
-            var attempted = Set<String>()
             for endpoint in alternateCandidates.prefix(AnisetteServerFailoverPolicy.maximumAlternateAttempts) {
                 try Task.checkCancellation()
                 let remaining = clock.now.duration(to: deadline)
                 guard remaining > .zero else {
-                    throw AppleIDServiceError.unavailable(
-                        "Anisette provider failover exceeded its 75-second sign-in budget.")
+                    throw AnisetteFailoverDeadlineExceeded()
                 }
-                let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
-                    ?? endpoint.absoluteString
-                guard attempted.insert(key).inserted else { continue }
                 do {
                     return try await withAnisetteFailoverDeadline(remaining: remaining) {
                         let alternateBundle = try await self.currentAnisetteBundle(serverURL: endpoint)
