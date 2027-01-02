@@ -53,6 +53,11 @@ final class AutomationCoordinator: ObservableObject {
         revision &+= 1
     }
 
+    func addRule(_ rule: AutomationRule) throws {
+        try store.upsert(rule)
+        revision &+= 1
+    }
+
     func run(
         trigger: AutomationTrigger,
         excluding actions: Set<AutomationAction> = [],
