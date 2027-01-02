@@ -72,7 +72,7 @@ struct PairingView: View {
                         .foregroundStyle(.secondary)
                     if let selfPairingCode {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Enter this code on the other device")
+                            Text("Enter this code in Settings")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text(selfPairingCode)
@@ -94,7 +94,7 @@ struct PairingView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("On the other device, open Settings → Privacy & Security → Developer Mode and choose Pair with KagiStore. Keep this screen available until the pairing finishes.")
+                Text("On this iPhone, open Settings → Privacy & Security → Developer Mode and choose Pair with KagiStore. The pairing code must remain visible while Settings is open.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
