@@ -163,8 +163,9 @@ struct TweakRecoverySheet: View {
             Text("\(scan.candidates.count) payload(s) in \(scan.appDirectory.lastPathComponent)")
         } footer: {
             Text(
-                "A .bundle or .appex stays part of the package it came from and cannot be "
-                    + "injected into another app, so it is listed but not selectable."
+                "A validated resource .bundle can be copied into the target app. An .appex "
+                    + "remains attached to its original host and cannot be transplanted into "
+                    + "another app; it is listed for reference but is not selectable."
             )
         }
     }
