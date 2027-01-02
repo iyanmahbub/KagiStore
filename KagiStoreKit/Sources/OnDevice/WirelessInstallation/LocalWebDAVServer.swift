@@ -577,6 +577,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         while let item = enumerator.nextObject() as? URL {
             inspected += 1
             if inspected > 10_000 { return nil }
+            if isServerTemporaryFile(item.lastPathComponent) { return nil }
             guard let values = try? item.resourceValues(
                 forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
                 values.isSymbolicLink != true
