@@ -912,3 +912,19 @@ Older self-pairing runs created before the Keychain identity was introduced may 
 - Confirm the signed Apple provisioning profile grants the Packet Tunnel Network Extension entitlement and shared Keychain access group.
 - Complete authenticated TLS/CDTunnel/QUIC/RSD operation and actual device installation.
 - A classic Lockdown transport remains separate from RemotePairing; it is not silently substituted or represented as implemented by this work.
+
+## Follow-up — close the Bonjour identity-binding gap
+
+A final call-path review found that the low-level discovery helper correctly matched the peer's six-byte authTag with the saved peer altIRK, but two higher-level consumers still compared the Bonjour TXT identifier/service name with the Pair-Setup account identifier. Those identifiers are not interchangeable. This could reject a legitimate peer or make display metadata part of the identity decision.
+
+Implemented in KagiStore:
+
+- Added `DiscoveredDevice.matchesPairingRecord(_:)` as the shared, explicit advertisement check. It requires the RemotePairing service type and validates the TXT `authTag` against the saved peer `altIRK`; the opaque TXT identifier is used only as SipHash input.
+- `PacketTunnelDeviceLink.connect` now calls `DeviceDiscoveryService.discover(pairingRecord:)` rather than choosing a service by `serviceName == pairing.deviceName`. Duplicate names no longer create ambiguity, and a name match cannot replace the keyed authTag check.
+- `RemotePairingPacketTunnelController.start` independently rechecks the advertisement against the pairing record and requires the confirmed Ed25519 trust pin's peer identifier to equal the peer account identifier retained from Pair-Setup M5.
+- `RemotePairingDeviceSessionBootstrap` applies the same binding before opening the Pair-Verify/tunnel/RSD sequence. It no longer parses the opaque TXT identifier as a UUID or treats it as the M5 account identifier.
+- Replaced the previous UUID/name-based bootstrap tests with regression coverage proving that an opaque TXT identifier can differ from the M5 account identifier, a forged tag is rejected even when the service name matches, and a trust pin for a different peer is rejected.
+
+The matching algorithm follows the distinct identifier/authTag roles described by the RemotePairing implementation references; see the [RPPairing protocol description](https://jkcoxson.com/blog/rppairing-spec) and the `AuthTag(altIRK, identifier)` API in [the independent rppair package documentation](https://pkg.go.dev/github.com/pavansaikodanda/Guide/ios/rppair).
+
+Tests remain authored but not executed under the project-wide all-12-units validation freeze. This software fix does not remove the real iOS 27 Settings, Apple-signed Network Extension entitlement, physical tunnel/RSD, PiP/suspend-resume, or actual installation gates.
