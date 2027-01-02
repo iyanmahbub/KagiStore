@@ -57,9 +57,14 @@ import Foundation
 
         /// Vends only the requested app container, copies allowed roots to a
         /// private staging directory, and writes a CRC-checked ZIP archive.
-        public static func validateArchive(
+        private struct PreparedArchive {
+            let manifest: Manifest
+            let stagingURL: URL
+        }
+
+        private static func prepareArchive(
             bundleIdentifier: String, archiveURL: URL
-        ) throws -> (access: AppDataAccess, paths: [String]) {
+        ) throws -> PreparedArchive {
             try validateBundleIdentifier(bundleIdentifier)
             let values = try archiveURL.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -67,55 +72,93 @@ import Foundation
                 values.isSymbolicLink != true, let size = values.fileSize,
                 size > 0, size <= Int(maximumTotalBytes)
             else { throw ClientError.invalidArchive }
-            let reader = try ZipArchiveReader(contentsOf: archiveURL)
-            guard let entry = reader.entry(named: manifestName),
-                entry.uncompressedSize <= 1_048_576
+
+            let reader = try FileBackedZipArchiveReader(contentsOf: archiveURL)
+            guard reader.entries.count >= 2,
+                reader.entries.count <= maximumFiles + 1
             else { throw ClientError.invalidArchive }
-            let data = try reader.extract(entry, maximumUncompressedBytes: 1_048_576)
-            let manifest = try JSONDecoder().decode(Manifest.self, from: data)
-            guard manifest.schemaVersion == 1,
-                manifest.bundleIdentifier == bundleIdentifier,
-                !manifest.includedPaths.isEmpty,
-                manifest.includedPaths.count <= maximumFiles,
-                manifest.includedPaths.allSatisfy({
-                    $0.split(separator: "/").count <= 32
-                })
-            else { throw ClientError.invalidArchive }
-            let partition = AppDataBackupRules.partition(
-                manifest.includedPaths, access: manifest.access)
-            let declaredPaths = Set(manifest.includedPaths)
-            let archiveNames = Set(reader.allEntries.map(\.name))
             var expandedBytes: Int64 = 0
-            var hasValidSizes = true
-            for member in reader.allEntries {
-                guard member.uncompressedSize >= 0 else {
-                    hasValidSizes = false
-                    break
-                }
+            for entry in reader.entries {
+                guard !entry.isDirectory, !entry.isSymbolicLink,
+                    entry.uncompressedSize >= 0
+                else { throw ClientError.invalidArchive }
                 let (next, overflow) = expandedBytes.addingReportingOverflow(
-                    member.uncompressedSize)
-                guard !overflow, next <= Int64(maximumTotalBytes) + 1_048_576 else {
-                    hasValidSizes = false
-                    break
-                }
+                    entry.uncompressedSize)
+                guard !overflow,
+                    next <= Int64(maximumTotalBytes) + 1_048_576
+                else { throw ClientError.totalTooLarge }
                 expandedBytes = next
             }
-            guard partition.rejected.isEmpty, partition.skipped.isEmpty,
-                partition.included.count == manifest.includedPaths.count,
-                declaredPaths == Set(partition.included),
-                declaredPaths.count == manifest.includedPaths.count,
-                archiveNames.count == reader.allEntries.count,
-                archiveNames == declaredPaths.union([manifestName]),
-                reader.allEntries.allSatisfy({ !$0.isDirectory && !$0.isSymlink }),
-                hasValidSizes
-            else { throw ClientError.invalidArchive }
-            // Verify every member CRC before the archive is accepted for offload.
-            for member in reader.allEntries {
-                let limit = member.name == manifestName
-                    ? Int64(1_048_576) : Int64(maximumFileBytes)
-                _ = try reader.extract(member, maximumUncompressedBytes: limit)
+
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent(
+                    "KagiStore-AppData-Verify-\(UUID().uuidString)",
+                    isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: staging, withIntermediateDirectories: true)
+            do {
+                try reader.extract(
+                    prefix: "", to: staging,
+                    limits: ArchiveExtractionLimits(
+                        maximumEntryCount: Int64(maximumFiles + 1),
+                        maximumEntryBytes: Int64(maximumFileBytes),
+                        maximumTotalBytes: Int64(maximumTotalBytes) + 1_048_576,
+                        minimumFreeBytes: 64 * 1_024 * 1_024))
+                let manifestURL = staging.appendingPathComponent(manifestName)
+                let manifestValues = try manifestURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard manifestValues.isRegularFile == true,
+                    manifestValues.isSymbolicLink != true,
+                    let manifestSize = manifestValues.fileSize,
+                    manifestSize > 0, manifestSize <= 1_048_576
+                else { throw ClientError.invalidArchive }
+                let manifest = try JSONDecoder().decode(
+                    Manifest.self, from: Data(contentsOf: manifestURL))
+                guard manifest.schemaVersion == 1,
+                    manifest.bundleIdentifier == bundleIdentifier,
+                    !manifest.includedPaths.isEmpty,
+                    manifest.includedPaths.count <= maximumFiles,
+                    manifest.includedPaths.allSatisfy({
+                        $0.split(separator: "/").count <= 32
+                    })
+                else { throw ClientError.invalidArchive }
+
+                let partition = AppDataBackupRules.partition(
+                    manifest.includedPaths, access: manifest.access)
+                let declaredPaths = Set(manifest.includedPaths)
+                let archiveNames = Set(reader.entries.map(\.name))
+                guard partition.rejected.isEmpty, partition.skipped.isEmpty,
+                    partition.included.count == manifest.includedPaths.count,
+                    declaredPaths == Set(partition.included),
+                    declaredPaths.count == manifest.includedPaths.count,
+                    archiveNames.count == reader.entries.count,
+                    archiveNames == declaredPaths.union([manifestName])
+                else { throw ClientError.invalidArchive }
+
+                for path in manifest.includedPaths {
+                    let fileURL = staging.appendingPathComponent(path)
+                    let fileValues = try fileURL.resourceValues(
+                        forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                    guard fileValues.isRegularFile == true,
+                        fileValues.isSymbolicLink != true,
+                        let fileSize = fileValues.fileSize, fileSize >= 0,
+                        fileSize <= Int(maximumFileBytes)
+                    else { throw ClientError.invalidArchive }
+                }
+                return PreparedArchive(manifest: manifest, stagingURL: staging)
+            } catch {
+                try? FileManager.default.removeItem(at: staging)
+                throw error
             }
-            return (manifest.access, manifest.includedPaths.sorted())
+        }
+
+        public static func validateArchive(
+            bundleIdentifier: String, archiveURL: URL
+        ) throws -> (access: AppDataAccess, paths: [String]) {
+            let prepared = try prepareArchive(
+                bundleIdentifier: bundleIdentifier, archiveURL: archiveURL)
+            defer { try? FileManager.default.removeItem(at: prepared.stagingURL) }
+            return (prepared.manifest.access, prepared.manifest.includedPaths.sorted())
         }
 
         public static func archive(
@@ -164,67 +207,29 @@ import Foundation
 
         /// Restores a previously validated archive into the selected app's
         /// House Arrest container. The app must already be installed.
+        /// Restores a previously validated archive into the selected app's
+        /// House Arrest container. The app must already be installed.
         public static func restore(
             bundleIdentifier: String,
             from archiveURL: URL,
             using session: RemoteServiceDiscoveryNetworkSession,
             escrowBag: Data? = nil
         ) async throws -> [String] {
-            try validateBundleIdentifier(bundleIdentifier)
-            let values = try archiveURL.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            guard archiveURL.isFileURL, values.isRegularFile == true,
-                values.isSymbolicLink != true, let archiveSize = values.fileSize,
-                archiveSize > 0, archiveSize <= Int(maximumTotalBytes)
-            else { throw ClientError.invalidArchive }
-
-            let validated = try validateArchive(
+            let prepared = try prepareArchive(
                 bundleIdentifier: bundleIdentifier, archiveURL: archiveURL)
-            let reader = try ZipArchiveReader(contentsOf: archiveURL)
-            let manifestEntry = reader.entry(named: manifestName)!
-            let manifestData = try reader.extract(manifestEntry, maximumUncompressedBytes: 1_048_576)
-            let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
-            guard validated.access == manifest.access else { throw ClientError.invalidArchive }
-
-            let staging = FileManager.default.temporaryDirectory
-                .appendingPathComponent("KagiStore-AppData-Restore-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: staging) }
-            try reader.extract(
-                prefix: "", to: staging,
-                limits: ArchiveExtractionLimits(
-                    maximumEntryCount: Int64(maximumFiles + 1),
-                    maximumEntryBytes: Int64(maximumFileBytes),
-                    maximumTotalBytes: Int64(maximumTotalBytes),
-                    minimumFreeBytes: 64 * 1_024 * 1_024))
-
-            for path in manifest.includedPaths {
-                guard let normalized = AppDataBackupRules.normalise(path),
-                    normalized == path, let entry = reader.entry(named: path),
-                    !entry.isDirectory, !entry.isSymlink
-                else { throw ClientError.unsafePath(path) }
-                let local = staging.appendingPathComponent(path)
-                let fileValues = try local.resourceValues(
-                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-                guard fileValues.isRegularFile == true,
-                    fileValues.isSymbolicLink != true,
-                    let size = fileValues.fileSize, size >= 0,
-                    UInt64(size) <= maximumFileBytes
-                else { throw ClientError.invalidArchive }
-            }
-
+            defer { try? FileManager.default.removeItem(at: prepared.stagingURL) }
             try await session.validateRoute()
             let stream = try await vend(
                 bundleIdentifier: bundleIdentifier, session: session, escrowBag: escrowBag)
             defer { stream.close() }
             let afc = ExchangeSession(stream: stream)
-            for path in manifest.includedPaths.sorted() {
-                let local = staging.appendingPathComponent(path)
+            for path in prepared.manifest.includedPaths.sorted() {
+                let local = prepared.stagingURL.appendingPathComponent(path)
                 try await createRemoteParents(for: path, afc: afc)
                 try await writeRemoteFile(local, to: "/" + path, afc: afc)
             }
             try await session.validateRoute()
-            return manifest.includedPaths.sorted()
+            return prepared.manifest.includedPaths.sorted()
         }
 
         private static func vend(
