@@ -68,7 +68,7 @@ struct TweaksView: View {
                 }
             } footer: {
                 Text(
-                    "The Per-app Tweak Vault stores .dylib and .deb payloads across launches, assigns them to an exact bundle identifier, and verifies their SHA-256 digest before signing. Dynamic frameworks remain available through the existing session-scoped import workflow."
+                    "The Per-app Tweak Vault stores .dylib, .deb, dynamic .framework and resource .bundle payloads across launches, assigns them to an exact bundle identifier, and verifies their SHA-256 digest before signing. External .appex bundles remain tied to their original host app."
                 )
             }
         }
