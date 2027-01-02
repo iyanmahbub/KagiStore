@@ -1226,15 +1226,6 @@ final class AppEnvironment: ObservableObject {
             log.notice("credentials", "Optional source authentication could not be restored.")
         }
 
-        // Source due checks enter the same persisted automation queue as
-        // background and manual refreshes; the cache remains renderable while
-        // a due refresh runs or retries.
-        if sourceStore.hasDueSources(policy: settingsStore.refreshPolicy) {
-            Task {
-                _ = await automationCoordinator.run(trigger: .sourceRefreshDue)
-            }
-        }
-
         // The cleaner is scoped to stale, app-prefixed temporary folders and
         // runs before any install jobs are admitted in this process.
         do {
@@ -1289,8 +1280,17 @@ final class AppEnvironment: ObservableObject {
                 log.notice("webdav", "Saved WebDAV service could not start; open Automation Center to review its settings.")
             }
         }
+        // Run persisted work only after the install queue, signing store and
+        // paired-device records are restored. This prevents a recovered full
+        // refresh job from being admitted before its delivery services exist.
         Task { @MainActor [weak self] in
-            _ = await self?.automationCoordinator.run(trigger: .appLaunch)
+            guard let self else { return }
+            _ = await self.automationCoordinator.run(trigger: .profileExpiry)
+            if self.sourceStore.hasDueSources(policy: self.settingsStore.refreshPolicy) {
+                _ = await self.automationCoordinator.run(trigger: .sourceRefreshDue)
+            }
+            _ = await self.automationCoordinator.run(trigger: .scheduled)
+            _ = await self.automationCoordinator.run(trigger: .appLaunch)
         }
     }
 
