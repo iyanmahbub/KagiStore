@@ -34,12 +34,12 @@ struct PairingView: View {
             Label("Pairing record setup", systemImage: "lock.shield")
                 .font(.headline)
             Text(
-                "Pairing is an Apple device-authentication workflow, not just finding a device on Wi‑Fi. Create a pairing record with a supported Apple host workflow, then import the record here. Imported records are credentials and are stored in the device-only Keychain."
+                "On iOS 27 or later, KagiStore can advertise itself as a pairable host and create a RemotePairing credential directly with the device. On earlier systems, import a RemotePairing file created by a supported host. Pairing records and authenticated peer keys are stored in the device-only Keychain."
             )
             .font(.footnote)
-            Label("1. Pair with a supported host", systemImage: "1.circle")
-            Label("2. Import the resulting pairing file", systemImage: "2.circle")
-            Label("3. Authenticate a session before device operations", systemImage: "3.circle")
+            Label("1. Start computer-free pairing or import a pairing file", systemImage: "1.circle")
+            Label("2. Complete the device's pairing-code exchange", systemImage: "2.circle")
+            Label("3. Authenticate a device session before operations", systemImage: "3.circle")
             Text(
                 "The authenticated RemotePairing protocol, QUIC packet route, Packet Tunnel Provider target, shared Keychain credential handoff, and app-managed connection flow are implemented. Direct installation still requires Apple to grant the Network Extension entitlement and a signed provisioning profile. Discovery results remain untrusted until a peer key is independently verified and pinned. Use OTA handoff or IPA export if iOS rejects the provider configuration."
             )
