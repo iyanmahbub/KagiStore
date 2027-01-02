@@ -210,12 +210,16 @@ final class AutomationCoordinator: ObservableObject {
             || settings.authorizationStatus == .ephemeral
         else { return }
         let content = UNMutableNotificationContent()
-        content.title = record.requiresUserAction == true
-            ? "KagiStore automation needs you"
-            : "KagiStore automation failed"
-        content.body = record.requiresUserAction == true
-            ? "\(record.ruleName) needs a manual sign-in or account review. Open Automation Center."
-            : "\(record.ruleName) could not finish. Open Automation Center for recovery details."
+        content.title = record.requiresSignIn == true
+            ? "KagiStore needs Apple sign-in"
+            : record.requiresUserAction == true
+                ? "KagiStore automation needs attention"
+                : "KagiStore automation failed"
+        content.body = record.requiresSignIn == true
+            ? "\(record.ruleName) needs Apple account sign-in. Open Automation Center."
+            : record.requiresUserAction == true
+                ? "\(record.ruleName) needs review before it can continue. Open Automation Center."
+                : "\(record.ruleName) could not finish. Open Automation Center for recovery details."
         content.sound = .default
         content.userInfo = ["automationRuleID": record.ruleID.uuidString]
         let request = UNNotificationRequest(
