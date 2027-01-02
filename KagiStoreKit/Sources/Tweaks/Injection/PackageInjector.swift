@@ -24,6 +24,10 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
     public var folder: Folder
     public var customRelativePath: String?
     public var customPathsByPayload: [String: String]?
+    /// Basenames explicitly disabled for this signing run.
+    public var disabledPayloadNames: Set<String>?
+    /// Optional extension bundle names per payload; absent means all discovered extensions.
+    public var extensionTargetsByPayload: [String: [String]]?
     public var injectIntoExtensions: Bool
     public var removeLoadCommands: [String]
 
@@ -32,6 +36,8 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
         folder: Folder = .frameworks,
         customRelativePath: String? = nil,
         customPathsByPayload: [String: String]? = nil,
+        disabledPayloadNames: Set<String>? = nil,
+        extensionTargetsByPayload: [String: [String]]? = nil,
         injectIntoExtensions: Bool = false,
         removeLoadCommands: [String] = []
     ) {
@@ -39,6 +45,8 @@ public struct InjectionOptions: Sendable, Codable, Equatable {
         self.folder = folder
         self.customRelativePath = customRelativePath
         self.customPathsByPayload = customPathsByPayload
+        self.disabledPayloadNames = disabledPayloadNames
+        self.extensionTargetsByPayload = extensionTargetsByPayload
         self.injectIntoExtensions = injectIntoExtensions
         self.removeLoadCommands = removeLoadCommands
     }
@@ -262,7 +270,18 @@ public struct PackageInjector: Sendable {
         }
 
         if options.injectIntoExtensions {
+            let discoveredExtensionNames = Set(targetImages.map {
+                $0.deletingLastPathComponent().lastPathComponent
+            })
+            for payload in batch.payloads where !payload.isResourceBundle && !payload.isAppExtension {
+                if let selected = options.extensionTargetsByPayload?[payload.url.lastPathComponent] {
+                    for name in selected where !discoveredExtensionNames.contains(name) {
+                        blockers.append("Selected extension \(name) for \(payload.url.lastPathComponent) is not present in the target app.")
+                    }
+                }
+            }
             for extensionExecutable in targetImages {
+                let extensionName = extensionExecutable.deletingLastPathComponent().lastPathComponent
                 let extensionImage = try readImage(at: extensionExecutable)
                 if extensionImage.fileType != 2 {
                     blockers.append("Selected extension executable \(extensionExecutable.lastPathComponent) is not MH_EXECUTE.")
@@ -273,6 +292,9 @@ public struct PackageInjector: Sendable {
                     )
                 }
                 for payload in batch.payloads where !payload.isResourceBundle && !payload.isAppExtension {
+                    if let selected = options.extensionTargetsByPayload?[payload.url.lastPathComponent],
+                        !selected.contains(extensionName)
+                    { continue }
                     let image = try readImage(at: payloadExecutable(payload))
                     if image.architectureName != extensionImage.architectureName {
                         blockers.append(
@@ -424,7 +446,11 @@ public struct PackageInjector: Sendable {
 
         if options.injectIntoExtensions, !copiedDylibs.isEmpty {
             for extensionExecutable in try extensionExecutables(in: appDirectory, main: mainExecutable) {
+                let extensionName = extensionExecutable.deletingLastPathComponent().lastPathComponent
                 for dylib in copiedDylibs {
+                    if let selected = options.extensionTargetsByPayload?[dylib.lastPathComponent],
+                        !selected.contains(extensionName)
+                    { continue }
                     try Task.checkCancellation()
                     let reference = try extensionReference(
                         for: dylib, appDirectory: appDirectory,
@@ -457,11 +483,17 @@ public struct PackageInjector: Sendable {
 
     private func preparePayloads(_ urls: [URL]) throws -> PayloadBatch {
         guard !urls.isEmpty else { throw InjectionError.noDylibPayload }
+        let activeURLs = urls.filter {
+            !(options.disabledPayloadNames?.contains($0.lastPathComponent) ?? false)
+        }
+        if activeURLs.isEmpty {
+            return PayloadBatch(payloads: [], scratchDirectory: nil, debPackages: [])
+        }
         var prepared: [PreparedPayload] = []
         var debPackages: [DebPackageMetadata] = []
         var scratch: URL?
         do {
-            for url in urls {
+            for url in activeURLs {
                 try Task.checkCancellation()
                 switch url.pathExtension.lowercased() {
                 case "dylib":
