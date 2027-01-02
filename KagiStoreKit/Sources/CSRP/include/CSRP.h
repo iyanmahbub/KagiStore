@@ -60,8 +60,8 @@ int32_t kagi_pair_setup_begin(
     uint8_t **server_public, size_t *server_public_length
 );
 
-/// Verifies the controller M3 proof and returns K and the accessory M4 proof.
-/// The caller must compare the controller proof in constant time.
+/// Verifies the controller M3 proof with a constant-time comparison and
+/// returns K and the accessory M4 proof.
 int32_t kagi_pair_setup_finish(
     kagi_pair_setup_context *context,
     const uint8_t *client_public, size_t client_public_length,
