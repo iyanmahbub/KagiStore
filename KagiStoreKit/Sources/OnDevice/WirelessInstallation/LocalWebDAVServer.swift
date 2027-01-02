@@ -746,9 +746,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             case "MOVE", "COPY":
                 let source = try resolve(path, root: rootURL, allowRoot: false)
                 guard let destinationHeader = request.headers["destination"],
-                    let destinationPath = Self.destinationPath(destinationHeader)
+                    let destinationPath = Self.destinationPath(
+                        destinationHeader, requestHost: request.headers["host"])
                 else {
-                    respond(connection, method: request.method, path: path, status: 400, body: Data("Destination required".utf8))
+                    respond(connection, method: request.method, path: path, status: 400, body: Data("Destination must be a same-origin HTTPS URL or an absolute inbox path".utf8))
                     return
                 }
                 let destination = try resolve(destinationPath, root: rootURL, allowRoot: false)
@@ -770,7 +771,12 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 let fm = FileManager.default
-                let overwrite = (request.headers["overwrite"] ?? "T").uppercased() != "F"
+                let overwriteValue = (request.headers["overwrite"] ?? "T").uppercased()
+                guard overwriteValue == "T" || overwriteValue == "F" else {
+                    respond(connection, method: request.method, path: path, status: 400, body: Data("Invalid Overwrite header".utf8))
+                    return
+                }
+                let overwrite = overwriteValue == "T"
                 let existed = fm.fileExists(atPath: destination.path)
                 if existed && !overwrite {
                     respond(connection, method: request.method, path: path, status: 412, body: Data("Destination exists".utf8))
@@ -1135,9 +1141,24 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         events = Array(events.suffix(100))
     }
 
-    private static func destinationPath(_ header: String) -> String? {
+    /// Accepts an absolute Destination only when it targets this exact HTTPS
+    /// authority. WebDAV clients commonly send absolute URLs; silently discarding
+    /// a foreign authority would turn a cross-origin request into a local write.
+    static func destinationPath(_ header: String, requestHost: String?) -> String? {
         if let components = URLComponents(string: header), components.scheme != nil {
+            guard components.scheme?.lowercased() == "https",
+                let destinationHost = components.host?.lowercased(),
+                let requestHost,
+                let requestAuthority = URLComponents(string: "https://\\(requestHost)"),
+                requestAuthority.host?.lowercased() == destinationHost,
+                components.port == Int(port),
+                components.user == nil, components.password == nil,
+                components.query == nil, components.fragment == nil
+            else { return nil }
             return components.percentEncodedPath
+        }
+        guard header.hasPrefix("/"), !header.contains("?"), !header.contains("#") else {
+            return nil
         }
         return header
     }
