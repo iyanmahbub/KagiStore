@@ -56,7 +56,9 @@ import Foundation
             escrowBag: Data? = nil
         ) async throws -> RemoteServiceDiscoveryDeviceSession {
             let pinned = try trustStore.load(deviceUDID: pairingRecord.deviceUDID)
-            try validateDiscoveredPeerIdentity(\n                discoveredDevice, pairingRecord: pairingRecord, trustPin: pinned\n            )
+            try validateDiscoveredPeerIdentity(
+                discoveredDevice, pairingRecord: pairingRecord, trustPin: pinned
+            )
             try await open(
                 endpoint: discoveredDevice.remotePairingEndpoint,
                 pairingRecord: pairingRecord,
