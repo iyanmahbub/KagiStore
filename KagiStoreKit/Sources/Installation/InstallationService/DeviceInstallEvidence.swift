@@ -23,7 +23,9 @@ public enum DeviceInstallEvidence {
     public static func evidence(for record: DeviceAppRecord) -> InstallEvidence? {
         let identifier = record.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         let version = record.versionString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !identifier.isEmpty, identifier.contains("."), !version.isEmpty else {
+        guard record.isSideloaded,
+            !identifier.isEmpty, identifier.contains("."), !version.isEmpty
+        else {
             return nil
         }
         return .deviceReported(bundleIdentifier: identifier, version: version)
@@ -53,7 +55,8 @@ public enum DeviceInstallEvidence {
         let identifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard
             let record = records.first(where: {
-                $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines) == identifier
+                $0.isSideloaded
+                    && $0.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines) == identifier
             }), let evidence = evidence(for: record)
         else {
             return InstallEvidence.none.report
