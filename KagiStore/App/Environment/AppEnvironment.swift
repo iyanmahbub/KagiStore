@@ -70,6 +70,11 @@ final class AppEnvironment: ObservableObject {
             }
             switch action {
             case .refreshSources:
+                guard !self.sourceStore.isRefreshing else {
+                    return .failure(
+                        "A source refresh is already in progress; this queue item can retry after it finishes.",
+                        retryable: true)
+                }
                 let enabled = self.sourceStore.records.filter(\.isEnabled)
                 guard !enabled.isEmpty else {
                     return .success("No enabled sources were configured.")
