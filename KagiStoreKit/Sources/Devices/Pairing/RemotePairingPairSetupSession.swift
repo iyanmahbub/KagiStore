@@ -342,6 +342,16 @@ public final class RemotePairingPairSetupSession {
             !peerUDID.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else { throw SessionError.missingDeviceIdentifier }
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
+        let peerModel = peerInfo["model"]?.stringValue
+        let peerAltIRK: Data?
+        if let advertisedIRK = peerInfo["altIRK"] {
+            guard let bytes = advertisedIRK.dataValue, bytes.count == 16 else {
+                throw SessionError.invalidPeerIdentity
+            }
+            peerAltIRK = Data(bytes)
+        } else {
+            peerAltIRK = nil
+        }
 
         guard let hostIdentity else { throw SessionError.invalidState }
         let hostIdentifier = hostMaterial.identifier
@@ -379,15 +389,18 @@ public final class RemotePairingPairSetupSession {
         ]))
         let sealed = try seal(hostPlaintext, key: encryptionKey, nonceLabel: "PS-Msg06")
 
-        let plist: [String: Any] = [
+        var plist: [String: Any] = [
             "identifier": hostIdentifier,
             "public_key": hostPublicKey,
             "private_key": hostPrivateKey,
             "alt_irk": hostIRK,
             "peer_udid": peerUDID,
             "peer_name": peerName,
+            "peer_identifier": peerIdentifier,
             "peer_public_key": Data(peerPublicKey),
         ]
+        if let peerAltIRK { plist["peer_alt_irk"] = peerAltIRK }
+        if let peerModel { plist["peer_model"] = peerModel }
         let payload = try PropertyListSerialization.data(
             fromPropertyList: plist, format: .binary, options: 0)
         let record = PairingRecord(
