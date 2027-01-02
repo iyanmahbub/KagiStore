@@ -16,6 +16,16 @@ import Foundation
             case discoveredPeerIdentityMismatch
         }
 
+        static func validateDiscoveredPeerIdentity(
+            _ discoveredDevice: DiscoveredDevice,
+            trustPin: RemotePairingPeerTrustPin
+        ) throws {
+            guard let advertisedPeer = discoveredDevice.peerIdentifier.flatMap({ UUID(uuidString: $0) }),
+                let trustedPeer = UUID(uuidString: trustPin.peerIdentifier),
+                advertisedPeer == trustedPeer
+            else { throw BootstrapError.discoveredPeerIdentityMismatch }
+        }
+
         public typealias PacketTunnelConfigurator =
             @Sendable (RemotePairingCDTunnelInfo, String?) async throws -> Void
 
@@ -36,12 +46,8 @@ import Foundation
             timeout: TimeInterval = 12,
             escrowBag: Data? = nil
         ) async throws -> RemoteServiceDiscoveryDeviceSession {
-            guard let advertisedPeer = discoveredDevice.peerIdentifier.flatMap({ UUID(uuidString: $0) })
-            else { throw BootstrapError.discoveredPeerIdentityMismatch }
             let pinned = try trustStore.load(deviceUDID: pairingRecord.deviceUDID)
-            guard let trustedPeer = UUID(uuidString: pinned.peerIdentifier),
-                advertisedPeer == trustedPeer
-            else { throw BootstrapError.discoveredPeerIdentityMismatch }
+            try validateDiscoveredPeerIdentity(discoveredDevice, trustPin: pinned)
             try await open(
                 endpoint: discoveredDevice.remotePairingEndpoint,
                 pairingRecord: pairingRecord,
