@@ -96,6 +96,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private var pendingUploads: [String: DispatchWorkItem] = [:]
     private var uploadTargets: Set<String> = []
     private var reservedUploadBytes: Int64 = 0
+    private var authWindowStartedAt = Date()
+    private var failedAuthAttempts = 0
     private var locks: [String: (token: String, expiresAt: Date)] = [:]
     private var lastFailure: String?
 
@@ -118,6 +120,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             guard listener == nil else { return }
             let cleanUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
             guard (3...64).contains(cleanUser.utf8.count), !cleanUser.contains(":"),
+                cleanUser.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
                 (16...256).contains(password.utf8.count),
                 !password.contains("\r"), !password.contains("\n"),
                 rootDirectory.isFileURL
@@ -787,15 +790,30 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     }
 
     private func authorized(_ value: String?) -> Bool {
-        guard let value, value.hasPrefix("Basic "),
+        let now = Date()
+        if now.timeIntervalSince(authWindowStartedAt) >= 60 {
+            authWindowStartedAt = now
+            failedAuthAttempts = 0
+        }
+        guard failedAuthAttempts < 20,
+            let value, value.hasPrefix("Basic "),
             let data = Data(base64Encoded: String(value.dropFirst(6))),
             let pair = String(data: data, encoding: .utf8),
             let separator = pair.firstIndex(of: ":")
-        else { return false }
+        else {
+            failedAuthAttempts += 1
+            return false
+        }
         let suppliedUser = String(pair[..<separator])
         let suppliedPassword = String(pair[pair.index(after: separator)...])
-        return Self.constantTimeEquals(suppliedUser, username)
+        let matches = Self.constantTimeEquals(suppliedUser, username)
             && Self.constantTimeEquals(suppliedPassword, password)
+        if matches {
+            failedAuthAttempts = 0
+        } else {
+            failedAuthAttempts += 1
+        }
+        return matches
     }
 
     private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
