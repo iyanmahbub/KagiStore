@@ -6,6 +6,7 @@
 //
 import Foundation
 import SwiftUI
+import UserNotifications
 import KagiStoreKit
 
 struct AutomationActionResult: Sendable {
@@ -146,7 +147,10 @@ final class AutomationCoordinator: ObservableObject {
                     retryable: result.retryable && !wasCancelled,
                     cancelled: wasCancelled,
                     requiresUserAction: result.requiresUserAction)
-                if let latest = store.history.last { completed.append(latest) }
+                if let latest = store.history.last {
+                    completed.append(latest)
+                    await notifyIfNeeded(latest)
+                }
                 if !store.jobs.contains(where: { $0.ruleID == rule.id }),
                     rule.name.hasPrefix("Manual:")
                 {
@@ -174,6 +178,36 @@ final class AutomationCoordinator: ObservableObject {
                 : "\(succeeded) succeeded, \(retrying) retry scheduled, \(failed) failed."
         }
         return completed
+    }
+
+    /// Coalesces one notification per rule and keeps the body free of
+    /// account identifiers, credentials and raw server errors.
+    private func notifyIfNeeded(_ record: AutomationRunRecord) async {
+        let identifier = "kagistore.automation.\(record.ruleID.uuidString)"
+        let center = UNUserNotificationCenter.current()
+        if record.outcome == .succeeded {
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            center.removeDeliveredNotifications(withIdentifiers: [identifier])
+            return
+        }
+        guard record.outcome == .failed || record.requiresUserAction == true else { return }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized
+            || settings.authorizationStatus == .provisional
+            || settings.authorizationStatus == .ephemeral
+        else { return }
+        let content = UNMutableNotificationContent()
+        content.title = record.requiresUserAction == true
+            ? "KagiStore automation needs you"
+            : "KagiStore automation failed"
+        content.body = record.requiresUserAction == true
+            ? "\(record.ruleName) needs a manual sign-in or account review. Open Automation Center."
+            : "\(record.ruleName) could not finish. Open Automation Center for recovery details."
+        content.sound = .default
+        content.userInfo = ["automationRuleID": record.ruleID.uuidString]
+        let request = UNNotificationRequest(
+            identifier: identifier, content: content, trigger: nil)
+        try? await center.add(request)
     }
 
     func cancelPending() {
