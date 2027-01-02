@@ -15,6 +15,7 @@ FRAME = ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingFrame.sw
 PAIRING_RECORD = ROOT / "KagiStoreKit/Sources/Devices/Pairing/PairingRecord.swift"
 PAIRING_VIEW = ROOT / "KagiStore/Features/Tools/PairingView.swift"
 PIP = ROOT / "KagiStore/Features/Tools/RemotePairingPairingPictureInPicture.swift"
+INFO = ROOT / "KagiStore/Resources/Info.plist"
 SIMULATOR = ROOT / "scripts/tests/remote_pairing_device_simulator.py"
 
 
@@ -50,7 +51,12 @@ class PairSetupWireRoleTests(unittest.TestCase):
         self.assertIn("AVSampleBufferDisplayLayer", source)
         self.assertIn("AVPictureInPictureSampleBufferPlaybackDelegate", source)
         self.assertIn("CMSampleBufferCreateReadyWithImageBuffer", source)
-        self.assertNotIn("AVAudioSession", source)
+        self.assertIn("setCategory(", source)
+        self.assertIn(".playback", source)
+        self.assertNotIn("AVAudioPlayerNode", source)
+        self.assertNotIn("scheduleBuffer", source)
+        self.assertIn("<string>audio</string>", INFO.read_text(encoding="utf-8"))
+        self.assertIn("pictureInPictureControllerShouldProhibitBackgroundAudioPlayback", source)
         self.assertIn("requestStart()", view)
         self.assertIn("Show pairing code over Settings", view)
 
