@@ -50,6 +50,18 @@ final class KagiVaultArchiveTests: XCTestCase {
         XCTAssertEqual(contents.certificates.first?.label, "Example")
     }
 
+    func testPortableTweakVaultArchiveIsSealedAndRestored() throws {
+        let tweakArchive = Data("portable tweak manifest and payload bytes".utf8)
+        let payload = KagiVaultArchive.Payload(
+            tweakVaultArchive: tweakArchive)
+        let sealed = try KagiVaultArchive.seal(payload, password: "long enough passphrase")
+        let restored = try KagiVaultArchive.open(sealed, password: "long enough passphrase")
+
+        XCTAssertEqual(restored.tweakVaultArchive, tweakArchive)
+        XCTAssertTrue(restored.backupBundle.isEmpty)
+        XCTAssertTrue(restored.pairingRecords.isEmpty)
+    }
+
     func testWrongPasswordIsRejected() throws {
         let sealed = try KagiVaultArchive.seal(try payload(), password: "right")
         XCTAssertThrowsError(try KagiVaultArchive.open(sealed, password: "wrong")) { error in
