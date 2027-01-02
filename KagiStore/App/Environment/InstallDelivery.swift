@@ -162,6 +162,18 @@ enum EnvironmentDelivery {
                 throw InstallFailure.deliveryFailed(
                     "The signed IPA changed while it was being installed on the device.")
             }
+            let provenanceRecorded = await MainActor.run {
+                AppEnvironment.shared.libraryStore.recordVerifiedInstall(
+                    artifactURL: url,
+                    deviceUDID: deviceUDID,
+                    listing: listing,
+                    bundleIdentifier: packageInfo.bundleIdentifier)
+            }
+            if !provenanceRecorded {
+                StoreLog.shared.warning(
+                    "install",
+                    "Device installation was verified, but the matching Library build provenance could not be persisted.")
+            }
             return .deviceInstalled(deviceUDID: deviceUDID, sha256: expectedDigest)
         case .ota:
             do {
