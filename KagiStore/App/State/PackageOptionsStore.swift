@@ -396,7 +396,7 @@ final class PackageOptionsStore: ObservableObject {
     private func validateInjectionSource(_ url: URL) throws {
         let fileManager = FileManager.default
         let ext = url.pathExtension.lowercased()
-        guard ["dylib", "deb", "framework"].contains(ext),
+        guard ["dylib", "deb", "framework", "bundle"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
         else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, or dynamic .framework payload.") }
@@ -417,7 +417,7 @@ final class PackageOptionsStore: ObservableObject {
                 at: url,
                 includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
                 options: [])
-        else { throw StoreError.preconditionFailed("The selected framework folder could not be inspected.") }
+        else { throw StoreError.preconditionFailed("The selected bundle folder could not be inspected.") }
         var count = 0
         var total: Int64 = 0
         for case let item as URL in enumerator {
@@ -436,10 +436,22 @@ final class PackageOptionsStore: ObservableObject {
                 total = nextTotal
             }
         }
-        guard let executable = Bundle(url: url)?.executableURL else {
-            throw StoreError.preconditionFailed("The selected framework has no declared executable.")
+        guard let infoURL = Bundle(url: url)?.url(forResource: "Info", withExtension: "plist"),
+            let info = NSDictionary(contentsOf: infoURL),
+            let packageType = info["CFBundlePackageType"] as? String
+        else {
+            throw StoreError.preconditionFailed("The selected bundle has no readable Info.plist.")
         }
-        try validateDylib(at: executable)
+        if ext == "bundle" {
+            guard packageType == "BNDL" else {
+                throw StoreError.preconditionFailed("The selected resource bundle is not a BNDL package.")
+            }
+        } else {
+            guard let executable = Bundle(url: url)?.executableURL else {
+                throw StoreError.preconditionFailed("The selected framework has no declared executable.")
+            }
+            try validateDylib(at: executable)
+        }
     }
 
     private func validateDylib(at url: URL) throws {
