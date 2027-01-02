@@ -109,9 +109,10 @@ final class AutomationPolicyTests: XCTestCase {
         try store.finish(
             jobID: id, rule: rule, succeeded: false,
             detail: "Apple sign-in required.", retryable: false,
-            requiresUserAction: true)
+            requiresUserAction: true, requiresSignIn: true)
         XCTAssertTrue(store.jobs.isEmpty)
         XCTAssertEqual(store.history.last?.requiresUserAction, true)
+        XCTAssertEqual(store.history.last?.requiresSignIn, true)
         XCTAssertEqual(store.history.last?.outcome, .failed)
     }
 
