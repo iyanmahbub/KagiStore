@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import KagiStoreKit
 
@@ -24,6 +25,9 @@ struct PairingView: View {
     @State private var isDiscovering = false
     @State private var discoveryError: String?
     @State private var trustCandidate: DiscoveredDevice?
+    @State private var selfPairingHost: RemotePairingSelfPairingHost?
+    @State private var selfPairingCode: String?
+    @State private var selfPairingStatus: String?
 
     private var pairingGuideSection: some View {
         Section("Pairing guide") {
@@ -52,6 +56,53 @@ struct PairingView: View {
             }
         }
 
+    }
+
+    private var selfPairingSection: some View {
+        Section("Computer-free pairing") {
+            if #available(iOS 27.0, *) {
+                if selfPairingHost == nil {
+                    Button {
+                        startSelfPairing()
+                    } label: {
+                        Label("Start pairing with this iPhone", systemImage: "iphone.and.arrow.forward")
+                    }
+                } else {
+                    Label("Pairable host is active", systemImage: "dot.radiowaves.left.and.right")
+                        .foregroundStyle(.secondary)
+                    if let selfPairingCode {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Enter this code on the other device")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(selfPairingCode)
+                                .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("pairing.self.code")
+                        }
+                    } else {
+                        Text("Waiting for the device to choose “Pair with KagiStore” in Settings…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("Stop pairing", role: .cancel) {
+                        stopSelfPairing()
+                    }
+                }
+                if let selfPairingStatus {
+                    Text(selfPairingStatus)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Text("On the other device, open Settings → Privacy & Security → Developer Mode and choose Pair with KagiStore. Keep this screen available until the pairing finishes.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Computer-free pairing requires iOS 27 or later on the device initiating pairing. On earlier iOS versions, import a RemotePairing file created by a supported host.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var nearbyServicesSection: some View {
@@ -162,6 +213,8 @@ struct PairingView: View {
             List {
                 pairingGuideSection
 
+                selfPairingSection
+
                 nearbyServicesSection
 
                 LoopbackVPNSection()
@@ -172,6 +225,7 @@ struct PairingView: View {
         .navigationTitle("Pairing")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.reload() }
+        .onDisappear { stopSelfPairing() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -278,6 +332,52 @@ struct PairingView: View {
         let names = pendingRemovals.map(\.deviceName).joined(separator: ", ")
         return
             "Remove the saved credential for \(names)? This removes only local Keychain pairing data; Library and installation history are unchanged."
+    }
+
+    @MainActor
+    private func startSelfPairing() {
+        guard selfPairingHost == nil else { return }
+        selfPairingStatus = nil
+        selfPairingCode = nil
+        do {
+            let identity = try RemotePairingPairSetupHostIdentity(
+                name: "KagiStore",
+                model: UIDevice.current.model)
+            let host = RemotePairingSelfPairingHost(
+                identity: identity,
+                onCodeIssued: { code in
+                    Task { @MainActor in selfPairingCode = code }
+                },
+                onCompleted: { result in
+                    Task { @MainActor in
+                        selfPairingHost?.stop()
+                        selfPairingHost = nil
+                        selfPairingCode = nil
+                        switch result {
+                        case .success(let pairingResult):
+                            if store.storeSelfPairing(pairingResult) {
+                                selfPairingStatus = "Pairing completed and the device credential was saved securely."
+                            } else {
+                                selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
+                            }
+                        case .failure:
+                            selfPairingStatus = "Pairing did not complete. Keep both devices awake and try again."
+                        }
+                    }
+                })
+            try host.start()
+            selfPairingHost = host
+            selfPairingStatus = "Pairable host started. Waiting for the device to connect…"
+        } catch {
+            selfPairingStatus = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func stopSelfPairing() {
+        selfPairingHost?.stop()
+        selfPairingHost = nil
+        selfPairingCode = nil
     }
 
     @MainActor
