@@ -154,6 +154,68 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
         return previous != updated
     }
 
+    /// Records a positive observation backed by KagiStore's own verified
+    /// install receipt. Unlike a Browse page, this never makes absence claims
+    /// about any other app on the device.
+    @discardableResult
+    public mutating func recordVerifiedInstallation(
+        _ record: DeviceAppRecord,
+        deviceUDID: String,
+        at date: Date = Date()
+    ) throws -> Bool {
+        let identifier = deviceUDID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let bundleID = record.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = record.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !identifier.isEmpty, identifier.count <= 256,
+            !bundleID.isEmpty, bundleID.count <= 255, bundleID.contains("."),
+            !name.isEmpty, name.count <= 512
+        else { throw LedgerError.invalidDeviceIdentifier }
+
+        let current = devices.first(where: { $0.deviceUDID == identifier })
+        var apps = Dictionary(
+            uniqueKeysWithValues: (current?.apps ?? []).map { ($0.bundleIdentifier, $0) })
+        let rawVersion = record.versionString.trimmingCharacters(in: .whitespacesAndNewlines)
+        let version = rawVersion.isEmpty ? nil : String(rawVersion.prefix(128))
+        let build = record.buildVersion.map { String($0.prefix(128)) }
+        if var previous = apps[bundleID] {
+            previous.name = name
+            if let version { previous.versionString = version }
+            if let build { previous.buildVersion = build }
+            previous.lastSeenAt = max(previous.lastSeenAt, date)
+            previous.isPresent = true
+            apps[bundleID] = previous
+        } else {
+            apps[bundleID] = App(
+                bundleIdentifier: bundleID,
+                name: name,
+                versionString: version,
+                buildVersion: build,
+                firstSeenAt: date,
+                lastSeenAt: date,
+                isPresent: true)
+        }
+        guard apps.count <= Self.maximumAppsPerDevice else {
+            throw LedgerError.listingTooLarge
+        }
+        let updated = Device(
+            deviceUDID: identifier,
+            lastObservedAt: max(current?.lastObservedAt ?? date, date),
+            lastListingWasComplete: current?.lastListingWasComplete ?? false,
+            apps: apps.values.sorted {
+                $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier) == .orderedAscending
+            })
+        if let index = devices.firstIndex(where: { $0.deviceUDID == identifier }) {
+            devices[index] = updated
+        } else {
+            devices.append(updated)
+        }
+        devices.sort { $0.lastObservedAt > $1.lastObservedAt }
+        if devices.count > Self.maximumDevices {
+            devices = Array(devices.prefix(Self.maximumDevices))
+        }
+        return current != updated
+    }
+
     /// All known device observations for one exact bundle identifier.
     public func installations(for bundleIdentifier: String) -> [Installation] {
         let identifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
