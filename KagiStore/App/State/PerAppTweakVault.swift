@@ -206,7 +206,9 @@ final class PerAppTweakVault {
         defer { try? fileManager.removeItem(at: validationRoot) }
         for entry in archive.entries {
             if ["framework", "bundle", "appex"].contains(entry.kind) {
-                let staged = validationRoot.appendingPathComponent(entry.name, isDirectory: true)
+                let entryRoot = validationRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try fileManager.createDirectory(at: entryRoot, withIntermediateDirectories: true)
+                let staged = entryRoot.appendingPathComponent(entry.name, isDirectory: true)
                 try fileManager.createDirectory(at: staged, withIntermediateDirectories: true)
                 for file in entry.files {
                     let destination = staged.appendingPathComponent(file.relativePath).standardizedFileURL
@@ -247,7 +249,9 @@ final class PerAppTweakVault {
         defer { try? fileManager.removeItem(at: staging) }
         do {
             for item in archive.entries {
-                let source = staging.appendingPathComponent(item.name)
+                let entryStaging = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try fileManager.createDirectory(at: entryStaging, withIntermediateDirectories: true)
+                let source = entryStaging.appendingPathComponent(item.name)
                 if ["framework", "bundle", "appex"].contains(item.kind) {
                     try fileManager.createDirectory(at: source, withIntermediateDirectories: true)
                     for file in item.files {
