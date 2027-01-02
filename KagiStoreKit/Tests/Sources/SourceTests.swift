@@ -427,19 +427,69 @@ final class SourceTests: XCTestCase {
     }
 
     func testImportJSONList() throws {
-        let json = """
-            {"sources": ["https://one.test/feed.json", "http://insecure.test/f"]}
+        let settings = """
+            {
+              "schemaVersion": 1,
+              "sources": [
+                {"url":"https://one.test/feed.json","isEnabled":false,"isFavorite":true,"sortOrder":4},
+                {"url":"http://insecure.test/f","displayName":"Insecure"}
+              ]
+            }
             """
-        // An object without a top-level array is rejected as malformed…
-        XCTAssertThrowsError(try SourceListCodec.importList(json, format: .json))
+        let settingsResult = try SourceListCodec.importList(settings, format: .json)
+        XCTAssertEqual(settingsResult.urls, [
+            URL(string: "https://one.test/feed.json")!,
+            URL(string: "http://insecure.test/f")!,
+        ])
+        XCTAssertEqual(
+            settingsResult.settingsByURL[URL(string: "https://one.test/feed.json")!],
+            SourceListCodec.PortableSourceSettings(
+                displayName: nil, isEnabled: false, isFavorite: true, sortOrder: 4))
 
-        // …while a real array imports cleanly, keeping only http(s) entries.
+        // Legacy URL arrays remain supported, rejecting non-HTTP(S) entries.
         let array = """
             ["https://one.test/feed.json", "ftp://nope.test/f"]
             """
         let result = try SourceListCodec.importList(array, format: .json)
         XCTAssertEqual(result.urls, [URL(string: "https://one.test/feed.json")!])
         XCTAssertEqual(result.rejected, ["ftp://nope.test/f"])
+    }
+
+    func testPortableSourceSettingsExportImportPreservesDisabledFavoritesAndOrder() throws {
+        let firstURL = URL(string: "https://one.test/feed.json")!
+        let secondURL = URL(string: "https://two.test/feed.json")!
+        let records = [
+            SourceRecord(
+                feedURL: firstURL, displayName: "Pinned Feed",
+                isEnabled: false, sortOrder: 1, isFavorite: true),
+            SourceRecord(
+                feedURL: secondURL, displayName: "Enabled Feed",
+                isEnabled: true, sortOrder: 0, isFavorite: false),
+        ]
+        let exported = try SourceListCodec.exportSettings(records)
+        XCTAssertEqual(SourceListCodec.detectFormat(exported), .json)
+        let imported = try SourceListCodec.importList(exported, format: .json)
+
+        XCTAssertEqual(imported.urls.count, 2)
+        XCTAssertEqual(
+            imported.settingsByURL[firstURL],
+            SourceListCodec.PortableSourceSettings(
+                displayName: "Pinned Feed", isEnabled: false,
+                isFavorite: true, sortOrder: 1))
+        XCTAssertEqual(
+            imported.settingsByURL[secondURL],
+            SourceListCodec.PortableSourceSettings(
+                displayName: "Enabled Feed", isEnabled: true,
+                isFavorite: false, sortOrder: 0))
+    }
+
+    func testPortableSettingsRejectUnknownSchemaVersion() {
+        let json = #"{"schemaVersion":2,"sources":[{"url":"https://one.test/feed.json"}]}"#
+        XCTAssertThrowsError(try SourceListCodec.importList(json, format: .json)) { error in
+            guard case SourceListCodec.ListError.unsupportedSchemaVersion = error else {
+                return XCTFail("expected unsupportedSchemaVersion, got \(error)")
+            }
+        }
     }
 
     func testExportImportRoundTrip() throws {
