@@ -21,6 +21,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         case listProvisioningProfiles
         case installProvisioningProfile
         case removeProvisioningProfile
+        case archiveAppData
+        case restoreAppData
     }
 
     public let version: Int
@@ -33,6 +35,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
     public let pageLimit: Int?
     public let operationID: UUID?
     public let profileIdentifier: String?
+    public let appDataAccess: String?
 
     public init(
         operation: Operation,
@@ -43,7 +46,8 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         pageOffset: Int? = nil,
         pageLimit: Int? = nil,
         operationID: UUID? = nil,
-        profileIdentifier: String? = nil
+        profileIdentifier: String? = nil,
+        appDataAccess: String? = nil
     ) {
         self.version = 1
         self.requestID = requestID
@@ -55,6 +59,7 @@ public struct RemotePairingProviderRequest: Codable, Sendable {
         self.pageLimit = pageLimit
         self.operationID = operationID
         self.profileIdentifier = profileIdentifier
+        self.appDataAccess = appDataAccess
     }
 }
 
