@@ -41,6 +41,16 @@ final class RemotePairingPairingPictureInPicture: NSObject,
             onStatus?("Picture-in-Picture is not supported on this device.")
             return
         }
+        do {
+            // Apple's PiP background playback contract requires a playback
+            // audio-session category. No audio track or silent keep-alive is used.
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback, mode: .moviePlayback, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            onStatus?("Picture-in-Picture could not activate its playback session: " + error.localizedDescription)
+            return
+        }
 
         displayLayer.videoGravity = .resizeAspect
         var timebase: CMTimebase?
@@ -82,6 +92,7 @@ final class RemotePairingPairingPictureInPicture: NSObject,
         self.detail = detail
         self.code = code
         enqueueFrame()
+        pictureInPicture?.invalidatePlaybackState()
     }
 
     /// Call from the user's explicit "Show in Picture in Picture" tap.
@@ -113,6 +124,8 @@ final class RemotePairingPairingPictureInPicture: NSObject,
         pictureInPicture?.delegate = nil
         pictureInPicture = nil
         displayLayer.flushAndRemoveImage()
+        try? AVAudioSession.sharedInstance().setActive(
+            false, options: [.notifyOthersOnDeactivation])
         formatDescription = nil
         controlTimebase = nil
     }
@@ -287,6 +300,12 @@ final class RemotePairingPairingPictureInPicture: NSObject,
     }
 
     func pictureInPictureControllerIsPlaybackPaused(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> Bool {
+        false
+    }
+
+    func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(
         _ pictureInPictureController: AVPictureInPictureController
     ) -> Bool {
         false
