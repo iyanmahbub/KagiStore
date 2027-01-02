@@ -35,10 +35,12 @@ public enum AFCPacketOperation: UInt64, Sendable {
     case status = 0x0000_0001
     case data = 0x0000_0002
     case readDirectory = 0x0000_0003
+    case getFileInfo = 0x0000_000A
     case removePath = 0x0000_0008
     case makeDirectory = 0x0000_0009
     case fileOpen = 0x0000_000D
     case fileOpenResponse = 0x0000_000E
+    case fileRead = 0x0000_000F
     case fileWrite = 0x0000_0010
     case fileSeek = 0x0000_0011
     case fileClose = 0x0000_0014
