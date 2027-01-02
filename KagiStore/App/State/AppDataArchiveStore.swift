@@ -50,6 +50,22 @@ final class AppDataArchiveStore: ObservableObject {
         archives.first { $0.bundleIdentifier == bundleIdentifier }
     }
 
+    /// Recovers interrupted offload/restore transitions only from a complete
+    /// authenticated device listing. Partial or unavailable listings are inert.
+    func reconcile(with listing: DeviceAppListing) {
+        guard case .listed(let page) = listing,
+            page.provenance.completeness == .complete
+        else { return }
+        let installed = Set(page.apps.map(\.bundleIdentifier))
+        for record in archives where record.state == .backingUp
+            || record.state == .reactivating
+        {
+            _ = setState(
+                installed.contains(record.bundleIdentifier) ? .failed : .offloaded,
+                for: record.bundleIdentifier)
+        }
+    }
+
     func record(_ archive: AppDataArchive) -> Bool {
         guard isStructurallyValid(archive), archives.count < maximumRecords
                 || archives.contains(where: { $0.bundleIdentifier == archive.bundleIdentifier })
