@@ -571,3 +571,34 @@ This section supersedes earlier historical blocker lists above where later imple
 **Source implementation status:** Phase 4 source work is complete for the currently scoped features: OTA/export handoff, authenticated pairing and peer trust, provider lifecycle, CDTunnel/QUIC routing, RSD/RemoteXPC, AFC, InstallationProxy, Misagent profile management, app listing/install/uninstall, and interrupted-operation recovery. No further source-only feature gap is currently identified in the Phase 4 inventory.
 
 **Excluded validation gates:** Xcode/Swift build, XCTest and Python-suite execution, Apple entitlement/provisioning approval, VPN approval, and physical-device end-to-end validation remain unperformed. These are runtime/platform validation requirements and must not be represented as passed. Phase 4 is source-implemented, not production-validated.
+
+
+## Unit 4 follow-up — self-pairing source audit and current gap
+
+This follow-up separates **self-pair setup** from the already-present **pair-verify/device transport**. They are different protocol operations and one must not be represented as the other.
+
+### Additional source evidence reviewed
+
+| Repository | Exact source paths inspected | Finding | Reuse decision |
+|---|---|---|---|
+| [BariStore](https://github.com/barismd/BariStore) | `baristore/device/rppairing.py`, `baristore/pairing/host.py`, `baristore/srp.py`, `docs/pairing.md`, `tests/mock_pairing_device.py` | The host-side self-pair flow first attempts Pair-Verify, then runs `setupManualPairing` M1–M6 on the same RPPairing connection when the device reports the host is not paired. Pair-Setup uses SRP-6a with the 3072-bit group and SHA-512, then derives Pair-Setup encryption/signing keys and exchanges encrypted identity material. | MIT; protocol behavior only. No source code copied. |
+| [SideInstaller](https://github.com/FrizzleM/SideInstaller) | `ios-app/PairingController.swift`, `ios-app/PairingView.swift`, `ios-app/DeviceConnection.swift`, `rust-core/src/pairing.rs`, `NOTES.md` | Its own-device flow is an RPPairing host advertised to iOS Settings. It requests Local Network permission, runs a listener, surfaces the pairing code while the app is backgrounded, and persists the returned device record. Its notes explicitly gate self-pairing to iOS 27; older systems need an externally created pairing file. | Custom source-available/non-commercial restrictions and vendored dependency closure; reference only. |
+| [iLoaderX](https://github.com/iamgasgass/iLoaderX) | `ios-app/PairingController.swift`, `ios-app/PairingManager.swift`, `ios-app/PairingView.swift`, `ios-app/DeviceConnection.swift`, `rust-core/src/pairing.rs`, `NOTES.md` | Confirms the same iOS 27 own-device self-pair flow and the separate Side-by-Side flow. SideInstaller and iLoaderX share implementation lineage, so they are not counted as two independent protocol implementations. | Custom source-available/non-commercial restrictions; reference only. |
+| [AltLoad](https://github.com/mirazbakis/AltLoad) | `core/src/install/device.rs`, `docs/HOW-IT-WORKS.md` | Confirms the downstream device-operation chain after a pairing credential exists: RemotePairing/LocalDevVPN → RSD → AFC, InstallationProxy and Misagent. It does not replace the Pair-Setup host implementation required to create the first credential. | Custom non-commercial/restricted terms; reference only. |
+
+### KagiStore comparison
+
+- KagiStore already has a separate Pair-Verify state machine, encrypted RPPairing control channel, listener negotiation, TLS-PSK/CDTunnel, QUIC packet route, socket-backed RSD session and Packet Tunnel provider integration. Those are transport/session components; they do not create the first host pairing identity.
+- `SelfPairingSession` and `SelfPairingCoordinator` currently provide a state model and ordered-step guard. The app's existing Pairing screen imports a pairing plist and supports manual peer-key pin confirmation; it does not run a local RPPairing host or `setupManualPairing` M1–M6.
+- Therefore the self-pairing portion of Unit 4 is **not implemented**. Do not label the current imported-record + Pair-Verify path as computer-free self-pairing.
+
+### Remaining implementation work
+
+1. Add a native, bounded RPPairing host listener and Bonjour advertisement for the current device; request Local Network permission and handle listener lifecycle/cancellation.
+2. Implement the device-initiated handshake and Pair-Setup M1–M6 with SRP-6a 3072-bit/SHA-512, constant-time proof verification, Pair-Setup HKDF labels and ChaCha20-Poly1305 message protection. Never log pairing codes, SRP values, private keys or encrypted identity payloads.
+3. Generate a fresh host Ed25519 identity, validate the returned device identity/key material, build the RemotePairing plist, and persist it atomically in the device-only Keychain. Preserve existing records until the new credential is fully verified and persisted.
+4. Gate own-device self-pairing to iOS 27 or later. On older systems, retain the explicit pairing-file import path; do not imply that an unavailable system flow can work.
+5. Integrate the pairing-code surface and foreground/background lifecycle into the Pairing UI, with explicit cancel, wrong-code retry, timeout and stale-callback handling.
+6. Add protocol-vector, malformed-message, wrong-code, cancellation, expiry, record-persistence and UI-state regression tests. Then verify the full Pair-Setup → Pair-Verify → authenticated tunnel → RSD chain on supported physical devices.
+
+**Status:** Unit 4 remains incomplete. The trust-pin validation hardening and regression tests in this pass do not close the Pair-Setup/self-pairing gap. Existing transport XCTest coverage is authored but not run; no Xcode build, CI run or physical-device validation is claimed.
