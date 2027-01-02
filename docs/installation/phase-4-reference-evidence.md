@@ -723,3 +723,20 @@ A source-contract regression test was added to scripts/tests/test_remote_pairing
 The automatic peer discovery and bootstrap wiring is now present in source. The app's local-network permission text and `NSBonjourServices` declaration already include `_remotepairing._tcp`; no new permission declaration was required. The controller still relies on the Packet Tunnel entitlement and a usable signed provisioning profile. If Bonjour does not expose the peer service, the credential remains safely stored and the UI reports that automatic connection did not complete; it does not invent an address or port.
 
 Validation has not been run: the project instruction is to defer tests, Xcode build, XCTest and CI until all 12 units are implemented. Physical iOS 27 validation is still required to confirm the actual system TXT identifier matches the M5 peer identifier and that the system service becomes visible after Settings completes Pair-Setup.
+
+
+## Unit 4 continuation — strict TLV8 field boundaries
+
+Additional clean-room source review:
+- [BariStore `baristore/srp.py`](https://github.com/barismd/BariStore/blob/main/baristore/srp.py), reviewed blob `84b50bb856b6040ffa268e6165b9b3e902b307c9`: confirms Pair-Setup's 3072-bit group, SHA-512, (g=5), `Pair-Setup` identity, minimal integer encodings for proof transcripts, and the distinction between Pair-Setup's unpadded (H(g)) and GrandSlam's padded-generator variant.
+- [siboot `minis/src/fake_iphone.rs`](https://github.com/FrizzleM/siboot/blob/main/minis/src/fake_iphone.rs), reviewed blob `aec24603263a9bb417d9abeb74cf0023b6eb7370`: supplies an independent device-role M1–M6 simulation shape, including verification of M4 and decryption/signature validation of M6. Used as a behavioral test reference only.
+- The existing KagiStore SRP server's M1/M2 calculations were compared against BariStore's independently maintained client/server equations. The current server uses the Pair-Setup-specific unpadded generator hash, a 384-byte (B), minimal (A), SHA-512 (K=H(S)), and constant-time proof comparison. No transcript formula change was justified by this comparison.
+
+Implementation:
+- TLV8 decoding now joins same-type fragments only when the previous fragment filled the 255-byte wire limit. Adjacent short fields of the same type remain distinct; the 0xFF/0x00 separator ends a fragment run.
+- Added `values(of:in:)` and `uniqueValue(of:in:)`. Pair-Setup now uses unique-field lookup for every parsed field, so duplicate state/method/key/proof/encrypted-data/identity fields fail closed instead of silently accepting the first value.
+- Added regression source for adjacent duplicate fields, 255-byte fragmentation, separators, missing/duplicate unique fields, and duplicate Pair-Setup M1 fields.
+
+Validation status:
+- Changes are committed on the branch. XCTest, Python tests, CI and device validation remain intentionally unrun until the project's 12-unit implementation sequence reaches its final validation stage.
+- This resolves a TLV8 parser ambiguity at the protocol boundary; it does not prove SRP interoperability with a physical iOS 27 device. A complete independent simulated M1–M6 execution and physical Settings hand-off remain open Unit 4 gates.
