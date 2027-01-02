@@ -99,7 +99,7 @@ public struct DeviceAppLedger: Codable, Sendable, Equatable {
         var appRecords = Dictionary(
             uniqueKeysWithValues: (previous?.apps ?? []).map { ($0.bundleIdentifier, $0) })
         if page.isComplete {
-            for key in appRecords.keys {
+            for key in Array(appRecords.keys) {
                 appRecords[key]?.isPresent = false
             }
         }
