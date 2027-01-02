@@ -23,11 +23,14 @@ final class LibraryStore: ObservableObject {
     /// Secret-free diagnostics of the device link, for the section that explains
     /// why presence is unknown.
     @Published private(set) var deviceListingDiagnostics: DeviceLinkDiagnostics = .unavailable
+    /// Per-device app observations survive switching between paired devices.
+    @Published private(set) var deviceAppLedger = DeviceAppLedger()
 
     private let inspector: IPAInspector
     private let log: StoreLog
     private let fileURL: URL
     private var listingRecordURL: URL
+    private var deviceAppLedgerURL: URL
     private let workspaceDirectory: URL
     private var packageTransactions = Set<String>()
     private var operationHistory: LibraryManagementStore?
@@ -36,6 +39,7 @@ final class LibraryStore: ObservableObject {
     /// create ambiguous duplicate bundle-identifier rows during restoration.
     private static let maximumPersistedIndexBytes = 16 * 1_024 * 1_024
     private static let maximumPersistedEntries = 10_000
+    private static let maximumPersistedDeviceLedgerBytes = 8 * 1_024 * 1_024
 
     struct BatchRemovalResult: Identifiable, Equatable {
         enum Status: String, Equatable { case succeeded, failed, skipped }
@@ -59,6 +63,8 @@ final class LibraryStore: ObservableObject {
         }
         self.listingRecordURL = self.fileURL.deletingLastPathComponent()
             .appendingPathComponent("device-listing.json")
+        self.deviceAppLedgerURL = self.fileURL.deletingLastPathComponent()
+            .appendingPathComponent("device-app-ledger.json")
     }
 
     func configureOperationHistory(_ history: LibraryManagementStore) {
@@ -68,6 +74,7 @@ final class LibraryStore: ObservableObject {
     // MARK: - Persistence
 
     func load() {
+        loadDeviceAppLedger()
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         do {
             let values = try fileURL.resourceValues(forKeys: [
@@ -875,6 +882,11 @@ final class LibraryStore: ObservableObject {
     /// What a restart may still say about the last successful listing.
     var deviceListingHistory: DeviceListingHistory? { devicePresence.history }
 
+    /// Per-device installation observations for this app, newest device first.
+    func deviceInstallations(for bundleIdentifier: String) -> [DeviceAppLedger.Installation] {
+        deviceAppLedger.installations(for: bundleIdentifier)
+    }
+
     /// One line about the most recent listing attempt.
     func deviceListingStatus(now: Date = Date()) -> String {
         devicePresence.refreshStatus(now: now)
@@ -897,6 +909,11 @@ final class LibraryStore: ObservableObject {
     /// something the library can support, without inventing an error.
     @discardableResult
     func reconcile(page: DeviceListingPage) -> Int {
+        do {
+            if try deviceAppLedger.apply(page: page) { persistDeviceAppLedger() }
+        } catch {
+            log.error("library", "Device-scoped app history rejected a listing outside its safe bounds.")
+        }
         var changed = 0
         // Only valid, sideloaded records establish presence. A system/App Store
         // record with the same bundle identifier must not keep a sideloaded
@@ -965,6 +982,52 @@ final class LibraryStore: ObservableObject {
             return
         }
         devicePresence = record.restoredSnapshot
+    }
+
+    private func loadDeviceAppLedger() {
+        guard FileManager.default.fileExists(atPath: deviceAppLedgerURL.path),
+            let values = try? deviceAppLedgerURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size >= 0,
+            size <= Self.maximumPersistedDeviceLedgerBytes,
+            let data = try? Data(contentsOf: deviceAppLedgerURL),
+            data.count <= Self.maximumPersistedDeviceLedgerBytes
+        else { return }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let restored = try? decoder.decode(DeviceAppLedger.self, from: data),
+            restored.isStructurallyValid
+        else {
+            log.error("library", "Device-scoped app history failed bounded structural validation.")
+            return
+        }
+        deviceAppLedger = restored
+    }
+
+    private func persistDeviceAppLedger() {
+        do {
+            if FileManager.default.fileExists(atPath: deviceAppLedgerURL.path) {
+                let values = try deviceAppLedgerURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                    throw CocoaError(.fileWriteInvalidFileName)
+                }
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(deviceAppLedger)
+            guard data.count <= Self.maximumPersistedDeviceLedgerBytes else {
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            try FileManager.default.createDirectory(
+                at: deviceAppLedgerURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try data.write(to: deviceAppLedgerURL, options: .atomic)
+        } catch {
+            log.error("library", "Device-scoped app history could not be persisted.")
+        }
     }
 
     private func persistDeviceListingRecord() {
