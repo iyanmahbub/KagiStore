@@ -134,7 +134,18 @@ actor PacketTunnelDeviceLink: DeviceLink {
             StoreLog.shared.capture(
                 error, category: "installation.pairing",
                 context: "Start authenticated Packet Tunnel")
-            throw DeviceLinkError.deviceRejected(error.localizedDescription)
+            switch RemotePairingTransportFailure.code(for: error) {
+            case .pairingRejected:
+                throw DeviceLinkError.stalePairing
+            case .peerIdentityMismatch, .peerAuthenticationFailed:
+                throw DeviceLinkError.deviceRejected(
+                    "The device identity could not be authenticated. No device operation was started.")
+            case .protocolFailure:
+                throw DeviceLinkError.deviceRejected(error.localizedDescription)
+            case nil:
+                if let linkError = error as? DeviceLinkError { throw linkError }
+                throw DeviceLinkError.deviceRejected(error.localizedDescription)
+            }
         }
     }
 
