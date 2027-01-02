@@ -39,13 +39,12 @@ public struct RecoverableTweak: Identifiable, Sendable, Equatable, Hashable {
 
     /// Whether this payload can be added to the install-time injection list.
     ///
-    /// Resource bundles are copied as package resources; app extensions remain
-    /// attached to their original host because transplanting an .appex into an
-    /// unrelated app would require a separate extension-point and signing plan.
+    /// Resource bundles are copied as package resources. An app extension may be
+    /// recovered only when its bundle identifier belongs to the selected host app;
+    /// the vault and signing preflight enforce that relationship and its own profile.
     public var isInjectable: Bool {
         switch kind {
-        case .dylib, .deb, .framework, .bundle: true
-        case .appex: false
+        case .dylib, .deb, .framework, .bundle, .appex: true
         }
     }
 }
