@@ -36,8 +36,8 @@ public final class RemotePairingPairSetupSRPServer {
 
     public init(setupCode: String) throws {
         var code = Data(setupCode.utf8)
-        guard (1...64).contains(code.count),
-            !setupCode.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        guard SelfPairingSession.isWellFormedCode(setupCode),
+            code.count == SelfPairingSession.codeLength
         else { throw ServerError.invalidInput }
 
         var generator = SystemRandomNumberGenerator()
