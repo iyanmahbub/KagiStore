@@ -314,9 +314,16 @@ public final class AutomationStore: @unchecked Sendable {
     ) throws -> UUID {
         try lock.withLock {
             try ensureLoaded()
-            if let existing = state.jobs.first(where: {
+            if let index = state.jobs.firstIndex(where: {
                 $0.action == action && $0.state != .running
             }) {
+                let existing = state.jobs[index]
+                state.jobs[index] = RefreshJob(
+                    id: existing.id, ruleID: existing.ruleID,
+                    action: existing.action, priority: 100,
+                    createdAt: existing.createdAt, nextAttemptAt: now,
+                    attempt: existing.attempt, state: .queued)
+                try persistLocked()
                 return existing.id
             }
             guard state.rules.count < Self.maximumRules,
