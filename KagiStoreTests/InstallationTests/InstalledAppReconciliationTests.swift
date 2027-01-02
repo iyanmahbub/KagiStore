@@ -126,8 +126,10 @@ final class InstalledAppReconciliationTests: XCTestCase {
         store.load()
 
         let incomplete = DeviceListingPage(
-            provenance: DeviceListingProvenance(deviceUDID: "device-1"),
-            apps: [], isComplete: false)
+            provenance: DeviceListingProvenance(
+                deviceUDID: "device-1",
+                completeness: .incomplete(reason: "partial response")),
+            apps: [])
         XCTAssertEqual(store.reconcile(page: incomplete), 0)
         XCTAssertEqual(store.entries.first?.status, .installed)
         XCTAssertEqual(store.entries.first?.installedVersionString, "1.0")
