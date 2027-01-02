@@ -12,6 +12,10 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 HOST = ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingSelfPairingHost.swift"
 FRAME = ROOT / "KagiStoreKit/Sources/Devices/Communication/RemotePairingFrame.swift"
+PAIRING_RECORD = ROOT / "KagiStoreKit/Sources/Devices/Pairing/PairingRecord.swift"
+PAIRING_VIEW = ROOT / "KagiStore/Features/Tools/PairingView.swift"
+PIP = ROOT / "KagiStore/Features/Tools/RemotePairingPairingPictureInPicture.swift"
+SIMULATOR = ROOT / "scripts/tests/remote_pairing_device_simulator.py"
 
 
 class PairSetupWireRoleTests(unittest.TestCase):
@@ -25,6 +29,30 @@ class PairSetupWireRoleTests(unittest.TestCase):
         source = FRAME.read_text(encoding="utf-8")
         request = source[source.index("public enum RemotePairingHandshakeRequest"):]
         self.assertIn("RemotePairingEnvelope.Origin.host.rawValue", request)
+
+    def test_independent_simulator_covers_both_proofs_and_m6_signature(self) -> None:
+        source = SIMULATOR.read_text(encoding="utf-8")
+        self.assertIn("receive_tlv(0x02)", source)
+        self.assertIn("receive_tlv(0x04)", source)
+        self.assertIn("receive_tlv(0x06)", source)
+        self.assertIn("M4 SRP server proof did not verify", source)
+        self.assertIn("Ed25519PublicKey.from_public_bytes(host_public_key).verify", source)
+        self.assertIn("ChaCha20Poly1305(encryption_key).decrypt", source)
+
+    def test_remote_pairing_export_omits_peer_local_metadata(self) -> None:
+        source = PAIRING_RECORD.read_text(encoding="utf-8")
+        self.assertIn('"peer_udid", "peer_identifier", "peer_name"', source)
+        self.assertIn('if format == .remotePairing:', source)
+
+    def test_pairing_card_is_real_sample_buffer_pip_without_audio_keepalive(self) -> None:
+        source = PIP.read_text(encoding="utf-8")
+        view = PAIRING_VIEW.read_text(encoding="utf-8")
+        self.assertIn("AVSampleBufferDisplayLayer", source)
+        self.assertIn("AVPictureInPictureSampleBufferPlaybackDelegate", source)
+        self.assertIn("CMSampleBufferCreateReadyWithImageBuffer", source)
+        self.assertNotIn("AVAudioSession", source)
+        self.assertIn("requestStart()", view)
+        self.assertIn("Show pairing code over Settings", view)
 
     def test_wire_role_regression_does_not_accept_both_origins(self) -> None:
         source = HOST.read_text(encoding="utf-8")
