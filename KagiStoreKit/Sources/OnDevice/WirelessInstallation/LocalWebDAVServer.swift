@@ -67,7 +67,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
 
     /// Per-connection parser state. PUT bodies are written incrementally to a
     /// temporary file instead of being accumulated in process memory.
-    private final class InboundState {
+    private final class InboundState: @unchecked Sendable {
         var buffer = Data()
         var head: RequestHead?
         var targetURL: URL?
