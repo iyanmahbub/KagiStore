@@ -272,7 +272,7 @@ public struct PackageInjector: Sendable {
                         "Selected extension \(extensionExecutable.lastPathComponent) is \(extensionImage.architectureName), not \(targetArchitecture)."
                     )
                 }
-                for payload in batch.payloads where !payload.isResourceBundle {
+                for payload in batch.payloads where !payload.isResourceBundle && !payload.isAppExtension {
                     let image = try readImage(at: payloadExecutable(payload))
                     if image.architectureName != extensionImage.architectureName {
                         blockers.append(
