@@ -681,7 +681,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 if request.method == "COPY" {
-                    let replacedSize = existed ? (fileTreeSize(at: destination) ?? Self.maximumInboxBytes) : 0
+                    let replacedSize: Int64
+                    if existed {
+                        guard let measured = fileTreeSize(at: destination) else {
+                            respond(connection, method: request.method, path: path, status: 403, body: Data("Unsafe destination tree".utf8))
+                            return
+                        }
+                        replacedSize = measured
+                    } else {
+                        replacedSize = 0
+                    }
                     let projected = max(0, inboxUsage(rootURL) - replacedSize)
                         + reservedUploadBytes + sourceSize
                     guard projected <= Self.maximumInboxBytes else {
