@@ -396,7 +396,7 @@ final class PackageOptionsStore: ObservableObject {
     private func validateInjectionSource(_ url: URL) throws {
         let fileManager = FileManager.default
         let ext = url.pathExtension.lowercased()
-        guard ["dylib", "deb", "framework", "bundle"].contains(ext),
+        guard ["dylib", "deb", "framework", "bundle", "appex"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
         else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, or resource .bundle payload.") }
@@ -448,6 +448,17 @@ final class PackageOptionsStore: ObservableObject {
             guard packageType == "BNDL" else {
                 throw StoreError.preconditionFailed("The selected resource bundle is not a BNDL package.")
             }
+        } else if ext == "appex" {
+            guard packageType == "XPC!",
+                let extensionIdentifier = info["CFBundleIdentifier"] as? String,
+                Self.isValidExtensionBundleIdentifier(extensionIdentifier),
+                let extensionPoint = (info["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                !extensionPoint.isEmpty,
+                let executable = Bundle(url: url)?.executableURL
+            else {
+                throw StoreError.preconditionFailed("The selected .appex has invalid XPC! metadata, bundle identifier, extension point, or executable.")
+            }
+            try validateAppExtensionExecutable(at: executable)
         } else {
             guard let executable = Bundle(url: url)?.executableURL else {
                 throw StoreError.preconditionFailed("The selected framework has no declared executable.")
@@ -467,6 +478,27 @@ final class PackageOptionsStore: ObservableObject {
         } catch {
             throw StoreError.preconditionFailed("The selected payload is not a supported thin 64-bit Mach-O library.")
         }
+    }
+
+    private func validateAppExtensionExecutable(at url: URL) throws {
+        do {
+            let image = try MachOImage(data: Data(contentsOf: url, options: [.mappedIfSafe]))
+            guard image.fileType == 2 else {
+                throw StoreError.preconditionFailed("The .appex executable is not a Mach-O app executable.")
+            }
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.preconditionFailed("The .appex executable is not a supported thin 64-bit Mach-O app executable.")
+        }
+    }
+
+    private static func isValidExtensionBundleIdentifier(_ value: String) -> Bool {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count >= 3 && parts.allSatisfy { part in
+            !part.isEmpty && part.first!.isLetter
+                && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+        } && value.utf8.count <= 255
     }
 
     /// Every app group any imported profile grants, for the picker.
