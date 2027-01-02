@@ -356,6 +356,17 @@ public final class AutomationStore: @unchecked Sendable {
         }
     }
 
+    /// Removes a persisted job whose rule no longer exists. This is a
+    /// recovery path for state restored after a rule was removed in a newer build.
+    public func discardOrphanedJob(jobID: UUID) throws {
+        try lock.withLock {
+            try ensureLoaded()
+            guard let index = state.jobs.firstIndex(where: { $0.id == jobID }) else { return }
+            state.jobs.remove(at: index)
+            try persistLocked()
+        }
+    }
+
     public func cancel(jobID: UUID, now: Date = Date()) throws {
         try lock.withLock {
             try ensureLoaded()
