@@ -188,9 +188,18 @@ public final class AutomationStore: @unchecked Sendable {
                 guard loadSucceeded else { throw lastError ?? StoreError.unreadable }
                 return
             }
-            loaded = true
+            // Do not mark the store loaded until decoding and the recovery checkpoint
+            // have both been persisted. A transient filesystem failure must be retryable.
+            state = State()
             if FileManager.default.fileExists(atPath: fileURL.path) {
-                let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                let values: URLResourceValues
+                do {
+                    values = try fileURL.resourceValues(
+                        forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                } catch {
+                    lastError = .unreadable
+                    throw StoreError.unreadable
+                }
                 guard values.isRegularFile == true, values.isSymbolicLink != true else {
                     lastError = .invalidState
                     throw StoreError.invalidState
@@ -257,6 +266,7 @@ public final class AutomationStore: @unchecked Sendable {
                 state.jobs[index].nextAttemptAt = now.addingTimeInterval(Self.backoff(for: state.jobs[index].attempt))
             }
             try persistLocked()
+            loaded = true
             loadSucceeded = true
         }
     }
@@ -265,6 +275,7 @@ public final class AutomationStore: @unchecked Sendable {
     public func upsert(_ rule: AutomationRule) throws -> Bool {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard state.rules.count <= Self.maximumRules else { throw StoreError.invalidState }
             if let index = state.rules.firstIndex(where: { $0.id == rule.id }) {
                 state.rules[index] = rule
@@ -272,7 +283,7 @@ public final class AutomationStore: @unchecked Sendable {
                 guard state.rules.count < Self.maximumRules else { throw StoreError.invalidState }
                 state.rules.append(rule)
             }
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
             return true
         }
     }
@@ -280,9 +291,10 @@ public final class AutomationStore: @unchecked Sendable {
     public func setEnabled(_ enabled: Bool, for id: UUID) throws {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard let index = state.rules.firstIndex(where: { $0.id == id }) else { throw StoreError.invalidState }
             state.rules[index].isEnabled = enabled
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
         }
     }
 
@@ -298,13 +310,14 @@ public final class AutomationStore: @unchecked Sendable {
     public func enqueue(rule: AutomationRule, priority: Int = 50, now: Date = Date()) throws -> UUID? {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             if let existing = state.jobs.first(where: { $0.ruleID == rule.id && $0.action == rule.action }) {
                 return existing.id
             }
             guard state.jobs.count < Self.maximumJobs else { throw StoreError.invalidState }
             let job = RefreshJob(ruleID: rule.id, action: rule.action, priority: priority, createdAt: now, nextAttemptAt: now)
             state.jobs.append(job)
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
             return job.id
         }
     }
@@ -318,6 +331,7 @@ public final class AutomationStore: @unchecked Sendable {
     ) throws -> UUID {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             if let index = state.jobs.firstIndex(where: {
                 $0.action == action && $0.state != .running
             }) {
@@ -327,7 +341,7 @@ public final class AutomationStore: @unchecked Sendable {
                     action: existing.action, priority: 100,
                     createdAt: existing.createdAt, nextAttemptAt: now,
                     attempt: existing.attempt, state: .queued)
-                try persistLocked()
+                try persistMutationLocked(previousState: previousState)
                 return existing.id
             }
             guard state.rules.count < Self.maximumRules,
@@ -342,7 +356,7 @@ public final class AutomationStore: @unchecked Sendable {
                 createdAt: now, nextAttemptAt: now)
             state.rules.append(rule)
             state.jobs.append(job)
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
             return job.id
         }
     }
@@ -351,11 +365,12 @@ public final class AutomationStore: @unchecked Sendable {
     public func removeRule(_ id: UUID) throws {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard !state.jobs.contains(where: { $0.ruleID == id }) else {
                 throw StoreError.invalidState
             }
             state.rules.removeAll { $0.id == id }
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
         }
     }
 
@@ -363,6 +378,7 @@ public final class AutomationStore: @unchecked Sendable {
     public func claimNext(now: Date = Date()) throws -> RefreshJob? {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard !state.jobs.contains(where: { $0.state == .running }) else { return nil }
             guard let index = state.jobs.indices
                 .filter({ state.jobs[$0].nextAttemptAt <= now && state.jobs[$0].state != .running })
@@ -375,7 +391,7 @@ public final class AutomationStore: @unchecked Sendable {
             else { return nil }
             state.jobs[index].state = .running
             state.jobs[index].attempt += 1
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
             return state.jobs[index]
         }
     }
@@ -390,6 +406,7 @@ public final class AutomationStore: @unchecked Sendable {
     ) throws {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard let index = state.jobs.firstIndex(where: { $0.id == jobID && $0.state == .running }) else {
                 throw StoreError.missingJob
             }
@@ -422,7 +439,7 @@ public final class AutomationStore: @unchecked Sendable {
                     ? state.jobs[index].nextAttemptAt
                     : now.addingTimeInterval(state.rules[ruleIndex].minimumInterval)
             }
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
         }
     }
 
@@ -431,15 +448,17 @@ public final class AutomationStore: @unchecked Sendable {
     public func discardOrphanedJob(jobID: UUID) throws {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard let index = state.jobs.firstIndex(where: { $0.id == jobID }) else { return }
             state.jobs.remove(at: index)
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
         }
     }
 
     public func cancel(jobID: UUID, now: Date = Date()) throws {
         try lock.withLock {
             try ensureLoaded()
+            let previousState = state
             guard let index = state.jobs.firstIndex(where: { $0.id == jobID }) else { return }
             let job = state.jobs[index]
             guard job.state != .running else { throw StoreError.invalidState }
@@ -451,7 +470,7 @@ public final class AutomationStore: @unchecked Sendable {
                     attempt: job.attempt, detail: "Queued automation was cancelled before execution."))
                 state.history = Array(state.history.suffix(Self.maximumHistory))
             }
-            try persistLocked()
+            try persistMutationLocked(previousState: previousState)
         }
     }
 
@@ -490,6 +509,17 @@ public final class AutomationStore: @unchecked Sendable {
     private func ensureLoaded() throws {
         guard loaded, loadSucceeded else {
             throw lastError ?? StoreError.invalidState
+        }
+    }
+
+    /// Restores the in-memory snapshot when an atomic disk write fails. Without
+    /// this rollback, callers could observe a rule/job change that was never durable.
+    private func persistMutationLocked(previousState: State) throws {
+        do {
+            try persistLocked()
+        } catch {
+            state = previousState
+            throw error
         }
     }
 
