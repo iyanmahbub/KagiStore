@@ -18,7 +18,6 @@ import Security
 public final class LocalWebDAVServer: @unchecked Sendable {
     public static let port: UInt16 = 47618
     public static let maximumHeaderBytes = 16 * 1_024
-    public static let maximumBodyBytes = 256 * 1_024 * 1_024
     public static let maximumUploadBytes: Int64 = 8_589_934_592
     public static let maximumInboxBytes: Int64 = 17_179_869_184
     public static let maximumControlBodyBytes = 1 * 1_024 * 1_024
@@ -713,7 +712,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
                 values.isRegularFile == true, values.isSymbolicLink != true,
                 let size = values.fileSize, size > 0,
-                size <= Self.maximumBodyBytes
+                Int64(size) <= Self.maximumUploadBytes
             else { return }
             self.onUpload?(url)
         }
@@ -795,7 +794,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         <title>KagiStore WebDAV</title><style>body{font:16px -apple-system,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}li{padding:.5rem 0}button{margin-left:1rem}small{color:#666}</style></head>
         <body><h1>KagiStore Remote Inbox</h1><p>Authenticated HTTPS file access. Uploads are staged in this inbox; import or install still requires the KagiStore app's normal review and signing flow.</p>
         <form id="upload"><input id="file" type="file" required><button>Upload</button></form><p id="status" role="status"></p><ul>\(rows)</ul>
-        <small>Maximum upload: \(Self.maximumBodyBytes / 1_048_576) MiB. Do not share this address or password.</small>
+        <small>Maximum upload: \(Self.maximumUploadBytes / 1_073_741_824) GiB. Inbox storage cap: \(Self.maximumInboxBytes / 1_073_741_824) GiB. Do not share this address or password.</small>
         <script>
         document.getElementById('upload').addEventListener('submit',async e=>{e.preventDefault();const f=document.getElementById('file').files[0];if(!f)return;const r=await fetch('/'+encodeURIComponent(f.name),{method:'PUT',body:f});document.getElementById('status').textContent=r.ok?'Uploaded. Refresh the page to see the file.':'Upload failed: '+r.status;});
         document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(confirm('Delete this file?')){const r=await fetch('/'+b.dataset.delete,{method:'DELETE'});if(r.ok)location.reload();}}));
