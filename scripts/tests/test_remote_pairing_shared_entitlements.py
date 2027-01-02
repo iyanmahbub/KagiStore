@@ -322,5 +322,28 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         )
 
 
+    def test_provider_uses_the_authenticated_peer_identifier_for_rsd(self):
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        bootstrap = provider.split(
+            "private func openAuthenticatedSession()", 1
+        )[1]
+        self.assertIn(
+            "trustPin = try sharedStore.loadTrustPin(deviceUDID: deviceUDID)",
+            bootstrap,
+        )
+        self.assertIn(
+            "UUID(uuidString: trustPin.peerIdentifier)",
+            bootstrap,
+        )
+        self.assertIn(
+            "rsdPeerIdentifier: rsdPeerIdentifier",
+            bootstrap,
+        )
+        self.assertNotIn("rsdPeerIdentifier: UUID()", bootstrap)
+        self.assertIn("case invalidPeerIdentifier", provider)
+
+
 if __name__ == "__main__":
     unittest.main()
