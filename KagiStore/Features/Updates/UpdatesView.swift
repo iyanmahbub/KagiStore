@@ -436,8 +436,46 @@ struct UpdatesView: View {
 
     @MainActor
     private func restore(_ record: UpdateRollbackStore.BackupRecord) async {
-        await libraryStore.importStagedPackage(at: record.backupArchiveURL)
-        rollbackMessage = "Imported \(record.version) of \(record.appName) into the library."
+        let source = record.backupArchiveURL
+        guard source.isFileURL,
+            let values = try? source.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0,
+            Int64(size) <= UpdateRollbackStore.maximumBackupBytes
+        else {
+            rollbackMessage = "The rollback archive is missing or unsafe. The current Library package was left unchanged."
+            return
+        }
+
+        let stagingDirectory = AppEnvironment.workspaceDirectory
+            .appendingPathComponent("IncomingImports", isDirectory: true)
+        let staged = stagingDirectory.appendingPathComponent(
+            "rollback-\(UUID().uuidString).ipa")
+        do {
+            try FileManager.default.createDirectory(
+                at: stagingDirectory, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: staged)
+        } catch {
+            rollbackMessage = "The rollback archive could not be staged: \(error.localizedDescription)"
+            return
+        }
+
+        let restored = await libraryStore.importStagedPackage(
+            at: staged,
+            replaceExisting: true,
+            expectedBundleIdentifier: record.bundleIdentifier,
+            expectedVersion: record.version)
+        guard restored != nil else {
+            try? FileManager.default.removeItem(at: staged)
+            rollbackMessage = libraryStore.importError
+                ?? "The previous build could not be restored. The current package remains unchanged."
+            return
+        }
+        rollbackMessage =
+            "Restored \(record.version) of \(record.appName) as the retained Library package. Sign it again and install it to roll back the device."
+        await loadRollbackCopies()
     }
 
     @MainActor
