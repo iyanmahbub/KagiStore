@@ -106,6 +106,8 @@ public final class RemotePairingPairSetupSRPServer {
             serverProof.withUnsafeMutableBufferPointer {
                 if let base = $0.baseAddress { kagi_srp_secure_clear(base, $0.count) }
             }
+            self.context = nil
+            kagi_pair_setup_context_free(context)
             if status == -3 { throw ServerError.invalidClientProof }
             throw status == -1 ? ServerError.invalidInput : ServerError.nativeExchangeFailed
         }
