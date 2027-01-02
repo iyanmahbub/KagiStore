@@ -352,7 +352,9 @@ struct BatchSigningReviewView: View {
                             options.customRelativePath = value
                             update(package.id) { $0.replacing(injectionOptions: options) }
                         }))
-                ForEach(package.injections, id: \.self) { url in
+                ForEach(package.injections.filter {
+                    !["appex", "deb"].contains($0.pathExtension.lowercased())
+                }, id: \.self) { url in
                     TextField(
                         "Path for \(url.lastPathComponent)",
                         text: Binding(
