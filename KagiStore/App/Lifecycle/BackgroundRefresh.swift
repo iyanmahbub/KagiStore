@@ -107,6 +107,10 @@ enum BackgroundRefresh {
     @MainActor
     static func run(now: Date) async -> Bool {
         let environment = AppEnvironment.shared
+        guard environment.isReadyForAutomation else {
+            try? schedule()
+            return false
+        }
         let appCount = environment.libraryStore.entries.count
         let automationWasRunning = environment.automationCoordinator.isRunning
         let profileRuns = await environment.automationCoordinator.run(
