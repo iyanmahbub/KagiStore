@@ -99,7 +99,15 @@ public enum TLV8 {
                     type: type, declared: length, available: bytes.count - start)
             }
             let chunk = Array(bytes[start..<(start + length)])
-            if let last = items.last, last.type == type {
+            // TLV8 uses adjacent same-type chunks only when the preceding
+            // wire chunk was full (255 bytes). Repeated short fields are
+            // distinct values; the 0xFF/0x00 separator also ends a run.
+            if type != 0xFF,
+                let last = items.last,
+                last.type == type,
+                last.value.count.isMultiple(of: maximumValueLength),
+                !last.value.isEmpty
+            {
                 items[items.count - 1] = Item(type: type, value: last.value + chunk)
             } else {
                 items.append(Item(type: type, value: chunk))
@@ -109,7 +117,21 @@ public enum TLV8 {
         return items
     }
 
-    /// The first item of a type, or `nil`.
+    /// All decoded fields of a type, preserving distinct repeated values.
+    public static func values(of type: UInt8, in items: [Item]) -> [[UInt8]] {
+        items.filter { $0.type == type }.map(\\.value)
+    }
+
+    /// The only item of a type, or `nil` when it is absent or duplicated.
+    /// Security-sensitive protocol fields should use this rather than silently
+    /// accepting the first of several conflicting values.
+    public static func uniqueValue(of type: UInt8, in items: [Item]) -> [UInt8]? {
+        let matches = values(of: type, in: items)
+        guard matches.count == 1 else { return nil }
+        return matches[0]
+    }
+
+    /// The first item of a type, or `nil`. Prefer `uniqueValue` for protocol fields.
     public static func value(of type: UInt8, in items: [Item]) -> [UInt8]? {
         items.first { $0.type == type }?.value
     }
