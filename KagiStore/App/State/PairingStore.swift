@@ -212,6 +212,28 @@ final class PairingStore: ObservableObject {
         }
     }
 
+    /// Loads the stable self-pairing host identity from the device-only Keychain,
+    /// creating it exactly once when no identity has been stored. Losing this
+    /// identity would invalidate every peer's Pair-Verify pin and Bonjour authTag.
+    func loadOrCreateSelfPairingHostIdentity(
+        name: String,
+        model: String
+    ) throws -> RemotePairingPairSetupHostIdentity {
+        let identityKey = "pairing.self-host-identity.v1"
+        do {
+            let stored = try vault.read(forKey: identityKey)
+            return try RemotePairingPairSetupHostIdentity(
+                persistentRepresentation: stored)
+        } catch VaultError.notFound {
+            let identity = try RemotePairingPairSetupHostIdentity(
+                name: name,
+                model: model)
+            let payload = try identity.persistentRepresentation()
+            try vault.store(payload, forKey: identityKey)
+            return identity
+        }
+    }
+
     /// Persists a newly completed, cryptographically authenticated self-pairing
     /// result and its peer trust pin. If the record write fails, the previous
     /// pin is restored so a half-paired credential set is never published.
