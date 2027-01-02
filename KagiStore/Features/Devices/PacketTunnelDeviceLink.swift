@@ -234,6 +234,12 @@ actor PacketTunnelDeviceLink: DeviceLink {
             deviceUDID: deviceUDID)
     }
 
+    func provisioningProfiles() async throws -> [RemotePairingProvisioningProfileSummary] {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        return try await controller.provisioningProfiles(deviceUDID: deviceUDID)
+    }
+
     func installProvisioningProfile(_ data: Data) async throws {
         let controller = await makeController()
         let deviceUDID = try await controller.activeDeviceUDID()
