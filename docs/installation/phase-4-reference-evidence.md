@@ -602,3 +602,38 @@ This follow-up separates **self-pair setup** from the already-present **pair-ver
 6. Add protocol-vector, malformed-message, wrong-code, cancellation, expiry, record-persistence and UI-state regression tests. Then verify the full Pair-Setup → Pair-Verify → authenticated tunnel → RSD chain on supported physical devices.
 
 **Status:** Unit 4 remains incomplete. The trust-pin validation hardening and regression tests in this pass do not close the Pair-Setup/self-pairing gap. Existing transport XCTest coverage is authored but not run; no Xcode build, CI run or physical-device validation is claimed.
+
+## Unit 4 implementation pass — native Pair-Setup and pairable-host wiring
+
+### Implemented in KagiStore
+
+| File | Change |
+|---|---|
+| `KagiStoreKit/Sources/CSRP/include/CSRP.h` | Added opaque native Pair-Setup SRP server API. |
+| `KagiStoreKit/Sources/CSRP/CSRP.c` | Added accessory-side SRP-6a using the RFC 5054 3072-bit group, generator 5 and SHA-512; 16-byte salt, fresh 256-bit exponent, full-width 384-byte B, M1 constant-time proof verification, and M2 generation. Raw SRP premaster values stay in the C/OpenSSL boundary. |
+| `KagiStoreKit/Sources/Devices/Pairing/RemotePairingPairSetupSRPServer.swift` | Added a Swift owner for the native SRP context, six-digit code validation, output cleansing and one-shot failure semantics. |
+| `KagiStoreKit/Sources/Devices/Pairing/RemotePairingPairSetupSession.swift` | Added M1→M2, M3→M4, M5→M6 state machine; Pair-Setup HKDF labels; ChaCha20-Poly1305 M5/M6; OPACK identity parsing; Ed25519 peer signature validation; host identity creation; pairing-record construction; and a non-forgeable peer-proof token for trust-pin creation. |
+| `KagiStoreKit/Sources/Devices/Communication/RemotePairingSelfPairingHost.swift` | Added an iOS 27-gated Network.framework listener advertising `_remotepairing-pairable-host._tcp`, bounded RPPairing framing/sequence handling, handshake response, code issuance, Pair-Setup dispatch, timeout and cancellation. |
+| `KagiStoreKit/Sources/Devices/Pairing/RemotePairingPeerTrustPin.swift` | Added trust-pin creation only from the Pair-Setup peer-proof token, in addition to the existing manual fingerprint confirmation route. |
+| `KagiStore/Resources/Info.plist` | Declared the pairable-host Bonjour service and updated the local-network purpose string. |
+| `KagiStore/App/State/PairingStore.swift` | Added persistence for the generated pairing record and authenticated peer pin, with rollback and optional Packet Tunnel shared-Keychain staging. |
+| `KagiStore/Features/Tools/PairingView.swift` | Added a computer-free pairing entry point, code/status presentation, and host cancellation. |
+| `KagiStoreKit/Tests/Devices/PairingAndTransportTests.swift` | Added SRP challenge, invalid-proof, M1/M2 state, malformed M1 and host auth-tag regression tests. |
+
+### Important remaining gaps — do not mark Unit 4 complete
+
+1. **Background code presentation / host liveness:** the current UI displays the code in the app, but does not yet provide the Picture-in-Picture overlay/background execution behavior needed while Settings is foreground. A live listener being created is not proof that iOS will keep the app process scheduled through the Settings hand-off.
+2. **Physical-device interoperability:** no supported iOS 27 device has yet verified Bonjour listing, Settings tap-through, Pair-Setup M1–M6, record importability, or the immediate Pair-Verify follow-up.
+3. **Protocol vectors:** native C SRP server code and Swift Pair-Setup session tests are authored but not executed; add independent known-answer SRP M1/M2 vectors and a complete mock-device M1–M6 exchange before final validation.
+4. **Pairing retry UX:** wrong-code rejection closes the current connection and reports failure; a polished retry should retain the host listener, issue a fresh six-digit code on the next M1, and avoid losing the user's pairing screen state.
+5. **Host model identity:** the current app entry supplies `UIDevice.current.model` (a generic device family string), not a hardware model identifier. Confirm the exact expected model metadata on supported hardware.
+6. **Transport lifecycle:** reconnect, listener restart, stale callback suppression, and foreground/background transitions still need device-level verification.
+7. **Pair-Verify/RSD continuation:** the generated record and peer pin are staged, but the newly generated record has not yet been used in a live Pair-Verify → CDTunnel → QUIC → RSD session.
+
+### Source provenance
+
+- BariStore MIT: protocol behavior reviewed for the device-initiated pairable-host service, handshake, SRP-6a parameters, TLV8 M1–M6, HKDF labels, ChaCha20-Poly1305 nonces, OPACK fields, host auth tag and record layout. No code copied.
+- SideInstaller and iLoaderX: iOS 27 self-pair host workflow and foreground/background lifecycle were reviewed as restricted-source references only. No code copied; shared lineage counted once.
+- Existing KagiStore OPACK, TLV8, SipHash24, PairingRecord, RemotePairing envelope and CryptoKit/OpenSSL boundaries were reused as first-party components.
+
+**Status:** Pair-Setup and pairable-host source implementation has been added, but Unit 4 remains incomplete until background presentation/liveness, independent protocol vectors, full transport continuation and physical-device verification are complete. No XCTest, Xcode build, CI or physical-device result is claimed in this pass.
