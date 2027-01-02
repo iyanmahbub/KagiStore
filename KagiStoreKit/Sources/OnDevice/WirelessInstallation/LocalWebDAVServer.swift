@@ -20,6 +20,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     public static let maximumHeaderBytes = 16 * 1_024
     public static let maximumBodyBytes = 256 * 1_024 * 1_024
     public static let maximumUploadBytes: Int64 = 8_589_934_592
+    public static let maximumInboxBytes: Int64 = 17_179_869_184
     public static let maximumControlBodyBytes = 1 * 1_024 * 1_024
     public static let maximumDirectoryEntries = 256
     public static let maximumConnections = 8
@@ -74,6 +75,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         var temporaryURL: URL?
         var fileHandle: FileHandle?
         var receivedBytes: Int64 = 0
+        var reservedBytes: Int64 = 0
     }
 
     /// FileHandle is confined to the server's serial queue; this wrapper allows
@@ -93,6 +95,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private var onUpload: (@Sendable (URL) -> Void)?
     private var events: [Event] = []
     private var pendingUploads: [String: DispatchWorkItem] = [:]
+    private var uploadTargets: Set<String> = []
+    private var reservedUploadBytes: Int64 = 0
     private var locks: [String: (token: String, expiresAt: Date)] = [:]
     private var lastFailure: String?
 
@@ -170,6 +174,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             password = ""
             pendingUploads.values.forEach { $0.cancel() }
             pendingUploads.removeAll()
+            uploadTargets.removeAll()
+            reservedUploadBytes = 0
             locks.removeAll()
             onUpload = nil
         }
@@ -391,6 +397,20 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 respond(connection, method: head.method, path: path, status: 423, body: Data("Locked or unsafe destination".utf8))
                 return false
             }
+            if isDirectory(target) {
+                respond(connection, method: head.method, path: path, status: 409, body: Data("Destination is a directory".utf8))
+                return false
+            }
+            guard !uploadTargets.contains(target.path) else {
+                respond(connection, method: head.method, path: path, status: 423, body: Data("Another upload targets this path".utf8))
+                return false
+            }
+            let existingSize = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+            let currentUsage = max(0, inboxUsage(rootURL) - existingSize)
+            guard currentUsage + reservedUploadBytes + head.contentLength <= Self.maximumInboxBytes else {
+                respond(connection, method: head.method, path: path, status: 507, body: Data("Remote inbox storage limit reached".utf8))
+                return false
+            }
             let temporary = target.deletingLastPathComponent()
                 .appendingPathComponent(".webdav-\(UUID().uuidString).upload")
             guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else {
@@ -400,6 +420,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             state.targetURL = target
             state.temporaryURL = temporary
             state.fileHandle = try FileHandle(forWritingTo: temporary)
+            state.reservedBytes = head.contentLength
+            reservedUploadBytes += head.contentLength
+            uploadTargets.insert(target.path)
             return true
         } catch {
             respond(connection, method: head.method, path: path, status: 403, body: Data("Upload path rejected".utf8))
@@ -465,6 +488,36 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         if let temporary = state.temporaryURL {
             try? FileManager.default.removeItem(at: temporary)
         }
+        if let target = state.targetURL {
+            uploadTargets.remove(target.path)
+        }
+        reservedUploadBytes = max(0, reservedUploadBytes - state.reservedBytes)
+    }
+
+    private func inboxUsage(_ root: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
+            options: [.skipsHiddenFiles])
+        else { return Self.maximumInboxBytes }
+        var total: Int64 = 0
+        var inspected = 0
+        while let item = enumerator.nextObject() as? URL {
+            inspected += 1
+            if inspected > 10_000 { return Self.maximumInboxBytes }
+            guard let values = try? item.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            else { continue }
+            if values.isSymbolicLink == true {
+                enumerator.skipDescendants()
+                continue
+            }
+            if values.isRegularFile == true, let size = values.fileSize {
+                total += Int64(size)
+                if total > Self.maximumInboxBytes { return total }
+            }
+        }
+        return total
     }
 
     private func handle(_ connection: NWConnection, request: Request) {
@@ -939,6 +992,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         case 413: "Payload Too Large"
         case 423: "Locked"
         case 503: "Service Unavailable"
+        case 507: "Insufficient Storage"
         default: "Internal Server Error"
         }
     }
