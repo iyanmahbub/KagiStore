@@ -1,0 +1,407 @@
+//
+//  RemoteServiceDiscoveryHouseArrestClient.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+#if canImport(Network)
+    import Network
+
+    /// Bounded House Arrest + AFC container access for an authenticated RSD route.
+    /// The caller must have explicit user intent; this client never enumerates
+    /// unrelated app containers and only visits the selected bundle identifier.
+    public enum RemoteServiceDiscoveryHouseArrestClient {
+        public enum ClientError: Error, LocalizedError, Equatable, Sendable {
+            case wrongService
+            case invalidBundleIdentifier
+            case invalidArchive
+            case malformedResponse
+            case deviceRejected(String)
+            case unsupportedFileType(String)
+            case tooManyFiles
+            case fileTooLarge(String)
+            case totalTooLarge
+            case unsafePath(String)
+
+            public var errorDescription: String? {
+                switch self {
+                case .wrongService: "The device did not advertise the House Arrest service."
+                case .invalidBundleIdentifier: "The selected app bundle identifier is invalid."
+                case .invalidArchive: "The app-data archive is invalid or belongs to another app."
+                case .malformedResponse: "The device returned a malformed House Arrest or AFC response."
+                case .deviceRejected(let detail): "The device refused app-container access: \(detail)"
+                case .unsupportedFileType(let path): "The app container contains an unsupported file type: \(path)"
+                case .tooManyFiles: "The app container exceeds the app-data file-count limit."
+                case .fileTooLarge(let path): "The app-data file exceeds the per-file limit: \(path)"
+                case .totalTooLarge: "The app-data container exceeds the total archive limit."
+                case .unsafePath(let path): "The app-data archive contains an unsafe path: \(path)"
+                }
+            }
+        }
+
+        public static let serviceName = "com.apple.mobile.house_arrest"
+        public static let maximumFiles = 20_000
+        public static let maximumFileBytes: UInt64 = 512 * 1_024 * 1_024
+        public static let maximumTotalBytes: UInt64 = 2 * 1_024 * 1_024 * 1_024
+        public static let transferChunkSize = 1 * 1_024 * 1_024
+        private static let manifestName = "KagiStoreAppDataManifest.json"
+
+        private struct Manifest: Codable {
+            let schemaVersion: Int
+            let bundleIdentifier: String
+            let access: AppDataAccess
+            let createdAt: Date
+            let includedPaths: [String]
+        }
+
+        /// Vends only the requested app container, copies allowed roots to a
+        /// private staging directory, and writes a CRC-checked ZIP archive.
+        public static func archive(
+            bundleIdentifier: String,
+            access: AppDataAccess,
+            to archiveURL: URL,
+            using session: RemoteServiceDiscoveryNetworkSession,
+            escrowBag: Data? = nil
+        ) async throws -> [String] {
+            try validateBundleIdentifier(bundleIdentifier)
+            try await session.validateRoute()
+            let stream = try await vend(bundleIdentifier: bundleIdentifier, session: session, escrowBag: escrowBag)
+            defer { stream.close() }
+
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-AppData-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: staging) }
+
+            var paths: [String] = []
+            var total: UInt64 = 0
+            for root in access.roots {
+                let localRoot = staging.appendingPathComponent(root, isDirectory: true)
+                try FileManager.default.createDirectory(at: localRoot, withIntermediateDirectories: true)
+                try await copyRemoteDirectory(
+                    root, to: localRoot, prefix: root, stream: stream,
+                    paths: &paths, total: &total)
+            }
+            guard !paths.isEmpty else { throw ClientError.invalidArchive }
+            let manifest = Manifest(
+                schemaVersion: 1, bundleIdentifier: bundleIdentifier,
+                access: access, createdAt: Date(), includedPaths: paths.sorted())
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            try encoder.encode(manifest).write(
+                to: staging.appendingPathComponent(manifestName), options: .atomic)
+
+            var writer = ZipArchiveWriter()
+            try writer.addDirectory(staging)
+            try writer.write(to: archiveURL)
+            try await session.validateRoute()
+            return paths.sorted()
+        }
+
+        /// Restores a previously validated archive into the selected app's
+        /// House Arrest container. The app must already be installed.
+        public static func restore(
+            bundleIdentifier: String,
+            from archiveURL: URL,
+            using session: RemoteServiceDiscoveryNetworkSession,
+            escrowBag: Data? = nil
+        ) async throws -> [String] {
+            try validateBundleIdentifier(bundleIdentifier)
+            let values = try archiveURL.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard archiveURL.isFileURL, values.isRegularFile == true,
+                values.isSymbolicLink != true, let archiveSize = values.fileSize,
+                archiveSize > 0, archiveSize <= Int(maximumTotalBytes)
+            else { throw ClientError.invalidArchive }
+
+            let reader = try ZipArchiveReader(contentsOf: archiveURL)
+            let manifestEntry = reader.entry(named: manifestName)
+            guard let manifestEntry,
+                manifestEntry.uncompressedSize <= 1_048_576
+            else { throw ClientError.invalidArchive }
+            let manifestData = try reader.extract(manifestEntry, maximumUncompressedBytes: 1_048_576)
+            let manifest = try JSONDecoder().decode(Manifest.self, from: manifestData)
+            guard manifest.schemaVersion == 1,
+                manifest.bundleIdentifier == bundleIdentifier,
+                !manifest.includedPaths.isEmpty,
+                manifest.includedPaths.count <= maximumFiles
+            else { throw ClientError.invalidArchive }
+
+            let partition = AppDataBackupRules.partition(
+                manifest.includedPaths, access: manifest.access)
+            guard partition.rejected.isEmpty,
+                partition.skipped.isEmpty,
+                Set(partition.included) == Set(manifest.includedPaths)
+            else { throw ClientError.invalidArchive }
+
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-AppData-Restore-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: staging) }
+            try reader.extract(
+                prefix: "", to: staging,
+                limits: ArchiveExtractionLimits(
+                    maximumEntryCount: Int64(maximumFiles + 1),
+                    maximumEntryBytes: Int64(maximumFileBytes),
+                    maximumTotalBytes: Int64(maximumTotalBytes),
+                    minimumFreeBytes: 64 * 1_024 * 1_024))
+
+            for path in manifest.includedPaths {
+                guard let normalized = AppDataBackupRules.normalise(path),
+                    normalized == path, let entry = reader.entry(named: path),
+                    !entry.isDirectory, !entry.isSymlink
+                else { throw ClientError.unsafePath(path) }
+                let local = staging.appendingPathComponent(path)
+                let fileValues = try local.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard fileValues.isRegularFile == true,
+                    fileValues.isSymbolicLink != true,
+                    let size = fileValues.fileSize, size >= 0,
+                    UInt64(size) <= maximumFileBytes
+                else { throw ClientError.invalidArchive }
+            }
+
+            try await session.validateRoute()
+            let stream = try await vend(
+                bundleIdentifier: bundleIdentifier, session: session, escrowBag: escrowBag)
+            defer { stream.close() }
+            for path in manifest.includedPaths.sorted() {
+                let local = staging.appendingPathComponent(path)
+                try await createRemoteParents(for: path, stream: stream)
+                try await writeRemoteFile(local, to: path, stream: stream)
+            }
+            try await session.validateRoute()
+            return manifest.includedPaths.sorted()
+        }
+
+        private static func vend(
+            bundleIdentifier: String,
+            session: RemoteServiceDiscoveryNetworkSession,
+            escrowBag: Data?
+        ) async throws -> NetworkAFCStreamConnection {
+            let plan: RemoteServiceDiscoveryConnectionPlan
+            do { plan = try session.connectionPlan(for: serviceName) }
+            catch { throw ClientError.wrongService }
+            guard plan.kind == .lockdownCheckin else { throw ClientError.wrongService }
+            let stream = try await RemoteServiceDiscoveryNetworkServiceConnector
+                .connectLockdownService(using: plan, escrowBag: escrowBag)
+            do {
+                let service = RemoteServiceDiscoveryPlistService(stream: stream)
+                let response = try await service.sendReceive([
+                    "Command": "VendContainer",
+                    "Identifier": bundleIdentifier,
+                ])
+                guard response["Status"] as? String == "Complete" else {
+                    throw ClientError.deviceRejected(
+                        (response["Error"] as? String) ?? "House Arrest did not vend the app container.")
+                }
+                try await plan.validateRoute()
+                return stream
+            } catch {
+                stream.close()
+                throw error
+            }
+        }
+
+        private static func copyRemoteDirectory(
+            _ remotePath: String,
+            to localDirectory: URL,
+            prefix: String,
+            stream: any AFCStreamConnection,
+            paths: inout [String],
+            total: inout UInt64
+        ) async throws {
+            let names = try await readDirectory(remotePath, stream: stream)
+            for name in names where name != "." && name != ".." {
+                let remote = remotePath == "/" ? "/\(name)" : "\(remotePath)/\(name)"
+                let relative = remote.hasPrefix("/") ? String(remote.dropFirst()) : remote
+                guard let safe = AppDataBackupRules.normalise(relative),
+                    AppDataBackupRules.includes(safe, access: .full)
+                else { throw ClientError.unsafePath(relative) }
+                let info = try await fileInfo(remote, stream: stream)
+                switch info.kind {
+                case "S_IFDIR":
+                    let child = localDirectory.appendingPathComponent(name, isDirectory: true)
+                    try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+                    try await copyRemoteDirectory(
+                        remote, to: child, prefix: prefix,
+                        stream: stream, paths: &paths, total: &total)
+                case "S_IFREG":
+                    guard info.size <= maximumFileBytes else { throw ClientError.fileTooLarge(safe) }
+                    guard paths.count < maximumFiles else { throw ClientError.tooManyFiles }
+                    let (next, overflow) = total.addingReportingOverflow(info.size)
+                    guard !overflow, next <= maximumTotalBytes else { throw ClientError.totalTooLarge }
+                    let destination = localDirectory.appendingPathComponent(name)
+                    try await readRemoteFile(remote, size: info.size, to: destination, stream: stream)
+                    paths.append(safe)
+                    total = next
+                default:
+                    throw ClientError.unsupportedFileType(safe)
+                }
+            }
+        }
+
+        private struct FileInfo { let kind: String; let size: UInt64 }
+
+        private static func fileInfo(
+            _ path: String, stream: any AFCStreamConnection
+        ) async throws -> FileInfo {
+            let packet = try await exchange(.getFileInfo, payload: AFCPacketCodec.nullTerminatedString(path), stream: stream)
+            guard packet.operation == AFCPacketOperation.data.rawValue else {
+                throw ClientError.malformedResponse
+            }
+            let fields = packet.payload.split(separator: 0, omittingEmptySubsequences: true).map {
+                String(decoding: $0, as: UTF8.self)
+            }
+            guard fields.count >= 2, fields.count.isMultiple(of: 2),
+                let typeIndex = fields.firstIndex(of: "st_ifmt"),
+                typeIndex + 1 < fields.count,
+                let sizeIndex = fields.firstIndex(of: "st_size"),
+                sizeIndex + 1 < fields.count,
+                let size = UInt64(fields[sizeIndex + 1])
+            else { throw ClientError.malformedResponse }
+            return FileInfo(kind: fields[typeIndex + 1], size: size)
+        }
+
+        private static func readDirectory(
+            _ path: String, stream: any AFCStreamConnection
+        ) async throws -> [String] {
+            let packet = try await exchange(.readDirectory, payload: AFCPacketCodec.nullTerminatedString(path), stream: stream)
+            guard packet.operation == AFCPacketOperation.data.rawValue else {
+                throw ClientError.malformedResponse
+            }
+            return packet.payload.split(separator: 0, omittingEmptySubsequences: true).map {
+                String(decoding: $0, as: UTF8.self)
+            }
+        }
+
+        private static func readRemoteFile(
+            _ path: String, size: UInt64, to destination: URL,
+            stream: any AFCStreamConnection
+        ) async throws {
+            var openPayload = AFCPacketCodec.littleEndian(1)
+            openPayload.append(AFCPacketCodec.nullTerminatedString(path))
+            let opened = try await exchange(.fileOpen, payload: openPayload, stream: stream)
+            guard opened.operation == AFCPacketOperation.fileOpenResponse.rawValue,
+                let handle = AFCPacketCodec.uint64(in: opened.payload)
+            else { throw ClientError.malformedResponse }
+            let output = try FileHandle(forWritingTo: createEmptyFile(destination))
+            defer { try? output.close() }
+            do {
+                var remaining = size
+                while remaining > 0 {
+                    let amount = min(UInt64(transferChunkSize), remaining)
+                    var payload = AFCPacketCodec.littleEndian(handle)
+                    payload.append(AFCPacketCodec.littleEndian(amount))
+                    let response = try await exchange(.fileRead, payload: payload, stream: stream)
+                    guard response.operation == AFCPacketOperation.data.rawValue,
+                        !response.payload.isEmpty,
+                        UInt64(response.payload.count) <= remaining
+                    else { throw ClientError.malformedResponse }
+                    try output.write(contentsOf: response.payload)
+                    remaining -= UInt64(response.payload.count)
+                }
+                try await closeRemoteFile(handle, stream: stream)
+            } catch {
+                try? await closeRemoteFile(handle, stream: stream)
+                try? FileManager.default.removeItem(at: destination)
+                throw error
+            }
+        }
+
+        private static func writeRemoteFile(
+            _ source: URL, to path: String,
+            stream: any AFCStreamConnection
+        ) async throws {
+            var openPayload = AFCPacketCodec.littleEndian(4)
+            openPayload.append(AFCPacketCodec.nullTerminatedString(path))
+            let opened = try await exchange(.fileOpen, payload: openPayload, stream: stream)
+            guard opened.operation == AFCPacketOperation.fileOpenResponse.rawValue,
+                let handle = AFCPacketCodec.uint64(in: opened.payload)
+            else { throw ClientError.malformedResponse }
+            let input = try FileHandle(forReadingFrom: source)
+            defer { try? input.close() }
+            do {
+                while let chunk = try input.read(upToCount: transferChunkSize), !chunk.isEmpty {
+                    var payload = AFCPacketCodec.littleEndian(handle)
+                    payload.append(chunk)
+                    try validateStatus(
+                        try await exchange(.fileWrite, payload: payload, stream: stream))
+                }
+                try await closeRemoteFile(handle, stream: stream)
+            } catch {
+                try? await closeRemoteFile(handle, stream: stream)
+                throw error
+            }
+        }
+
+        private static func createRemoteParents(
+            for path: String, stream: any AFCStreamConnection
+        ) async throws {
+            for parent in AppDataBackupRules.parents(of: path) {
+                var payload = AFCPacketCodec.nullTerminatedString(parent)
+                do {
+                    try validateStatus(try await exchange(.makeDirectory, payload: payload, stream: stream))
+                } catch {
+                    // AFC reports an existing directory as a non-zero status;
+                    // verify its type rather than treating every failure as success.
+                    let info = try await fileInfo(parent, stream: stream)
+                    guard info.kind == "S_IFDIR" else { throw error }
+                }
+            }
+        }
+
+        private static func createEmptyFile(_ url: URL) throws -> URL {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.removeItem(at: url)
+            }
+            guard FileManager.default.createFile(atPath: url.path, contents: nil) else {
+                throw ClientError.invalidArchive
+            }
+            return url
+        }
+
+        private static func closeRemoteFile(
+            _ handle: UInt64, stream: any AFCStreamConnection
+        ) async throws {
+            try validateStatus(
+                try await exchange(.fileClose, payload: AFCPacketCodec.littleEndian(handle), stream: stream))
+        }
+
+        private static func validateStatus(_ packet: AFCPacket) throws {
+            guard packet.operation == AFCPacketOperation.status.rawValue,
+                let status = AFCPacketCodec.uint64(in: packet.payload)
+            else { throw ClientError.malformedResponse }
+            guard status == 0 else { throw ClientError.deviceRejected("AFC status \(status).") }
+        }
+
+        private static func exchange(
+            _ operation: AFCPacketOperation,
+            payload: Data,
+            stream: any AFCStreamConnection
+        ) async throws -> AFCPacket {
+            let number = UInt64.random(in: 1...UInt64.max - 1)
+            let request = try AFCPacketCodec.encode(
+                AFCPacket(packetNumber: number, operation: operation.rawValue, payload: payload))
+            try await stream.send(request)
+            let header = try await stream.receive(count: AFCPacketCodec.headerLength)
+            let length = try AFCPacketCodec.packetLength(inHeader: header)
+            var bytes = header
+            if length > AFCPacketCodec.headerLength {
+                bytes.append(try await stream.receive(count: length - AFCPacketCodec.headerLength))
+            }
+            let response = try AFCPacketCodec.decode(bytes)
+            guard response.packetNumber == number else { throw ClientError.malformedResponse }
+            return response
+        }
+
+        private static func validateBundleIdentifier(_ value: String) throws {
+            guard BundleIdentifierPolicy.isValid(value) else {
+                throw ClientError.invalidBundleIdentifier
+            }
+        }
+    }
+#endif
