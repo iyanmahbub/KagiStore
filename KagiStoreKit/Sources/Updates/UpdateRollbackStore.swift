@@ -185,7 +185,7 @@ public actor UpdateRollbackStore {
 
         let actual = try InstallPipeline.artifactSHA256(at: record.backupArchiveURL)
         if let expected = record.archiveSHA256 {
-            guard expected.utf8.count == 64, expected.allSatisfy(\\.isHexDigit),
+            guard expected.utf8.count == 64, expected.allSatisfy(\.isHexDigit),
                 actual.caseInsensitiveCompare(expected) == .orderedSame
             else { throw StoreError.archiveHashMismatch }
         } else {
@@ -237,7 +237,7 @@ public actor UpdateRollbackStore {
                 isSafeArchiveURL($0.backupArchiveURL)
                     && ($0.archiveSHA256 == nil
                         || ($0.archiveSHA256?.utf8.count == 64
-                            && $0.archiveSHA256?.allSatisfy(\\.isHexDigit) == true))
+                            && $0.archiveSHA256?.allSatisfy(\.isHexDigit) == true))
             })
         else { return [] }
         return records
