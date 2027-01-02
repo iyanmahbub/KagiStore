@@ -84,9 +84,6 @@ struct EnableJITIntent: AppIntent {
     @Parameter(title: "App")
     var application: LibraryAppEntity?
 
-    @Parameter(title: "Mode", default: .automatic)
-    var mode: JITModeOption
-
     static var parameterSummary: some ParameterSummary {
         Summary("Review JIT readiness for \(\.$application)")
     }
@@ -98,8 +95,7 @@ struct EnableJITIntent: AppIntent {
         environment.pendingRoute = .jit
         let target = application?.name ?? "the selected app"
         let message =
-            "JIT diagnostics are open for \(target). The debugger-attach transport is not implemented in this build; "
-            + "\(mode.engineMode.title) was not attempted and JIT was not enabled."
+            "JIT diagnostics are open for \(target). The debugger-attach transport is not implemented in this build; JIT was not enabled."
         let dialog = IntentDialog(stringLiteral: message)
         return .result(dialog: dialog)
     }
@@ -204,34 +200,6 @@ struct LibraryAppQuery: EntityQuery {
     func suggestedEntities() async throws -> [LibraryAppEntity] {
         await AppEnvironment.shared.bootstrap()
         return AppEnvironment.shared.libraryStore.entries.map(LibraryAppEntity.init(entry:))
-    }
-}
-
-/// The attach mode as an App Intents parameter.
-enum JITModeOption: String, AppEnum {
-    case automatic
-    case universal
-    case legacy
-    case maciOS
-    case geode
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "JIT mode"
-    static let caseDisplayRepresentations: [JITModeOption: DisplayRepresentation] = [
-        .automatic: "Automatic",
-        .universal: "Universal (TXM)",
-        .legacy: "Legacy",
-        .maciOS: "macOS on iOS",
-        .geode: "Geode",
-    ]
-
-    var engineMode: JITSessionEngine.Mode {
-        switch self {
-        case .automatic: return .auto
-        case .universal: return .universal
-        case .legacy: return .legacy
-        case .maciOS: return .maciOS
-        case .geode: return .geode
-        }
     }
 }
 
