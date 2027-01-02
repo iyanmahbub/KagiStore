@@ -977,3 +977,13 @@ Implemented:
 - Added source-level tests asserting that consecutive runs get different identifiers and Ed25519 private keys while retaining the same altIRK, and that legacy migration carries forward only the altIRK.
 
 This correction supersedes the old statements above that every new Pair-Setup should reuse the same host signing key and identifier. Existing records remain unchanged and keep their original per-device credentials.
+## Follow-up — bounded network listener and per-attempt recovery
+
+Further applying BariStore's suspension/rebind observations and Quill's connection-health distinction, the native host listener now:
+
+- Recreates its Wi-Fi-only, local-link Bonjour/TCP listener after a transient listener failure, using bounded 1/2/4-second backoff and at most three recovery attempts per pairing run.
+- Cancels only the failed in-flight connection when the listener is rebuilt; it does not discard the saved pairing records or trust pins.
+- Treats a single Settings connection close, timeout, or malformed attempt as connection-scoped and keeps the listener available for another attempt. Three invalid SRP code proofs still terminate the current pairing run.
+- Clears pending recovery work and stops cleanly when the user cancels or the recovery budget is exhausted.
+
+This is native Network.framework recovery, not a claim that iOS will keep the app executing while suspended. PiP/OS scheduling behavior and real Wi-Fi handoff remain device-verification gates.
