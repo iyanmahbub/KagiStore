@@ -127,8 +127,19 @@ public struct AppSource: Codable, Identifiable, Hashable, Sendable {
         } else {
             self.iconURL = nil
         }
-        self.apps = try container.decodeIfPresent([StoreApp].self, forKey: .apps) ?? []
+        // A malformed app record should not hide every valid app in the
+        // same publisher feed. Keep the array shape strict, but isolate each
+        // element's decoding failure.
+        let appRecords = try container.decodeIfPresent([Lenient<StoreApp>].self, forKey: .apps) ?? []
+        self.apps = appRecords.compactMap(\.value)
         self.news = try container.decodeIfPresent([SourceNewsItem].self, forKey: .news) ?? []
+    }
+
+    private struct Lenient<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws {
+            value = try? Value(from: decoder)
+        }
     }
 }
 
