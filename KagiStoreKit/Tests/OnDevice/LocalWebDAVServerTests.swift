@@ -29,6 +29,27 @@ final class LocalWebDAVServerTests: XCTestCase {
         XCTAssertNil(LocalWebDAVServer.safePathComponents(for: deep))
     }
 
+    func testDestinationRequiresSameOriginForAbsoluteWebDAVURLs() {
+        XCTAssertEqual(
+            LocalWebDAVServer.destinationPath(
+                "https://192.0.2.10:47618/Incoming/app.ipa",
+                requestHost: "192.0.2.10:47618"),
+            "/Incoming/app.ipa")
+        XCTAssertEqual(
+            LocalWebDAVServer.destinationPath(
+                "/Incoming/app.ipa", requestHost: "192.0.2.10:47618"),
+            "/Incoming/app.ipa")
+        XCTAssertNil(LocalWebDAVServer.destinationPath(
+            "https://attacker.example:47618/Incoming/app.ipa",
+            requestHost: "192.0.2.10:47618"))
+        XCTAssertNil(LocalWebDAVServer.destinationPath(
+            "http://192.0.2.10:47618/Incoming/app.ipa",
+            requestHost: "192.0.2.10:47618"))
+        XCTAssertNil(LocalWebDAVServer.destinationPath(
+            "https://192.0.2.10:443/Incoming/app.ipa",
+            requestHost: "192.0.2.10:47618"))
+    }
+
     func testServerURLRequiresAnAddress() {
         XCTAssertNil(LocalWebDAVServer.serverURL(address: nil))
         XCTAssertNil(LocalWebDAVServer.serverURL(address: ""))
