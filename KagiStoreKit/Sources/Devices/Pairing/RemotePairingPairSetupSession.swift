@@ -22,6 +22,46 @@ public struct RemotePairingPairSetupPeerProof: Equatable, Sendable {
     }
 }
 
+
+/// A fresh host identity created before the Bonjour announcement. The same
+/// identifier and IRK must be used by the TXT authentication tag and M6.
+public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
+    public let identifier: String
+    public let name: String
+    public let model: String
+    public let altIRK: Data
+    let privateKeyData: Data
+
+    public init(
+        name: String,
+        model: String,
+        identifier: String = UUID().uuidString
+    ) throws {
+        let safeName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safeName.isEmpty, safeName.utf8.count <= 100,
+            !safeModel.isEmpty, safeModel.utf8.count <= 100,
+            !identifier.isEmpty, identifier.utf8.count <= 160
+        else { throw RemotePairingPairSetupSession.SessionError.invalidPeerIdentity }
+        let signingKey = Curve25519.Signing.PrivateKey()
+        var generator = SystemRandomNumberGenerator()
+        self.identifier = identifier
+        self.name = safeName
+        self.model = safeModel
+        privateKeyData = signingKey.rawRepresentation
+        altIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+    }
+
+    var signingKey: Curve25519.Signing.PrivateKey {
+        // The bytes were created by CryptoKit in this process and are immutable.
+        try! Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
+    }
+
+    public var authTag: RemotePairingAuthTag? {
+        RemotePairingAuthTag.digest(identifier: identifier, key: Array(altIRK))
+    }
+}
+
 /// Host-side RemotePairing Pair-Setup M1–M6 state machine.
 ///
 /// This layer consumes TLV8 Pair-Setup payloads. A network listener must still
@@ -69,9 +109,7 @@ public final class RemotePairingPairSetupSession {
     }
 
     private let srpServer: RemotePairingPairSetupSRPServer
-    private let hostName: String
-    private let hostModel: String
-    private let hostIdentifier: String
+    private let hostMaterial: RemotePairingPairSetupHostIdentity
     private var sessionKey: Data?
     private var hostIdentity: Curve25519.Signing.PrivateKey?
     private var storedState: State = .awaitingM1
@@ -83,17 +121,18 @@ public final class RemotePairingPairSetupSession {
         hostModel: String,
         hostIdentifier: String = UUID().uuidString
     ) throws {
-        let safeName = hostName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeModel = hostModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !safeName.isEmpty, safeName.utf8.count <= 100,
-            !safeModel.isEmpty, safeModel.utf8.count <= 100,
-            !hostIdentifier.isEmpty, hostIdentifier.utf8.count <= 160
-        else { throw SessionError.invalidPeerIdentity }
-        self.hostName = safeName
-        self.hostModel = safeModel
-        self.hostIdentifier = hostIdentifier
+        let identity = try RemotePairingPairSetupHostIdentity(
+            name: hostName, model: hostModel, identifier: hostIdentifier)
+        try self.init(setupCode: setupCode, hostIdentity: identity)
+    }
+
+    public init(
+        setupCode: String,
+        hostIdentity: RemotePairingPairSetupHostIdentity
+    ) throws {
+        self.hostMaterial = hostIdentity
         srpServer = try RemotePairingPairSetupSRPServer(setupCode: setupCode)
-        hostIdentity = Curve25519.Signing.PrivateKey()
+        self.hostIdentity = hostIdentity.signingKey
     }
 
     public var state: State { storedState }
@@ -212,13 +251,16 @@ public final class RemotePairingPairSetupSession {
             + hostPublicKey
         let hostSignature = try hostIdentity.signature(for: hostTranscript)
 
-        var generator = SystemRandomNumberGenerator()
-        let hostIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+        let hostIRK = hostMaterial.altIRK
+        let hostIdentifier = hostMaterial.identifier
         var hostInfo: [String: OPACK.Value] = [
             "altIRK": .data(Array(hostIRK)),
+            "btAddr": .string("11:22:33:44:55:66"),
+            "mac": .data([0x11, 0x22, 0x33, 0x44, 0x55, 0x66]),
+            "remotepairing_serial_number": .string("AAAAAAAAAAAA"),
             "accountID": .string(hostIdentifier),
-            "model": .string(hostModel),
-            "name": .string(hostName),
+            "model": .string(hostMaterial.model),
+            "name": .string(hostMaterial.name),
             "remotepairing_udid": .string(""),
         ]
         let hostInfoBytes = OPACK.encode(.dictionary(hostInfo))
