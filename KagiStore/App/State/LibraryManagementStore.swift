@@ -15,7 +15,7 @@ import KagiStoreKit
 final class LibraryManagementStore: ObservableObject {
     enum Operation: String, Codable, CaseIterable, Equatable, Sendable {
         case importPackage, validatePackage, comparePackages, editPackage
-        case replacePackage, updatePackage, exportPackage, removePackage
+        case replacePackage, updatePackage, exportPackage, removePackage, offloadPackage
         case batchOperation, recovery, cleanup
     }
 
