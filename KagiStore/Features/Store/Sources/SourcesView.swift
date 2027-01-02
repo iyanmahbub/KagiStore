@@ -218,6 +218,12 @@ struct SourcesView: View {
                         } label: {
                             Label("Export as JSON", systemImage: "doc.text")
                         }
+                        Button {
+                            exportText = sourceStore.exportSettings()
+                            showExportSheet = true
+                        } label: {
+                            Label("Export source settings", systemImage: "slider.horizontal.3")
+                        }
                         Toggle(isOn: $favoritesOnly) {
                             Label("Favorites only", systemImage: "star")
                         }
