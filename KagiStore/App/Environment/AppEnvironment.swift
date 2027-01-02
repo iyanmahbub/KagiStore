@@ -486,9 +486,7 @@ final class AppEnvironment: ObservableObject {
     /// It only operates on an already-installed app with a retained matching
     /// package and the exact paired device recorded in verified provenance.
     func refreshAppsAutomatically() async -> AutomationActionResult {
-        let due = libraryStore.needsRefresh.filter {
-            $0.status == .installed && $0.installedBuildProvenance != nil
-        }
+        let due = libraryStore.needsRefresh.filter { $0.status == .installed }
         guard !due.isEmpty else {
             return .success("No installed app currently requires a full re-sign.")
         }
@@ -565,6 +563,8 @@ final class AppEnvironment: ObservableObject {
                 jobID: jobID,
                 bundleIdentifier: entry.bundleIdentifier,
                 deviceUDID: deviceUDID,
+                expectedVersion: packageInfo.versionString,
+                expectedBuildVersion: packageInfo.buildVersion,
                 name: entry.name)
             guard outcome.succeeded else {
                 failures.append((entry.name, outcome))
@@ -596,6 +596,7 @@ final class AppEnvironment: ObservableObject {
 
     private func waitForAutomaticInstall(
         jobID: UUID, bundleIdentifier: String, deviceUDID: String,
+        expectedVersion: String, expectedBuildVersion: String,
         name: String, timeout: TimeInterval = 30 * 60
     ) async -> AutomationActionResult {
         let deadline = Date().addingTimeInterval(timeout)
@@ -618,10 +619,14 @@ final class AppEnvironment: ObservableObject {
                         "The signing queue finished without a device-authoritative installation receipt.",
                         retryable: false, requiresUserAction: true)
                 }
-                guard libraryStore.entries.contains(where: {
-                    $0.bundleIdentifier == bundleIdentifier
-                        && $0.installedBuildProvenance?.deviceUDID?
-                            .caseInsensitiveCompare(deviceUDID) == .orderedSame
+                guard libraryStore.entries.contains(where: { entry in
+                    guard entry.bundleIdentifier == bundleIdentifier,
+                        let installed = entry.installedBuildProvenance,
+                        let installedDevice = installed.deviceUDID
+                    else { return false }
+                    return installedDevice.caseInsensitiveCompare(deviceUDID) == .orderedSame
+                        && installed.versionString == expectedVersion
+                        && installed.buildVersion == expectedBuildVersion
                 }) else {
                     return .failure(
                         "The device install receipt was returned, but Library could not persist matching installed-build provenance.",
