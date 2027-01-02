@@ -58,11 +58,19 @@ final class AppDataArchiveStore: ObservableObject {
             return false
         }
         let previous = archives
+        let superseded = previous.first {
+            $0.bundleIdentifier == archive.bundleIdentifier
+        }
         archives.removeAll { $0.bundleIdentifier == archive.bundleIdentifier }
         archives.append(archive)
         guard persist() else {
             archives = previous
             return false
+        }
+        if let superseded, superseded.archivePath != archive.archivePath,
+            let oldURL = safeURL(superseded.archivePath)
+        {
+            try? FileManager.default.removeItem(at: oldURL)
         }
         return true
     }
@@ -134,6 +142,7 @@ final class AppDataArchiveStore: ObservableObject {
         let partition = AppDataBackupRules.partition(
             record.includedPaths, access: record.access ?? .documents)
         return partition.rejected.isEmpty && partition.skipped.isEmpty
+            && partition.included.count == record.includedPaths.count
             && Set(partition.included) == Set(record.includedPaths)
     }
 
