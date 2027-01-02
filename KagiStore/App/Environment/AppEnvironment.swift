@@ -564,6 +564,10 @@ final class AppEnvironment: ObservableObject {
         else {
             return "Profile-only refresh requires a fresh, cryptographically verified OCSP good response for the signing certificate. Recheck certificate status or use a full re-sign with a healthy identity."
         }
+        if let certificateExpiry = identity.notAfter, certificateExpiry <= Date() {
+            return "The signing certificate has expired. A provisioning profile cannot renew an expired certificate; issue or import a new certificate and perform a full re-sign."
+        }
+
 
         let embedded: [(bundleIdentifier: String, displayName: String, profile: ProvisioningProfile)]
         do {
@@ -617,7 +621,12 @@ final class AppEnvironment: ObservableObject {
                 else { return "An embedded app or extension has invalid or duplicate bundle metadata." }
                 let profileData = try Data(contentsOf: profileURL)
                 let profile = try ProvisioningProfile.parse(profileData)
-                guard profile.signatureVerified, profile.isValid(),
+                // The existing profile may be expired; its signed grant
+                // must remain verifiable, but expiry is the reason for renewal.
+                // The signing certificate itself must still be in date.
+                guard profile.signatureVerified,
+                    profile.applicationIdentifier != nil,
+                    !profile.developerCertificates.isEmpty,
                     profile.covers(bundleIdentifier: rawBundleID),
                     profile.matches(teamIdentifier: team),
                     profile.developerCertificates.contains(identity.certificateDER),
