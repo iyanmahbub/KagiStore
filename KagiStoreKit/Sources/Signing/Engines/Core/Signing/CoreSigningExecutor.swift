@@ -120,8 +120,9 @@ struct CoreSigningExecutor: Sendable {
                 if !request.injections.isEmpty {
                     journal.begin(.prepareInjections)
                     do {
-                        let injector = PackageInjector(options: request.injectionOptions)
-                        let review = try injector.review(payloads: request.injections, into: appDirectory)
+                        let review = try DylibInjector.review(
+                            payloads: request.injections, into: appDirectory,
+                            options: request.injectionOptions)
                         let warningDetail: String
                         if review.dependencyWarnings.isEmpty {
                             warningDetail = "Static dependency scan found no non-system libraries; runtime compatibility is not guaranteed."
@@ -133,7 +134,9 @@ struct CoreSigningExecutor: Sendable {
                                 + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
                         }
                         request.report(.injecting, 0.25, detail: warningDetail)
-                        try injector.inject(payloads: request.injections, into: appDirectory)
+                        try DylibInjector.inject(
+                            payloads: request.injections, into: appDirectory,
+                            options: request.injectionOptions)
                         journal.complete(.prepareInjections)
                     } catch {
                         throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
