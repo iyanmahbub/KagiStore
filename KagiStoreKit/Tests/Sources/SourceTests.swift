@@ -530,6 +530,13 @@ final class SourceTests: XCTestCase {
                 return XCTFail("expected documentTooLarge, got \(error)")
             }
         }
+        let maximum = (0..<SourceListCodec.maximumEntries).map {
+            "https://source\($0).example/feed.json"
+        }.joined(separator: "\n")
+        XCTAssertEqual(
+            try SourceListCodec.importList(maximum, format: .text).urls.count,
+            SourceListCodec.maximumEntries)
+
         let tooMany = (0...SourceListCodec.maximumEntries).map {
             "https://source\($0).example/feed.json"
         }.joined(separator: "\n")
