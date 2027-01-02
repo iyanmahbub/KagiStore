@@ -2821,6 +2821,67 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Requests a fresh Apple-issued development profile for profile-only
+    /// refresh. The caller must compare the returned grant with the installed
+    /// profile before installing it on a device.
+    func requestProfileForRefresh(
+        bundleIdentifier: String,
+        displayName: String,
+        teamIdentifier: String,
+        deviceUDIDs: [String]
+    ) async -> ProvisioningProfile? {
+        guard !isRefreshingPortalUsage else {
+            lastError = "Another Developer Portal operation is already running."
+            return nil
+        }
+        guard let session = nativeAppleSession else {
+            lastError = AppleDeveloperPortalClient.Failure.noSession.localizedDescription
+            return nil
+        }
+        guard nativeAppleTeamIdentifier(for: session) == teamIdentifier else {
+            lastError = "Select and verify this Developer Portal team before refreshing the profile."
+            return nil
+        }
+        isRefreshingPortalUsage = true
+        defer { isRefreshingPortalUsage = false }
+        do {
+            let profile = try await portalAction(session: session) { session, anisette in
+                try await ProfileProvisioner.request(
+                    .init(
+                        bundleIdentifier: bundleIdentifier,
+                        displayName: displayName,
+                        deviceUDIDs: deviceUDIDs,
+                        wildcard: false),
+                    session: session,
+                    anisette: anisette,
+                    teamIdentifier: teamIdentifier,
+                    portal: self.developerPortal)
+            }
+            guard profile.isValid(), profile.signatureVerified,
+                profile.matches(teamIdentifier: teamIdentifier),
+                profile.covers(bundleIdentifier: bundleIdentifier),
+                deviceUDIDs.allSatisfy({ profile.isEligible(forDeviceUDID: $0) })
+            else {
+                throw StoreError.profileUnavailable(
+                    "Apple returned a profile that is expired, unverified, or does not cover the requested app, team and device.")
+            }
+            importProfile(data: profile.rawData)
+            guard profiles.contains(where: { $0.uuid == profile.uuid }) else {
+                throw StoreError.preconditionFailed(
+                    "Apple returned a profile, but KagiStore could not persist it.")
+            }
+            lastError = nil
+            return profile
+        } catch let failure as AppleDeveloperPortalClient.Failure {
+            lastError = failure.errorDescription
+            if failure == .sessionExpired { markAppleSessionExpired(session) }
+            return nil
+        } catch {
+            lastError = error.localizedDescription
+            return nil
+        }
+    }
+
     func signIn(email: String, password: String, code: String?) async {
         // Queue instead of dropping a second request. This gate spans the
         // entire authentication/2FA operation, not just the initial SRP call.
