@@ -38,7 +38,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
         mainProfileUUID: String,
         explicitAssignments: [String: String],
         candidateProfileUUIDsByBundle: [String: [String]],
-        allowsAutomaticSelection: Bool
+        allowsImplicitProfileSelection: Bool
     ) throws -> [String: String] {
         guard !signingTargets.isEmpty,
             Set(signingTargets).count == signingTargets.count,
@@ -48,7 +48,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             throw StoreError.profileUnavailable("The signing target list is invalid.")
         }
 
-        if !explicitAssignments.isEmpty && !allowsAutomaticSelection {
+        if !explicitAssignments.isEmpty && !allowsImplicitProfileSelection {
             guard Set(explicitAssignments.keys) == Set(signingTargets),
                 explicitAssignments[mainBundleIdentifier] == mainProfileUUID
             else {
@@ -71,7 +71,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
                         "The explicit profile assignment does not authorize nested bundle \(bundleIdentifier).")
                 }
                 selectedUUID = explicitUUID
-            } else if allowsAutomaticSelection, candidates.count == 1,
+            } else if allowsImplicitProfileSelection, candidates.count == 1,
                 let only = candidates.first
             {
                 selectedUUID = only
@@ -247,7 +247,7 @@ public struct CoreSigningPlan: Sendable, Equatable {
             mainProfileUUID: request.profile.uuid,
             explicitAssignments: request.profileAssignments,
             candidateProfileUUIDsByBundle: automaticProfileCandidates,
-            allowsAutomaticSelection: request.profileAssignments.isEmpty)
+            allowsImplicitProfileSelection: request.profileAssignments.isEmpty)
         let plannedAssignments = signingTargets.map { bundleIdentifier in
             ProfileAssignment(
                 bundleIdentifier: bundleIdentifier,
