@@ -343,14 +343,7 @@ public final class RemotePairingPairSetupSession {
         else { throw SessionError.missingDeviceIdentifier }
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
         let peerModel = peerInfo["model"]?.stringValue
-        // The peer's altIRK is required for authenticated Bonjour discovery.
-        // Saving a pairing without it would create a credential that can never
-        // safely select the device's dynamic RemotePairing listener.
-        guard let advertisedIRK = peerInfo["altIRK"],
-            let peerIRKBytes = advertisedIRK.dataValue,
-            peerIRKBytes.count == 16
-        else { throw SessionError.invalidPeerIdentity }
-        let peerAltIRK = Data(peerIRKBytes)
+        let peerAltIRK = try Self.requiredPeerAltIRK(in: .dictionary(peerInfo))
 
         guard let hostIdentity else { throw SessionError.invalidState }
         let hostIdentifier = hostMaterial.identifier
@@ -426,6 +419,15 @@ public final class RemotePairingPairSetupSession {
             TLV8.Item(type: TLV.encryptedData, value: Array(sealed)),
             TLV8.Item(type: TLV.state, value: [0x06]),
         ]))
+    }
+
+    /// The paired peer's 16-byte IRK is required to authenticate its
+    /// Bonjour TXT authTag before connecting to its dynamic service listener.
+    static func requiredPeerAltIRK(in peerInfo: OPACK.Value) throws -> Data {
+        guard let raw = peerInfo["altIRK"]?.dataValue, raw.count == 16 else {
+            throw SessionError.invalidPeerIdentity
+        }
+        return Data(raw)
     }
 
     private func value(_ type: UInt8, _ items: [TLV8.Item]) -> [UInt8]? {
