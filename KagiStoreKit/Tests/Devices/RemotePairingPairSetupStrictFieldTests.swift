@@ -39,4 +39,27 @@ final class RemotePairingPairSetupStrictFieldTests: XCTestCase {
         XCTAssertThrowsError(try session.receive(message))
         XCTAssertEqual(session.state, .failed)
     }
+
+    func testPeerAltIRKMustBePresentAndExactlySixteenBytes() throws {
+        let valid = try RemotePairingPairSetupSession.requiredPeerAltIRK(
+            in: .dictionary(["altIRK": .data(Array(repeating: 0x5A, count: 16))])
+        )
+        XCTAssertEqual(valid, Data(repeating: 0x5A, count: 16))
+
+        XCTAssertThrowsError(
+            try RemotePairingPairSetupSession.requiredPeerAltIRK(
+                in: .dictionary([:])
+            )
+        )
+        XCTAssertThrowsError(
+            try RemotePairingPairSetupSession.requiredPeerAltIRK(
+                in: .dictionary(["altIRK": .data(Array(repeating: 0x5A, count: 15))])
+            )
+        )
+        XCTAssertThrowsError(
+            try RemotePairingPairSetupSession.requiredPeerAltIRK(
+                in: .dictionary(["altIRK": .string("not-key-material")])
+            )
+        )
+    }
 }
