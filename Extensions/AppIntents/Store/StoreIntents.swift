@@ -248,5 +248,20 @@ struct KagiStoreShortcuts: AppShortcutsProvider {
             phrases: ["Check my device connection in \(.applicationName)"],
             shortTitle: "Check connection",
             systemImageName: "cable.connector")
+        AppShortcut(
+            intent: RefreshAppIntent(),
+            phrases: ["Refresh the profile for \(\.$application) in \(.applicationName)"],
+            shortTitle: "Refresh app profile",
+            systemImageName: "arrow.clockwise")
+        AppShortcut(
+            intent: InstallIPAFromURLIntent(),
+            phrases: ["Install an app from a link in \(.applicationName)"],
+            shortTitle: "Install from link",
+            systemImageName: "arrow.down.app")
+        AppShortcut(
+            intent: EnableJITIntent(),
+            phrases: ["Review JIT readiness in \(.applicationName)"],
+            shortTitle: "JIT readiness",
+            systemImageName: "bolt")
     }
 }
