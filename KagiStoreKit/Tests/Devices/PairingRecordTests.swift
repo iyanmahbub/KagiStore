@@ -66,6 +66,8 @@ final class PairingRecordTests: XCTestCase {
         let exported = try PropertyListSerialization.propertyList(
             from: record.exportPlist(), options: [], format: nil) as? [String: Any]
         XCTAssertEqual(exported?["private_key"] as? Data, privateKey.rawRepresentation)
+        XCTAssertNil(exported?["peer_udid"])
+        XCTAssertNil(exported?["peer_name"])
     }
 
     func testHostIdentifierIsNotMisrepresentedAsDeviceUDID() throws {
