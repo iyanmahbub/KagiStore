@@ -10,19 +10,28 @@ import XCTest
 
 final class RemotePairingSharedCredentialStoreTests: XCTestCase {
     private func fixture() throws -> (PairingRecord, RemotePairingPeerTrustPin) {
-        let key = Curve25519.Signing.PrivateKey().publicKey.rawRepresentation
-        let fingerprint = try RemotePairingPeerTrustPin.fingerprint(for: key)
-        let record = PairingRecord(
-            deviceUDID: "00008110-001234567890001E",
-            deviceName: "Test iPhone",
-            identityKind: .deviceIdentifier,
-            format: .remotePairing,
-            payload: Data([1, 2, 3])
+        let host = Curve25519.Signing.PrivateKey()
+        let peer = Curve25519.Signing.PrivateKey()
+        let peerKey = peer.publicKey.rawRepresentation
+        let payload = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "identifier": "HOST-IDENTITY",
+                "public_key": host.publicKey.rawRepresentation,
+                "private_key": host.rawRepresentation,
+                "peer_udid": "00008110-001234567890001E",
+                "peer_identifier": "peer.test",
+                "peer_public_key": peerKey,
+                "peer_alt_irk": Data(repeating: 0x24, count: 16),
+            ] as [String: Any],
+            format: .binary,
+            options: 0
         )
+        let record = try PairingRecord.importPlist(payload)
+        let fingerprint = try RemotePairingPeerTrustPin.fingerprint(for: peerKey)
         let pin = try RemotePairingPeerTrustPin.confirm(
             deviceUDID: record.deviceUDID,
             peerIdentifier: "peer.test",
-            publicKey: key,
+            publicKey: peerKey,
             typedFingerprint: fingerprint
         )
         return (record, pin)
