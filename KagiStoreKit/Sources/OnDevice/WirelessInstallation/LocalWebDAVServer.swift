@@ -185,6 +185,23 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         return URL(string: "https://\(address):\(port)/")
     }
 
+    /// Decodes and validates a WebDAV path before any filesystem resolution.
+    /// Dot segments, backslashes, NULs, oversized names and absolute URLs fail closed.
+    public static func safePathComponents(for path: String) -> [String]? {
+        guard path.utf8.count <= 2_048,
+            let decoded = path.removingPercentEncoding,
+            !decoded.contains("\0"), !decoded.contains("\\"),
+            !decoded.contains("://")
+        else { return nil }
+        let components = decoded.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard components.count <= 64,
+            components.allSatisfy({
+                $0 != "." && $0 != ".." && !$0.isEmpty && $0.utf8.count <= 255
+            })
+        else { return nil }
+        return components
+    }
+
     private func accept(_ connection: NWConnection) {
         guard connections.count < Self.maximumConnections else {
             connection.cancel()
@@ -485,11 +502,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     }
 
     private func resolve(_ path: String, root: URL, allowRoot: Bool) throws -> URL {
-        guard let decoded = path.removingPercentEncoding,
-            !decoded.contains("\0"), !decoded.contains("\\"),
-            !decoded.split(separator: "/").contains("..")
-        else { throw ServerError.unsafeRoot }
-        let components = decoded.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard let components = Self.safePathComponents(for: path) else {
+            throw ServerError.unsafeRoot
+        }
         let target = components.reduce(root) { $0.appendingPathComponent($1) }.standardizedFileURL
         guard target.path == root.path || target.path.hasPrefix(root.path + "/"),
             allowRoot || target != root
