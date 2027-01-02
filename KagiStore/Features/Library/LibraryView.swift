@@ -147,6 +147,36 @@ struct LibraryView: View {
         return resolved.path.hasPrefix(workspace.path + "/") ? resolved : nil
     }
 
+    /// Re-downloads the exact source publication that produced an offloaded
+    /// package. It never substitutes the newest version or a different publisher.
+    private func redownloadOffloadedPackage(for entry: LibraryEntry) {
+        guard entry.isOffloaded, let provenance = entry.sourceProvenance else {
+            batchNotice = "This package was imported from Files or has no stable source provenance. Re-import the original IPA to restore it."
+            return
+        }
+        let matches = sourceStore.catalog.publications(
+            bundleIdentifier: entry.bundleIdentifier,
+            versionString: provenance.version)
+            .filter { $0.source.id == provenance.feedID && $0.linkID == provenance.linkID }
+        guard matches.count == 1, let publication = matches.first else {
+            batchNotice = "The exact original source publication is not currently available. Refresh that source or re-import the original IPA; KagiStore will not substitute another release."
+            return
+        }
+        Task {
+            await downloadStore.enqueueDownload(
+                url: publication.link.url,
+                title: "Restore · \(entry.name) · \(provenance.version)",
+                expectedChecksum: publication.link.checksum,
+                expectedSize: publication.link.size,
+                releaseChannel: publication.version.channel,
+                libraryOrigin: .source(publication.source.id),
+                librarySourceProvenance: provenance,
+                expectedBundleIdentifier: entry.bundleIdentifier,
+                expectedVersion: provenance.version)
+            batchNotice = "Re-downloading the exact retained source version for \(entry.name)."
+        }
+    }
+
     var body: some View {
         // Two smaller chains instead of one. With every sheet, importer,
         // dialog and lifecycle handler in a single expression the type checker
@@ -995,6 +1025,14 @@ struct LibraryView: View {
                         noteTarget = AppNoteTarget(
                             bundleIdentifier: entry.bundleIdentifier, appName: entry.name)
                     },
+                    onOffload: {
+                        if libraryStore.offloadPackage(bundleIdentifier: entry.bundleIdentifier) {
+                            batchNotice = "\(entry.name) was offloaded. Its Library record and installed-device state were kept."
+                        } else {
+                            batchNotice = "The package could not be safely offloaded. Check active operations and Library diagnostics."
+                        }
+                    },
+                    onRedownload: { redownloadOffloadedPackage(for: entry) },
                     managementStore: environment.libraryManagementStore)
             }
             .buttonStyle(.plain)
@@ -1626,6 +1664,8 @@ struct LibraryRow: View {
     var iconURL: URL? = nil
     var canComparePackage = false
     var onComparePackage: () -> Void = {}
+    var onOffload: () -> Void = {}
+    var onRedownload: () -> Void = {}
     /// The private note saved for this app, empty when there is none.
     var note: String = ""
     var onEditNote: () -> Void = {}
@@ -1669,7 +1709,12 @@ struct LibraryRow: View {
                             .accessibilityLabel("Has a private note")
                     }
                 }
-                Text(String(format: NSLocalizedString("%@ · Package %@", comment: ""), entry.bundleIdentifier, entry.versionString))
+                Text(
+                    String(
+                        format: NSLocalizedString(
+                            entry.isOffloaded ? "%@ · Offloaded package %@" : "%@ · Package %@",
+                            comment: ""),
+                        entry.bundleIdentifier, entry.versionString))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1682,7 +1727,9 @@ struct LibraryRow: View {
                         .lineLimit(1)
                 }
                 HStack(spacing: 6) {
-                    StatusPill(text: entry.status.rawValue, color: statusColor)
+                    StatusPill(
+                        text: entry.isOffloaded ? "offloaded" : entry.status.rawValue,
+                        color: entry.isOffloaded ? Theme.warning : statusColor)
                     let presenceAnswer = libraryStore.presenceAnswer(
                         for: entry.bundleIdentifier)
                     DevicePresencePill(
@@ -1708,7 +1755,7 @@ struct LibraryRow: View {
 
             Spacer()
 
-            if entry.needsRefresh {
+            if entry.needsRefresh && !entry.isOffloaded {
                 Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
                     .foregroundStyle(Theme.warning)
             }
@@ -1721,6 +1768,15 @@ struct LibraryRow: View {
             if canComparePackage {
                 Button(action: onComparePackage) {
                     Label("Compare with Library packages", systemImage: "arrow.left.arrow.right")
+                }
+            }
+            if entry.isOffloaded {
+                Button(action: onRedownload) {
+                    Label("Re-download exact source package", systemImage: "arrow.down.circle")
+                }
+            } else if entry.packageURL != nil {
+                Button(action: onOffload) {
+                    Label("Offload local package", systemImage: "externaldrive.badge.minus")
                 }
             }
             Button {
