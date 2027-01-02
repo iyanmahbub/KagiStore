@@ -168,15 +168,51 @@ public actor UpdateRollbackStore {
     }
 
     private func loadRecords() -> [BackupRecord] {
-        guard let data = try? Data(contentsOf: indexURL),
-            let records = try? JSONDecoder().decode([BackupRecord].self, from: data)
+        guard let values = try? indexURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true,
+            let size = values.fileSize, size >= 0, size <= 256 * 1_024,
+            let data = try? Data(contentsOf: indexURL),
+            data.count <= 256 * 1_024,
+            let records = try? JSONDecoder().decode([BackupRecord].self, from: data),
+            records.count <= Self.maximumBackups,
+            Set(records.map(\.id)).count == records.count,
+            records.allSatisfy({ isSafeArchiveURL($0.backupArchiveURL) })
         else { return [] }
         return records
     }
 
     private func persist(_ records: [BackupRecord]) throws {
+        guard records.count <= Self.maximumBackups,
+            Set(records.map(\.id)).count == records.count,
+            records.allSatisfy({ isSafeArchiveURL($0.backupArchiveURL) })
+        else { throw StoreError.unreadableArchive }
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try JSONEncoder().encode(records).write(to: indexURL, options: .atomic)
+        let values = try directoryURL.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw StoreError.unreadableArchive
+        }
+        let data = try JSONEncoder().encode(records)
+        guard data.count <= 256 * 1_024 else { throw StoreError.unreadableArchive }
+        try data.write(to: indexURL, options: .atomic)
+    }
+
+    private func isSafeArchiveURL(_ url: URL) -> Bool {
+        guard url.isFileURL,
+            url.pathExtension.lowercased() == "ipa",
+            url.standardizedFileURL.deletingLastPathComponent()
+                == directoryURL.standardizedFileURL
+        else { return false }
+        guard FileManager.default.fileExists(atPath: url.path) else { return true }
+        guard let values = try? url.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+            values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0,
+            Int64(size) <= Self.maximumBackupBytes
+        else { return false }
+        return true
     }
 
     private static func fileStem(for bundleIdentifier: String) -> String {
