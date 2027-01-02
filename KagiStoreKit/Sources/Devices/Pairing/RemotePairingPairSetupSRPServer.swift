@@ -35,12 +35,19 @@ public final class RemotePairingPairSetupSRPServer {
     private var context: OpaquePointer?
 
     public init(setupCode: String) throws {
-        let code = Data(setupCode.utf8)
+        var code = Data(setupCode.utf8)
         guard (1...64).contains(code.count),
             !setupCode.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
         else { throw ServerError.invalidInput }
 
         var generator = SystemRandomNumberGenerator()
+        defer {
+            code.withUnsafeMutableBytes { bytes in
+                if let base = bytes.baseAddress?.assumingMemoryBound(to: UInt8.self) {
+                    kagi_srp_secure_clear(base, bytes.count)
+                }
+            }
+        }
         let salt = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
         var nativeContext: OpaquePointer?
         var publicPointer: UnsafeMutablePointer<UInt8>?
