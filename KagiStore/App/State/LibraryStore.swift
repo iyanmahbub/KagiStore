@@ -1127,6 +1127,21 @@ final class LibraryStore: ObservableObject {
             entries[index] = previous
             return false
         }
+        let verifiedRecord = DeviceAppRecord(
+            bundleIdentifier: info.bundleIdentifier,
+            name: info.displayName,
+            versionString: info.versionString,
+            buildVersion: info.buildVersion,
+            isSideloaded: true)
+        do {
+            if try deviceAppLedger.recordVerifiedInstallation(
+                verifiedRecord, deviceUDID: deviceUDID)
+            {
+                persistDeviceAppLedger()
+            }
+        } catch {
+            log.error("library", "Verified install provenance could not be added to device history.")
+        }
         return true
     }
 
