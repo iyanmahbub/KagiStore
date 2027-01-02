@@ -202,8 +202,30 @@ actor PacketTunnelDeviceLink: DeviceLink {
         }
     }
 
+    func installProvisioningProfile(_ data: Data) async throws {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        do {
+            try await controller.installProvisioningProfile(
+                data: data, deviceUDID: deviceUDID)
+        } catch {
+            StoreLog.shared.capture(
+                error, category: "installation.device-link",
+                context: "Install verified provisioning profile through Misagent")
+            throw error
+        }
+    }
+
+    func removeProvisioningProfile(identifier: String) async throws {
+        let controller = await makeController()
+        let deviceUDID = try await controller.activeDeviceUDID()
+        try await controller.removeProvisioningProfile(
+            identifier: identifier, deviceUDID: deviceUDID)
+    }
+
     func renewProfile(bundleIdentifier: String) async throws -> Date {
-        throw DeviceLinkError.unsupportedCapability("provisioning-profile renewal")
+        throw DeviceLinkError.unsupportedCapability(
+            "profile renewal requires an Apple Developer Portal-issued profile")
     }
 
     private func makeController() async -> RemotePairingPacketTunnelController {
