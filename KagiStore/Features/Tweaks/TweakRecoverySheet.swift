@@ -231,9 +231,12 @@ struct TweakRecoverySheet: View {
                     candidate, fromAppDirectory: scan.appDirectory,
                     into: FileManager.default.temporaryDirectory.appendingPathComponent(
                         "TweakRecoveryPicked-\(UUID().uuidString)", isDirectory: true))
-                if let error = packageOptionsStore.addPersistentInjection(copied) {
-                    try? FileManager.default.removeItem(at: copied.deletingLastPathComponent())
-                    if firstError == nil { firstError = error }
+                let importError = packageOptionsStore.addPersistentInjection(copied)
+                // The vault owns its own verified copy. Always remove the
+                // temporary recovery staging directory after the import attempt.
+                try? FileManager.default.removeItem(at: copied.deletingLastPathComponent())
+                if let importError {
+                    if firstError == nil { firstError = importError }
                 } else {
                     added += 1
                 }
