@@ -99,6 +99,20 @@ final class AutomationPolicyTests: XCTestCase {
         XCTAssertEqual(store.history.last?.outcome, .succeeded)
     }
 
+    func testUserActionFailureIsPersistedWithoutAutomaticRetry() throws {
+        let store = try makeStore()
+        let id = try store.enqueueManual(action: .refreshProfiles, name: "Account refresh")
+        let job = try XCTUnwrap(store.claimNext())
+        let rule = try XCTUnwrap(store.rules.first { $0.id == job.ruleID })
+        try store.finish(
+            jobID: id, rule: rule, succeeded: false,
+            detail: "Apple sign-in required.", retryable: false,
+            requiresUserAction: true)
+        XCTAssertTrue(store.jobs.isEmpty)
+        XCTAssertEqual(store.history.last?.requiresUserAction, true)
+        XCTAssertEqual(store.history.last?.outcome, .failed)
+    }
+
     func testUserRuleIsPersisted() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("automation-rule-\(UUID().uuidString)", isDirectory: true)
