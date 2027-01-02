@@ -41,8 +41,6 @@ enum BackgroundRefresh {
 
     /// How early a refresh is scheduled after the app is backgrounded.
     static let earliestInterval: TimeInterval = 15 * 60
-    /// The latest the system is asked to wait before a refill is due.
-    static let latestInterval: TimeInterval = 6 * 60 * 60
 
     /// Registers the handler. Called once, before the app finishes launching.
     ///
