@@ -58,6 +58,26 @@ final class AutomationCoordinator: ObservableObject {
         revision &+= 1
     }
 
+    /// Explicit manual requests enter the same persistent single-flight queue,
+    /// but use a temporary one-shot rule rather than changing recurring policy.
+    func runManual(
+        action: AutomationAction, title: String
+    ) async -> [AutomationRunRecord] {
+        guard !isRunning else {
+            lastSummary = "Another automation is already running. The manual request was not queued."
+            return []
+        }
+        do {
+            _ = try store.enqueueManual(action: action, name: title)
+        } catch {
+            lastSummary = "The manual refresh could not be queued: \(error.localizedDescription)"
+            return []
+        }
+        return await run(
+            trigger: .appLaunch,
+            excluding: [.refreshSources, .refreshProfiles])
+    }
+
     func run(
         trigger: AutomationTrigger,
         excluding actions: Set<AutomationAction> = [],
@@ -120,6 +140,11 @@ final class AutomationCoordinator: ObservableObject {
                     retryable: result.retryable && !wasCancelled,
                     cancelled: wasCancelled)
                 if let latest = store.history.last { completed.append(latest) }
+                if !store.jobs.contains(where: { $0.ruleID == rule.id }),
+                    rule.name.hasPrefix("Manual:")
+                {
+                    try? store.removeRule(rule.id)
+                }
             } catch {
                 terminalMessage = "Automation result could not be persisted. The job remains recoverable: \(error.localizedDescription)"
                 break
@@ -147,6 +172,11 @@ final class AutomationCoordinator: ObservableObject {
     func cancelPending() {
         for job in store.jobs where job.state != .running {
             try? store.cancel(jobID: job.id)
+            if let rule = store.rules.first(where: { $0.id == job.ruleID }),
+                rule.name.hasPrefix("Manual:")
+            {
+                try? store.removeRule(rule.id)
+            }
         }
         revision &+= 1
     }
