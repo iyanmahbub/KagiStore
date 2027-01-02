@@ -68,7 +68,8 @@ final class AppDataArchiveStore: ObservableObject {
     }
 
     func record(_ archive: AppDataArchive) -> Bool {
-        guard isStructurallyValid(archive), archives.count < maximumRecords
+        guard isStructurallyValid(archive),
+            archives.count < maximumRecords
                 || archives.contains(where: { $0.bundleIdentifier == archive.bundleIdentifier })
         else {
             errorMessage = "The app-data archive record is invalid or the archive limit was reached."
