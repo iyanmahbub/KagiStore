@@ -2949,34 +2949,60 @@ final class SigningStore: ObservableObject {
             let alternatives = await AnisetteGenerator().rankedServerCandidates(
                 forSelection: "auto",
                 additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
             var attempted = Set<String>()
-            for endpoint in alternatives {
+            for endpoint in alternatives.prefix(AnisetteServerFailoverPolicy.maximumIdentityAttempts) {
                 try Task.checkCancellation()
+                let remaining = clock.now.duration(to: deadline)
+                guard remaining > .zero else {
+                    throw AppleIDServiceError.unavailable(
+                        "Anisette provider failover exceeded its 75-second sign-in budget.")
+                }
                 let key = AnisetteServerCatalog.canonicalServerURL(endpoint.absoluteString)?.absoluteString
                     ?? endpoint.absoluteString
                 guard key != initialEndpoint, attempted.insert(key).inserted else { continue }
-                var attemptedEndpoint: URL? = endpoint
                 do {
-                    let alternateBundle = try await currentAnisetteBundle(serverURL: endpoint)
-                    attemptedEndpoint = alternateBundle.serverURL ?? endpoint
-                    try Task.checkCancellation()
-                    return try await nativeAppleAuthorizer.beginSignIn(
-                        email: email,
-                        password: password,
-                        serviceURL: serviceURL,
-                        anisette: alternateBundle)
+                    return try await withAnisetteFailoverDeadline(remaining: remaining) {
+                        let alternateBundle = try await self.currentAnisetteBundle(serverURL: endpoint)
+                        try Task.checkCancellation()
+                        return try await self.nativeAppleAuthorizer.beginSignIn(
+                            email: email,
+                            password: password,
+                            serviceURL: serviceURL,
+                            anisette: alternateBundle)
+                    }
                 } catch let failure as AppleIDAuthenticationError
                     where failure.shouldFailoverAnisetteServer
                 {
                     lastFailure = failure
-                    if let attemptedEndpoint {
-                        await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: attemptedEndpoint)
-                    }
-                } catch {
-                    throw error
+                    await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
                 }
             }
             throw lastFailure
+        }
+    }
+
+    private struct AnisetteFailoverDeadlineExceeded: Error, Sendable {}
+
+    /// Cancels an alternate provider attempt when the shared sign-in failover
+    /// budget expires. The underlying URLSession operations are cancellation-aware.
+    private func withAnisetteFailoverDeadline<T: Sendable>(
+        remaining: Duration,
+        operation: @escaping @MainActor @Sendable () async throws -> T
+    ) async throws -> T {
+        guard remaining > .zero else { throw AnisetteFailoverDeadlineExceeded() }
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(for: remaining)
+                throw AnisetteFailoverDeadlineExceeded()
+            }
+            defer { group.cancelAll() }
+            guard let result = try await group.next() else {
+                throw AnisetteFailoverDeadlineExceeded()
+            }
+            return result
         }
     }
 
