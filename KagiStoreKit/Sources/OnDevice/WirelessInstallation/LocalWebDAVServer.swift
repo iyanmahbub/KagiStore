@@ -759,7 +759,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 guard source != destination,
-                    !destination.path.hasPrefix(source.path + "/")
+                    !destination.path.hasPrefix(source.path + "/"),
+                    !source.path.hasPrefix(destination.path + "/")
                 else {
                     respond(connection, method: request.method, path: path, status: 409, body: Data("Invalid source and destination".utf8))
                     return
