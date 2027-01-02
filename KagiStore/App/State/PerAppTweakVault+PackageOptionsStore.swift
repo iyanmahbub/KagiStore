@@ -29,6 +29,21 @@ extension PackageOptionsStore {
         Self.persistentTweakVault.entries(for: targetBundleIdentifier)
     }
 
+    /// Includes all payload bytes and per-app enabled/disabled assignments.
+    /// The returned archive is intended to be stored only inside a sealed KagiVault.
+    func exportPersistentTweakVaultArchive() throws -> Data {
+        try Self.persistentTweakVault.exportPortableArchive()
+    }
+
+    func validatePersistentTweakVaultArchive(_ data: Data) throws {
+        try Self.persistentTweakVault.validatePortableArchive(data)
+    }
+
+    func restorePersistentTweakVaultArchive(_ data: Data) throws {
+        try Self.persistentTweakVault.restorePortableArchive(data)
+        objectWillChange.send()
+    }
+
     func addPersistentInjection(_ url: URL) -> String? {
         do {
             let scoped = url.startAccessingSecurityScopedResource()
