@@ -185,6 +185,25 @@ final class PairingStore: ObservableObject {
         }
     }
 
+    /// Returns the stable local RemotePairing host identity. The private
+    /// signing key, IRK and advertised metadata are stored only in the
+    /// device-only Keychain and reused across pairing attempts/relaunches.
+    /// A corrupt existing identity is surfaced rather than silently rotated.
+    func loadOrCreateSelfPairingHostIdentity(
+        name: String,
+        model: String
+    ) throws -> RemotePairingPairSetupHostIdentity {
+        let key = "kagistore.remote-pairing.self-host-identity.v1"
+        do {
+            return try RemotePairingPairSetupHostIdentity(
+                persistentRepresentation: vault.read(forKey: key))
+        } catch VaultError.notFound {
+            let identity = try RemotePairingPairSetupHostIdentity(name: name, model: model)
+            try vault.store(identity.persistentRepresentation(), forKey: key)
+            return identity
+        }
+    }
+
     /// Persists opaque pairing payloads in the device-only Keychain.
     @discardableResult
     private func persist() -> Bool {
