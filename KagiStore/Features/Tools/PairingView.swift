@@ -330,6 +330,13 @@ struct PairingView: View {
             } else {
                 Button("Replace credential", role: .destructive) {
                     store.confirmReplacement()
+                    if store.pendingReplacement == nil,
+                        let deviceUDID = pendingSelfPairingDeviceUDID
+                    {
+                        Task { @MainActor in
+                            await connectSavedSelfPairing(deviceUDID: deviceUDID)
+                        }
+                    }
                 }
                 Button("Keep existing", role: .cancel) {
                     store.cancelReplacement()
@@ -411,6 +418,9 @@ struct PairingView: View {
                                 }
                             } else {
                                 selfPairingStatus = store.errorMessage ?? "Pairing completed, but the credential could not be saved."
+                                if store.pendingReplacement?.originDescription == "Computer-free RemotePairing Pair-Setup" {
+                                    pendingSelfPairingDeviceUDID = pairingResult.pairingRecord.deviceUDID
+                                }
                             }
                         case .failure(let error):
                             selfPairingStatus = error.localizedDescription
