@@ -260,6 +260,7 @@ final class AppEnvironment: ObservableObject {
 
     private var expiryLifecycleCancellable: AnyCancellable?
     private var bootstrapped = false
+    @Published private(set) var isReadyForAutomation = false
     private var durableExtractionControls: [UUID: ArchiveExtractionControl] = [:]
     private var durableExtractionTasks: [UUID: Task<DurableArchiveExtractionStore.Result, Error>] = [:]
 
@@ -1280,6 +1281,7 @@ final class AppEnvironment: ObservableObject {
                 log.notice("webdav", "Saved WebDAV service could not start; open Automation Center to review its settings.")
             }
         }
+        isReadyForAutomation = true
         // Run persisted work only after the install queue, signing store and
         // paired-device records are restored. This prevents a recovered full
         // refresh job from being admitted before its delivery services exist.
