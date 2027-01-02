@@ -54,7 +54,7 @@ public struct RemotePairingPairVerifyCredential {
     }
 }
 
-public enum RemotePairingPairVerifyError: Error, Equatable, Sendable {
+public enum RemotePairingPairVerifyError: Error, LocalizedError, Equatable, Sendable {
     case invalidCredential
     case invalidState
     case malformedMessage
@@ -62,6 +62,59 @@ public enum RemotePairingPairVerifyError: Error, Equatable, Sendable {
     case invalidPeerSignature
     case peerRejected
     case cryptographicFailure
+}
+
+extension RemotePairingPairVerifyError {
+    public var errorDescription: String? {
+        switch self {
+        case .invalidCredential: return "The saved RemotePairing host or peer credential is invalid."
+        case .invalidState: return "The RemotePairing peer sent a message in an invalid protocol state."
+        case .malformedMessage: return "The RemotePairing peer sent a malformed authentication message."
+        case .peerIdentityMismatch: return "The live device identity does not match the identity approved during Pair-Setup."
+        case .invalidPeerSignature: return "The live device could not prove possession of the approved Ed25519 identity key."
+        case .peerRejected: return "The device explicitly rejected this pairing credential. Pair the device again in Settings."
+        case .cryptographicFailure: return "The RemotePairing authentication exchange could not be completed securely."
+        }
+    }
+}
+
+/// Stable, secret-free failure codes crossing the Network Extension boundary.
+/// The extension may terminate before the host app receives its Swift error
+/// type, so the NSError domain/code pair preserves the actionable distinction.
+public enum RemotePairingTransportFailure {
+    public static let errorDomain = "app.kagistore.remote-pairing.transport"
+
+    public enum Code: Int, Sendable {
+        case pairingRejected = 4101
+        case peerIdentityMismatch = 4102
+        case peerAuthenticationFailed = 4103
+        case protocolFailure = 4104
+    }
+
+    public static func bridge(_ error: Error) -> NSError {
+        let code: Code
+        if let pairVerify = error as? RemotePairingPairVerifyError {
+            switch pairVerify {
+            case .peerRejected: code = .pairingRejected
+            case .peerIdentityMismatch: code = .peerIdentityMismatch
+            case .invalidPeerSignature: code = .peerAuthenticationFailed
+            default: code = .protocolFailure
+            }
+        } else {
+            code = .protocolFailure
+        }
+        return NSError(
+            domain: errorDomain,
+            code: code.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: error.localizedDescription]
+        )
+    }
+
+    public static func code(for error: Error) -> Code? {
+        let value = error as NSError
+        guard value.domain == errorDomain else { return nil }
+        return Code(rawValue: value.code)
+    }
 }
 
 /// Host-side Pair-Verify state machine for the RPPairing JSON/TLV8 profile.
