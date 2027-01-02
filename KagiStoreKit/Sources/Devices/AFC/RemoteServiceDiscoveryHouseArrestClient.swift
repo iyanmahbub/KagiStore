@@ -335,15 +335,15 @@ import Foundation
                     try validateStatus(
                         try await afc.exchange(.fileWrite, payload: payload))
                 }
-                try await closeRemoteFile(handle, stream: stream)
+                try await closeRemoteFile(handle, afc: afc)
             } catch {
-                try? await closeRemoteFile(handle, stream: stream)
+                try? await closeRemoteFile(handle, afc: afc)
                 throw error
             }
         }
 
         private static func createRemoteParents(
-            for path: String, stream: any AFCStreamConnection
+            for path: String, afc: ExchangeSession
         ) async throws {
             for parent in AppDataBackupRules.parents(of: path) {
                 let remoteParent = "/" + parent
