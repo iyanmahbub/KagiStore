@@ -703,6 +703,7 @@ final class AppEnvironment: ObservableObject {
             snapshot: refresh.snapshot,
             diagnostics: diagnostics,
             now: now)
+        appDataArchiveStore.reconcile(with: refresh.listing)
         await downloadStore.applyDeviceListing(
             refresh.listing, expectation: expectation, now: now)
         return refresh.outcome
