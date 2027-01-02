@@ -380,3 +380,64 @@ final class DeviceTransportRouterTests: XCTestCase {
         XCTAssertNil(DeviceTransportRouter.manifestURL(host: "", port: 8_080))
     }
 }
+
+
+/// Persisted peer pins must remain canonical before they can authorize Pair-Verify.
+final class RemotePairingPeerTrustPinTests: XCTestCase {
+    private func makePin() throws -> RemotePairingPeerTrustPin {
+        let key = Curve25519.Signing.PrivateKey()
+        let publicKey = key.publicKey.rawRepresentation
+        return try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "00008120-001A2C3D4E5F6A7B",
+            peerIdentifier: "trusted-device-identifier",
+            publicKey: publicKey,
+            typedFingerprint: RemotePairingPeerTrustPin.fingerprint(for: publicKey))
+    }
+
+    func testConfirmedPinPassesStoredCredentialValidation() throws {
+        let pin = try makePin()
+        XCTAssertNoThrow(try pin.validate())
+    }
+
+    func testStoredPinRejectsWhitespaceOnlyIdentity() throws {
+        let pin = try makePin()
+        let encoded = try JSONEncoder().encode(pin)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["peerIdentifier"] = "   "
+        let corruptData = try JSONSerialization.data(withJSONObject: object)
+        let corrupt = try JSONDecoder().decode(RemotePairingPeerTrustPin.self, from: corruptData)
+
+        XCTAssertThrowsError(try corrupt.validate()) { error in
+            XCTAssertEqual(error as? RemotePairingPeerTrustPin.TrustError, .corruptStoredPin)
+        }
+    }
+
+    func testStoredPinRejectsControlCharactersInIdentity() throws {
+        let pin = try makePin()
+        let encoded = try JSONEncoder().encode(pin)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["deviceUDID"] = "DEVICE\\nINJECTED"
+        let corruptData = try JSONSerialization.data(withJSONObject: object)
+        let corrupt = try JSONDecoder().decode(RemotePairingPeerTrustPin.self, from: corruptData)
+
+        XCTAssertThrowsError(try corrupt.validate()) { error in
+            XCTAssertEqual(error as? RemotePairingPeerTrustPin.TrustError, .corruptStoredPin)
+        }
+    }
+
+    func testStoredPinMapsMalformedPublicKeyToCorruptCredential() throws {
+        let pin = try makePin()
+        let encoded = try JSONEncoder().encode(pin)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object["publicKey"] = Data([0x01, 0x02, 0x03]).base64EncodedString()
+        let corruptData = try JSONSerialization.data(withJSONObject: object)
+        let corrupt = try JSONDecoder().decode(RemotePairingPeerTrustPin.self, from: corruptData)
+
+        XCTAssertThrowsError(try corrupt.validate()) { error in
+            XCTAssertEqual(error as? RemotePairingPeerTrustPin.TrustError, .corruptStoredPin)
+        }
+    }
+}
