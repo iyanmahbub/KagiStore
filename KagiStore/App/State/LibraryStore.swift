@@ -368,6 +368,21 @@ final class LibraryStore: ObservableObject {
                     "A different package for this bundle is already in your Library. Explicitly confirm replacement first; the existing package remains unchanged."
                 return nil
             }
+            // Preserve the exact previous package before publishing a replacement.
+            // If the copy cannot be made, abort rather than leave the user without rollback.
+            if let existing, replaceExisting, let previousArchive = existing.packageURL {
+                do {
+                    _ = try await UpdateRollbackStore().createBackup(
+                        bundleIdentifier: existing.bundleIdentifier,
+                        appName: existing.name,
+                        version: existing.versionString,
+                        archiveURL: previousArchive)
+                } catch {
+                    importError =
+                        "The previous build could not be secured as a rollback copy. The update was not applied: \(error.localizedDescription)"
+                    return nil
+                }
+            }
             let destination = uniqueDestination(for: url)
             historyDestination = destination.lastPathComponent
             do {
