@@ -151,6 +151,7 @@
 	<array>
 		<string>_remotepairing._tcp</string>
 		<string>_remotepairing-pairable-host._tcp</string>
+		<string>_webdav._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera scans source QR codes so you don't have to type URLs.</string>
