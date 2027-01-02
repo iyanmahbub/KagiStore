@@ -410,6 +410,11 @@ struct AutomationView: View {
         isRunningAutomation = true
         defer { isRunningAutomation = false }
         _ = await environment.automationCoordinator.run(trigger: .profileExpiry)
+        if environment.sourceStore.hasDueSources(
+            policy: environment.settingsStore.refreshPolicy)
+        {
+            _ = await environment.automationCoordinator.run(trigger: .sourceRefreshDue)
+        }
         _ = await environment.automationCoordinator.run(trigger: .scheduled)
         viewRevision &+= 1
         refreshResult = environment.automationCoordinator.lastSummary
