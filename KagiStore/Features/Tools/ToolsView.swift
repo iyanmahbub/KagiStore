@@ -146,6 +146,11 @@ struct ToolsView: View {
                 subtitle: "Edit metadata and trim package components",
                 destination: .ipaEditor)
             toolLink(
+                icon: "puzzlepiece.extension",
+                title: "Tweak Manager",
+                subtitle: "Manage per-app tweaks, recovery and injection",
+                destination: .tweaks)
+            toolLink(
                 icon: "bolt.horizontal.circle",
                 title: "Automation",
                 subtitle: "Review App Intents and refresh sources",
@@ -194,6 +199,7 @@ struct ToolsView: View {
         case .selfTest: AnyView(SelfTestRunnerView())
         case .ipaInspector: AnyView(IPAInspectionView())
         case .ipaEditor: AnyView(IPAEditorView())
+        case .tweaks: AnyView(TweaksView())
         case .automation: AnyView(AutomationView())
         case .urlScheme: AnyView(URLSchemeTesterView())
         case .batchClone: AnyView(BatchCloneView())
@@ -239,6 +245,7 @@ enum ToolDestination: Hashable {
     case selfTest
     case ipaInspector
     case ipaEditor
+    case tweaks
     case automation
     case urlScheme
     case batchClone
