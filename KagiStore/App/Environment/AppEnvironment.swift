@@ -667,6 +667,7 @@ final class AppEnvironment: ObservableObject {
     ) -> Bool {
         guard let identity = signingStore.preferredIdentity,
             let notAfter = identity.notAfter, notAfter > Date(),
+            let teamIdentifier = identity.teamIdentifier, !teamIdentifier.isEmpty,
             let revocation = signingStore.revocationStatus(for: identity),
             revocation.isFreshVerifiedGood(for: identity.certificateDER)
         else { return false }
@@ -680,7 +681,7 @@ final class AppEnvironment: ObservableObject {
                 .filter({
                     $0.signatureVerified && $0.isValid()
                         && $0.covers(bundleIdentifier: identifier)
-                        && $0.matches(teamIdentifier: identity.teamIdentifier)
+                        && $0.matches(teamIdentifier: teamIdentifier)
                         && $0.developerCertificates.contains(identity.certificateDER)
                         && $0.isEligible(forDeviceUDID: deviceUDID)
                 })
