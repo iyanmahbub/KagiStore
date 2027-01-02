@@ -354,7 +354,7 @@ final class PairingStore: ObservableObject {
                 pendingReplacement = record
                 replacementTargetID = existing.id
                 pendingReplacementTrustPin = pin
-                errorMessage = "A new authenticated pairing credential is available for this device. Confirm replacement to update its saved peer trust."
+                errorMessage = nil
                 return false
             }
 
