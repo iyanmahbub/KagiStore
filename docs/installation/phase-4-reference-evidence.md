@@ -756,3 +756,28 @@ Validation status:
 - The fixture locks the expected 64-byte session key, M3 client proof and M4 server proof. It also checks that the production C bridge retains the Pair-Setup-specific group, identity, generator, transcript encoding and constant-time proof comparison.
 - This is a deterministic reference-model/source-contract test. It does not call the production C implementation and is not a substitute for the full device-role M1–M6 interoperability test.
 - As required by the project's implementation sequence, the new test was authored but not executed.
+
+
+## Unit 4 continuation — device-role interoperability, export, and PiP
+
+### Source review (behavior only; no third-party implementation copied)
+
+- BariStore `baristore/pairing/host.py`, `identity.py`, `srp.py`, `tests/mock_pairing_device.py`, and `tests/test_pairing.py` at `5960f260dca3acd73a2f34b56a385b6c0260f92b`: independent device-role client sends `originatedBy=host`; the accessory/host replies as `originatedBy=device`. The simulator verifies M2 and M4, performs M5, decrypts M6 and checks the accessory Ed25519 signature. Its pairing-record export contains the portable host identity rather than peer catalogue metadata.
+- SideInstaller at `46b4337ec4a52513efc0e337efcba51a23a0427a` and iLoaderX at `37b6bf720ff2facd875ed1e162f078c781339dc9`: reviewed their pairing manager, pairing lifecycle, cancellation and target-install organization. The iLoaderX/SideInstaller pairing stack substantially overlaps; neither was treated as independent protocol confirmation.
+- AltLoad at `20f6728bda832749f641b1d7c4e2195d0413ec74`: reviewed Bonjour endpoint resolution and TXT identity/authTag handling. KagiStore continues to use the resolved service endpoint and authenticated peer identity; no guessed-port probing was added. AltLoad's silent-audio/location keep-alive implementation was not copied.
+- The source repositories are behavior/protocol references only. KagiStore's implementation and test harness remain independently authored.
+
+### Implementation changes
+
+- **Fixed the RPPairing origin-role inversion.** The listener already configured its sequence monitor for the connecting `.host` peer, but its explicit origin guard incorrectly required `.device`. It now accepts incoming Settings/client frames as `.host` and continues to emit accessory responses as `.device`. This was a blocking wire-interoperability defect.
+- Added `scripts/tests/remote_pairing_device_simulator.py`, an independent Python device-role simulator. It speaks the RPPairing frame format, negotiates wire v26, performs SRP-6a M1–M4, creates a signed M5 identity, decrypts M6 and verifies the host's Ed25519 signature and OPACK metadata. It requires the optional `cryptography` Python package and connects only to the explicitly supplied resolved Bonjour host/port; it does not scan guessed ports.
+- Added a wire-role source-contract test covering the host/device origin direction and simulator M2/M4/M6 verification.
+- RemotePairing file export now strips local `peer_*` catalogue metadata and emits the portable host identity fields while preserving unrelated unknown fields. This follows the interoperability shape of BariStore's `remote_only_xml` behavior.
+- Added a real sample-buffer Picture-in-Picture pairing card using `AVSampleBufferDisplayLayer` and `AVPictureInPictureSampleBufferPlaybackDelegate`. The user explicitly starts PiP from the pairing screen; the code/status is rendered as visible video frames. No silent audio, fake audio keep-alive, or location keep-alive is used. PiP availability and start failures are surfaced in the UI.
+
+### Remaining Unit 4 gates
+
+- The independent simulator is authored but has not been run against an iOS listener. A reachable Bonjour endpoint, a physical second device or client, and the live six-digit code are required.
+- Picture-in-Picture and Settings hand-off must be exercised on physical iOS 27 hardware. PiP can present the code but does not override iOS network/background scheduling guarantees.
+- End-to-end Pair-Verify, authenticated CDTunnel/QUIC packet route, RSD connection, and provider entitlement behavior still require a physical iOS 27 device with the required signed Network Extension profile.
+- No Xcode build, XCTest, Python suite or CI was run; validation remains deferred until all 12 implementation units are complete.
