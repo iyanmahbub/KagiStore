@@ -77,7 +77,11 @@ enum BackgroundRefresh {
         request.requiresNetworkConnectivity = true
         // A profile renewal is a small request; it must not wait for charging.
         request.requiresExternalPower = false
-        request.earliestBeginDate = now.addingTimeInterval(earliestInterval)
+        let requestedDue = AppEnvironment.shared.automationStore.nextScheduledDate(now: now)
+            ?? now.addingTimeInterval(latestInterval)
+        request.earliestBeginDate = min(
+            max(requestedDue, now.addingTimeInterval(earliestInterval)),
+            now.addingTimeInterval(latestInterval))
         try BGTaskScheduler.shared.submit(request)
     }
 
@@ -107,7 +111,22 @@ enum BackgroundRefresh {
     static func run(now: Date) async -> Bool {
         let environment = AppEnvironment.shared
         let appCount = environment.libraryStore.entries.count
-        let record = await refreshExpiring(environment: environment, now: now)
+        let profileRuns = await environment.automationCoordinator.run(
+            trigger: .profileExpiry, now: now)
+        // Source refresh rules share the same persisted, single-flight queue;
+        // profile renewal is excluded here because it was processed above.
+        _ = await environment.automationCoordinator.run(
+            trigger: .scheduled, excluding: [.refreshProfiles], now: now)
+        let record: ExpirySnapshot.RefreshRecord
+        if let latest = profileRuns.last {
+            let outcome: ExpirySnapshot.RefreshRecord.Outcome =
+                latest.outcome == .succeeded ? .renewed : .failed
+            record = ExpirySnapshot.RefreshRecord(
+                outcome: outcome, at: latest.finishedAt, detail: latest.detail)
+        } else {
+            record = ExpirySnapshot.RefreshRecord(
+                outcome: .renewed, at: now, detail: "No profile refresh was due.")
+        }
         // Profile renewal can change the minimum expiry across the app and its
         // extensions. Build the widget snapshot only after the pass has finished.
         let statuses = environment.libraryStore.entries.compactMap { entry -> ExpirySnapshot.Entry? in
