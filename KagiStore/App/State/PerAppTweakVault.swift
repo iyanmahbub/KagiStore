@@ -64,6 +64,7 @@ final class PerAppTweakVault {
         case unsafePayload
         case integrityFailure
         case storageLimit
+        case rollbackFailed
 
         var errorDescription: String? {
             switch self {
@@ -71,6 +72,7 @@ final class PerAppTweakVault {
             case .unsafePayload: return "The tweak payload contains an unsupported file, directory or symbolic link."
             case .integrityFailure: return "The stored tweak failed its SHA-256 integrity check."
             case .storageLimit: return "The tweak vault storage limit was exceeded."
+            case .rollbackFailed: return "The tweak restore failed and its previous manifest could not be restored. Stop using the vault until storage is checked."
             }
         }
     }
@@ -153,7 +155,9 @@ final class PerAppTweakVault {
         else { throw VaultError.unsafePayload }
         var totalBytes: Int64 = 0
         for entry in archive.entries {
-            guard !entry.name.isEmpty, entry.name == URL(fileURLWithPath: entry.name).lastPathComponent,
+            guard !entry.name.isEmpty, ![".", ".."].contains(entry.name),
+                entry.name.utf8.count <= 255,
+                entry.name == URL(fileURLWithPath: entry.name).lastPathComponent,
                 ["dylib", "deb", "framework", "bundle", "appex"].contains(entry.kind),
                 !entry.assignedBundleIdentifiers.isEmpty, entry.assignedBundleIdentifiers.count <= 64,
                 Set(entry.assignedBundleIdentifiers).count == entry.assignedBundleIdentifiers.count,
@@ -169,7 +173,14 @@ final class PerAppTweakVault {
             let payloadBytes = entry.files.reduce(Int64(0)) { $0 + Int64($1.data.count) }
             guard payloadBytes == entry.byteCount else { throw VaultError.integrityFailure }
             if ["framework", "bundle", "appex"].contains(entry.kind) {
-                guard entry.files.allSatisfy({ !$0.relativePath.isEmpty }) else { throw VaultError.unsafePayload }
+                var paths = Set<String>()
+                for file in entry.files {
+                    let parts = file.relativePath.split(separator: "/", omittingEmptySubsequences: false)
+                    guard !file.relativePath.isEmpty, !file.relativePath.hasPrefix("/"),
+                        parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+                        paths.insert(file.relativePath).inserted
+                    else { throw VaultError.unsafePayload }
+                }
             } else {
                 guard entry.files.count == 1, entry.files[0].relativePath.isEmpty,
                     Self.sha256(entry.files[0].data) == entry.sha256
@@ -224,7 +235,11 @@ final class PerAppTweakVault {
             }
         } catch {
             manifest = previous
-            try? persist(previous)
+            do {
+                try persist(previous)
+            } catch {
+                throw VaultError.rollbackFailed
+            }
             throw error
         }
     }
