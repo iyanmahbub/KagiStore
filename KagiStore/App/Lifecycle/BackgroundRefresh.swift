@@ -108,6 +108,7 @@ enum BackgroundRefresh {
     static func run(now: Date) async -> Bool {
         let environment = AppEnvironment.shared
         let appCount = environment.libraryStore.entries.count
+        let automationWasRunning = environment.automationCoordinator.isRunning
         let profileRuns = await environment.automationCoordinator.run(
             trigger: .profileExpiry, now: now)
         // Source refresh rules share the same persisted, single-flight queue;
@@ -124,7 +125,11 @@ enum BackgroundRefresh {
                 outcome: outcome, at: latest.finishedAt, detail: latest.detail)
         } else {
             record = ExpirySnapshot.RefreshRecord(
-                outcome: .renewed, at: now, detail: "No profile refresh was due.")
+                outcome: automationWasRunning ? .failed : .renewed,
+                at: now,
+                detail: automationWasRunning
+                    ? "Another automation was running; this background pass did not execute."
+                    : "No profile refresh was due.")
         }
         // Profile renewal can change the minimum expiry across the app and its
         // extensions. Build the widget snapshot only after the pass has finished.
