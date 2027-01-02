@@ -148,6 +148,39 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
 
     public var packageLineage: [PackageLineage]
 
+    /// Exact retained artifact facts captured only after a verified install.
+    /// A version string alone is not sufficient to identify a build.
+    public struct InstalledBuildProvenance: Codable, Hashable, Sendable {
+        public let packageSHA256: String
+        public let versionString: String
+        public let buildVersion: String
+        public let signedWith: String?
+        public let deviceUDID: String?
+        public let installedAt: Date
+
+        public init?(
+            packageSHA256: String, versionString: String, buildVersion: String,
+            signedWith: String?, deviceUDID: String?, installedAt: Date = Date()
+        ) {
+            guard packageSHA256.count == 64,
+                packageSHA256.unicodeScalars.allSatisfy({
+                    CharacterSet(charactersIn: "0123456789abcdefABCDEF").contains($0)
+                }),
+                !versionString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !buildVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                deviceUDID?.count ?? 0 <= 256
+            else { return nil }
+            self.packageSHA256 = packageSHA256.lowercased()
+            self.versionString = versionString
+            self.buildVersion = buildVersion
+            self.signedWith = signedWith
+            self.deviceUDID = deviceUDID
+            self.installedAt = installedAt
+        }
+    }
+
+    public var installedBuildProvenance: InstalledBuildProvenance?
+
     /// Local path of the package inside the app container, when retained.
     public var packageURL: URL?
     public var status: Status
@@ -204,6 +237,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         profileExpiry: Date? = nil, signedWith: String? = nil,
         lastError: String? = nil,
         packageLineage: [PackageLineage] = [],
+        installedBuildProvenance: InstalledBuildProvenance? = nil,
         preferredUpdateSourceURL: URL? = nil
     ) {
         self.bundleIdentifier = bundleIdentifier
@@ -217,6 +251,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         self.origin = origin
         self.sourceProvenance = nil
         self.packageLineage = packageLineage
+        self.installedBuildProvenance = installedBuildProvenance
         self.packageURL = packageURL
         self.status = status
         self.importedAt = importedAt
@@ -234,7 +269,7 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
             isFavorite, isPinned, origin, packageURL, status, importedAt,
             profileExpiry, signedWith, lastError, updateAvailableVersion,
             skippedVersion, updatesIgnored, sourceProvenance, packageLineage,
-            preferredUpdateSourceURL
+            installedBuildProvenance, preferredUpdateSourceURL
     }
 
     /// Reads entries saved before the update controls existed.
@@ -251,6 +286,8 @@ public struct LibraryEntry: Codable, Identifiable, Hashable, Sendable {
         packageLineage =
             try container.decodeIfPresent(
                 [PackageLineage].self, forKey: .packageLineage) ?? []
+        installedBuildProvenance = try container.decodeIfPresent(
+            InstalledBuildProvenance.self, forKey: .installedBuildProvenance)
         packageURL = try container.decodeIfPresent(URL.self, forKey: .packageURL)
         status = try container.decodeIfPresent(Status.self, forKey: .status) ?? .imported
         installedVersionString =
