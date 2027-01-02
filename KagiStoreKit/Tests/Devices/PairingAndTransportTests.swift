@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import XCTest
 
 @testable import KagiStoreKit
@@ -391,7 +392,7 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
             deviceUDID: "00008120-001A2C3D4E5F6A7B",
             peerIdentifier: "trusted-device-identifier",
             publicKey: publicKey,
-            typedFingerprint: RemotePairingPeerTrustPin.fingerprint(for: publicKey))
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(for: publicKey))
     }
 
     func testConfirmedPinPassesStoredCredentialValidation() throws {
