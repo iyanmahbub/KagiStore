@@ -96,10 +96,12 @@ final class PerAppTweakVault {
         let frameworkSnapshot: FrameworkSnapshot?
         let fileData: Data?
 
-        if kind == "framework" || kind == "bundle" {
+        if kind == "framework" || kind == "bundle" || kind == "appex" {
             let snapshot = try Self.snapshotDirectoryPayload(
                 at: source, expectedExtension: kind,
-                requiresDynamicExecutable: kind == "framework")
+                requiresDynamicExecutable: kind == "framework",
+                requiresAppExtensionValidation: kind == "appex",
+                containingBundleIdentifier: bundleIdentifier)
             frameworkSnapshot = snapshot
             fileData = nil
             digest = snapshot.digest
@@ -143,7 +145,9 @@ final class PerAppTweakVault {
             if let frameworkSnapshot {
                 guard let existing = try? Self.snapshotDirectoryPayload(
                     at: destination, expectedExtension: kind,
-                    requiresDynamicExecutable: kind == "framework"),
+                    requiresDynamicExecutable: kind == "framework",
+                    requiresAppExtensionValidation: kind == "appex",
+                    containingBundleIdentifier: bundleIdentifier),
                     existing.digest == digest, existing.byteCount == byteCount
                 else { throw VaultError.integrityFailure }
             } else {
@@ -213,10 +217,12 @@ final class PerAppTweakVault {
             let url = root.appendingPathComponent(entry.relativePath).standardizedFileURL
             guard url.path.hasPrefix(root.path + "/") else { return nil }
 
-            if entry.kind == "framework" || entry.kind == "bundle" {
+            if entry.kind == "framework" || entry.kind == "bundle" || entry.kind == "appex" {
                 guard let snapshot = try? Self.snapshotDirectoryPayload(
                     at: url, expectedExtension: entry.kind,
-                    requiresDynamicExecutable: entry.kind == "framework"),
+                    requiresDynamicExecutable: entry.kind == "framework",
+                    requiresAppExtensionValidation: entry.kind == "appex",
+                    containingBundleIdentifier: bundleIdentifier),
                     snapshot.digest == entry.sha256, snapshot.byteCount == entry.byteCount
                 else { return nil }
                 return url
@@ -233,7 +239,11 @@ final class PerAppTweakVault {
     }
 
     private static func snapshotDirectoryPayload(
-        at url: URL, expectedExtension: String, requiresDynamicExecutable: Bool
+        at url: URL,
+        expectedExtension: String,
+        requiresDynamicExecutable: Bool,
+        requiresAppExtensionValidation: Bool = false,
+        containingBundleIdentifier: String? = nil
     ) throws -> FrameworkSnapshot {
         let rootValues = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
         guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true,
@@ -289,7 +299,17 @@ final class PerAppTweakVault {
                 throw VaultError.unsafePayload
             }
         }
-        if requiresDynamicExecutable {
+        if requiresAppExtensionValidation {
+            guard infoDictionary["CFBundlePackageType"] as? String == "XPC!",
+                let containingBundleIdentifier,
+                let extensionIdentifier = infoDictionary["CFBundleIdentifier"] as? String,
+                extensionIdentifier.hasPrefix(containingBundleIdentifier + "."),
+                extensionIdentifier != containingBundleIdentifier,
+                let extensionPoint = (infoDictionary["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                !extensionPoint.isEmpty
+            else { throw VaultError.unsafePayload }
+        }
+        if requiresDynamicExecutable || requiresAppExtensionValidation {
             guard let executable = infoDictionary["CFBundleExecutable"] as? String,
                 !executable.isEmpty,
                 let binary = files.first(where: {
@@ -298,7 +318,8 @@ final class PerAppTweakVault {
             else { throw VaultError.unsafePayload }
             do {
                 let image = try MachOImage(data: binary.data)
-                guard image.fileType == 6 else { throw VaultError.unsafePayload }
+                let expectedFileType: UInt32 = requiresAppExtensionValidation ? 2 : 6
+                guard image.fileType == expectedFileType else { throw VaultError.unsafePayload }
             } catch {
                 throw VaultError.unsafePayload
             }
