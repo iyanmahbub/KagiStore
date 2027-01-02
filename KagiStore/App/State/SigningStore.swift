@@ -3543,6 +3543,10 @@ final class SigningStore: ObservableObject {
         revocation[identity.stableReference]?.state == .revoked
     }
 
+    func revocationStatus(for identity: PKCS12Identity) -> RevocationStatus? {
+        revocation[identity.stableReference]
+    }
+
     /// Records a fresh revocation answer — the checker's write path,
     /// and the seam tests use to pin the availability rule.
     func recordRevocation(
