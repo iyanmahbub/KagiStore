@@ -732,11 +732,90 @@ public struct PackageInjector: Sendable {
 
     // MARK: - Paths
 
-    private func destinationURL(for fileName: String, in appDirectory: URL) -> URL {
-        switch options.folder {
-        case .root: appDirectory.appendingPathComponent(fileName)
-        case .frameworks: appDirectory.appendingPathComponent("Frameworks").appendingPathComponent(fileName)
+    private func destinationURL(for payload: PreparedPayload, in appDirectory: URL) throws -> URL {
+        let fileName = payload.url.lastPathComponent
+        if payload.isAppExtension {
+            return appDirectory.appendingPathComponent("PlugIns", isDirectory: true)
+                .appendingPathComponent(fileName, isDirectory: true)
         }
+        let relativeDirectory: String?
+        switch options.folder {
+        case .root:
+            relativeDirectory = nil
+        case .frameworks:
+            relativeDirectory = "Frameworks"
+        case .custom:
+            relativeDirectory = options.customPathsByPayload?[fileName]
+                ?? options.customRelativePath
+                ?? "Frameworks/Injected"
+        }
+        guard let relativeDirectory else {
+            return appDirectory.appendingPathComponent(fileName)
+        }
+        guard Self.isSafeRelativeDirectory(relativeDirectory) else {
+            throw InjectionError.unsafePayload("invalid custom injection directory: \(relativeDirectory)")
+        }
+        let destination = appDirectory.appendingPathComponent(relativeDirectory, isDirectory: true)
+            .appendingPathComponent(fileName)
+        let rootPath = appDirectory.standardizedFileURL.path
+        guard destination.standardizedFileURL.path.hasPrefix(rootPath + "/") else {
+            throw InjectionError.unsafePayload("custom injection directory escapes the app bundle")
+        }
+        return destination
+    }
+
+    private static func isSafeRelativeDirectory(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 512,
+            !value.hasPrefix("/"), !value.hasSuffix("/"),
+            !value.contains("\\"),
+            !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return false }
+        let components = value.split(separator: "/", omittingEmptySubsequences: false)
+        return !components.isEmpty && components.allSatisfy {
+            !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
+        }
+    }
+
+    private func rpathReference(
+        for dylib: URL, appDirectory: URL, mainExecutable: URL
+    ) -> String? {
+        let appRoot = appDirectory.standardizedFileURL
+        let executableDirectory = mainExecutable.deletingLastPathComponent().standardizedFileURL
+        let targetDirectory = dylib.deletingLastPathComponent().standardizedFileURL
+        guard targetDirectory.path.hasPrefix(appRoot.path + "/"),
+            let image = try? readImage(at: mainExecutable)
+        else { return nil }
+
+        for runPath in image.runPaths {
+            let base: URL
+            let suffix: String
+            if runPath == "@executable_path" || runPath == "@loader_path" {
+                base = executableDirectory
+                suffix = ""
+            } else if runPath.hasPrefix("@executable_path/") {
+                base = executableDirectory
+                suffix = String(runPath.dropFirst("@executable_path/".count))
+            } else if runPath.hasPrefix("@loader_path/") {
+                base = executableDirectory
+                suffix = String(runPath.dropFirst("@loader_path/".count))
+            } else if runPath.hasPrefix("/") {
+                base = URL(fileURLWithPath: "/")
+                suffix = String(runPath.dropFirst())
+            } else {
+                continue
+            }
+            let resolved = suffix.isEmpty
+                ? base.standardizedFileURL
+                : base.appendingPathComponent(suffix).standardizedFileURL
+            guard resolved.path == targetDirectory.path
+                || targetDirectory.path.hasPrefix(resolved.path + "/")
+            else { continue }
+            let relative = String(targetDirectory.path.dropFirst(resolved.path.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let tail = relative.isEmpty ? dylib.lastPathComponent : relative + "/" + dylib.lastPathComponent
+            return "@rpath/" + tail
+        }
+        return nil
     }
 
     private func loadReference(
@@ -750,11 +829,11 @@ public struct PackageInjector: Sendable {
         else { throw InjectionError.unsafePayload(dylib.lastPathComponent) }
 
         let relativeDylib = String(dylibPath.dropFirst(appPath.count + 1))
-        if options.loadPath == .rpath, options.folder == .frameworks,
-            relativeDylib.hasPrefix("Frameworks/"),
-            executableDirectory == appPath
-        {
-            return "@rpath/" + String(relativeDylib.dropFirst("Frameworks/".count))
+        if options.loadPath == .rpath {
+            guard let reference = rpathReference(
+                for: dylib, appDirectory: appDirectory, mainExecutable: mainExecutable)
+            else { throw InjectionError.missingRunPath(dylib.lastPathComponent) }
+            return reference
         }
 
         let relativeExecutableDirectory =
