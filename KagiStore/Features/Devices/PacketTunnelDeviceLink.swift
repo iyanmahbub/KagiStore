@@ -88,26 +88,27 @@ actor PacketTunnelDeviceLink: DeviceLink {
             throw DeviceLinkError.unauthenticated
         }
 
-        let discovered: [DiscoveredDevice]
+        let device: DiscoveredDevice
         do {
-            discovered = try await DeviceDiscoveryService().discover(timeout: 8)
+            // A Bonjour name is user-controlled display metadata and can be
+            // duplicated or spoofed. Resolve only the advertisement whose
+            // six-byte authTag verifies with this pairing record's peer altIRK.
+            device = try await DeviceDiscoveryService().discover(
+                pairingRecord: pairing,
+                timeout: 8
+            )
         } catch is CancellationError {
             throw DeviceLinkError.cancelled
+        } catch let error as DeviceDiscoveryError {
+            StoreLog.shared.capture(
+                error, category: "installation.discovery",
+                context: "Authenticate RemotePairing Bonjour advertisement")
+            throw DeviceLinkError.deviceRejected(error.localizedDescription)
         } catch {
             StoreLog.shared.capture(
                 error, category: "installation.discovery",
                 context: "Discover RemotePairing device")
             throw DeviceLinkError.timedOut
-        }
-        let candidates = discovered.filter {
-            $0.serviceType == DeviceDiscoveryService.remotePairingServiceType
-                && $0.serviceName.caseInsensitiveCompare(pairing.deviceName) == .orderedSame
-        }
-        guard candidates.count == 1, let device = candidates.first else {
-            throw DeviceLinkError.deviceRejected(
-                candidates.isEmpty
-                    ? "The saved device is not advertising RemotePairing nearby."
-                    : "Multiple devices match this saved name; select the intended device in Device Center.")
         }
 
         do {
