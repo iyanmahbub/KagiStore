@@ -182,7 +182,7 @@ import Foundation
         private let onCompleted: RemotePairingSelfPairingHost.CompletionHandler
         private let onRejected: @Sendable () -> Void
         private var decoder = RemotePairingFrameDecoder()
-        private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .device)
+        private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .host)
         private var outgoingSequence: UInt32 = 0
         private var pairingSession: RemotePairingPairSetupSession?
         private var didFinish = false
