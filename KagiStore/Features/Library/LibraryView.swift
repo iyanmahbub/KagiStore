@@ -2296,6 +2296,7 @@ private struct LibraryDetailView: View {
                     packageIntegritySection(packageURL)
                 }
                 packageLineageSection(for: entry)
+                installedBuildProvenanceSection(for: entry)
                 if let inspection {
                     inspectionSection(inspection)
                 }
@@ -2475,6 +2476,9 @@ private struct LibraryDetailView: View {
                         if let version = installation.versionString {
                             LabeledContent("Observed version", value: version)
                         }
+                        if let build = installation.buildVersion {
+                            LabeledContent("Observed build", value: build)
+                        }
                         Text("First seen \(Theme.shortDate(installation.firstSeenAt))")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -2595,6 +2599,32 @@ private struct LibraryDetailView: View {
             }
         }
 
+    }
+
+    @ViewBuilder
+    private func installedBuildProvenanceSection(for entry: LibraryEntry) -> some View {
+        if let build = entry.installedBuildProvenance {
+            Section("Verified installed build") {
+                LabeledContent("Version", value: build.versionString)
+                LabeledContent("CFBundleVersion", value: build.buildVersion)
+                if let device = build.deviceUDID {
+                    LabeledContent("Device", value: device)
+                        .textSelection(.enabled)
+                }
+                if let identity = build.signedWith {
+                    LabeledContent("Signing identity", value: identity)
+                }
+                Text("Installed \(build.installedAt.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text("Artifact SHA-256 · \(build.packageSHA256)")
+                    .font(.caption2.monospaced())
+                    .textSelection(.enabled)
+                Text("This record is written only after a complete listing confirms the exact bundle, marketing version and build number on the authenticated device.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder
