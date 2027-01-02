@@ -777,6 +777,39 @@ final class RemotePairingPacketTunnelController {
         }
     }
 
+    func installProvisioningProfile(
+        data: Data,
+        deviceUDID: String
+    ) async throws {
+        guard !data.isEmpty, data.count <= ProvisioningProfile.maximumImportSize else {
+            throw ProvisioningProfile.ProfileError.tooLarge
+        }
+        let profile = try ProvisioningProfile.parse(data)
+        guard profile.signatureVerified, profile.isValid() else {
+            throw ProvisioningProfile.ProfileError.invalidSignature
+        }
+        guard let group = Bundle.main.object(
+            forInfoDictionaryKey: "KagiApplicationGroupIdentifier") as? String,
+            !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else {
+            throw RemotePairingSharedCredentialStore.StoreError.sharedAccessGroupUnavailable
+        }
+        let staged = directory.appendingPathComponent(UUID().uuidString + ".mobileprovision")
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try data.write(to: staged, options: .atomic)
+        try await installProvisioningProfile(at: staged, deviceUDID: deviceUDID)
+    }
+
     func removeProvisioningProfile(
         identifier: String,
         deviceUDID: String
