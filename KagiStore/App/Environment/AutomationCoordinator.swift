@@ -82,7 +82,7 @@ final class AutomationCoordinator: ObservableObject {
         }
         return await run(
             trigger: .appLaunch,
-            excluding: [.refreshSources, .refreshProfiles])
+            excluding: [.refreshSources, .refreshProfiles, .refreshApps])
     }
 
     func run(
@@ -104,7 +104,8 @@ final class AutomationCoordinator: ObservableObject {
             for rule in store.dueRules(for: trigger, at: now) where !actions.contains(rule.action) {
                 _ = try store.enqueue(
                     rule: rule,
-                    priority: rule.action == .refreshProfiles ? 90 : 50,
+                    priority: rule.action == .refreshProfiles ? 90
+                        : rule.action == .refreshApps ? 80 : 50,
                     now: now)
             }
         } catch {
