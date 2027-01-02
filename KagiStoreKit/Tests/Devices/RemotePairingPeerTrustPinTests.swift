@@ -13,7 +13,8 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
     private func remotePairingRecord(
         host: Curve25519.Signing.PrivateKey,
         peerUDID: String,
-        peerIdentifier: String? = nil
+        peerIdentifier: String? = nil,
+        peerPublicKey: Data? = nil
     ) throws -> PairingRecord {
         var values: [String: Any] = [
             "identifier": "HOST-ID",
@@ -23,6 +24,9 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
         ]
         if let peerIdentifier {
             values["peer_identifier"] = peerIdentifier
+        }
+        if let peerPublicKey {
+            values["peer_public_key"] = peerPublicKey
         }
         let payload = try PropertyListSerialization.data(
             fromPropertyList: values, format: .xml, options: 0)
@@ -155,5 +159,52 @@ final class RemotePairingPeerTrustPinTests: XCTestCase {
             try RemotePairingPairVerifyCredential(
                 record: record, trustedPeer: pin
             ))
+    }
+
+    func testPairVerifyCredentialRejectsDifferentM5PeerPublicKey() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        let authenticatedPeer = Curve25519.Signing.PrivateKey()
+        let substitutedPeer = Curve25519.Signing.PrivateKey()
+        let record = try remotePairingRecord(
+            host: host,
+            peerUDID: "DEVICE-UDID",
+            peerIdentifier: "PAIR-SETUP-PEER-ID",
+            peerPublicKey: authenticatedPeer.publicKey.rawRepresentation
+        )
+        let substitutedPin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "PAIR-SETUP-PEER-ID",
+            publicKey: substitutedPeer.publicKey.rawRepresentation,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(
+                for: substitutedPeer.publicKey.rawRepresentation
+            )
+        )
+
+        XCTAssertThrowsError(
+            try RemotePairingPairVerifyCredential(
+                record: record, trustedPeer: substitutedPin
+            ))
+    }
+
+    func testPairVerifyCredentialAcceptsTheM5AuthenticatedPeerPublicKey() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        let peer = Curve25519.Signing.PrivateKey()
+        let peerKey = peer.publicKey.rawRepresentation
+        let record = try remotePairingRecord(
+            host: host,
+            peerUDID: "DEVICE-UDID",
+            peerIdentifier: "PAIR-SETUP-PEER-ID",
+            peerPublicKey: peerKey
+        )
+        let pin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: "DEVICE-UDID",
+            peerIdentifier: "PAIR-SETUP-PEER-ID",
+            publicKey: peerKey,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(for: peerKey)
+        )
+
+        XCTAssertNoThrow(
+            try RemotePairingPairVerifyCredential(record: record, trustedPeer: pin)
+        )
     }
 }
