@@ -412,7 +412,11 @@ public final class AutomationStore: @unchecked Sendable {
             }
             if let ruleIndex = state.rules.firstIndex(where: { $0.id == rule.id }) {
                 state.rules[ruleIndex].lastRunAt = now
-                state.rules[ruleIndex].failureCount = succeeded ? 0 : min(state.rules[ruleIndex].failureCount + 1, 16)
+                if succeeded || cancelled {
+                    state.rules[ruleIndex].failureCount = 0
+                } else {
+                    state.rules[ruleIndex].failureCount = min(state.rules[ruleIndex].failureCount + 1, 16)
+                }
                 state.rules[ruleIndex].lastOutcome = outcome
                 state.rules[ruleIndex].nextRunAt = retry
                     ? state.jobs[index].nextAttemptAt
