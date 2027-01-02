@@ -385,8 +385,8 @@ int32_t kagi_pair_setup_finish(
     BIGNUM *shared = BN_secure_new();
     uint8_t padded_A[384], padded_B[384], n_bytes[384], g_bytes[384];
     uint8_t u_digest[64], key[64], h_n[64], h_g[64], xor_hash[64], h_user[64];
-    uint8_t expected_proof[64], *minimal_A = NULL;
-    size_t minimal_A_length = 0;
+    uint8_t expected_proof[64], *minimal_A = NULL, *minimal_S = NULL;
+    size_t minimal_A_length = 0, minimal_S_length = 0;
     int32_t status = -2;
     memset(padded_A, 0, sizeof(padded_A));
     memset(padded_B, 0, sizeof(padded_B));
@@ -416,9 +416,10 @@ int32_t kagi_pair_setup_finish(
         || BN_mod_mul(base, A, vu, context->modulus, bn_context) != 1
         || BN_mod_exp_mont_consttime(shared, base, context->private_exponent,
                                      context->modulus, bn_context, NULL) != 1
-        || BN_is_zero(shared)
-        || BN_bn2binpad(shared, padded_A, (int)sizeof(padded_A)) != (int)sizeof(padded_A)
-        || !digest_sha512(padded_A, sizeof(padded_A), key)) goto cleanup;
+        || BN_is_zero(shared)) goto cleanup;
+    minimal_S = malloc(context->width);
+    if (minimal_S == NULL || !bn_minimal_bytes(shared, minimal_S, context->width, &minimal_S_length)
+        || !digest_sha512(minimal_S, minimal_S_length, key)) goto cleanup;
 
     // M1 = H(H(N) xor H(g) | H("Pair-Setup") | salt | minimal(A) | B | K).
     if (!digest_sha512(n_bytes, sizeof(n_bytes), h_n)
@@ -461,6 +462,10 @@ cleanup:
     if (minimal_A != NULL) {
         OPENSSL_cleanse(minimal_A, context->width);
         free(minimal_A);
+    }
+    if (minimal_S != NULL) {
+        OPENSSL_cleanse(minimal_S, context->width);
+        free(minimal_S);
     }
     BN_CTX_free(bn_context);
     BN_clear_free(A);
