@@ -645,3 +645,18 @@ This follow-up separates **self-pair setup** from the already-present **pair-ver
 - Pairable-host metadata now uses the concrete `hw.machine` hardware identifier (for example, `iPhone16,2`) rather than the generic `UIDevice.current.model` family label. A guarded fallback remains for environments where sysctl lookup is unavailable.
 
 **Remaining boundary:** this does not solve iOS background execution or PiP. No artificial/blank PiP playback or audio background-mode workaround was added; PiP must be a genuine user-visible supported media experience, and the app's TCP listener cannot be assumed to remain scheduled while Settings is foreground. Independent SRP known-answer vectors, full mock-device M1–M6, live Pair-Verify → CDTunnel → QUIC → RSD continuation, and physical iOS 27 validation remain outstanding. Unit 4 is still incomplete.
+
+## Unit 4 continuation audit — existing core route versus app/device verification
+
+A follow-up inspection of the current branch confirms that the post-pairing transport stages are not wholly absent from the codebase:
+
+- `RemotePairingPairVerifyCoordinator.verify(...)` performs the live RPPairing Pair-Verify handshake and requires a trust-store credential for the exact pairing record.
+- `RemotePairingDeviceSessionBootstrap.open(...)` composes Pair-Verify, encrypted `createListener` negotiation, authenticated TLS-PSK/CDTunnel lifecycle, QUIC packet-route activation, RSD route authorization, and `RemoteServiceDiscoveryNetworkClient.connect`.
+- `openLink(...)` returns a `TunnelDeviceLink` only after that chain succeeds; failures cancel the lifecycle, close the packet interface and close the verified control channel.
+- The app's `RemotePairingPacketTunnelController` separately stages the selected record and user-confirmed trust pin into the shared Keychain and starts the Packet Tunnel extension.
+
+**Remaining integration boundary:** the new self-pairing completion path persists a host pairing record and peer trust pin, but it does not yet discover/resolve the peer's independent RemotePairing control endpoint and invoke the bootstrap with a verified RSD peer UUID. The TCP peer endpoint used for incoming Pair-Setup is not a valid substitute for the peer's outgoing RemotePairing service endpoint. The existing bootstrap API therefore must not be represented as an automatically connected device session after Pair-Setup.
+
+**PiP/background boundary:** the current project has no sample-buffer PiP implementation. iOS may suspend the app after Settings takes foreground; the existing NWListener has no OS-granted indefinite background execution entitlement. A fake video, silent-audio keepalive, or long-running background task is not an acceptable substitute. A real user-visible PiP implementation can be attempted, but its sample-buffer lifecycle, PiP transition and Settings hand-off must be validated on a supported physical iOS 27 device before computer-free pairing can be called reliable.
+
+**Verification boundary:** independent deterministic SRP known-answer vectors and a complete simulated client-side M1–M6 exchange are still absent. The existing test suite covers server challenge width, malformed/incorrect proof handling and M1→M2, but it does not independently validate the full transcript or M5/M6 interoperability. No Xcode/XCTest/CI/device validation was run for this audit. Unit 4 remains incomplete.
