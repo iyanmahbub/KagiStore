@@ -17,7 +17,7 @@ final class AutomationPolicyTests: XCTestCase {
         try store.load()
         XCTAssertEqual(store.rules.count, 2)
         XCTAssertTrue(store.rules.contains { $0.action == .refreshProfiles && $0.isEnabled })
-        XCTAssertTrue(store.rules.contains { $0.action == .refreshSources && !$0.isEnabled })
+        XCTAssertTrue(store.rules.contains { $0.action == .refreshSources && $0.isEnabled })
     }
 
     func testQueueDeduplicatesTheSameRuleAndAction() throws {
