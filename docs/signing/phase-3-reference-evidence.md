@@ -98,3 +98,25 @@ The current route contract is:
 - **Implemented in Auto routing:** a main-only profile assignment no longer falsely classifies the request as nested work and force-routes it to Core. Regression coverage covers main-only, nested and legacy nested-profile request shapes.
 - **Implemented in Quick and Full Signing Workspace:** queue selections are snapshotted before asynchronous digest verification; controls are locked during queueing; the Full Workspace prevents duplicate queue actions; Auto remains the persisted default and historical automatic values migrate to Auto.
 - **Still required before production completion:** execution of the Python source-contract suite; Swift 6/Xcode compilation and XCTest; representative real-IPA signing/verification fixtures; and physical-device validation. Those platform validations were not available in this environment, so this document does not claim them as passed. The execution journal is currently in-memory and emitted to the signing log; durable journal persistence is not claimed.
+
+## Unit 3 continuation — nested profile resolution hardening
+
+The final source-to-code pass found a mismatch between Core's immutable preflight plan and the shared profile-matching contract: SigningEligibility and BundleSigningSupport support resolving a unique nested-bundle profile from the eligible imported profile set, but CoreSigningPlan previously created only the main-bundle assignment when the caller supplied no explicit assignment map. Its exact-target coverage check then rejected otherwise resolvable nested app/extension requests.
+
+The Core plan now resolves nested assignments before any archive mutation:
+
+- Candidate profiles must be valid, cover the exact nested bundle identifier, match the active signing team, contain the selected signing certificate, and be eligible for the selected device scope.
+- With no explicit assignment map, Core uses the shared exact-App-ID-before-wildcard preference and selects only when exactly one preferred eligible profile remains.
+- If automatic selection is ambiguous or no eligible candidate exists, preflight refuses with a target-specific reason; it never chooses the earliest-expiring or otherwise arbitrary profile.
+- When the user supplies explicit assignments, every signing target must be assigned. An explicit profile is accepted only if it is independently eligible for that target. An explicitly selected valid wildcard remains available even when another exact profile exists, preserving the existing user-choice contract.
+- The main bundle remains bound to its selected main profile; nested targets cannot reuse that profile.
+
+Added regression cases for unique automatic selection, ambiguous automatic selection, valid explicit selection, ineligible explicit selection, and incomplete explicit maps. The existing exact-target coverage tests remain in place.
+
+### Source provenance
+
+This is a KagiStore-owned correction informed by the previously reviewed nested-profile matching and signing-workflow behavior in BariStore, SideInstaller, iLoaderX, Feather, RyukSign, Ksign, Quill and SayoSign. It uses KagiStore's existing ProfileMatcher, SigningEligibility, and BundleSigningSupport contracts. No third-party source code, UI, or dependency was copied or adapted; the excluded user-owned repositories were not used.
+
+### Validation boundary
+
+Remote source changes and GitHub branch/PR metadata are checked. The new Swift regression tests are authored but not executed. As previously requested, the full test/build/CI validation pass remains deferred until the roadmap's final validation stage. No Xcode build, XCTest run, Apple-side signing acceptance, or physical-device validation is claimed.
