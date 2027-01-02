@@ -75,6 +75,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         var fileHandle: FileHandle?
         var receivedBytes: Int64 = 0
         var reservedBytes: Int64 = 0
+        var timeoutWork: DispatchWorkItem?
     }
 
     /// FileHandle is confined to the server's serial queue; this wrapper allows
@@ -262,7 +263,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         }
         let key = ObjectIdentifier(connection)
         connections[key] = connection
-        inbound[key] = InboundState()
+        let state = InboundState()
+        inbound[key] = state
+        armRequestTimeout(connection, state: state)
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             if case .cancelled = state, let connection {
                 let key = ObjectIdentifier(connection)
@@ -281,6 +284,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             self.queue.async {
                 let key = ObjectIdentifier(connection)
                 guard let state = self.inbound[key] else { return }
+                self.armRequestTimeout(connection, state: state)
                 let chunk = data ?? Data()
                 if state.head == nil {
                     state.buffer.append(chunk)
@@ -499,8 +503,22 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         }
     }
 
+    private func armRequestTimeout(_ connection: NWConnection, state: InboundState) {
+        state.timeoutWork?.cancel()
+        let work = DispatchWorkItem { [weak self, weak connection] in
+            guard let self, let connection else { return }
+            self.respond(
+                connection, method: state.head?.method ?? "?",
+                path: state.head?.target ?? "/", status: 408,
+                body: Data("Request timed out".utf8))
+        }
+        state.timeoutWork = work
+        queue.asyncAfter(deadline: .now() + 120, execute: work)
+    }
+
     private func cleanupInbound(_ key: ObjectIdentifier) {
         guard let state = inbound.removeValue(forKey: key) else { return }
+        state.timeoutWork?.cancel()
         try? state.fileHandle?.close()
         if let temporary = state.temporaryURL {
             try? FileManager.default.removeItem(at: temporary)
@@ -1091,6 +1109,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         case 207: "Multi-Status"
         case 400: "Bad Request"
         case 401: "Unauthorized"
+        case 408: "Request Timeout"
         case 403: "Forbidden"
         case 404: "Not Found"
         case 405: "Method Not Allowed"
