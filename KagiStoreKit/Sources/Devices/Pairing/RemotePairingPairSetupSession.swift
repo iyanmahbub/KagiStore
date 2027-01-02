@@ -199,7 +199,6 @@ public final class RemotePairingPairSetupSession {
             !peerUDID.isEmpty, peerUDID.utf8.count <= 160
         else { throw SessionError.missingDeviceIdentifier }
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
-        let peerIRK = peerInfo["altIRK"]?.dataValue ?? []
 
         guard let hostIdentity else { throw SessionError.invalidState }
         let hostPublicKey = hostIdentity.publicKey.rawRepresentation
@@ -222,9 +221,6 @@ public final class RemotePairingPairSetupSession {
             "name": .string(hostName),
             "remotepairing_udid": .string(""),
         ]
-        // Preserve only correctly typed, bounded peer metadata in the local record.
-        if peerIRK.count != 16 { hostInfo.removeValue(forKey: "altIRK") }
-
         let hostInfoBytes = OPACK.encode(.dictionary(hostInfo))
         let hostPlaintext = Data(TLV8.encode([
             TLV8.Item(type: TLV.identifier, string: hostIdentifier),
