@@ -748,3 +748,11 @@ Validation status:
 - Each generated host identity now carries a six-byte locally administered unicast address and a 12-character uppercase hexadecimal serial token. M6 emits the same address bytes in `mac` and the corresponding colon-separated `btAddr`; it does not claim a globally assigned physical NIC address.
 - Added tests for address bit semantics, serial format, and separation between independently generated host identities.
 - This is generated virtual-host metadata, not a hardware-derived Bluetooth identity. Whether iOS 27 accepts this metadata in the actual Settings hand-off remains a physical-device gate.
+
+
+## Unit 4 continuation — deterministic SRP reference vector
+
+- Added `scripts/tests/test_remote_pairing_srp_vector.py`: a standard-library-only independent Pair-Setup SRP-6a reference model with fixed salt, six-digit code, client exponent and server exponent.
+- The fixture locks the expected 64-byte session key, M3 client proof and M4 server proof. It also checks that the production C bridge retains the Pair-Setup-specific group, identity, generator, transcript encoding and constant-time proof comparison.
+- This is a deterministic reference-model/source-contract test. It does not call the production C implementation and is not a substitute for the full device-role M1–M6 interoperability test.
+- As required by the project's implementation sequence, the new test was authored but not executed.
