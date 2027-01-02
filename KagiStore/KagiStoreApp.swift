@@ -40,7 +40,7 @@ private struct KagiStoreRuntimeRoot: View {
                 environment.handleDeepLink(url)
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase == .active else { return }
+                guard phase == .active, environment.isReadyForAutomation else { return }
                 Task { @MainActor in
                     _ = await environment.automationCoordinator.run(trigger: .profileExpiry)
                     _ = await environment.automationCoordinator.run(trigger: .foreground)
