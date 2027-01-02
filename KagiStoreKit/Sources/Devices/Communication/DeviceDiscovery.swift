@@ -116,7 +116,8 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
         guard let expected = UUID(uuidString: peerIdentifier) else {
             throw DeviceDiscoveryError.invalidPeerIdentifier
         }
-        let results = try await discover(timeout: timeout).filter { device in
+        let discovered = try await discover(timeout: timeout)
+        let results = discovered.filter { device in
             guard let candidate = device.peerIdentifier,
                 let candidateUUID = UUID(uuidString: candidate)
             else { return false }
