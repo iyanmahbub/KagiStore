@@ -123,6 +123,36 @@ import Foundation
             try await session.validateRoute()
         }
 
+        public func archiveAppData(
+            bundleIdentifier: String,
+            access: AppDataAccess,
+            to archiveURL: URL
+        ) async throws -> [String] {
+            try await session.validateRoute()
+            let paths = try await RemoteServiceDiscoveryHouseArrestClient.archive(
+                bundleIdentifier: bundleIdentifier,
+                access: access,
+                to: archiveURL,
+                using: session,
+                escrowBag: escrowBag)
+            try await session.validateRoute()
+            return paths
+        }
+
+        public func restoreAppData(
+            bundleIdentifier: String,
+            from archiveURL: URL
+        ) async throws -> [String] {
+            try await session.validateRoute()
+            let paths = try await RemoteServiceDiscoveryHouseArrestClient.restore(
+                bundleIdentifier: bundleIdentifier,
+                from: archiveURL,
+                using: session,
+                escrowBag: escrowBag)
+            try await session.validateRoute()
+            return paths
+        }
+
         public func provisioningProfiles() async throws -> [Data] {
             try await session.validateRoute()
             let profiles = try await RemoteServiceDiscoveryMisagentClient.copyAll(
