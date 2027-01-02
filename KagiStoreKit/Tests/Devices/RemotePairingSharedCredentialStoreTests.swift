@@ -135,4 +135,34 @@ final class RemotePairingSharedCredentialStoreTests: XCTestCase {
         }
     }
 
+
+    func testStageRejectsPeerKeySubstitutionForTheSameAccountIdentifier() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        let pairedPeer = Curve25519.Signing.PrivateKey()
+        let substitutedPeer = Curve25519.Signing.PrivateKey()
+        let payload = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "identifier": "HOST-ID",
+                "public_key": host.publicKey.rawRepresentation,
+                "private_key": host.rawRepresentation,
+                "peer_udid": "00008110-001234567890001E",
+                "peer_identifier": "peer.test",
+                "peer_public_key": pairedPeer.publicKey.rawRepresentation,
+                "peer_alt_irk": Data(repeating: 0x42, count: 16),
+            ] as [String: Any],
+            format: .binary,
+            options: 0
+        )
+        let record = try PairingRecord.importPlist(payload)
+        let substitutedKey = substitutedPeer.publicKey.rawRepresentation
+        let pin = try RemotePairingPeerTrustPin.confirm(
+            deviceUDID: record.deviceUDID,
+            peerIdentifier: "peer.test",
+            publicKey: substitutedKey,
+            typedFingerprint: try RemotePairingPeerTrustPin.fingerprint(for: substitutedKey)
+        )
+        let store = try RemotePairingSharedCredentialStore(vault: InMemoryCredentialVault())
+
+        XCTAssertThrowsError(try store.stage(pairingRecord: record, trustPin: pin))
+    }
 }
