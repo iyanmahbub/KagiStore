@@ -235,15 +235,26 @@ final class PairingStore: ObservableObject {
         let legacyIdentityKey = "pairing.self-host-identity.v1"
         var retainedAltIRK: Data?
 
-        if let stored = try? vault.read(forKey: altIRKKey), stored.count == 16 {
+        func readOptional(_ key: String) throws -> Data? {
+            do {
+                return try vault.read(forKey: key)
+            } catch VaultError.notFound {
+                return nil
+            } catch {
+                throw VaultError.platformUnavailable
+            }
+        }
+
+        if let stored = try readOptional(altIRKKey), stored.count == 16 {
             retainedAltIRK = stored
         }
 
         // Migrate only the advertisement IRK from older persisted host
         // identities. Never reuse their signing key or account identifier for
-        // a new Pair-Setup run.
+        // a new Pair-Setup run. A Keychain access failure is not treated as a
+        // missing key, because silently rotating the IRK would orphan peers.
         if retainedAltIRK == nil,
-            let stored = try? vault.read(forKey: legacyIdentityKey),
+            let stored = try readOptional(legacyIdentityKey),
             let previous = try? RemotePairingPairSetupHostIdentity(
                 persistentRepresentation: stored)
         {
