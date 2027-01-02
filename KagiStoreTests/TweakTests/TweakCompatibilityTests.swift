@@ -24,6 +24,8 @@ final class TweakCompatibilityTests: XCTestCase {
                 "One.dylib": "Libraries/One",
                 "Two.framework": "Frameworks/Private",
             ],
+            disabledPayloadNames: ["Disabled.dylib"],
+            extensionTargetsByPayload: ["One.dylib": ["Widget.appex"]],
             injectIntoExtensions: true)
         let data = try JSONEncoder().encode(options)
         let decoded = try JSONDecoder().decode(InjectionOptions.self, from: data)
