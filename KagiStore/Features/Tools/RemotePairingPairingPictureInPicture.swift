@@ -33,10 +33,14 @@ final class RemotePairingPairingPictureInPicture: NSObject,
     private var code: String?
     private var didRequestStart = false
     private var stopped = false
+    var onStatus: ((String) -> Void)?
 
     func start() {
         guard pictureInPicture == nil else { return }
-        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+            onStatus?("Picture-in-Picture is not supported on this device.")
+            return
+        }
 
         displayLayer.videoGravity = .resizeAspect
         var timebase: CMTimebase?
@@ -45,7 +49,10 @@ final class RemotePairingPairingPictureInPicture: NSObject,
             sourceClock: CMClockGetHostTimeClock(),
             timebaseOut: &timebase) == noErr,
             let timebase
-        else { return }
+        else {
+            onStatus?("Picture-in-Picture could not prepare its playback clock.")
+            return
+        }
         CMTimebaseSetTime(timebase, time: .zero)
         CMTimebaseSetRate(timebase, rate: 1)
         controlTimebase = timebase
@@ -79,10 +86,14 @@ final class RemotePairingPairingPictureInPicture: NSObject,
 
     /// Call from the user's explicit "Show in Picture in Picture" tap.
     func requestStart() {
-        guard !stopped, let pictureInPicture else { return }
+        guard !stopped, let pictureInPicture else {
+            onStatus?("Picture-in-Picture is unavailable. Keep the pairing screen open in the foreground.")
+            return
+        }
         didRequestStart = true
         guard pictureInPicture.isPictureInPicturePossible else {
             didRequestStart = false
+            onStatus?("Picture-in-Picture is preparing. Try again in a moment.")
             return
         }
         startIfRequested()
@@ -243,19 +254,23 @@ final class RemotePairingPairingPictureInPicture: NSObject,
 
     func pictureInPictureControllerDidStartPictureInPicture(
         _ pictureInPictureController: AVPictureInPictureController
-    ) {}
+    ) {
+        onStatus?("Picture-in-Picture is active. Continue the pairing steps in Settings.")
+    }
 
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
         didRequestStart = false
+        onStatus?("Picture-in-Picture could not start: " + error.localizedDescription)
     }
 
     func pictureInPictureControllerDidStopPictureInPicture(
         _ pictureInPictureController: AVPictureInPictureController
     ) {
         didRequestStart = false
+        onStatus?("Picture-in-Picture closed.")
     }
 
     // MARK: - AVPictureInPictureSampleBufferPlaybackDelegate
