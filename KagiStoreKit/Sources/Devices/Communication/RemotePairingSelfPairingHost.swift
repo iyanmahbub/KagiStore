@@ -1,0 +1,365 @@
+//
+//  RemotePairingSelfPairingHost.swift
+//  KagiStoreKit
+//
+//  Copyright © 2026 KagiStore. All rights reserved.
+//
+import Foundation
+#if canImport(Network)
+    @preconcurrency import Network
+
+    /// Device-initiated, computer-free RemotePairing host.
+    ///
+    /// The host advertises the distinct pairable-host Bonjour service and
+    /// accepts one bounded RPPairing session at a time. Pair-Setup itself is
+    /// handled by RemotePairingPairSetupSession; this class owns only network
+    /// framing, handshake negotiation, sequence checks and cancellation.
+    public final class RemotePairingSelfPairingHost: @unchecked Sendable {
+        public static let serviceType = "_remotepairing-pairable-host._tcp"
+        public static let wireProtocolVersion = 26
+
+        public enum HostError: Error, Equatable, Sendable {
+            case unsupportedOperatingSystem
+            case alreadyStarted
+            case listenerFailed
+            case invalidAdvertisement
+            case busy
+            case invalidHandshake
+            case invalidPairingEvent
+            case timedOut
+            case connectionClosed
+        }
+
+        public typealias CodeHandler = @Sendable (String) -> Void
+        public typealias CompletionHandler =
+            @Sendable (Result<RemotePairingPairSetupSession.Result, Error>) -> Void
+
+        private let identity: RemotePairingPairSetupHostIdentity
+        private let queue = DispatchQueue(label: "app.kagistore.remote-pairing.self-host")
+        private let onCodeIssued: CodeHandler
+        private let onCompleted: CompletionHandler
+        private let lock = NSLock()
+        private var listener: NWListener?
+        private var activeConnection: NWConnection?
+        private var started = false
+
+        public init(
+            identity: RemotePairingPairSetupHostIdentity,
+            onCodeIssued: @escaping CodeHandler,
+            onCompleted: @escaping CompletionHandler
+        ) {
+            self.identity = identity
+            self.onCodeIssued = onCodeIssued
+            self.onCompleted = onCompleted
+        }
+
+        public func start() throws {
+            #if os(iOS)
+                guard #available(iOS 27.0, *) else {
+                    throw HostError.unsupportedOperatingSystem
+                }
+            #else
+                throw HostError.unsupportedOperatingSystem
+            #endif
+
+            lock.lock()
+            guard !started else {
+                lock.unlock()
+                throw HostError.alreadyStarted
+            }
+            started = true
+            lock.unlock()
+
+            guard let authTag = identity.authTag?.hex else {
+                lock.lock()
+                started = false
+                lock.unlock()
+                throw HostError.invalidAdvertisement
+            }
+            do {
+                let listener = try NWListener(using: .tcp, on: .any)
+                let txt = NWTXTRecord(dictionary: [
+                    "name": identity.name,
+                    "identifier": identity.identifier,
+                    "authTag": authTag,
+                    "model": identity.model,
+                    "flags": "1",
+                    "ver": "26",
+                    "minVer": "17",
+                ])
+                listener.service = NWListener.Service(
+                    name: identity.identifier,
+                    type: Self.serviceType,
+                    domain: "local.",
+                    txtRecord: txt)
+                listener.newConnectionHandler = { [weak self] connection in
+                    self?.accept(connection)
+                }
+                listener.stateUpdateHandler = { [weak self] state in
+                    if case .failed = state {
+                        self?.finishListenerFailure()
+                    }
+                }
+                lock.lock()
+                self.listener = listener
+                lock.unlock()
+                listener.start(queue: queue)
+            } catch {
+                lock.lock()
+                started = false
+                lock.unlock()
+                throw error
+            }
+        }
+
+        public func stop() {
+            lock.lock()
+            let listener = self.listener
+            let connection = activeConnection
+            self.listener = nil
+            activeConnection = nil
+            started = false
+            lock.unlock()
+            listener?.cancel()
+            connection?.cancel()
+        }
+
+        private func accept(_ connection: NWConnection) {
+            lock.lock()
+            guard started, activeConnection == nil else {
+                lock.unlock()
+                connection.cancel()
+                return
+            }
+            activeConnection = connection
+            lock.unlock()
+
+            let context = ConnectionContext(
+                connection: connection,
+                identity: identity,
+                onCodeIssued: onCodeIssued,
+                onCompleted: { [weak self] result in
+                    self?.onCompleted(result)
+                    self?.release(connection)
+                },
+                onRejected: { [weak self] in self?.release(connection) })
+            connection.stateUpdateHandler = { state in
+                if case .failed = state {
+                    context.fail(HostError.connectionClosed)
+                } else if case .cancelled = state {
+                    context.fail(HostError.connectionClosed)
+                }
+            }
+            connection.start(queue: queue)
+            context.receiveNext()
+        }
+
+        private func release(_ connection: NWConnection) {
+            lock.lock()
+            if activeConnection === connection { activeConnection = nil }
+            lock.unlock()
+            connection.cancel()
+        }
+
+        private func finishListenerFailure() {
+            lock.lock()
+            let connection = activeConnection
+            activeConnection = nil
+            let listener = self.listener
+            self.listener = nil
+            started = false
+            lock.unlock()
+            connection?.cancel()
+            listener?.cancel()
+            onCompleted(.failure(HostError.listenerFailed))
+        }
+    }
+
+    private final class ConnectionContext: @unchecked Sendable {
+        private let connection: NWConnection
+        private let identity: RemotePairingPairSetupHostIdentity
+        private let onCodeIssued: RemotePairingSelfPairingHost.CodeHandler
+        private let onCompleted: RemotePairingSelfPairingHost.CompletionHandler
+        private let onRejected: @Sendable () -> Void
+        private var decoder = RemotePairingFrameDecoder()
+        private var sequenceMonitor = RemotePairingSequenceMonitor(peer: .host)
+        private var outgoingSequence: UInt32 = 0
+        private var pairingSession: RemotePairingPairSetupSession?
+        private var didFinish = false
+        private let lock = NSLock()
+
+        init(
+            connection: NWConnection,
+            identity: RemotePairingPairSetupHostIdentity,
+            onCodeIssued: @escaping RemotePairingSelfPairingHost.CodeHandler,
+            onCompleted: @escaping RemotePairingSelfPairingHost.CompletionHandler,
+            onRejected: @escaping @Sendable () -> Void
+        ) {
+            self.connection = connection
+            self.identity = identity
+            self.onCodeIssued = onCodeIssued
+            self.onCompleted = onCompleted
+            self.onRejected = onRejected
+        }
+
+        func receiveNext() {
+            connection.receive(
+                minimumIncompleteLength: 1,
+                maximumLength: RemotePairingEnvelope.maximumBodyByteCount
+                    + RemotePairingEnvelope.headerByteCount
+            ) { [weak self] data, _, isComplete, error in
+                guard let self, !self.isFinished else { return }
+                if let error {
+                    self.fail(error)
+                    return
+                }
+                if let data, !data.isEmpty {
+                    self.decoder.append(data)
+                    do {
+                        while let envelope = try self.decoder.next() {
+                            try self.handle(envelope)
+                            if self.isFinished { return }
+                        }
+                    } catch {
+                        self.fail(error)
+                        return
+                    }
+                }
+                if isComplete {
+                    self.fail(RemotePairingSelfPairingHost.HostError.connectionClosed)
+                } else {
+                    self.receiveNext()
+                }
+            }
+        }
+
+        private var isFinished: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return didFinish
+        }
+
+        private func handle(_ envelope: RemotePairingEnvelope) throws {
+            try sequenceMonitor.accept(envelope)
+            guard envelope.origin == .device else {
+                throw RemotePairingSelfPairingHost.HostError.invalidHandshake
+            }
+            if let handshake = envelope.handshake {
+                guard handshake.attemptPairVerify != true,
+                    handshake.wireProtocolVersion != nil
+                else { throw RemotePairingSelfPairingHost.HostError.invalidHandshake }
+                try sendHandshakeResponse()
+                return
+            }
+            guard let pairingData = envelope.pairingData,
+                pairingData.kind == "setupManualPairing"
+            else { throw RemotePairingSelfPairingHost.HostError.invalidPairingEvent }
+
+            if pairingSession == nil {
+                let initialItems = try TLV8.decode(Array(pairingData.bytes))
+                guard TLV8.value(of: 0x00, in: initialItems) == [0x00],
+                    TLV8.value(of: 0x06, in: initialItems) == [0x01]
+                else { throw RemotePairingSelfPairingHost.HostError.invalidPairingEvent }
+                var generator = SystemRandomNumberGenerator()
+                let code = String(format: "%06d", Int.random(in: 0...999_999, using: &generator))
+                pairingSession = try RemotePairingPairSetupSession(
+                    setupCode: code,
+                    hostIdentity: identity)
+                onCodeIssued(code)
+            }
+            guard let pairingSession else {
+                throw RemotePairingSelfPairingHost.HostError.invalidPairingEvent
+            }
+            let response = try pairingSession.receive(pairingData.bytes)
+            try sendPairingData(response)
+            if pairingSession.state == .completed, let result = pairingSession.result {
+                finish(.success(result))
+            }
+        }
+
+        private func sendHandshakeResponse() throws {
+            let handshake: RemotePairingJSON = .object([
+                "wireProtocolVersion": .number(Double(RemotePairingSelfPairingHost.wireProtocolVersion)),
+                "minimumSupportedWireProtocolVersion": .number(8),
+                "deviceOptions": .object([
+                    "allowsPairSetup": .bool(true),
+                    "allowsPinlessPairing": .bool(false),
+                    "allowsIncomingTunnelConnections": .bool(false),
+                    "allowsUpgradeOfLockdownPairings": .bool(false),
+                    "allowsSharingSensitiveInfo": .bool(false),
+                ]),
+                "peerDeviceInfo": .object([
+                    "udid": .string(""),
+                    "deviceKVSIncludesSensitiveInfo": .bool(false),
+                    "identifier": .string(identity.identifier),
+                    "name": .string(identity.name),
+                    "model": .string(identity.model),
+                ]),
+            ])
+            let response: RemotePairingJSON = .object([
+                "response": .object([
+                    "forRequestIdentifier": .number(0),
+                    "_1": .object([
+                        "handshake": .object(["_0": handshake])
+                    ]),
+                ])
+            ])
+            try send(value: response)
+        }
+
+        private func sendPairingData(_ data: Data) throws {
+            let event: RemotePairingJSON = .object([
+                "event": .object([
+                    "_0": .object([
+                        "pairingData": .object([
+                            "_0": .object([
+                                "data": .string(data.base64EncodedString()),
+                                "kind": .string("setupManualPairing"),
+                                "startNewSession": .bool(false),
+                            ])
+                        ])
+                    ])
+                ])
+            ])
+            try send(value: event)
+        }
+
+        private func send(value: RemotePairingJSON) throws {
+            let root: RemotePairingJSON = .object([
+                "message": .object(["plain": .object(["_0": value])]),
+                "originatedBy": .string(RemotePairingEnvelope.Origin.device.rawValue),
+                "sequenceNumber": .number(Double(outgoingSequence)),
+            ])
+            let envelope = try RemotePairingEnvelope(
+                root: root,
+                originatedBy: RemotePairingEnvelope.Origin.device.rawValue,
+                sequenceNumber: outgoingSequence)
+            outgoingSequence &+= 1
+            connection.send(content: envelope.frame(), completion: .contentProcessed { [weak self] error in
+                if let error { self?.fail(error) }
+            })
+        }
+
+        func fail(_ error: Error) {
+            finish(.failure(error))
+        }
+
+        private func finish(
+            _ result: Result<RemotePairingPairSetupSession.Result, Error>
+        ) {
+            lock.lock()
+            guard !didFinish else {
+                lock.unlock()
+                return
+            }
+            didFinish = true
+            lock.unlock()
+            switch result {
+            case .success:
+                onCompleted(result)
+            case .failure:
+                onRejected()
+            }
+        }
+    }
+#endif
