@@ -258,8 +258,10 @@ public actor AppDiagnosticLogger {
         String(value.prefix(maximumCharacters))
     }
 
-    private static func key(for entry: StoreLog.Entry) -> String {
-        "\(entry.date.timeIntervalSince1970)|\(entry.level.rawValue)|\(entry.category)|\(entry.message)"
+    private func key(for entry: StoreLog.Entry) -> String {
+        let category = Self.bounded(entry.category, to: maximumCategoryCharacters)
+        let message = StoreLog.redact(Self.bounded(entry.message, to: maximumMessageCharacters))
+        return "\(entry.date.timeIntervalSince1970)|\(entry.level.rawValue)|\(category)|\(message)"
     }
 
     private static func key(for record: DiagnosticRecord) -> String {
