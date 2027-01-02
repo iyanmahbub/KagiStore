@@ -180,7 +180,8 @@ public extension RemotePairingPairVerifyCredential {
         guard record.format == .remotePairing,
             record.identityKind == .deviceIdentifier,
             record.deviceUDID.caseInsensitiveCompare(trustedPeer.deviceUDID) == .orderedSame,
-            record.remotePairingPeerIdentifier.map({ $0 == trustedPeer.peerIdentifier }) ?? true
+            record.remotePairingPeerIdentifier.map({ $0 == trustedPeer.peerIdentifier }) ?? true,
+            record.remotePairingPeerPublicKey.map({ $0 == trustedPeer.publicKey }) ?? true
         else { throw RemotePairingPeerTrustPin.TrustError.recordIdentityMismatch }
         try self.init(
             record: record,
