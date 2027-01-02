@@ -59,6 +59,46 @@ final class AppEnvironment: ObservableObject {
     let automaticSigningCoordinator: AutomaticSigningCoordinator
     /// Loopback listener used by the OTA channel for on-device installs.
     let installServer: InstallServer
+    /// Authenticated HTTPS WebDAV listener, scoped to the remote inbox only.
+    let webDAVServer: LocalWebDAVServer
+    /// Persistent automation rules, retry checkpoints and execution history.
+    let automationStore: AutomationStore
+    lazy var automationCoordinator: AutomationCoordinator = {
+        AutomationCoordinator(store: automationStore) { [weak self] action in
+            guard let self else {
+                return .failure("The application environment is unavailable.", retryable: false)
+            }
+            switch action {
+            case .refreshSources:
+                let enabled = self.sourceStore.records.filter(\\.isEnabled)
+                guard !enabled.isEmpty else {
+                    return .success("No enabled sources were configured.")
+                }
+                await self.sourceStore.refreshAll()
+                let failures = enabled.compactMap {
+                    self.sourceStore.lastRefreshErrors[$0.feedURL.absoluteString]
+                        .map { "\\($0.feedURL.host ?? "Source"): \\($0)" }
+                }
+                if failures.isEmpty {
+                    return .success("Refreshed enabled sources; catalog contains \\(self.sourceStore.catalog.appCount) apps.")
+                }
+                return .failure(
+                    "Some sources failed: \\(failures.joined(separator: " | "))",
+                    retryable: true)
+            case .refreshProfiles:
+                let record = await BackgroundRefresh.refreshExpiring(
+                    environment: self, now: Date())
+                switch record.outcome {
+                case .renewed:
+                    return .success(record.detail ?? "Profile refresh completed.")
+                case .requiresSignIn:
+                    return .failure(record.detail ?? "Apple account sign-in is required.", retryable: false)
+                case .failed:
+                    return .failure(record.detail ?? "Profile refresh failed.", retryable: true)
+                }
+            }
+        }
+    }()
     /// Opt-in clipboard watcher that offers direct IPA URLs found on the pasteboard.
     let clipboardWatcher = ClipboardWatcher()
     /// Records launches and decides whether this one is a Safe Mode launch.
@@ -296,6 +336,11 @@ final class AppEnvironment: ObservableObject {
                 .appendingPathComponent("signing-history.json"))
         self.packageOptionsStore = PackageOptionsStore()
         self.installServer = InstallServer()
+        self.webDAVServer = LocalWebDAVServer()
+        self.automationStore = AutomationStore(
+            fileURL: Self.workspaceDirectory
+                .appendingPathComponent("Automation", isDirectory: true)
+                .appendingPathComponent("state-v1.json"))
 
         // The provider-backed link reads only authenticated session state. It
         // remains disconnected until Device Center completes peer verification
@@ -352,6 +397,76 @@ final class AppEnvironment: ObservableObject {
                     self?.publishExpiryLifecycle(entries)
                 }
             }
+    }
+
+    static let webDAVPasswordKey = "webdav-server-password"
+    static let webDAVEnabledKey = "webdav-server-enabled"
+    static let webDAVUsernameKey = "webdav-server-username"
+
+    var webDAVUsername: String {
+        UserDefaults.standard.string(forKey: Self.webDAVUsernameKey) ?? "kagistore"
+    }
+
+    var webDAVAddress: URL? {
+        LocalWebDAVServer.serverURL(address: LocalWebDAVServer.localIPv4Address())
+    }
+
+    /// Stores the password in Keychain before exposing the listener. HTTPS uses
+    /// a host-specific certificate signed by the existing local install CA.
+    @discardableResult
+    func startWebDAVServer(username: String, password: String) throws -> URL {
+        guard let address = LocalWebDAVServer.localIPv4Address(),
+            let url = LocalWebDAVServer.serverURL(address: address)
+        else { throw LocalWebDAVServer.ServerError.listenerUnavailable }
+        try credentialVault.store(string: password, forKey: Self.webDAVPasswordKey)
+        let identity = try LocalInstallCA.serverIdentity(forHost: address)
+        let root = Self.workspaceDirectory
+            .appendingPathComponent("RemoteInbox", isDirectory: true)
+        try webDAVServer.start(
+            identity: identity, username: username, password: password,
+            rootDirectory: root
+        ) { [weak self] uploadedURL in
+            Task { @MainActor [weak self] in
+                self?.log.info(
+                    "webdav",
+                    "Received a remote file in the inbox: \\(uploadedURL.lastPathComponent)")
+            }
+        }
+        UserDefaults.standard.set(username, forKey: Self.webDAVUsernameKey)
+        UserDefaults.standard.set(true, forKey: Self.webDAVEnabledKey)
+        return url
+    }
+
+    @discardableResult
+    func startSavedWebDAVServer() throws -> URL {
+        guard let address = LocalWebDAVServer.localIPv4Address(),
+            let url = LocalWebDAVServer.serverURL(address: address)
+        else { throw LocalWebDAVServer.ServerError.listenerUnavailable }
+        let password = try credentialVault.readString(forKey: Self.webDAVPasswordKey)
+        let identity = try LocalInstallCA.serverIdentity(forHost: address)
+        let root = Self.workspaceDirectory
+            .appendingPathComponent("RemoteInbox", isDirectory: true)
+        try webDAVServer.start(
+            identity: identity, username: webDAVUsername, password: password,
+            rootDirectory: root
+        ) { [weak self] uploadedURL in
+            Task { @MainActor [weak self] in
+                self?.log.info(
+                    "webdav",
+                    "Received a remote file in the inbox: \\(uploadedURL.lastPathComponent)")
+            }
+        }
+        UserDefaults.standard.set(true, forKey: Self.webDAVEnabledKey)
+        return url
+    }
+
+    func stopWebDAVServer() {
+        webDAVServer.stop()
+        UserDefaults.standard.set(false, forKey: Self.webDAVEnabledKey)
+    }
+
+    func webDAVPasswordIsConfigured() -> Bool {
+        credentialVault.contains(Self.webDAVPasswordKey)
     }
 
     private func publishExpiryLifecycle(_ entries: [LibraryEntry]) {
@@ -818,6 +933,11 @@ final class AppEnvironment: ObservableObject {
         libraryManagementStore.load()
         libraryStore.load()
         appDataArchiveStore.load()
+        do {
+            try automationCoordinator.load()
+        } catch {
+            log.error("automation", "Saved automation rules could not be restored; automation remains disabled.")
+        }
         await libraryManagementStore.refresh(entries: libraryStore.entries)
         if let durableArchiveExtractionStore {
             try? durableArchiveExtractionStore.cleanupAbandonedData()
@@ -891,6 +1011,16 @@ final class AppEnvironment: ObservableObject {
         }
         if clipboardWatcher.isEnabled {
             clipboardWatcher.start()
+        }
+        if UserDefaults.standard.bool(forKey: Self.webDAVEnabledKey) {
+            do {
+                _ = try startSavedWebDAVServer()
+            } catch {
+                log.notice("webdav", "Saved WebDAV service could not start; open Automation Center to review its settings.")
+            }
+        }
+        Task { @MainActor [weak self] in
+            _ = await self?.automationCoordinator.run(trigger: .appLaunch)
         }
     }
 
