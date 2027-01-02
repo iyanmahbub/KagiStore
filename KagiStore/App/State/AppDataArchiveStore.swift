@@ -129,8 +129,6 @@ final class AppDataArchiveStore: ObservableObject {
         else {
             throw AppDataArchiveManager.Failure.archiveHashMismatch(bundleIdentifier)
         }
-        _ = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
-            bundleIdentifier: bundleIdentifier, archiveURL: url)
         return url
     }
 
