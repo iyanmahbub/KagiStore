@@ -154,8 +154,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         queue.sync {
             listener?.cancel()
             listener = nil
+            for key in Array(inbound.keys) { cleanupInbound(key) }
             for connection in connections.values { connection.cancel() }
             connections.removeAll()
+            inbound.removeAll()
             rootURL = nil
             username = ""
             password = ""
@@ -230,13 +232,16 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         }
         let key = ObjectIdentifier(connection)
         connections[key] = connection
+        inbound[key] = InboundState()
         connection.stateUpdateHandler = { [weak self, weak connection] state in
             if case .cancelled = state, let connection {
-                self?.connections.removeValue(forKey: ObjectIdentifier(connection))
+                let key = ObjectIdentifier(connection)
+                self?.connections.removeValue(forKey: key)
+                self?.cleanupInbound(key)
             }
         }
         connection.start(queue: queue)
-        receive(connection, buffer: Data())
+        receive(connection)
     }
 
     private func receive(_ connection: NWConnection) {
@@ -439,8 +444,9 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 throw error
             }
             if state.receivedBytes > 0 { scheduleUpload(target) }
-            record(method: "PUT", path: head.target, status: 201, bytes: Int(min(state.receivedBytes, Int64(Int.max))))
-            respond(connection, method: "PUT", path: head.target, status: 201, body: Data())
+            respond(
+                connection, method: "PUT", path: head.target, status: 201,
+                body: Data(), eventByteCount: state.receivedBytes)
         } catch {
             respond(connection, method: "PUT", path: head.target, status: 500, body: Data("Upload commit failed".utf8))
         }
@@ -749,8 +755,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private func respond(
         _ connection: NWConnection, method: String, path: String, status: Int,
         body: Data, contentType: String = "application/octet-stream",
-        declaredLength: Int64? = nil, extra: [String] = []
+        declaredLength: Int64? = nil, eventByteCount: Int64? = nil,
+        extra: [String] = []
     ) {
+        cleanupInbound(ObjectIdentifier(connection))
         let reason = Self.reason(status)
         let length = declaredLength ?? Int64(body.count)
         var headers = [
@@ -766,7 +774,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         let head = Data(headers.joined(separator: "\r\n").utf8)
         var response = head
         if method != "HEAD" { response.append(body) }
-        record(method: method, path: path, status: status, bytes: body.count)
+        let eventBytes = eventByteCount.map { Int(min($0, Int64(Int.max))) } ?? body.count
+        record(method: method, path: path, status: status, bytes: eventBytes)
         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
     }
 
