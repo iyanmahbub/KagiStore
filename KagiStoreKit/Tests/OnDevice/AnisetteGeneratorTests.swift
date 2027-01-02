@@ -89,6 +89,10 @@ final class AnisetteGeneratorTests: XCTestCase {
                 targetCompatibilityGroup: "windows-adi"))
     }
 
+    func testProvisioningStepTimeoutIsTypedAndEquatable() {
+        XCTAssertEqual(AnisetteProvisioningStepTimeout(), AnisetteProvisioningStepTimeout())
+    }
+
     func testSnapshotCacheRequiresMatchingProvisioningStateAndExpires() async throws {
         let cache = AnisetteSnapshotCache(lifetime: 20)
         let server = try XCTUnwrap(URL(string: "https://anisette.example.test"))
