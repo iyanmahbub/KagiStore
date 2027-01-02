@@ -75,15 +75,15 @@ import Foundation
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: staging) }
 
-            var paths: [String] = []
-            var total: UInt64 = 0
+            let budget = CopyBudget()
             for root in access.roots {
                 let localRoot = staging.appendingPathComponent(root, isDirectory: true)
                 try FileManager.default.createDirectory(at: localRoot, withIntermediateDirectories: true)
                 try await copyRemoteDirectory(
                     "/" + root, to: localRoot, access: access, afc: afc,
-                    paths: &paths, total: &total)
+                    budget: budget)
             }
+            let paths = await budget.snapshot()
             guard !paths.isEmpty else { throw ClientError.invalidArchive }
             let manifest = Manifest(
                 schemaVersion: 1, bundleIdentifier: bundleIdentifier,
@@ -211,8 +211,7 @@ import Foundation
             to localDirectory: URL,
             access: AppDataAccess,
             afc: ExchangeSession,
-            paths: inout [String],
-            total: inout UInt64
+            budget: CopyBudget
         ) async throws {
             let names = try await readDirectory(remotePath, afc: afc)
             for name in names where name != "." && name != ".." {
@@ -232,20 +231,34 @@ import Foundation
                     try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
                     try await copyRemoteDirectory(
                         remote, to: child, access: access,
-                        afc: afc, paths: &paths, total: &total)
+                        afc: afc, budget: budget)
                 case "S_IFREG":
                     guard info.size <= maximumFileBytes else { throw ClientError.fileTooLarge(safe) }
-                    guard paths.count < maximumFiles else { throw ClientError.tooManyFiles }
-                    let (next, overflow) = total.addingReportingOverflow(info.size)
-                    guard !overflow, next <= maximumTotalBytes else { throw ClientError.totalTooLarge }
+                    try await budget.reserve(path: safe, bytes: info.size)
                     let destination = localDirectory.appendingPathComponent(name)
                     try await readRemoteFile(remote, size: info.size, to: destination, afc: afc)
-                    paths.append(safe)
-                    total = next
                 default:
                     throw ClientError.unsupportedFileType(safe)
                 }
             }
+        }
+
+        private actor CopyBudget {
+            private var paths: [String] = []
+            private var total: UInt64 = 0
+
+            func reserve(path: String, bytes: UInt64) throws {
+                guard paths.count < maximumFiles else { throw ClientError.tooManyFiles }
+                guard bytes <= maximumFileBytes else { throw ClientError.fileTooLarge(path) }
+                let (next, overflow) = total.addingReportingOverflow(bytes)
+                guard !overflow, next <= maximumTotalBytes else {
+                    throw ClientError.totalTooLarge
+                }
+                paths.append(path)
+                total = next
+            }
+
+            func snapshot() -> [String] { paths }
         }
 
         private struct FileInfo { let kind: String; let size: UInt64 }
