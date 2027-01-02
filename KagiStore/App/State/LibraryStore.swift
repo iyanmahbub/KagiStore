@@ -1096,7 +1096,8 @@ final class LibraryStore: ObservableObject {
                 listing: listing,
                 deviceUDID: deviceUDID,
                 bundleIdentifier: bundleIdentifier,
-                expectedVersion: info.versionString)
+                expectedVersion: info.versionString,
+                expectedBuildVersion: info.buildVersion)
         } catch {
             return false
         }
