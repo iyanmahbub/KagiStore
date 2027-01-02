@@ -729,14 +729,18 @@ final class RemotePairingPacketTunnelController {
                 userInfo: [NSLocalizedDescriptionKey:
                     response.message ?? "The device could not archive the selected app container."])
         }
-        do {
-            _ = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
-                bundleIdentifier: bundleIdentifier, archiveURL: archiveURL)
-            return archiveURL
-        } catch {
+        let archiveValues = try archiveURL.resourceValues(
+            forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard archiveValues.isRegularFile == true,
+            archiveValues.isSymbolicLink != true,
+            let archiveSize = archiveValues.fileSize,
+            archiveSize > 0,
+            archiveSize <= Int(RemoteServiceDiscoveryHouseArrestClient.maximumTotalBytes)
+        else {
             try? FileManager.default.removeItem(at: archiveURL)
-            throw error
+            throw RemoteServiceDiscoveryHouseArrestClient.ClientError.invalidArchive
         }
+        return archiveURL
     }
 
     func restoreAppData(
@@ -744,8 +748,6 @@ final class RemotePairingPacketTunnelController {
         bundleIdentifier: String,
         deviceUDID: String
     ) async throws {
-        _ = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
-            bundleIdentifier: bundleIdentifier, archiveURL: sourceURL)
         let values = try sourceURL.resourceValues(
             forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
