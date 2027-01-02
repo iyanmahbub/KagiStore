@@ -6,6 +6,9 @@
 //
 import KagiStoreKit
 import SwiftUI
+import UIKit
+import ImageIO
+import CoreFoundation
 import UniformTypeIdentifiers
 
 /// A standalone, non-destructive IPA editor. It edits a private extracted copy,
@@ -18,6 +21,10 @@ struct IPAEditorView: View {
     @State private var displayName = ""
     @State private var bundleIdentifier = ""
     @State private var version = ""
+    @State private var minimumOS = ""
+    @State private var appearance: PackageEditOptions.Appearance = .system
+    @State private var iconPNG: Data?
+    @State private var isPickingIcon = false
     @State private var fileSharing = false
     @State private var documentsInPlace = false
     @State private var proMotion = false
@@ -39,6 +46,7 @@ struct IPAEditorView: View {
             || bundleIdentifier != metadata.bundleIdentifier
             || version != metadata.versionString
             || fileSharing || documentsInPlace || proMotion || iPadFullscreen
+            || !minimumOS.isEmpty || appearance != .system || iconPNG != nil
             || gameMode || documentBrowser || removeURLSchemes || removePlugins || removeWatch
     }
 
@@ -62,6 +70,33 @@ struct IPAEditorView: View {
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task { await loadPackage(url) }
+        }
+        .fileImporter(
+            isPresented: $isPickingIcon,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+                guard let size = (attributes[.size] as? NSNumber)?.intValue,
+                    size > 0, size <= 15 * 1_024 * 1_024,
+                    let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                    let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                        source, 0,
+                        [
+                            kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceThumbnailMaxPixelSize: 1024,
+                            kCGImageSourceShouldCacheImmediately: true,
+                        ] as CFDictionary),
+                    let png = UIImage(cgImage: thumbnail).pngData()
+                else { throw PackageEditor.EditError.invalidIcon }
+                iconPNG = png
+            } catch {
+                errorMessage = "Choose a readable image under 15 MB. The editor converts it to PNG before applying it."
+            }
         }
         .alert(
             "IPA Editor",
@@ -110,6 +145,26 @@ struct IPAEditorView: View {
             TextField("Version", text: $version)
                 .textInputAutocapitalization(.never)
                 .disabled(isWorking || metadata == nil)
+            TextField("Minimum iOS version (optional)", text: $minimumOS)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.numbersAndPunctuation)
+                .disabled(isWorking || metadata == nil)
+            Picker("Appearance", selection: $appearance) {
+                Text("System").tag(PackageEditOptions.Appearance.system)
+                Text("Light").tag(PackageEditOptions.Appearance.light)
+                Text("Dark").tag(PackageEditOptions.Appearance.dark)
+            }
+            .disabled(isWorking || metadata == nil)
+            Button {
+                isPickingIcon = true
+            } label: {
+                Label(iconPNG == nil ? "Replace app icon…" : "Replace app icon (selected)", systemImage: "app")
+            }
+            .disabled(isWorking || metadata == nil)
+            if iconPNG != nil {
+                Button("Clear replacement icon", role: .destructive) { iconPNG = nil }
+                    .disabled(isWorking)
+            }
         }
     }
 
@@ -195,6 +250,9 @@ struct IPAEditorView: View {
             displayName = info.displayName
             bundleIdentifier = info.bundleIdentifier
             version = info.versionString
+            minimumOS = ""
+            appearance = .system
+            iconPNG = nil
             statusMessage = "Package loaded. Choose the changes to apply."
         } catch {
             sourceURL = nil
@@ -215,6 +273,8 @@ struct IPAEditorView: View {
             displayName: displayName == metadata?.displayName ? nil : displayName,
             version: version == metadata?.versionString ? nil : version,
             bundleIdentifier: bundleIdentifier == metadata?.bundleIdentifier ? nil : bundleIdentifier,
+            minimumOS: minimumOS.isEmpty ? nil : minimumOS,
+            appearance: appearance,
             fileSharing: fileSharing,
             documentsInPlace: documentsInPlace,
             proMotion: proMotion,
@@ -223,7 +283,8 @@ struct IPAEditorView: View {
             documentBrowser: documentBrowser,
             removeURLSchemes: removeURLSchemes,
             removePlugins: removePlugins,
-            removeWatch: removeWatch
+            removeWatch: removeWatch,
+            iconPNG: iconPNG
         )
         let workspaceRoot = AppEnvironment.workspaceDirectory
             .appendingPathComponent("IPAEditorWorkspaces", isDirectory: true)
@@ -266,8 +327,10 @@ struct IPAEditorView: View {
     }
 
     private static func safeFileStem(_ value: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
-        let cleaned = String(value.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
+        let cleaned = String(value.map { character in
+            character.isLetter || character.isNumber || character == "-" || character == "_"
+                ? character : "-"
+        })
             .trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
         return String((cleaned.isEmpty ? "Edited-App" : cleaned).prefix(64))
     }
