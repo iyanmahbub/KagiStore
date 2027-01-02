@@ -295,6 +295,44 @@ public final class AutomationStore: @unchecked Sendable {
         }
     }
 
+    /// Adds an explicitly requested one-shot job to the same serial queue.
+    /// Its disabled temporary rule survives a process interruption and is
+    /// removed after completion; it never becomes a recurring automation.
+    @discardableResult
+    public func enqueueManual(
+        action: AutomationAction, name: String, now: Date = Date()
+    ) throws -> UUID {
+        try lock.withLock {
+            try ensureLoaded()
+            guard state.rules.count < Self.maximumRules,
+                state.jobs.count < Self.maximumJobs
+            else { throw StoreError.invalidState }
+            let rule = AutomationRule(
+                name: "Manual: " + String(name.prefix(70)),
+                trigger: .appLaunch, action: action, isEnabled: false,
+                minimumInterval: 15 * 60)
+            let job = RefreshJob(
+                ruleID: rule.id, action: action, priority: 100,
+                createdAt: now, nextAttemptAt: now)
+            state.rules.append(rule)
+            state.jobs.append(job)
+            try persistLocked()
+            return job.id
+        }
+    }
+
+    /// Removes a completed one-shot rule after its history record is durable.
+    public func removeRule(_ id: UUID) throws {
+        try lock.withLock {
+            try ensureLoaded()
+            guard !state.jobs.contains(where: { $0.ruleID == id }) else {
+                throw StoreError.invalidState
+            }
+            state.rules.removeAll { $0.id == id }
+            try persistLocked()
+        }
+    }
+
     /// Claims exactly one due job. A running job blocks all other claims.
     public func claimNext(now: Date = Date()) throws -> RefreshJob? {
         try lock.withLock {
