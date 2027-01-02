@@ -2620,7 +2620,8 @@ private struct LibraryDetailView: View {
 
     private var fullAppDataAccessAllowed: Bool {
         signingStore.matchingProfiles(covering: bundleIdentifier).contains {
-            ($0.entitlements["get-task-allow"] as? Bool) == true
+            $0.signatureVerified && $0.isValid()
+                && ($0.entitlements["get-task-allow"] as? Bool) == true
         }
     }
 
