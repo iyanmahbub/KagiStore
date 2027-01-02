@@ -331,6 +331,10 @@ public struct PackageInjector: Sendable {
     /// the original app directory unchanged.
     @discardableResult
     public func inject(payloads: [URL], into appDirectory: URL) throws -> [String] {
+        let activePayloads = payloads.filter {
+            !(options.disabledPayloadNames?.contains($0.lastPathComponent) ?? false)
+        }
+        if activePayloads.isEmpty && options.removeLoadCommands.isEmpty { return [] }
         let review = try review(payloads: payloads, into: appDirectory)
         guard review.canInject else { throw InjectionError.preflightFailed(review.blockers) }
         try Task.checkCancellation()
@@ -448,7 +452,10 @@ public struct PackageInjector: Sendable {
             for extensionExecutable in try extensionExecutables(in: appDirectory, main: mainExecutable) {
                 let extensionName = extensionExecutable.deletingLastPathComponent().lastPathComponent
                 for dylib in copiedDylibs {
-                    if let selected = options.extensionTargetsByPayload?[dylib.lastPathComponent],
+                    let sourcePayloadName = dylib.pathExtension.lowercased() == "dylib"
+                        ? dylib.lastPathComponent
+                        : dylib.deletingLastPathComponent().lastPathComponent
+                    if let selected = options.extensionTargetsByPayload?[sourcePayloadName],
                         !selected.contains(extensionName)
                     { continue }
                     try Task.checkCancellation()
