@@ -492,6 +492,26 @@ struct PackageOptionsSheet: View {
                             Text(url.lastPathComponent)
                                 .font(.subheadline)
                                 .lineLimit(1)
+                            Toggle(
+                                "Enabled",
+                                isOn: Binding(
+                                    get: {
+                                        !(packageOptionsStore.injectionOptions.disabledPayloadNames?
+                                            .contains(url.lastPathComponent) ?? false)
+                                    },
+                                    set: { enabled in
+                                        var disabled = packageOptionsStore.injectionOptions.disabledPayloadNames ?? []
+                                        if enabled {
+                                            disabled.remove(url.lastPathComponent)
+                                        } else {
+                                            disabled.insert(url.lastPathComponent)
+                                        }
+                                        packageOptionsStore.injectionOptions.disabledPayloadNames =
+                                            disabled.isEmpty ? nil : disabled
+                                    })
+                            )
+                            .labelsHidden()
+                            .accessibilityLabel("Enable \(url.lastPathComponent)")
                             Spacer()
                             Button(role: .destructive) {
                                 if let index = packageOptionsStore.injections.firstIndex(of: url) {
@@ -523,6 +543,33 @@ struct PackageOptionsSheet: View {
                                             paths[url.lastPathComponent] = trimmed
                                         }
                                         packageOptionsStore.injectionOptions.customPathsByPayload = paths.isEmpty ? nil : paths
+                                    })
+                            )
+                            .font(.caption.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
+                        if packageOptionsStore.injectionOptions.injectIntoExtensions,
+                            !["appex", "deb"].contains(url.pathExtension.lowercased())
+                        {
+                            TextField(
+                                "Target extensions (e.g. Widget.appex, Share.appex)",
+                                text: Binding(
+                                    get: {
+                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload?[url.lastPathComponent]?.joined(separator: ", ") ?? ""
+                                    },
+                                    set: { value in
+                                        var targets = packageOptionsStore.injectionOptions.extensionTargetsByPayload ?? [:]
+                                        let selected = value.split(separator: ",")
+                                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                                            .filter { !$0.isEmpty }
+                                        if selected.isEmpty {
+                                            targets.removeValue(forKey: url.lastPathComponent)
+                                        } else {
+                                            targets[url.lastPathComponent] = selected
+                                        }
+                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload =
+                                            targets.isEmpty ? nil : targets
                                     })
                             )
                             .font(.caption.monospaced())
