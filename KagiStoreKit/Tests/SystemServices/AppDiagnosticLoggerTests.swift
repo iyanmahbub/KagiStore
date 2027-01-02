@@ -152,6 +152,22 @@ final class AppDiagnosticLoggerTests: XCTestCase {
         XCTAssertEqual(record.message.count, 4_096)
     }
 
+    func testLongIngestRemainsIdempotentAfterRecordBounding() async {
+        let logger = AppDiagnosticLogger(capacity: 64)
+        let entry = StoreLog.Entry(
+            date: Date(timeIntervalSince1970: 1_700_000_999),
+            level: .warning,
+            category: String(repeating: "c", count: 120),
+            message: String(repeating: "m", count: 5_000))
+        let first = await logger.ingest([entry])
+        let second = await logger.ingest([entry])
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(second, 0)
+        let records = await logger.snapshot()
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records[0].message.count, 4_096)
+    }
+
     func testOversizedPersistedLogIsNotLoadedIntoMemory() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("diagnostics-oversized-\\(UUID().uuidString)", isDirectory: true)
