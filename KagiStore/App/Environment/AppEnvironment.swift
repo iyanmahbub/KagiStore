@@ -1654,9 +1654,12 @@ final class AppEnvironment: ObservableObject {
                 try await self.prepareDirectDeviceInstall(request)
             },
             material: { request in
+                // The expected bundle identifier is revalidated against the
+                // inspected package before signing. Use it as a hint so the
+                // user's per-app Apple account preference is honored.
                 try await signing.signingMaterial(
                     identityReference: request.identityReference,
-                    bundleHint: nil)
+                    bundleHint: request.expectedBundleIdentifier)
             },
             log: StoreLog.shared
         )
