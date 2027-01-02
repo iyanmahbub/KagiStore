@@ -9,6 +9,16 @@ import XCTest
 @testable import KagiStoreKit
 
 final class AppleIDGrandSlamProtocolTests: XCTestCase {
+    func testGrandSlamTransientHTTPRetryPolicyIsNarrowAndBounded() {
+        XCTAssertEqual(AppleIDGrandSlamSRPExchange.maximumTransientHTTPAttempts, 3)
+        for status in [502, 503, 504] {
+            XCTAssertTrue(AppleIDGrandSlamSRPExchange.shouldRetryTransientHTTPStatus(status))
+        }
+        for status in [400, 401, 403, 408, 429, 500, 501, 505] {
+            XCTAssertFalse(AppleIDGrandSlamSRPExchange.shouldRetryTransientHTTPStatus(status))
+        }
+    }
+
     func testStatusSummaryPreservesCodeButRedactsSensitiveMessageValues() {
         let secret = "person@example.com"
         let payload: [String: Any] = [
