@@ -43,6 +43,7 @@ final class AppEnvironment: ObservableObject {
     let sourceStore: SourceStore
     let libraryStore: LibraryStore
     let libraryManagementStore: LibraryManagementStore
+    let appDataArchiveStore: AppDataArchiveStore
     let downloadStore: DownloadStore
     let signingStore: SigningStore
     /// The first-installation verdict, kept current from the stores above.
@@ -278,6 +279,9 @@ final class AppEnvironment: ObservableObject {
         libraryStore.configureOperationHistory(libraryManagementStore)
         self.libraryStore = libraryStore
         self.libraryManagementStore = libraryManagementStore
+        self.appDataArchiveStore = AppDataArchiveStore(
+            rootDirectory: Self.workspaceDirectory
+                .appendingPathComponent("AppDataArchives", isDirectory: true))
         let settingsStore = self.settingsStore
         self.downloadStore = DownloadStore(
             manager: downloadManager,
@@ -383,6 +387,140 @@ final class AppEnvironment: ObservableObject {
         Task { @MainActor in
             _ = await ExpiryNotificationScheduler.shared.reschedule(
                 entries: expiryEntries, now: now)
+        }
+    }
+
+    /// Archives the selected app's allowed data, verifies the ZIP, persists its
+    /// digest and manifest, and only then asks InstallationProxy to uninstall it.
+    func offloadAppData(
+        bundleIdentifier: String,
+        access: AppDataAccess
+    ) async -> String {
+        guard let entry = libraryStore.entries.first(where: {
+            $0.bundleIdentifier == bundleIdentifier
+        }) else { return "The selected app is no longer in Library." }
+        guard case .ready = await deviceLink.state else {
+            return "Connect the authenticated target device before offloading app data."
+        }
+        guard case .listed(let listing) = await deviceLink.installedApps(),
+            listing.provenance.completeness == .complete,
+            listing.apps.contains(where: { $0.bundleIdentifier == bundleIdentifier })
+        else {
+            return "A complete authenticated device listing must confirm the app is installed before its data can be archived."
+        }
+        if appDataArchiveStore.archive(for: bundleIdentifier)?.state == .offloaded {
+            return "This app is already offloaded. Restore its data after reinstalling the app."
+        }
+
+        let sharedArchive: URL
+        do {
+            sharedArchive = try await deviceLink.archiveAppData(
+                bundleIdentifier: bundleIdentifier, access: access)
+        } catch {
+            return "The device could not archive this app's container: \(error.localizedDescription)"
+        }
+        defer { try? FileManager.default.removeItem(at: sharedArchive) }
+
+        let validated: (access: AppDataAccess, paths: [String])
+        let digest: String
+        do {
+            validated = try RemoteServiceDiscoveryHouseArrestClient.validateArchive(
+                bundleIdentifier: bundleIdentifier, archiveURL: sharedArchive)
+            guard validated.access == access else {
+                return "The device archive access level did not match the requested backup policy."
+            }
+            digest = try InstallPipeline.artifactSHA256(at: sharedArchive)
+        } catch {
+            return "The app-data archive failed manifest or digest preparation: \(error.localizedDescription)"
+        }
+
+        let root = Self.workspaceDirectory
+            .appendingPathComponent("AppDataArchives", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: root, withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            let name = UUID().uuidString + "-" + AppDataBackupRules.fileName(
+                appName: entry.name, date: Date())
+            let destination = root.appendingPathComponent(name)
+            try FileManager.default.copyItem(at: sharedArchive, to: destination)
+            let values = try destination.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                let bytes = values.fileSize, bytes > 0,
+                try InstallPipeline.artifactSHA256(at: destination) == digest
+            else {
+                try? FileManager.default.removeItem(at: destination)
+                return "The copied archive did not match the verified device archive."
+            }
+            let archive = AppDataArchive(
+                bundleIdentifier: bundleIdentifier,
+                appName: entry.name,
+                archivePath: destination.path,
+                createdAt: Date(),
+                bytes: bytes,
+                state: .backingUp,
+                access: access,
+                includedPaths: validated.paths,
+                archiveSHA256: digest)
+            guard appDataArchiveStore.record(archive) else {
+                try? FileManager.default.removeItem(at: destination)
+                return appDataArchiveStore.errorMessage
+                    ?? "The archive metadata could not be saved; the app was not removed."
+            }
+            do {
+                try await deviceLink.uninstallApplication(bundleIdentifier: bundleIdentifier)
+            } catch {
+                _ = appDataArchiveStore.setState(.failed, for: bundleIdentifier)
+                return "The data archive is safe, but app removal failed. The app remains installed: \(error.localizedDescription)"
+            }
+            guard appDataArchiveStore.setState(.offloaded, for: bundleIdentifier) else {
+                return "The app was removed and the archive remains on disk, but the offload state could not be persisted. Reopen Library and verify the archive record."
+            }
+            _ = await refreshDevicePresence()
+            return AppDataArchiveManager.offloadSummary(
+                appDataArchiveStore.archive(for: bundleIdentifier)!)
+        } catch {
+            return "The app-data archive could not be retained safely; the app was not removed: \(error.localizedDescription)"
+        }
+    }
+
+    /// Restores data only after a complete device listing proves that the
+    /// matching app has been reinstalled. The verified archive is retained.
+    func restoreAppData(bundleIdentifier: String) async -> String {
+        guard let record = appDataArchiveStore.archive(for: bundleIdentifier) else {
+            return "No app-data archive is recorded for this app."
+        }
+        guard record.state == .offloaded || record.state == .failed else {
+            return "This app-data archive is not ready to restore."
+        }
+        guard case .ready = await deviceLink.state else {
+            return "Connect the authenticated target device before restoring app data."
+        }
+        guard case .listed(let listing) = await deviceLink.installedApps(),
+            listing.provenance.completeness == .complete,
+            listing.apps.contains(where: { $0.bundleIdentifier == bundleIdentifier })
+        else {
+            return "Reinstall the app first. A complete device listing must confirm the matching bundle ID before restoring its data."
+        }
+        let archiveURL: URL
+        do {
+            archiveURL = try appDataArchiveStore.verifiedArchiveURL(
+                for: bundleIdentifier)
+        } catch {
+            return "The saved archive failed SHA-256 or manifest verification: \(error.localizedDescription)"
+        }
+        _ = appDataArchiveStore.setState(.reactivating, for: bundleIdentifier)
+        do {
+            try await deviceLink.restoreAppData(
+                from: archiveURL, bundleIdentifier: bundleIdentifier)
+            guard appDataArchiveStore.setState(.restored, for: bundleIdentifier) else {
+                return "The device restored the app data, but the Library archive state could not be saved."
+            }
+            return "App data restored for \(record.appName). The verified archive was retained."
+        } catch {
+            _ = appDataArchiveStore.setState(.failed, for: bundleIdentifier)
+            return "App-data restore failed; the verified archive remains available: \(error.localizedDescription)"
         }
     }
 
