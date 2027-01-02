@@ -748,6 +748,61 @@ final class PackageEditingTests: XCTestCase {
         }
     }
 
+    func testDebInjectsFrameworkAndResourceBundlePayloadTrees() throws {
+        let app = try makeAppDirectory()
+        defer { try? FileManager.default.removeItem(at: app) }
+
+        let frameworkInfo = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.extra",
+                "CFBundlePackageType": "FMWK",
+                "CFBundleExecutable": "Extra",
+            ],
+            format: .xml, options: 0)
+        let bundleInfo = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": "com.example.resources",
+                "CFBundlePackageType": "BNDL",
+            ],
+            format: .xml, options: 0)
+        let control = makeTar([
+            (path: "./control", data: Data("Package: sample-tweak\nVersion: 1.0\nArchitecture: iphoneos-arm64\n".utf8))
+        ])
+        let data = makeTar([
+            (path: "Library/Frameworks/Extra.framework/Info.plist", data: frameworkInfo),
+            (path: "Library/Frameworks/Extra.framework/Extra", data: makeSectionedMachO(fileType: 6)),
+            (path: "Library/Resources/Locale.bundle/Info.plist", data: bundleInfo),
+            (path: "Library/Resources/Locale.bundle/strings.data", data: Data("resources".utf8)),
+        ])
+        let deb = makeAR([
+            (name: "debian-binary", content: Data("2.0\n".utf8)),
+            (name: "control.tar.gz", content: gzip(control)),
+            (name: "data.tar.gz", content: gzip(data)),
+        ])
+        let payloadDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("deb-bundle-payload-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: payloadDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: payloadDirectory) }
+        let package = payloadDirectory.appendingPathComponent("sample.deb")
+        try deb.write(to: package)
+
+        let injector = PackageInjector()
+        let review = try injector.review(payloads: [package], into: app)
+        XCTAssertTrue(review.canInject, "\(review.blockers)")
+        XCTAssertTrue(review.payloadArchitectures.contains { $0.contains("Extra.framework") })
+        let changes = try injector.inject(payloads: [package], into: app)
+        XCTAssertTrue(changes.contains("Extra.framework"))
+        XCTAssertTrue(changes.contains("resource bundle: Locale.bundle"))
+
+        let linked = try MachOImage(
+            data: Data(contentsOf: app.appendingPathComponent("Demo")))
+        XCTAssertTrue(linked.dylibLoadPaths.contains("@executable_path/Frameworks/Extra.framework/Extra"))
+        XCTAssertTrue(
+            FileManager.default.fileExists(
+                atPath: app.appendingPathComponent("Frameworks/Locale.bundle/strings.data").path))
+    }
+
     // MARK: - OCSP
 
     func testCertIDAndRequestStructure() throws {
