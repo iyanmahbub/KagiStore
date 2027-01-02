@@ -51,19 +51,6 @@ public struct DiscoveredDevice: Hashable, Sendable, Identifiable {
 }
 
 enum DeviceDiscoverySnapshot {
-    static func matchingPeerIdentifier(
-        _ expectedIdentifier: String,
-        in devices: [DiscoveredDevice]
-    ) -> [DiscoveredDevice] {
-        guard let expected = UUID(uuidString: expectedIdentifier) else { return [] }
-        return devices.filter { device in
-            guard let candidate = device.peerIdentifier,
-                let candidateUUID = UUID(uuidString: candidate)
-            else { return false }
-            return candidateUUID == expected
-        }
-    }
-
     /// Matches a paired peer by its authenticated altIRK, not by the opaque
     /// identifier in its Bonjour TXT record. The expected six-byte SipHash tag
     /// is compared in constant time.
@@ -153,24 +140,6 @@ public final class DeviceDiscoveryService: @unchecked Sendable {
         #else
             throw DeviceDiscoveryError.unavailable
         #endif
-    }
-
-    /// Resolves the one live advertisement whose TXT identifier matches the saved,
-    /// authenticated peer identifier. Names and service instance labels are never used
-    /// as identity. Multiple matches fail closed rather than selecting an arbitrary host.
-    public func discover(
-        peerIdentifier: String,
-        timeout: TimeInterval = 8
-    ) async throws -> DiscoveredDevice {
-        guard let expected = UUID(uuidString: peerIdentifier) else {
-            throw DeviceDiscoveryError.invalidPeerIdentifier
-        }
-        let discovered = try await discover(timeout: timeout)
-        let results = DeviceDiscoverySnapshot.matchingPeerIdentifier(
-            expected.uuidString, in: discovered)
-        guard let first = results.first else { throw DeviceDiscoveryError.peerNotFound }
-        guard results.count == 1 else { throw DeviceDiscoveryError.ambiguousPeer }
-        return first
     }
 
     /// Finds the exact paired device by verifying its Bonjour authTag with
