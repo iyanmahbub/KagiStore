@@ -33,11 +33,13 @@ import Foundation
         public typealias CodeHandler = @Sendable (String) -> Void
         public typealias CompletionHandler =
             @Sendable (Result<RemotePairingPairSetupSession.Result, Error>) -> Void
+        public typealias StatusHandler = @Sendable (String) -> Void
 
         private let identity: RemotePairingPairSetupHostIdentity
         private let queue = DispatchQueue(label: "app.kagistore.remote-pairing.self-host")
         private let onCodeIssued: CodeHandler
         private let onCompleted: CompletionHandler
+        private let onStatus: StatusHandler
         private let lock = NSLock()
         private var listener: NWListener?
         private var activeConnection: NWConnection?
@@ -46,11 +48,13 @@ import Foundation
         public init(
             identity: RemotePairingPairSetupHostIdentity,
             onCodeIssued: @escaping CodeHandler,
-            onCompleted: @escaping CompletionHandler
+            onCompleted: @escaping CompletionHandler,
+            onStatus: @escaping StatusHandler = { _ in }
         ) {
             self.identity = identity
             self.onCodeIssued = onCodeIssued
             self.onCompleted = onCompleted
+            self.onStatus = onStatus
         }
 
         public func start() throws {
@@ -77,7 +81,13 @@ import Foundation
                 throw HostError.invalidAdvertisement
             }
             do {
-                let listener = try NWListener(using: .tcp, on: .any)
+                let parameters = NWParameters.tcp
+                // This is a same-LAN workflow: do not expose the pairing PIN
+                // listener on cellular or routed interfaces.
+                parameters.requiredInterfaceType = .wifi
+                parameters.acceptLocalOnly = true
+                let listener = try NWListener(using: parameters, on: .any)
+                listener.newConnectionLimit = 1
                 let txt = NWTXTRecord(dictionary: [
                     "name": identity.name,
                     "identifier": identity.identifier,
@@ -95,9 +105,22 @@ import Foundation
                 listener.newConnectionHandler = { [weak self] connection in
                     self?.accept(connection)
                 }
+                listener.serviceRegistrationUpdateHandler = { [weak self] change in
+                    self?.onStatus("Bonjour registration: \\(String(describing: change))")
+                }
                 listener.stateUpdateHandler = { [weak self] state in
-                    if case .failed = state {
+                    switch state {
+                    case .ready:
+                        self?.onStatus("Pairable host is advertising over Wi-Fi.")
+                    case .waiting(let error):
+                        self?.onStatus("Waiting for a local Wi-Fi network: \\(error.localizedDescription)")
+                    case .failed(let error):
+                        self?.onStatus("Bonjour listener failed: \\(error.localizedDescription)")
                         self?.finishListenerFailure()
+                    case .cancelled:
+                        self?.onStatus("Pairable host stopped; Bonjour advertisement withdrawn.")
+                    default:
+                        break
                     }
                 }
                 lock.lock()
@@ -122,6 +145,7 @@ import Foundation
             lock.unlock()
             listener?.cancel()
             connection?.cancel()
+            onStatus("Pairable host stopped; Bonjour advertisement withdrawn.")
         }
 
         private func accept(_ connection: NWConnection) {
