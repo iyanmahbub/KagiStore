@@ -214,6 +214,7 @@ public final class RemotePairingPairSetupSession {
             sessionKey,
             salt: "Pair-Setup-Controller-Sign-Salt",
             info: "Pair-Setup-Controller-Sign-Info")
+        let controllerSignBytes = controllerSignKey.withUnsafeBytes { Data($0) }
         let controllerPlaintext = try open(
             Data(encrypted), key: encryptionKey, nonceLabel: "PS-Msg05")
         let controllerItems = try TLV8.decode(Array(controllerPlaintext))
@@ -227,7 +228,7 @@ public final class RemotePairingPairSetupSession {
         else { throw SessionError.invalidPeerIdentity }
 
         let peerKey = try Curve25519.Signing.PublicKey(rawRepresentation: Data(peerPublicKey))
-        let peerTranscript = controllerSignKey
+        let peerTranscript = controllerSignBytes
             + Data(peerIdentifier.utf8)
             + Data(peerPublicKey)
         guard peerKey.isValidSignature(Data(peerSignature), for: peerTranscript) else {
@@ -250,7 +251,8 @@ public final class RemotePairingPairSetupSession {
             sessionKey,
             salt: "Pair-Setup-Accessory-Sign-Salt",
             info: "Pair-Setup-Accessory-Sign-Info")
-        let hostTranscript = hostSignKey
+        let hostSignBytes = hostSignKey.withUnsafeBytes { Data($0) }
+        let hostTranscript = hostSignBytes
             + Data(hostIdentifier.utf8)
             + hostPublicKey
         let hostSignature = try hostIdentity.signature(for: hostTranscript)
