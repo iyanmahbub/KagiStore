@@ -493,6 +493,39 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         reservedUploadBytes = max(0, reservedUploadBytes - state.reservedBytes)
     }
 
+    /// Returns the byte size of a regular file or a safe directory tree.
+    /// A symlink or an excessively large tree is rejected rather than copied.
+    private func fileTreeSize(at url: URL) -> Int64? {
+        guard let rootValues = try? url.resourceValues(
+            forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
+            rootValues.isSymbolicLink != true
+        else { return nil }
+        if rootValues.isRegularFile == true {
+            guard let size = rootValues.fileSize else { return nil }
+            return Int64(size)
+        }
+        guard rootValues.isDirectory == true,
+            let enumerator = FileManager.default.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
+        else { return nil }
+        var total: Int64 = 0
+        var inspected = 0
+        while let item = enumerator.nextObject() as? URL {
+            inspected += 1
+            if inspected > 10_000 { return nil }
+            guard let values = try? item.resourceValues(
+                forKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]),
+                values.isSymbolicLink != true
+            else { return nil }
+            if values.isRegularFile == true, let size = values.fileSize {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+
     private func inboxUsage(_ root: URL) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(
             at: root,
@@ -627,12 +660,31 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
                     return
                 }
+                guard source != destination,
+                    !destination.path.hasPrefix(source.path + "/")
+                else {
+                    respond(connection, method: request.method, path: path, status: 409, body: Data("Invalid source and destination".utf8))
+                    return
+                }
+                guard let sourceSize = fileTreeSize(at: source) else {
+                    respond(connection, method: request.method, path: path, status: 403, body: Data("Unsafe source tree".utf8))
+                    return
+                }
                 let fm = FileManager.default
                 let overwrite = (request.headers["overwrite"] ?? "T").uppercased() != "F"
                 let existed = fm.fileExists(atPath: destination.path)
                 if existed && !overwrite {
                     respond(connection, method: request.method, path: path, status: 412, body: Data("Destination exists".utf8))
                     return
+                }
+                if request.method == "COPY" {
+                    let replacedSize = existed ? (fileTreeSize(at: destination) ?? Self.maximumInboxBytes) : 0
+                    let projected = max(0, inboxUsage(rootURL) - replacedSize)
+                        + reservedUploadBytes + sourceSize
+                    guard projected <= Self.maximumInboxBytes else {
+                        respond(connection, method: request.method, path: path, status: 507, body: Data("Remote inbox storage limit reached".utf8))
+                        return
+                    }
                 }
                 try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let backup = destination.deletingLastPathComponent()
