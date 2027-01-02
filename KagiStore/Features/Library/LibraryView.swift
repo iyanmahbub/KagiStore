@@ -163,7 +163,7 @@ struct LibraryView: View {
             return
         }
         Task {
-            await downloadStore.enqueueDownload(
+            let refusal = await downloadStore.enqueueDownload(
                 url: publication.link.url,
                 title: "Restore · \(entry.name) · \(provenance.version)",
                 expectedChecksum: publication.link.checksum,
@@ -173,7 +173,8 @@ struct LibraryView: View {
                 librarySourceProvenance: provenance,
                 expectedBundleIdentifier: entry.bundleIdentifier,
                 expectedVersion: provenance.version)
-            batchNotice = "Re-downloading the exact retained source version for \(entry.name)."
+            batchNotice = refusal?.detail
+                ?? "Re-downloading the exact retained source version for \(entry.name)."
         }
     }
 
