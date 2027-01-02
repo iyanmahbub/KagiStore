@@ -982,11 +982,11 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 content: Data(headers.joined(separator: "\r\n").utf8),
                 completion: .contentProcessed { [weak self, weak connection] error in
                     guard let self, let connection else {
-                        try? handle.handle.handle.close()
+                        try? handle.handle.close()
                         return
                     }
                     if error != nil {
-                        try? handle.handle.handle.close()
+                        try? handle.handle.close()
                         connection.cancel()
                     } else {
                         self.queue.async {
@@ -1005,7 +1005,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         remaining: Int64, path: String
     ) {
         guard remaining > 0 else {
-            try? handle.handle.handle.close()
+            try? handle.handle.close()
             connection.cancel()
             return
         }
