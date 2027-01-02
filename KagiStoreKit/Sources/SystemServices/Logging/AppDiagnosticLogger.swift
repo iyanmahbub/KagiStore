@@ -184,7 +184,7 @@ public actor AppDiagnosticLogger {
     public func ingest(_ entries: [StoreLog.Entry]) -> Int {
         loadIfNeeded()
         var appended = 0
-        for entry in entries where !seen.contains(Self.key(for: entry)) {
+        for entry in entries where !seen.contains(key(for: entry)) {
             append(
                 DiagnosticRecord(
                     date: entry.date,
