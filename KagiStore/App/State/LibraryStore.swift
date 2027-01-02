@@ -952,6 +952,14 @@ final class LibraryStore: ObservableObject {
                 if !version.isEmpty {
                     entries[index].installedVersionString = version
                 }
+                if let observedBuild = app.buildVersion,
+                    let recordedBuild = entries[index].installedBuildProvenance,
+                    observedBuild != recordedBuild.buildVersion
+                {
+                    // The device now reports a different CFBundleVersion. The
+                    // previous artifact must not be presented as this installed build.
+                    entries[index].installedBuildProvenance = nil
+                }
                 entries[index].status = .installed
                 entries[index].lastError = nil
                 if entries[index] != previous { changed += 1 }
