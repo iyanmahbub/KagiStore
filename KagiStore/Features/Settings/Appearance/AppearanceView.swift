@@ -49,6 +49,38 @@ struct AppearanceView: View {
         )
     }
 
+    /// One named accent, chosen or not. The selected ring is the only state the
+    /// swatch needs; the name is its accessibility label.
+    private func accentSwatch(_ palette: AccentPalette) -> some View {
+        let selected =
+            AccentPalette.matching(hex: appearance.userTintHex) == palette
+        return Button {
+            appearance.setUserTint(hex: palette.hex)
+        } label: {
+            VStack(spacing: 6) {
+                Circle()
+                    .fill(palette.color)
+                    .frame(width: 34, height: 34)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                selected ? Color.primary.opacity(0.7) : Color.clear,
+                                lineWidth: 2
+                            )
+                            .padding(-3))
+                Text(palette.title)
+                    .font(.caption2)
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+            }
+            .frame(width: 62)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(palette.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("appearance.accent.\(palette.rawValue)")
+    }
+
     /// A miniature of the preset: its background, card, and accent.
     private func themeSwatch(_ theme: VisualTheme) -> some View {
         ZStack {
@@ -112,13 +144,25 @@ struct AppearanceView: View {
             }
 
             Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(AccentPalette.allCases) { palette in
+                            accentSwatch(palette)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
                 ColorPicker("Custom Theme Color", selection: tintColorBinding, supportsOpacity: false)
                     .tint(Color.userTint)
                 Button("Use theme accent") {
                     appearance.setUserTint(hex: nil)
                 }
+            } header: {
+                Text("Accent Tint")
             } footer: {
-                Text("Pick any color; it applies across the app instantly.")
+                Text(
+                    "Pick any color; it applies across the app instantly — tab pills, primary buttons, badges and navigation."
+                )
             }
 
             Section {

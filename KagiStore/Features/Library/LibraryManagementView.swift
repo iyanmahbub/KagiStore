@@ -39,8 +39,7 @@ struct LibraryManagementView: View {
                 Button {
                     Task { await manager.refresh(entries: libraryStore.entries) }
                 } label: {
-                    if manager.isScanning { ProgressView() }
-                    else { Label("Rescan storage", systemImage: "arrow.clockwise") }
+                    if manager.isScanning { ProgressView() } else { Label("Rescan storage", systemImage: "arrow.clockwise") }
                 }
                 .disabled(manager.isScanning)
             }
@@ -60,7 +59,8 @@ struct LibraryManagementView: View {
                 guard let filePendingDeletion else { return }
                 let removed = manager.deleteOrphanedArchive(
                     fileID: filePendingDeletion.id, entries: libraryStore.entries)
-                notice = removed
+                notice =
+                    removed
                     ? (manager.persistenceError == nil
                         ? "The unreferenced archive was removed and filesystem absence was verified."
                         : "The archive was removed and verified, but history finalization failed. Preserve the interrupted history entry and retry only after history storage is repaired.")
@@ -70,14 +70,19 @@ struct LibraryManagementView: View {
             }
             Button("Cancel", role: .cancel) { filePendingDeletion = nil }
         } message: {
-            Text("Only a regular archive with a verified digest and no current or historical Library reference can be removed. This action cannot be undone.")
+            Text(
+                "Only a regular archive with a verified digest and no current or historical Library reference can be removed. This action cannot be undone."
+            )
         }
-        .alert("Library management", isPresented: Binding(
-            get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-                Button("OK", role: .cancel) { notice = nil }
-            } message: {
-                Text(notice ?? "")
-            }
+        .alert(
+            "Library management",
+            isPresented: Binding(
+                get: { notice != nil }, set: { if !$0 { notice = nil } })
+        ) {
+            Button("OK", role: .cancel) { notice = nil }
+        } message: {
+            Text(notice ?? "")
+        }
     }
 
     private var storageSection: some View {
@@ -93,15 +98,19 @@ struct LibraryManagementView: View {
                 LabeledContent("Downloads and staging", value: Theme.byteCount(snapshot.stagingBytes))
                 LabeledContent("Unreferenced archives", value: Theme.byteCount(snapshot.orphanBytes))
                 if snapshot.omittedFileCount > 0 || snapshot.digestOmittedCount > 0 {
-                    Label("Inventory is partial: \(snapshot.omittedFileCount) file(s) beyond the scan bound; \(snapshot.digestOmittedCount) package digest(s) not computed.",
-                        systemImage: "questionmark.circle")
-                        .font(.caption).foregroundStyle(Theme.warning)
+                    Label(
+                        "Inventory is partial: \(snapshot.omittedFileCount) file(s) beyond the scan bound; \(snapshot.digestOmittedCount) package digest(s) not computed.",
+                        systemImage: "questionmark.circle"
+                    )
+                    .font(.caption).foregroundStyle(Theme.warning)
                 }
                 ForEach(snapshot.scanWarnings, id: \.self) { warning in
                     Text(warning).font(.caption).foregroundStyle(Theme.warning)
                 }
-                Text("Last scanned \(snapshot.scannedAt.formatted(date: .abbreviated, time: .shortened)). Package files are never deleted based only on age.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                Text(
+                    "Last scanned \(snapshot.scannedAt.formatted(date: .abbreviated, time: .shortened)). Package files are never deleted based only on age."
+                )
+                .font(.caption2).foregroundStyle(.secondary)
             } else if let scanError = manager.scanError {
                 Label(scanError, systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(Theme.warning)
@@ -134,12 +143,16 @@ struct LibraryManagementView: View {
                         Text(summary).font(.caption).foregroundStyle(.secondary)
                     }
                     if item.flags.contains(.missingUnavailable) {
-                        Text("The package file is missing, invalid, or validation evidence is unavailable. Device installation state is not inferred from this package record.")
-                            .font(.caption).foregroundStyle(Theme.warning)
+                        Text(
+                            "The package file is missing, invalid, or validation evidence is unavailable. Device installation state is not inferred from this package record."
+                        )
+                        .font(.caption).foregroundStyle(Theme.warning)
                     }
                     if item.flags.contains(.modifiedOrRepacked) {
-                        Text("Current bytes differ from a persisted lineage or validation digest. Revalidate before signing, exporting, or replacing.")
-                            .font(.caption).foregroundStyle(Theme.warning)
+                        Text(
+                            "Current bytes differ from a persisted lineage or validation digest. Revalidate before signing, exporting, or replacing."
+                        )
+                        .font(.caption).foregroundStyle(Theme.warning)
                     }
                     if item.flags.contains(.supersededArchived) {
                         Text("Older artifacts remain referenced by package lineage and are protected from cleanup.")
@@ -173,13 +186,16 @@ struct LibraryManagementView: View {
                     DisclosureGroup {
                         Text("SHA-256 · \(group.packageSHA256)")
                             .font(.caption2.monospaced()).textSelection(.enabled)
-                        Text("Potentially reclaimable duplicate copies: \(Theme.byteCount(group.duplicateBytes)). Files are preserved automatically; review lineage and remove only unreferenced archives.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            "Potentially reclaimable duplicate copies: \(Theme.byteCount(group.duplicateBytes)). Files are preserved automatically; review lineage and remove only unreferenced archives."
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
                         ForEach(group.files) { file in
                             storageFileRow(file)
                         }
                     } label: {
-                        Label("\(group.files.count) identical files · \(Theme.byteCount(group.files.first?.byteCount)) each",
+                        Label(
+                            "\(group.files.count) identical files · \(Theme.byteCount(group.files.first?.byteCount)) each",
                             systemImage: "doc.on.doc")
                     }
                 }
@@ -221,7 +237,8 @@ struct LibraryManagementView: View {
                     Button("Clean", role: .destructive) {
                         let removed = manager.cleanupTemporaryArtifact(
                             fileID: file.id, entries: libraryStore.entries)
-                        notice = removed
+                        notice =
+                            removed
                             ? (manager.persistenceError == nil
                                 ? "The abandoned temporary artifact was removed and verified absent."
                                 : "The temporary artifact was removed and verified, but history finalization failed. Repair the history journal before retrying.")
@@ -254,8 +271,10 @@ struct LibraryManagementView: View {
             }
             .pickerStyle(.menu)
             if visibleRecords.isEmpty {
-                Text("No matching operations yet. Imports, validation, replacements, exports, removals and recovery attempts will appear here.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(
+                    "No matching operations yet. Imports, validation, replacements, exports, removals and recovery attempts will appear here."
+                )
+                .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(visibleRecords) { record in
                 DisclosureGroup {
@@ -291,8 +310,10 @@ struct LibraryManagementView: View {
                             .foregroundStyle(color(for: record.outcome))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(record.operation.rawValue.capitalized).font(.subheadline.weight(.medium))
-                            Text("\(record.timestamp.formatted(date: .abbreviated, time: .shortened)) · \(record.packageIdentifier ?? "Library")")
-                                .font(.caption2).foregroundStyle(.secondary)
+                            Text(
+                                "\(record.timestamp.formatted(date: .abbreviated, time: .shortened)) · \(record.packageIdentifier ?? "Library")"
+                            )
+                            .font(.caption2).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(record.outcome.rawValue.capitalized).font(.caption2)
@@ -312,7 +333,7 @@ struct LibraryManagementView: View {
     private func color(for flag: LibraryManagementStore.LifecycleFlag) -> Color {
         switch flag {
         case .invalid, .modifiedOrRepacked, .missingUnavailable: Theme.warning
-        case .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
+        case .offloaded, .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
         case .retained, .validated, .supersededArchived: Theme.success
         }
     }

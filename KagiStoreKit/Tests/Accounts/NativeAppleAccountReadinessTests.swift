@@ -41,6 +41,38 @@ final class NativeAppleAccountReadinessTests: XCTestCase {
             .ready)
     }
 
+    func testAutomaticReadinessRequiresAtLeastOneValidatedSavedEndpoint() throws {
+        let authorizer = ReadinessOnlyAuthorizer(capabilities: .requiredForSignIn)
+        let automatic = try XCTUnwrap(URL(string: "auto"))
+        let validEndpoint = try XCTUnwrap(URL(string: "https://anisette.example.test"))
+        let invalidEndpoint = try XCTUnwrap(URL(string: "http://public.example.test"))
+
+        XCTAssertEqual(
+            NativeAppleAccountReadiness.evaluate(
+                authorizer: authorizer,
+                anisetteServerURL: automatic,
+                savedAnisetteEndpoints: []),
+            .anisetteEndpointMissing)
+        XCTAssertEqual(
+            NativeAppleAccountReadiness.evaluate(
+                authorizer: authorizer,
+                anisetteServerURL: nil,
+                savedAnisetteEndpoints: [invalidEndpoint]),
+            .anisetteEndpointMissing)
+        XCTAssertEqual(
+            NativeAppleAccountReadiness.evaluate(
+                authorizer: authorizer,
+                anisetteServerURL: automatic,
+                savedAnisetteEndpoints: [validEndpoint]),
+            .ready)
+        XCTAssertEqual(
+            NativeAppleAccountReadiness.evaluate(
+                authorizer: authorizer,
+                anisetteServerURL: nil,
+                savedAnisetteEndpoints: [validEndpoint]),
+            .ready)
+    }
+
     func testReadinessRequiresEveryNativeAndAccountStoreCapability() throws {
         let server = try XCTUnwrap(URL(string: "http://192.168.1.15:9000"))
         let complete = ReadinessOnlyAuthorizer(capabilities: .requiredForSignIn)
@@ -77,4 +109,6 @@ private struct ReadinessOnlyAuthorizer: NativeAppleAccountAuthorizing {
     ) async throws -> NativeAppleAccountAuthorization {
         throw AppleIDServiceError.unavailable("Readiness-only test probe.")
     }
+
+    func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {}
 }

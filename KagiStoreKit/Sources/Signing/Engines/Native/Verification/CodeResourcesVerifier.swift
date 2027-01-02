@@ -84,7 +84,8 @@ enum CodeResourcesVerifier {
         byName.reserveCapacity(entries.count)
         for entry in entries {
             try cancellationCheck()
-            let normalizedName = entry.isDirectory && entry.name.hasSuffix("/")
+            let normalizedName =
+                entry.isDirectory && entry.name.hasSuffix("/")
                 ? String(entry.name.dropLast()) : entry.name
             guard ArchivePathGuard.isSafe(normalizedName), isXMLSafe(normalizedName) else {
                 throw VerificationError.malformedArchivePath(entry.name)
@@ -143,8 +144,9 @@ enum CodeResourcesVerifier {
         let infoData = try archive.signatureRead(
             named: resolvedInfoPath, maximumBytes: 8 * 1_024 * 1_024,
             cancellationCheck: cancellationCheck)
-        guard let info = try PropertyListSerialization.propertyList(
-            from: infoData, options: [], format: nil) as? [String: Any]
+        guard
+            let info = try PropertyListSerialization.propertyList(
+                from: infoData, options: [], format: nil) as? [String: Any]
         else { throw VerificationError.malformedBundleMetadata(infoPath) }
         let executable = info["CFBundleExecutable"] as? String
         var mainExecutablePaths = Set<String>()
@@ -172,8 +174,9 @@ enum CodeResourcesVerifier {
         let manifestData = try archive.signatureRead(
             named: manifestPath, maximumBytes: limits.maximumManifestBytes,
             cancellationCheck: cancellationCheck)
-        guard let manifest = try PropertyListSerialization.propertyList(
-            from: manifestData, options: [], format: nil) as? [String: Any],
+        guard
+            let manifest = try PropertyListSerialization.propertyList(
+                from: manifestData, options: [], format: nil) as? [String: Any],
             Set(manifest.keys) == ["files", "files2", "rules", "rules2"],
             let files = manifest["files"] as? [String: Any],
             let files2 = manifest["files2"] as? [String: Any],
@@ -184,11 +187,13 @@ enum CodeResourcesVerifier {
 
         var scopedEntries: [String: SignatureArchiveEntry] = [:]
         for entry in entries {
-            let normalizedEntryName = entry.isDirectory && entry.name.hasSuffix("/")
+            let normalizedEntryName =
+                entry.isDirectory && entry.name.hasSuffix("/")
                 ? String(entry.name.dropLast()) : entry.name
             guard normalizedEntryName.hasPrefix(prefix) else { continue }
             let relative = String(normalizedEntryName.dropFirst(prefix.count))
-            let normalizedRelative = entry.isDirectory && relative.hasSuffix("/")
+            let normalizedRelative =
+                entry.isDirectory && relative.hasSuffix("/")
                 ? String(relative.dropLast()) : relative
             guard ArchivePathGuard.isSafe(normalizedRelative), isXMLSafe(normalizedRelative) else {
                 throw VerificationError.malformedArchivePath(entry.name)
@@ -244,11 +249,12 @@ enum CodeResourcesVerifier {
                 cancellationCheck: cancellationCheck)
             let recorded = files[relative]
             let optional = isOptionalLocalization(relative)
-            guard digestRecordMatches(
-                recorded,
-                digest: digests.sha1,
-                optional: optional,
-                allowPlainData: !optional)
+            guard
+                digestRecordMatches(
+                    recorded,
+                    digest: digests.sha1,
+                    optional: optional,
+                    allowPlainData: !optional)
             else {
                 throw VerificationError.resourceHashMismatch(bundlePath + "/" + relative)
             }
@@ -291,11 +297,13 @@ enum CodeResourcesVerifier {
                 totalBytesRead: &totalBytesRead,
                 digestCache: &digestCache,
                 cancellationCheck: cancellationCheck)
-            guard digestRecordMatches(
-                recorded,
-                digest: digests.sha1,
-                optional: isOptionalLocalization(relative),
-                allowPlainData: false),
+            guard
+                digestRecordMatches(
+                    recorded,
+                    digest: digests.sha1,
+                    optional: isOptionalLocalization(relative),
+                    allowPlainData: false,
+                    allowSecondDigest: true),
                 let secondDigest = recorded["hash2"] as? Data,
                 secondDigest.count == 32,
                 secondDigest == digests.sha256
@@ -332,11 +340,18 @@ enum CodeResourcesVerifier {
         return digest
     }
 
+    /// Compares one seal record against the digests read from the archive.
+    ///
+    /// A `files2` record carries both `hash` (SHA-1) and `hash2` (SHA-256),
+    /// so the accepted key set depends on which seal the record came from.
+    /// Requiring `["hash"]` alone rejected every `files2` record the builder
+    /// writes, which reported a hash mismatch for resources that matched.
     private static func digestRecordMatches(
         _ record: Any?,
         digest: Data,
         optional: Bool,
-        allowPlainData: Bool
+        allowPlainData: Bool,
+        allowSecondDigest: Bool = false
     ) -> Bool {
         guard digest.count == 20 else { return false }
         if allowPlainData, !optional, let data = record as? Data {
@@ -345,11 +360,13 @@ enum CodeResourcesVerifier {
         guard let fields = record as? [String: Any],
             fields["hash"] as? Data == digest
         else { return false }
+        var expected: Set<String> = ["hash"]
+        if allowSecondDigest { expected.insert("hash2") }
         if optional {
-            return Set(fields.keys) == ["hash", "optional"]
+            return Set(fields.keys) == expected.union(["optional"])
                 && boolValue(fields["optional"]) == true
         }
-        return Set(fields.keys) == ["hash"]
+        return Set(fields.keys) == expected
     }
 
     private static func resolveArchivePath(
@@ -393,7 +410,8 @@ enum CodeResourcesVerifier {
                 })
             else { return nil }
             resolved.removeLast()
-            pending = target.split(separator: "/", omittingEmptySubsequences: false)
+            pending =
+                target.split(separator: "/", omittingEmptySubsequences: false)
                 .map(String.init) + pending
         }
         let result = bundlePath + "/" + resolved.joined(separator: "/")
@@ -410,8 +428,11 @@ enum CodeResourcesVerifier {
         for entry in entries {
             let components = normalizedEntryName(entry).split(separator: "/").map(String.init)
             guard components.count > 1 else { continue }
-            for index in components.indices where CodeResourcesBuilder
-                .isCodeBundleDirectory(components[index]) {
+            for index in components.indices
+            where
+                CodeResourcesBuilder
+                .isCodeBundleDirectory(components[index])
+            {
                 result.insert(components.prefix(index + 1).joined(separator: "/"))
             }
         }
@@ -519,7 +540,8 @@ enum CodeResourcesVerifier {
                 cancellationCheck: cancellationCheck)
         else { return false }
         let resolvedRelative = String(resolvedPath.dropFirst(bundlePath.count + 1))
-        guard entries[resolvedRelative] != nil
+        guard
+            entries[resolvedRelative] != nil
                 || entries.keys.contains(where: { $0.hasPrefix(resolvedRelative + "/") })
         else { return false }
         return true

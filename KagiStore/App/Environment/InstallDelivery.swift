@@ -86,14 +86,17 @@ enum EnvironmentDelivery {
     }
 
     static func deliver(
-        url: URL, channel: InstallRequest.Channel,
+        url: URL, request: InstallRequest, operationID: UUID,
         workspace: URL, inspector: IPAInspector,
-        server: InstallServer? = nil
+        server: InstallServer? = nil,
+        progress: InstallPipeline.InstallProgressReporter
     ) async throws -> InstallDeliveryResult? {
-        switch channel {
+        switch request.channel {
         case .export:
-            let documents = FileManager.default.urls(
-                for: .documentDirectory, in: .userDomainMask).first ?? workspace
+            let documents =
+                FileManager.default.urls(
+                    for: .documentDirectory, in: .userDomainMask
+                ).first ?? workspace
             let exports = exportsDirectory(documentsDirectory: documents)
             try FileManager.default.createDirectory(
                 at: exports,
@@ -104,18 +107,108 @@ enum EnvironmentDelivery {
                 in: exports)
             return .exported(exported.url, sha256: exported.sha256)
         case .tunnel:
-            let availability = DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
-                transportConfigured: false)
-            throw InstallFailure.channelUnavailable(
-                availability.message
-                    + " Pairing-record import/export is not device pairing. Existing OTA and IPA export remain the iOS 17+ fallbacks.")
-        case .ota:
-            let (link, digest) = try await LocalInstallDelivery.deliver(
-                url: url, inspector: inspector, server: server)
-            await MainActor.run {
-                AppEnvironment.shared.lastInstallLink = link
+            let controller = RemotePairingPacketTunnelController()
+            let deviceUDID = try await controller.activeDeviceUDID()
+            if let requestedUDID = request.deviceUDID,
+                deviceUDID.caseInsensitiveCompare(requestedUDID) != .orderedSame
+            {
+                throw InstallFailure.channelUnavailable(
+                    "The authenticated provider session is connected to a different device than this install request.")
             }
-            return .otaHandoffOpened(link, sha256: digest)
+            let packageInfo: AppBundleInfo
+            do {
+                packageInfo = try inspector.inspect(contentsOf: url)
+            } catch {
+                throw InstallFailure.invalidPackage(
+                    "The signed IPA could not be inspected before device installation: "
+                        + error.localizedDescription)
+            }
+            if let expectedIdentifier = request.expectedBundleIdentifier,
+                expectedIdentifier != packageInfo.bundleIdentifier
+            {
+                throw InstallFailure.invalidPackage(
+                    "The signed IPA bundle identifier changed before device installation.")
+            }
+            let expectedDigest = try InstallPipeline.artifactSHA256(at: url)
+            try await controller.installPackage(
+                at: url, deviceUDID: deviceUDID, operationID: operationID,
+                bundleIdentifier: packageInfo.bundleIdentifier,
+                expectedSHA256: expectedDigest
+            ) { fraction, stage in
+                progress.report(fraction, stage)
+            }
+
+            // InstallationProxy's Complete response is the end of its command,
+            // not independent evidence that the intended app is now present.
+            // Ask the same authenticated device for a complete listing before
+            // returning a deviceInstalled receipt to the signing pipeline.
+            let listing = await controller.installedApps(deviceUDID: deviceUDID)
+            do {
+                _ = try DeviceInstallVerification.verify(
+                    listing: listing,
+                    deviceUDID: deviceUDID,
+                    bundleIdentifier: packageInfo.bundleIdentifier,
+                    expectedVersion: packageInfo.versionString,
+                    expectedBuildVersion: packageInfo.buildVersion)
+            } catch {
+                throw InstallFailure.deliveryFailed(
+                    "The device completed the install request, but KagiStore could not verify "
+                        + "\(packageInfo.bundleIdentifier) on that device: "
+                        + String(error.localizedDescription.prefix(512))
+                        + ". Check the device's app list before retrying.")
+            }
+
+            let finalDigest = try InstallPipeline.artifactSHA256(at: url)
+            guard finalDigest == expectedDigest else {
+                throw InstallFailure.deliveryFailed(
+                    "The signed IPA changed while it was being installed on the device.")
+            }
+            let provenanceRecorded = await MainActor.run {
+                AppEnvironment.shared.libraryStore.recordVerifiedInstall(
+                    artifactURL: url,
+                    deviceUDID: deviceUDID,
+                    listing: listing,
+                    bundleIdentifier: packageInfo.bundleIdentifier)
+            }
+            if !provenanceRecorded {
+                StoreLog.shared.notice(
+                    "install",
+                    "Device installation was verified, but the matching Library build provenance could not be persisted.")
+            }
+            return .deviceInstalled(deviceUDID: deviceUDID, sha256: expectedDigest)
+        case .ota:
+            do {
+                let (link, digest) = try await LocalInstallDelivery.deliver(
+                    url: url, inspector: inspector, server: server)
+                await MainActor.run {
+                    AppEnvironment.shared.lastInstallLink = link
+                }
+                return .otaHandoffOpened(link, sha256: digest)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let otaError {
+                if Task.isCancelled { throw CancellationError() }
+                let documents =
+                    FileManager.default.urls(
+                        for: .documentDirectory, in: .userDomainMask
+                    ).first ?? workspace
+                let exports = exportsDirectory(documentsDirectory: documents)
+                do {
+                    try FileManager.default.createDirectory(
+                        at: exports, withIntermediateDirectories: true)
+                    let exported = try exportAtomically(
+                        sourceURL: url, named: url.lastPathComponent, in: exports)
+                    return .otaFallbackExported(
+                        exported.url,
+                        sha256: exported.sha256,
+                        reason: otaError.localizedDescription)
+                } catch let exportError {
+                    throw InstallFailure.deliveryFailed(
+                        "The OTA handoff failed (\(otaError.localizedDescription)); "
+                            + "the verified Files export fallback also failed "
+                            + "(\(exportError.localizedDescription)).")
+                }
+            }
         }
     }
 }
@@ -130,6 +223,13 @@ enum LocalInstallDelivery {
         guard let server else {
             throw InstallFailure.channelUnavailable(
                 "The local install server is not available.")
+        }
+        // iOS fetches the manifest over HTTPS and rejects an untrusted
+        // certificate. Asking the same question the device will answer turns a
+        // generic Safari network error into a fixable instruction.
+        let trust = LocalInstallTrust.evaluate()
+        guard trust.isTrusted else {
+            throw InstallFailure.channelUnavailable(trust.message)
         }
         let packageData: Data
         do {

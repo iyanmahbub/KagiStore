@@ -82,16 +82,158 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         XCTAssertEqual(store.identities.count, 1)
     }
 
+    func testImportRejectsUnverifiedProvisioningProfileBeforePersistingIdentity() throws {
+        let profileData = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "UUID": UUID().uuidString,
+                "CreationDate": Date().addingTimeInterval(-60),
+                "ExpirationDate": Date().addingTimeInterval(86_400),
+                "TeamIdentifier": ["TEAM123"],
+                "DeveloperCertificates": [Data([1, 2, 3])],
+                "Entitlements": [
+                    "application-identifier": "TEAM123.com.example.app",
+                    "team-identifier": "TEAM123",
+                ],
+            ],
+            format: .binary,
+            options: 0)
+        let store = makeStore()
+
+        let imported = store.importP12(
+            data: PKCS12ImportTests.fixture,
+            password: PKCS12ImportTests.password,
+            profileData: profileData)
+
+        XCTAssertFalse(imported)
+        XCTAssertTrue(store.identities.isEmpty)
+        XCTAssertTrue(store.lastError?.contains("unverified Apple signature") == true)
+    }
+
+    func testStoredSigningIdentityEncodesNativeIssuedCertificateMetadata() throws {
+        let record = StoredSigningIdentity(
+            label: "Apple Development",
+            p12Base64: nil,
+            password: nil,
+            profileBase64: "",
+            certificateFingerprint: String(repeating: "a", count: 64),
+            issuedCertificateDERBase64: "AQID",
+            issuedChainDERBase64: ["BAUG"],
+            issuedKeychainTagBase64: "a2FnaXN0b3JlLmNzci50ZXN0"
+        )
+
+        let data = try JSONEncoder().encode(record)
+        let object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["issuedCertificateDERBase64"] as? String, "AQID")
+        XCTAssertEqual(object["issuedChainDERBase64"] as? [String], ["BAUG"])
+        XCTAssertEqual(
+            object["issuedKeychainTagBase64"] as? String,
+            "a2FnaXN0b3JlLmNzci50ZXN0")
+
+        let restored = try JSONDecoder().decode(StoredSigningIdentity.self, from: data)
+        XCTAssertEqual(restored.issuedCertificateDERBase64, "AQID")
+        XCTAssertEqual(restored.issuedChainDERBase64, ["BAUG"])
+        XCTAssertEqual(restored.issuedKeychainTagBase64, "a2FnaXN0b3JlLmNzci50ZXN0")
+    }
+
+    func testStoredSigningIdentityDecodesLegacyIndexWithoutIssuedFields() throws {
+        let legacy = Data(
+            """
+            {"label":"Legacy","p12Base64":"AQID","password":"test","profileBase64":"","certificateFingerprint":null}
+            """.utf8)
+
+        let restored = try JSONDecoder().decode(StoredSigningIdentity.self, from: legacy)
+
+        XCTAssertEqual(restored.label, "Legacy")
+        XCTAssertNil(restored.issuedCertificateDERBase64)
+        XCTAssertNil(restored.issuedChainDERBase64)
+        XCTAssertNil(restored.issuedKeychainTagBase64)
+    }
+
+    func testLegacyPKCS12IdentityPersistsAcrossStoreReload() async {
+        let vault = InMemoryCredentialVault()
+        let first = SigningStore(vault: vault)
+        importFixture(into: first)
+        XCTAssertEqual(first.identities.count, 1)
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertEqual(restored.identities.count, 1)
+        XCTAssertEqual(
+            restored.identities.first?.stableReference,
+            first.identities.first?.stableReference)
+    }
+
+    func testPendingCSRMetadataPersistsAcrossStoreReload() async throws {
+        let vault = InMemoryCredentialVault()
+        let first = SigningStore(vault: vault)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x03, 0x01, 0x01, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("kagistore.csr.test".utf8),
+            portalRequestID: "portal-request-123",
+            submissionAttempted: true)
+
+        try first.savePendingCertificateRequest(request)
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertEqual(restored.pendingCertificateRequest?.csrDER, request.csrDER)
+        XCTAssertEqual(restored.pendingCertificateRequest?.teamIdentifier, request.teamIdentifier)
+        XCTAssertEqual(
+            restored.pendingCertificateRequest?.keychainApplicationTag,
+            request.keychainApplicationTag)
+        XCTAssertEqual(restored.pendingCertificateRequest?.portalRequestID, "portal-request-123")
+        XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
+    }
+
+    func testManualCSRSubmissionStatePreventsAutomaticResubmissionAfterReload() async throws {
+        let vault = InMemoryCredentialVault()
+        let store = SigningStore(vault: vault)
+        let request = CertificateIssuer.PendingRequest(
+            csrDER: Data([0x30, 0x00]),
+            commonName: "Apple Development",
+            teamIdentifier: "TEAM123456",
+            keychainApplicationTag: Data("manual-csr-test".utf8))
+        try store.savePendingCertificateRequest(request)
+        try store.markPendingCertificateRequestSubmittedManually()
+
+        let restored = SigningStore(vault: vault)
+        await restored.load()
+
+        XCTAssertTrue(restored.pendingCertificateRequest?.submissionAttempted == true)
+        XCTAssertNil(restored.pendingCertificateRequest?.portalRequestID)
+    }
+
+    func testLegacyPendingCSRRecordDecodesWithoutPortalSubmissionFields() async throws {
+        let vault = InMemoryCredentialVault()
+        let legacy = """
+            {"csrDERBase64":"MAA=","commonName":"Apple Development","teamIdentifier":"TEAM123456","keychainApplicationTagBase64":"a2FnaXN0b3JlLmNzci50ZXN0"}
+            """
+        try vault.store(string: legacy, forKey: "apple-certificate-pending-request")
+
+        let store = SigningStore(vault: vault)
+        await store.load()
+
+        XCTAssertEqual(store.pendingCertificateRequest?.teamIdentifier, "TEAM123456")
+        XCTAssertNil(store.pendingCertificateRequest?.portalRequestID)
+        XCTAssertFalse(store.pendingCertificateRequest?.submissionAttempted ?? true)
+    }
+
     func testRemovingIdentityUsesItsStableReferenceAndClearsStoredCredential() throws {
         let store = makeStore()
         importFixture(into: store)
         let identity = try XCTUnwrap(store.identities.first)
         XCTAssertNotNil(store.exportableCertificate(for: identity.stableReference))
+        XCTAssertEqual(try store.exportableCertificates().count, 1)
 
         try store.removeIdentity(stableReference: identity.stableReference)
 
         XCTAssertTrue(store.identities.isEmpty)
-        XCTAssertTrue(store.exportableCertificates().isEmpty)
+        XCTAssertTrue(try store.exportableCertificates().isEmpty)
         XCTAssertFalse(store.isRevoked(identity))
     }
 
@@ -104,6 +246,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
             .joined()
 
         XCTAssertEqual(identity.stableReference, expected)
+        XCTAssertEqual(
+            PKCS12Identity.fingerprint(for: identity.certificateDER),
+            identity.stableReference)
         XCTAssertEqual(identity.stableReference.count, 64)
         XCTAssertNotEqual(identity.stableReference, identity.label)
     }
@@ -125,8 +270,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         let identity = store.identities[0]
         store.recordRevocation(verifiedGoodStatus(for: identity), for: identity)
 
-        guard case .profileRejected = await materialError(
-            store, reference: identity.stableReference)
+        guard
+            case .profileRejected = await materialError(
+                store, reference: identity.stableReference)
         else {
             return XCTFail("exact certificate reference should pass identity checks")
         }
@@ -137,8 +283,9 @@ final class SigningStoreAvailabilityTests: XCTestCase {
         importFixture(into: store)
         let missingReference = String(repeating: "0", count: 64)
 
-        guard case .identityUnavailable = await materialError(
-            store, reference: missingReference)
+        guard
+            case .identityUnavailable = await materialError(
+                store, reference: missingReference)
         else {
             return XCTFail("a missing exact reference must fail closed")
         }

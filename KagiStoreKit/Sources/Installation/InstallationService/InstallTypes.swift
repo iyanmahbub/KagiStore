@@ -134,18 +134,23 @@ public struct InstallRequest: Sendable {
     }
 }
 
-/// A channel-specific receipt. Neither case means the device installed an app:
-/// an OTA receipt means iOS accepted the handoff URL, and an export receipt
-/// means KagiStore placed a signed artifact in its Files-visible export folder.
+/// A channel-specific receipt. Export and OTA receipts describe handoff only;
+/// deviceInstalled is emitted only after InstallationProxy reports completion.
 public enum InstallDeliveryResult: Sendable, Equatable {
     /// The copied export and its SHA-256 identity.
     case exported(URL, sha256: String)
     /// iOS accepted the OTA handoff URL for these exact signed bytes.
     case otaHandoffOpened(URL, sha256: String)
+    /// OTA was unavailable, so the exact signed bytes were verified and exported instead.
+    case otaFallbackExported(URL, sha256: String, reason: String)
+    /// InstallationProxy accepted and completed installation on this device.
+    case deviceInstalled(deviceUDID: String, sha256: String)
 
     public var artifactSHA256: String {
         switch self {
-        case .exported(_, let sha256), .otaHandoffOpened(_, let sha256):
+        case .exported(_, let sha256), .otaHandoffOpened(_, let sha256),
+            .otaFallbackExported(_, let sha256, _),
+            .deviceInstalled(_, let sha256):
             sha256
         }
     }
@@ -320,12 +325,14 @@ public enum InstallFailure: Error, Equatable {
         case .deliveryFailed:
             return InstallDiagnostic(
                 stage: stage, summary: summary,
-                recovery: "Check the selected delivery route and its prerequisites. Verify the device or output before submitting a duplicate attempt.",
+                recovery:
+                    "Check the selected delivery route and its prerequisites. Verify the device or output before submitting a duplicate attempt.",
                 retryDisposition: .manualRetry)
         case .channelUnavailable:
             return InstallDiagnostic(
                 stage: stage, summary: summary,
-                recovery: "Choose an available OTA handoff or IPA export route. The unavailable route did not authorize a device operation.",
+                recovery:
+                    "Choose an available OTA handoff or IPA export route. The unavailable route did not authorize a device operation.",
                 retryDisposition: .afterCorrection)
         case .cancelled:
             return InstallDiagnostic(

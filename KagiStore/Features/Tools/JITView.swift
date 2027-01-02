@@ -37,9 +37,15 @@ struct JITView: View {
 
     private var appsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeader(title: "Enable JIT")
+            SectionHeader(title: "JIT attachment")
+            Text(
+                "A debugger-attach transport is not available in this build. Pairing a device does not enable JIT; KagiStore will not report an app as JIT-enabled without a verified attach result."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .cardStyle()
             if libraryStore.entries.isEmpty {
-                Text("Install an app first — JIT attaches to apps KagiStore manages.")
+                Text("Import an app to review its JIT availability.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .cardStyle()
@@ -57,11 +63,9 @@ struct JITView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button("Enable") {
-                        Task { await enableJIT(for: entry) }
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(Theme.accent)
+                    Label("Unavailable", systemImage: "lock")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
                 }
                 .cardStyle()
             }
@@ -76,6 +80,19 @@ struct JITView: View {
     private var scriptSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeader(title: "Diagnostics scripts")
+            Text(
+                "Scripts run in a local JavaScript context and can only return bounded launch arguments, environment values and diagnostic logs. They do not attach a debugger or enable JIT; no remote process operation is performed."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            Label(
+                "Run only trusted scripts. The current JavaScriptCore wrapper cannot forcibly interrupt a script that runs indefinitely.",
+                systemImage: "exclamationmark.triangle"
+            )
+            .font(.caption)
+            .foregroundStyle(Theme.warning)
+            .fixedSize(horizontal: false, vertical: true)
+
             Picker("Script", selection: $selectedScript) {
                 Text("Select…").tag("")
                 ForEach(scripts) { script in
@@ -112,10 +129,6 @@ struct JITView: View {
                 .cardStyle()
             }
         }
-    }
-
-    private func enableJIT(for entry: LibraryEntry) async {
-        status = "Pair a device in Tools → Pairing, then retry — JIT attaches over the link."
     }
 
     private func runScript() {

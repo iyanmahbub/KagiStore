@@ -22,7 +22,8 @@ public enum UpdateDiscovery {
         }
         public var channelLabel: String {
             let published = version.channel?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let channel = published.flatMap { $0.isEmpty ? nil : $0 }
+            let channel =
+                published.flatMap { $0.isEmpty ? nil : $0 }
                 ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
             return version.parsedVersion.isPreRelease && channel.caseInsensitiveCompare("stable") == .orderedSame
                 ? "stable · prerelease" : channel
@@ -63,6 +64,30 @@ public enum UpdateDiscovery {
                 }
                 return lhs.id < rhs.id
             }
+    }
+
+    /// Ranks a user's preferred publisher first without changing release precedence.
+    /// The preference is a presentation hint only; callers still require an explicit
+    /// publication choice before downloading or installing a package.
+    public static func prioritizingPreferredSource(
+        _ candidates: [Candidate], preferredSourceURL: URL?
+    ) -> [Candidate] {
+        guard let preferredSourceURL,
+            let preferred = LibraryEntry.stableFeedIdentity(for: preferredSourceURL)
+        else { return candidates }
+
+        return candidates.sorted { lhs, rhs in
+            if lhs.version.parsedVersion != rhs.version.parsedVersion {
+                return lhs.version.parsedVersion > rhs.version.parsedVersion
+            }
+            if lhs.channelKey != rhs.channelKey {
+                return lhs.channelKey < rhs.channelKey
+            }
+            let lhsPreferred = LibraryEntry.stableFeedIdentity(for: lhs.source.id) == preferred
+            let rhsPreferred = LibraryEntry.stableFeedIdentity(for: rhs.source.id) == preferred
+            if lhsPreferred != rhsPreferred { return lhsPreferred }
+            return lhs.id < rhs.id
+        }
     }
 
     public struct Result: Sendable {
@@ -106,9 +131,10 @@ public enum UpdateDiscovery {
                     guard current.isValid, version.parsedVersion > current else { continue }
                     let publishedChannel = version.channel?.trimmingCharacters(
                         in: .whitespacesAndNewlines)
-                    let normalizedChannel = publishedChannel.flatMap {
-                        $0.isEmpty ? nil : $0.lowercased()
-                    } ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
+                    let normalizedChannel =
+                        publishedChannel.flatMap {
+                            $0.isEmpty ? nil : $0.lowercased()
+                        } ?? (version.parsedVersion.isPreRelease ? "prerelease" : "stable")
                     if let channel {
                         let requestedChannel = channel.lowercased()
                         guard normalizedChannel == requestedChannel,
@@ -128,20 +154,22 @@ public enum UpdateDiscovery {
                             && link.url.password == nil
                     }
                     if packageLinks.isEmpty {
-                        candidates.append(Candidate(
-                            version: version, source: source, app: app, link: nil,
-                            publication: nil,
-                            recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).metadata"))
+                        candidates.append(
+                            Candidate(
+                                version: version, source: source, app: app, link: nil,
+                                publication: nil,
+                                recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).metadata"))
                     } else {
-                        candidates.append(contentsOf: packageLinks.map { pair in
-                            let (linkIndex, link) = pair
-                            return Candidate(
-                                version: version, source: source, app: app, link: link,
-                                publication: .init(
-                                    source: source, app: app, version: version, link: link,
-                                    recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"),
-                                recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
-                        })
+                        candidates.append(
+                            contentsOf: packageLinks.map { pair in
+                                let (linkIndex, link) = pair
+                                return Candidate(
+                                    version: version, source: source, app: app, link: link,
+                                    publication: .init(
+                                        source: source, app: app, version: version, link: link,
+                                        recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)"),
+                                    recordDiscriminator: "\(sourceIndex).\(appIndex).\(versionIndex).\(linkIndex)")
+                            })
                     }
                 }
             }

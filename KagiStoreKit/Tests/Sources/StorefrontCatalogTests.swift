@@ -32,11 +32,64 @@ final class StorefrontCatalogTests: XCTestCase {
         XCTAssertTrue(catalog.recentlyUpdatedEntries(limit: 0).isEmpty)
     }
 
-    func testCatalogSearchMatchesCategoriesWithoutLosingSelectedCategoryScope() {
-        let source = AppSource(id: URL(string: "https://category.example/feed.json")!, name: "Category", apps: [
-            app("com.example.game", name: "Puzzle", category: .games),
-            app("com.example.utility", name: "Toolkit", category: .utilities),
+    func testCatalogMergeDeduplicatesVersionsAndScreenshotsWithoutChangingFirstSeenOrder() {
+        let firstFeed = URL(string: "https://first.example/feed.json")!
+        let secondFeed = URL(string: "https://second.example/feed.json")!
+        let firstShot = URL(string: "https://images.example/first.png")!
+        let sharedShot = URL(string: "https://images.example/shared.png")!
+        let secondShot = URL(string: "https://images.example/second.png")!
+        let firstVersion = AppVersion(
+            versionString: "1.0",
+            links: [
+                AppDownloadLink(url: URL(string: "https://cdn.example/one.ipa")!)
+            ])
+        let sharedVersion = AppVersion(
+            versionString: "2.0",
+            links: [
+                AppDownloadLink(url: URL(string: "https://cdn.example/two.ipa")!)
+            ])
+        let first = StoreApp(
+            bundleIdentifier: "com.example.merge", name: "Merge",
+            screenshots: [firstShot, sharedShot],
+            versions: [firstVersion, sharedVersion])
+        let second = StoreApp(
+            bundleIdentifier: "com.example.merge", name: "Mirror",
+            screenshots: [sharedShot, secondShot],
+            versions: [sharedVersion, firstVersion])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: firstFeed, name: "First", apps: [first]),
+            AppSource(id: secondFeed, name: "Second", apps: [second]),
         ])
+
+        let merged = catalog.entry(bundleIdentifier: "com.example.merge")?.app
+        XCTAssertEqual(merged?.versions, [sharedVersion, firstVersion])
+        XCTAssertEqual(merged?.screenshots, [firstShot, sharedShot, secondShot])
+    }
+
+    func testDuplicatePublicationsFromOneFeedDoNotDuplicateSourceProvenance() {
+        let firstURL = URL(string: "https://one.example/feed.json")!
+        let secondURL = URL(string: "https://two.example/feed.json")!
+        let first = app("com.example.shared", name: "Shared", date: Date(timeIntervalSince1970: 10))
+        let duplicate = app("com.example.shared", name: "Shared duplicate", date: Date(timeIntervalSince1970: 20))
+        let mirror = app("com.example.shared", name: "Shared mirror", date: Date(timeIntervalSince1970: 30))
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: firstURL, name: "First", apps: [first, duplicate]),
+            AppSource(id: secondURL, name: "Second", apps: [mirror]),
+        ])
+
+        XCTAssertEqual(
+            catalog.entry(bundleIdentifier: "com.example.shared")?.sources,
+            [firstURL, secondURL])
+        XCTAssertEqual(catalog.appCount, 1)
+    }
+
+    func testCatalogSearchMatchesCategoriesWithoutLosingSelectedCategoryScope() {
+        let source = AppSource(
+            id: URL(string: "https://category.example/feed.json")!, name: "Category",
+            apps: [
+                app("com.example.game", name: "Puzzle", category: .games),
+                app("com.example.utility", name: "Toolkit", category: .utilities),
+            ])
         let catalog = SourceCatalog(sources: [source])
 
         XCTAssertEqual(catalog.search("GAMES").map(\.app.bundleIdentifier), ["com.example.game"])
@@ -49,26 +102,36 @@ final class StorefrontCatalogTests: XCTestCase {
     func testEditorialHeroPrefersFeaturedArtworkThenIconsThenCatalogFallback() {
         let artwork = URL(string: "https://images.example/hero.png")!
         let icon = URL(string: "https://images.example/icon.png")!
-        let source = AppSource(id: URL(string: "https://feed.example/apps.json")!, name: "Example", apps: [
-            app("com.example.a", name: "A", featured: true),
-            app("com.example.b", name: "B", featured: true, icon: icon),
-            app("com.example.c", name: "C", featured: true, screenshots: [artwork]),
-            app("com.example.d", name: "D", date: Date(timeIntervalSince1970: 1_800_000_000), screenshots: [artwork]),
-        ])
+        let source = AppSource(
+            id: URL(string: "https://feed.example/apps.json")!, name: "Example",
+            apps: [
+                app("com.example.a", name: "A", featured: true),
+                app("com.example.b", name: "B", featured: true, icon: icon),
+                app("com.example.c", name: "C", featured: true, screenshots: [artwork]),
+                app("com.example.d", name: "D", date: Date(timeIntervalSince1970: 1_800_000_000), screenshots: [artwork]),
+            ])
         let catalog = SourceCatalog(sources: [source])
         XCTAssertEqual(catalog.editorial.hero?.entry.app.bundleIdentifier, "com.example.c")
         XCTAssertEqual(catalog.editorial.hero?.kind, .featured)
 
-        let noFeatured = SourceCatalog(sources: [AppSource(id: source.id, name: source.name, apps: [
-            app("com.example.a", name: "A"),
-            app("com.example.b", name: "B", date: Date(timeIntervalSince1970: 1_800_000_000)),
-        ])])
+        let noFeatured = SourceCatalog(sources: [
+            AppSource(
+                id: source.id, name: source.name,
+                apps: [
+                    app("com.example.a", name: "A"),
+                    app("com.example.b", name: "B", date: Date(timeIntervalSince1970: 1_800_000_000)),
+                ])
+        ])
         XCTAssertEqual(noFeatured.editorial.hero?.entry.app.bundleIdentifier, "com.example.b")
         XCTAssertEqual(noFeatured.editorial.hero?.kind, .recent)
 
-        let undated = SourceCatalog(sources: [AppSource(id: source.id, name: source.name, apps: [
-            app("com.example.a", name: "A"), app("com.example.b", name: "B", icon: icon),
-        ])])
+        let undated = SourceCatalog(sources: [
+            AppSource(
+                id: source.id, name: source.name,
+                apps: [
+                    app("com.example.a", name: "A"), app("com.example.b", name: "B", icon: icon),
+                ])
+        ])
         XCTAssertEqual(undated.editorial.hero?.entry.app.bundleIdentifier, "com.example.b")
         XCTAssertEqual(undated.editorial.hero?.kind, .catalog)
         XCTAssertNil(SourceCatalog(sources: []).editorial.hero)
@@ -77,35 +140,45 @@ final class StorefrontCatalogTests: XCTestCase {
     func testNewAndNoteworthyRequiresPublisherFeatureAndAReleaseInThePast30Days() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let day: TimeInterval = 24 * 60 * 60
-        let source = AppSource(id: URL(string: "https://feed.example/apps.json")!, name: "Example", apps: [
-            app("com.example.boundary", name: "Boundary", featured: true, date: now.addingTimeInterval(-30 * day)),
-            app("com.example.old", name: "Old", featured: true, date: now.addingTimeInterval(-30 * day - 1)),
-            app("com.example.future", name: "Future", featured: true, date: now.addingTimeInterval(1)),
-            app("com.example.undated", name: "Undated", featured: true),
-            app("com.example.unfeatured", name: "Unfeatured", date: now),
-            app("com.example.now", name: "Now", featured: true, date: now),
-        ])
+        let source = AppSource(
+            id: URL(string: "https://feed.example/apps.json")!, name: "Example",
+            apps: [
+                app("com.example.boundary", name: "Boundary", featured: true, date: now.addingTimeInterval(-30 * day)),
+                app("com.example.old", name: "Old", featured: true, date: now.addingTimeInterval(-30 * day - 1)),
+                app("com.example.future", name: "Future", featured: true, date: now.addingTimeInterval(1)),
+                app("com.example.undated", name: "Undated", featured: true),
+                app("com.example.unfeatured", name: "Unfeatured", date: now),
+                app("com.example.now", name: "Now", featured: true, date: now),
+            ])
         let catalog = SourceCatalog(sources: [source], referenceDate: now)
-        XCTAssertEqual(catalog.editorial.newAndNoteworthy.map(\.app.bundleIdentifier), [
-            "com.example.now", "com.example.boundary",
-        ])
-        XCTAssertEqual(catalog.editorial.recent.map(\.app.bundleIdentifier), [
-            "com.example.future", "com.example.now", "com.example.unfeatured", "com.example.boundary", "com.example.old",
-        ])
+        XCTAssertEqual(
+            catalog.editorial.newAndNoteworthy.map(\.app.bundleIdentifier),
+            [
+                "com.example.now", "com.example.boundary",
+            ])
+        XCTAssertEqual(
+            catalog.editorial.recent.map(\.app.bundleIdentifier),
+            [
+                "com.example.future", "com.example.now", "com.example.unfeatured", "com.example.boundary", "com.example.old",
+            ])
     }
 
     func testPublisherCollectionsGroupCaseInsensitivelyAndRequireMultipleDistinctApps() {
-        let source = AppSource(id: URL(string: "https://feed.example/apps.json")!, name: "Example", apps: [
-            app("com.example.a", name: "A", developer: " Studio "),
-            app("com.example.b", name: "B", developer: "studio"),
-            app("com.example.c", name: "C", developer: "Solo"),
-            app("com.example.d", name: "D", developer: " "),
-        ])
+        let source = AppSource(
+            id: URL(string: "https://feed.example/apps.json")!, name: "Example",
+            apps: [
+                app("com.example.a", name: "A", developer: " Studio "),
+                app("com.example.b", name: "B", developer: "studio"),
+                app("com.example.c", name: "C", developer: "Solo"),
+                app("com.example.d", name: "D", developer: " "),
+            ])
         let catalog = SourceCatalog(sources: [source])
         XCTAssertEqual(catalog.editorial.publishers.map(\.name), ["Studio"])
-        XCTAssertEqual(catalog.editorial.publishers.first?.entries.map(\.app.bundleIdentifier), [
-            "com.example.a", "com.example.b",
-        ])
+        XCTAssertEqual(
+            catalog.editorial.publishers.first?.entries.map(\.app.bundleIdentifier),
+            [
+                "com.example.a", "com.example.b",
+            ])
         XCTAssertEqual(catalog.editorial.publishers.first?.id, "studio")
     }
 
@@ -120,10 +193,12 @@ final class StorefrontCatalogTests: XCTestCase {
     }
 
     func testCategoryEditorialIsScopedAndEmptyCategoriesAreSafe() {
-        let source = AppSource(id: URL(string: "https://feed.example/apps.json")!, name: "Example", apps: [
-            app("com.example.game", name: "Game", featured: true, category: .games),
-            app("com.example.utility", name: "Utility", featured: true, category: .utilities),
-        ])
+        let source = AppSource(
+            id: URL(string: "https://feed.example/apps.json")!, name: "Example",
+            apps: [
+                app("com.example.game", name: "Game", featured: true, category: .games),
+                app("com.example.utility", name: "Utility", featured: true, category: .utilities),
+            ])
         let catalog = SourceCatalog(sources: [source])
         XCTAssertEqual(catalog.editorial(category: .games).featured.map(\.app.bundleIdentifier), ["com.example.game"])
         XCTAssertEqual(catalog.editorial(category: .utilities).hero?.entry.app.bundleIdentifier, "com.example.utility")
@@ -195,9 +270,11 @@ final class StorefrontCatalogTests: XCTestCase {
         let exactRelease = catalog.publications(
             bundleIdentifier: "com.example.shared", versionString: "1.10.0")
         XCTAssertEqual(exactRelease.count, 2, "conflicting publishers remain separate choices")
-        XCTAssertEqual(Set(exactRelease.compactMap(\.link.checksum)), Set([
-            String(repeating: "2", count: 64), String(repeating: "3", count: 64),
-        ]))
+        XCTAssertEqual(
+            Set(exactRelease.compactMap(\.link.checksum)),
+            Set([
+                String(repeating: "2", count: 64), String(repeating: "3", count: 64),
+            ]))
     }
 
     func testCatalogKeepsKnownReleaseDateWhenVersionsMatch() {
@@ -235,25 +312,35 @@ final class StorefrontCatalogTests: XCTestCase {
             bundleIdentifier: "com.example.shared", versionString: "2.0", matching: firstLink)
         XCTAssertEqual(matches.map(\.source.id), [firstURL, secondURL])
         XCTAssertEqual(matches.map(\.link.url), [firstLink.url, secondLink.url])
-        XCTAssertEqual(matches.map(\.app.bundleIdentifier), [
-            "com.example.shared", "com.example.shared",
-        ])
+        XCTAssertEqual(
+            matches.map(\.app.bundleIdentifier),
+            [
+                "com.example.shared", "com.example.shared",
+            ])
     }
 
     func testExactPublicationLookupRetainsDuplicateBundleRecords() {
         let feed = URL(string: "https://duplicates.example/feed.json")!
         let first = StoreApp(
             bundleIdentifier: "com.example.duplicate", name: "First publication",
-            versions: [AppVersion(versionString: "4.0", links: [
-                AppDownloadLink(url: URL(string: "https://cdn.example/first.ipa")!),
-            ])])
+            versions: [
+                AppVersion(
+                    versionString: "4.0",
+                    links: [
+                        AppDownloadLink(url: URL(string: "https://cdn.example/first.ipa")!)
+                    ])
+            ])
         let second = StoreApp(
             bundleIdentifier: "com.example.duplicate", name: "Second publication",
-            versions: [AppVersion(versionString: "4.0", links: [
-                AppDownloadLink(url: URL(string: "https://cdn.example/second.ipa")!),
-            ])])
+            versions: [
+                AppVersion(
+                    versionString: "4.0",
+                    links: [
+                        AppDownloadLink(url: URL(string: "https://cdn.example/second.ipa")!)
+                    ])
+            ])
         let catalog = SourceCatalog(sources: [
-            AppSource(id: feed, name: "Duplicate feed", apps: [first, second]),
+            AppSource(id: feed, name: "Duplicate feed", apps: [first, second])
         ])
 
         let publications = catalog.publications(
@@ -297,6 +384,186 @@ final class StorefrontCatalogTests: XCTestCase {
         XCTAssertFalse(publications.contains { $0.id.contains("rotates") || $0.id.contains("temporary") })
     }
 
+    func testIndexedPublicationsPreserveTrackFilteringFeedOrderAndLinkDeduplication() {
+        let feed = URL(string: "https://indexed.example/feed.json")!
+        let stableURL = URL(string: "https://cdn.example/app.ipa?token=stable")!
+        let rotatedURL = URL(string: "https://cdn.example/app.ipa?token=rotated")!
+        let betaURL = URL(string: "https://beta.example/app.ipa")!
+        let checksum = String(repeating: "a", count: 64)
+        let stable = AppVersion(
+            versionString: "5.0",
+            links: [
+                AppDownloadLink(url: stableURL, size: 80, checksum: checksum),
+                AppDownloadLink(url: rotatedURL, size: 80, checksum: checksum),
+                AppDownloadLink(url: URL(string: "https://cdn.example/app.ipa?token=no-checksum")!, size: 80),
+            ], channel: nil)
+        let beta = AppVersion(
+            versionString: "5.0",
+            links: [
+                AppDownloadLink(url: betaURL, size: 90)
+            ], channel: "beta")
+        let unrelated = AppVersion(
+            versionString: "4.9",
+            links: [
+                AppDownloadLink(url: URL(string: "https://cdn.example/old.ipa")!)
+            ])
+        let storeApp = StoreApp(
+            bundleIdentifier: "com.example.indexed", name: "Indexed",
+            versions: [stable, beta, unrelated])
+        let otherApp = StoreApp(
+            bundleIdentifier: "com.example.other", name: "Other",
+            versions: [stable])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: feed, name: "Indexed", apps: [storeApp, otherApp])
+        ])
+
+        let allTracks = catalog.publications(
+            bundleIdentifier: "com.example.indexed", versionString: "5.0")
+        XCTAssertEqual(allTracks.map(\.version.channel), [nil, "beta"])
+        XCTAssertEqual(allTracks.map(\.link.url), [stableURL, betaURL])
+        XCTAssertEqual(
+            catalog.publications(bundleIdentifier: "com.example.indexed", version: beta)
+                .map(\.link.url),
+            [betaURL])
+        XCTAssertTrue(
+            catalog.publications(
+                bundleIdentifier: "com.example.missing", versionString: "5.0"
+            ).isEmpty)
+    }
+
+    func testIndexedSearchMatchesAllFieldsAndPreservesAlphabeticalCategoryResults() {
+        let source = AppSource(
+            id: URL(string: "https://search.example/feed.json")!,
+            name: "Search",
+            apps: [
+                app("com.example.zeta", name: "Zeta Player", developer: "North Studio", category: .utilities),
+                app("com.example.alpha", name: "Alpha Reader", developer: "South Studio", category: .utilities),
+                StoreApp(
+                    bundleIdentifier: "org.example.beta", name: "Beta Tool",
+                    subtitle: "Offline archive", developerName: "Archive Works",
+                    category: .games, versions: []),
+            ])
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(catalog.search("  ALPHA  ").map(\.app.bundleIdentifier), ["com.example.alpha"])
+        XCTAssertEqual(catalog.search("offline").map(\.app.bundleIdentifier), ["org.example.beta"])
+        XCTAssertEqual(catalog.search("north studio").map(\.app.bundleIdentifier), ["com.example.zeta"])
+        XCTAssertEqual(catalog.search("COM.EXAMPLE.ZETA").map(\.app.bundleIdentifier), ["com.example.zeta"])
+        XCTAssertEqual(catalog.search("archive works").map(\.app.bundleIdentifier), ["org.example.beta"])
+        XCTAssertEqual(
+            catalog.search("utilities").map(\.app.bundleIdentifier),
+            [
+                "com.example.alpha", "com.example.zeta",
+            ])
+        XCTAssertEqual(
+            catalog.search("", category: .utilities).map(\.app.bundleIdentifier),
+            [
+                "com.example.alpha", "com.example.zeta",
+            ])
+        XCTAssertTrue(catalog.search("offline", category: .utilities).isEmpty)
+    }
+    func testCatalogSearchSuggestionsArePreindexedDeduplicatedAndBounded() {
+        let source = AppSource(
+            id: URL(string: "https://suggestion-index.example/feed.json")!,
+            name: "Suggestions",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "org.example.nova", name: "Nova Notes",
+                    developerName: "North Studio", versions: []),
+                StoreApp(
+                    bundleIdentifier: "org.example.north", name: "Northwind",
+                    developerName: "North Studio", versions: []),
+                StoreApp(
+                    bundleIdentifier: "org.example.nova.alt", name: "Nova Notes",
+                    developerName: "Northstar Labs", versions: []),
+            ])
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(
+            catalog.searchSuggestions(matching: "no", limit: 5),
+            ["Northwind", "North Studio", "Nova Notes", "Northstar Labs"])
+        XCTAssertEqual(
+            catalog.searchSuggestions(matching: "nor", limit: 1),
+            ["Northwind"])
+        XCTAssertEqual(
+            catalog.searchSuggestions(matching: "NOVA NOTES", limit: 5),
+            [])
+        XCTAssertTrue(catalog.searchSuggestions(matching: "  ", limit: 5).isEmpty)
+        XCTAssertTrue(catalog.searchSuggestions(matching: "no", limit: 0).isEmpty)
+        XCTAssertEqual(
+            catalog.searchSuggestions(matching: "no", limit: 5, excluding: ["nova notes"]),
+            ["Northwind", "North Studio", "Northstar Labs"])
+    }
+
+    func testCatalogFacetFiltersIntersectCategoryDeveloperAndReleaseTrack() {
+        let source = AppSource(
+            id: URL(string: "https://facets.example/feed.json")!,
+            name: "Facets",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "com.example.alpha", name: "Alpha",
+                    developerName: "North Studio", category: .utilities,
+                    versions: [
+                        AppVersion(
+                            versionString: "1.0",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/alpha.ipa")!)
+                            ]),
+                        AppVersion(
+                            versionString: "2.0-beta",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/alpha-beta.ipa")!, platform: .simulator)
+                            ], channel: "beta"),
+                    ]),
+                StoreApp(
+                    bundleIdentifier: "com.example.beta", name: "Beta",
+                    developerName: "South Studio", category: .utilities,
+                    versions: [
+                        AppVersion(
+                            versionString: "1.0",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/beta.ipa")!)
+                            ])
+                    ]),
+                StoreApp(
+                    bundleIdentifier: "com.example.gamma", name: "Gamma",
+                    developerName: "north studio", category: .games,
+                    versions: [
+                        AppVersion(
+                            versionString: "1.0",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/gamma.ipa")!)
+                            ])
+                    ]),
+                StoreApp(
+                    bundleIdentifier: "com.example.delta", name: "Delta",
+                    developerName: "South Studio", category: .utilities,
+                    versions: [
+                        AppVersion(
+                            versionString: "1.0",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/delta.ipa")!)
+                            ])
+                    ]),
+            ])
+        let catalog = SourceCatalog(sources: [source])
+
+        XCTAssertEqual(catalog.availableDevelopers, ["North Studio", "South Studio"])
+        XCTAssertEqual(catalog.availableReleaseTracks, ["stable", "beta"])
+        XCTAssertEqual(
+            catalog.filteredEntries(category: .utilities, developer: " NORTH STUDIO ", releaseTrack: "stable")
+                .map(\.app.bundleIdentifier),
+            ["com.example.alpha"])
+        XCTAssertEqual(
+            catalog.filteredEntries(developer: "north studio", releaseTrack: "beta")
+                .map(\.app.bundleIdentifier),
+            ["com.example.alpha"])
+        let alpha = catalog.entry(bundleIdentifier: "com.example.alpha")!
+        XCTAssertEqual(catalog.releaseVersion(for: alpha, track: "beta")?.versionString, "2.0-beta")
+        XCTAssertEqual(catalog.releaseVersion(for: alpha, track: "stable")?.versionString, "1.0")
+        XCTAssertTrue(catalog.filteredEntries(developer: "Missing Studio").isEmpty)
+    }
+
     func testRelatedEntriesRankPublisherThenCategoryWithoutSelfOrUnrelatedApps() {
         let source = AppSource(
             id: URL(string: "https://feed.example/apps.json")!,
@@ -316,24 +583,29 @@ final class StorefrontCatalogTests: XCTestCase {
     }
 
     func testFeedScreenshotsDecodeOnlyWebURLsAndDeduplicate() throws {
-        let app = try JSONDecoder().decode(StoreApp.self, from: Data("""
-        {
-          "bundleIdentifier":"com.example.screens",
-          "name":"Screens",
-          "screenshotURLs":[
-            "https://images.example/one.png",
-            {"url":"https://images.example/two.png"},
-            "https://images.example/one.png",
-            "file:///private/secret.png"
-          ],
-          "versions":[]
-        }
-        """.utf8))
+        let app = try JSONDecoder().decode(
+            StoreApp.self,
+            from: Data(
+                """
+                {
+                  "bundleIdentifier":"com.example.screens",
+                  "name":"Screens",
+                  "screenshotURLs":[
+                    "https://images.example/one.png",
+                    {"url":"https://images.example/two.png"},
+                    "https://images.example/one.png",
+                    "file:///private/secret.png"
+                  ],
+                  "versions":[]
+                }
+                """.utf8))
 
-        XCTAssertEqual(app.screenshots.map(\.absoluteString), [
-            "https://images.example/one.png",
-            "https://images.example/two.png",
-        ])
+        XCTAssertEqual(
+            app.screenshots.map(\.absoluteString),
+            [
+                "https://images.example/one.png",
+                "https://images.example/two.png",
+            ])
     }
 
     func testFirstSourceOrderControlsDuplicateMetadataPriority() {
@@ -346,10 +618,12 @@ final class StorefrontCatalogTests: XCTestCase {
 
         let entry = catalog.entry(bundleIdentifier: "com.example.duplicate")
         XCTAssertEqual(entry?.app.name, "Preferred")
-        XCTAssertEqual(entry?.sources, [
-            URL(string: "https://first.example/feed.json")!,
-            URL(string: "https://second.example/feed.json")!,
-        ])
+        XCTAssertEqual(
+            entry?.sources,
+            [
+                URL(string: "https://first.example/feed.json")!,
+                URL(string: "https://second.example/feed.json")!,
+            ])
     }
 
     func testLocalCollectionsDeduplicateAndPersistStableIdentifiers() throws {

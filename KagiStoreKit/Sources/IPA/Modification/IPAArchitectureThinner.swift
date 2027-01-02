@@ -4,11 +4,25 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
-//  The Mach-O inspection approach is informed by VexSign's
-//  `VexSign/Services/Import/IPA/MachO/MachOInspector.swift` at commit
-//  51902832e32adf22041ee6051d7043c7de65cc5b (GPL-3.0). KagiStore uses its
-//  existing bounded ZIP and universal Mach-O parsers, validates every output
-//  slice, preserves the source profile, and requires resigning after any edit.
+//  A first-party operation over KagiStore's own parsers: the bounded ZIP
+//  reader and writer (`FileBackedZipArchiveReader`, `ZipArchiveWriter`), the
+//  universal container decoder (`MachOFatImage`), the thin-image parser
+//  (`MachOImage`), and the package inspector (`IPAInspector`). No third-party
+//  signer, Mach-O library, or external binary is involved.
+//
+//  The invariants this file exists to hold, in order:
+//    1. Nothing is written until the source package has been re-read and
+//       compared by SHA-256, so an input that changes mid-run fails.
+//    2. A slice is only kept when it is a parseable thin image whose CPU type
+//       and subtype match the container descriptor that pointed at it, and
+//       exactly one slice may carry the requested architecture.
+//    3. Every other slice must be readable before it is dropped; a container
+//       with an unparseable member is refused rather than silently truncated.
+//    4. The produced archive is fully extracted again and re-inspected, so a
+//       repack defect surfaces before publication.
+//    5. A seal invalidated by rewriting a binary is removed rather than left
+//       claiming bytes that changed, and the result is marked as requiring a
+//       fresh signature.
 
 import CryptoKit
 import Foundation
@@ -215,10 +229,11 @@ public struct IPAArchitectureThinner: Sendable {
         retaining architecture: String,
         requireChanged: Bool
     ) throws -> TreeResult {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey],
+                options: [])
         else { throw ThinningError.invalidInput }
         let rootPath = root.standardizedFileURL.path
         var machOCount = 0
@@ -332,10 +347,11 @@ public struct IPAArchitectureThinner: Sendable {
     // MARK: - Invalidated seals
 
     private func removeInvalidatedBundleSeals(in root: URL) throws {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-            options: [])
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [])
         else { throw ThinningError.invalidInput }
         var seals: [URL] = []
         for case let url as URL in enumerator {

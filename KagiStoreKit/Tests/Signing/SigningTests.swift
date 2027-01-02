@@ -105,11 +105,13 @@ final class SigningTests: XCTestCase {
             .appendingPathComponent("extension-profile-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let mainInfo = Data("""
+        let mainInfo = Data(
+            """
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.app</string></dict></plist>
             """.utf8)
-        let extensionInfo = Data("""
+        let extensionInfo = Data(
+            """
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.app.widget</string></dict></plist>
             """.utf8)
@@ -224,16 +226,20 @@ final class SigningTests: XCTestCase {
             .appendingPathComponent("missing-nested-executable-\(UUID().uuidString).app", isDirectory: true)
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: app) }
-        try Data("""
+        try Data(
+            """
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><dict>
               <key>CFBundleIdentifier</key><string>com.example.missing</string>
               <key>CFBundleExecutable</key><string>MissingBinary</string>
             </dict></plist>
-            """.utf8).write(to: app.appendingPathComponent("Info.plist"))
+            """.utf8
+        ).write(to: app.appendingPathComponent("Info.plist"))
 
-        XCTAssertThrowsError(try BundleSigningSupport.validateCodeBundleMetadata(
-            in: app, signedIdentifier: "com.example.missing")) { error in
+        XCTAssertThrowsError(
+            try BundleSigningSupport.validateCodeBundleMetadata(
+                in: app, signedIdentifier: "com.example.missing")
+        ) { error in
             XCTAssertTrue(error.localizedDescription.contains("executable"))
         }
     }
@@ -291,13 +297,16 @@ final class SigningTests: XCTestCase {
         func writeExtension(_ name: String, identifier: String?) throws {
             let directory = plugins.appendingPathComponent("\(name).appex", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let identifierEntry = identifier.map {
-                "<key>CFBundleIdentifier</key><string>\($0)</string>"
-            } ?? ""
-            try Data("""
+            let identifierEntry =
+                identifier.map {
+                    "<key>CFBundleIdentifier</key><string>\($0)</string>"
+                } ?? ""
+            try Data(
+                """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <plist version="1.0"><dict>\(identifierEntry)</dict></plist>
-                """.utf8).write(to: directory.appendingPathComponent("Info.plist"))
+                """.utf8
+            ).write(to: directory.appendingPathComponent("Info.plist"))
         }
 
         try writeExtension("Widget", identifier: "com.example.app.widget")
@@ -328,7 +337,8 @@ final class SigningTests: XCTestCase {
         var writer = ZipArchiveWriter()
         try writer.addFile(
             path: "Payload/Demo.app/Info.plist",
-            data: Data("""
+            data: Data(
+                """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.app</string></dict></plist>
                 """.utf8))
@@ -345,7 +355,8 @@ final class SigningTests: XCTestCase {
                 expectedEmbeddedProfiles: ["com.example.app": profileData],
                 expectedIdentityCertificateDER: Data("fixture-certificate".utf8),
                 expectedTeamIdentifier: "TEAM123",
-                expectedDeviceUDID: "device-udid-1")) { error in
+                expectedDeviceUDID: "device-udid-1")
+        ) { error in
             XCTAssertEqual(
                 error as? StoreError,
                 .signingFailed(
@@ -369,13 +380,9 @@ final class SigningTests: XCTestCase {
 
     #if canImport(Security)
         func testProductionEnginesFailClosedForInvalidInputsAndCoreDoesNotRetry() async throws {
-            let fixtureURL = try XCTUnwrap(
-                Bundle.module.url(
-                    forResource: "modern-pbes2",
-                    withExtension: "p12",
-                    subdirectory: "Certificates/Fixtures"))
+            let fixtureURL = try TestFixtures.pkcs12URL(in: Bundle(for: Self.self))
             let identity = try PKCS12Identity.importFrom(
-                Data(contentsOf: fixtureURL), password: "test-pass")
+                Data(contentsOf: fixtureURL), password: TestFixtures.pkcs12Password)
             defer { try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER) }
             let profileData = try PropertyListSerialization.data(
                 fromPropertyList: [
@@ -427,13 +434,9 @@ final class SigningTests: XCTestCase {
         }
 
         func testProductionImageSignerBuildsVerifiableMachOCodeSignature() throws {
-            let fixtureURL = try XCTUnwrap(
-                Bundle.module.url(
-                    forResource: "modern-pbes2",
-                    withExtension: "p12",
-                    subdirectory: "Certificates/Fixtures"))
+            let fixtureURL = try TestFixtures.pkcs12URL(in: Bundle(for: Self.self))
             let identity = try PKCS12Identity.importFrom(
-                Data(contentsOf: fixtureURL), password: "test-pass")
+                Data(contentsOf: fixtureURL), password: TestFixtures.pkcs12Password)
             defer { try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER) }
 
             let directory = FileManager.default.temporaryDirectory
@@ -514,13 +517,9 @@ final class SigningTests: XCTestCase {
         }
 
         func testDetachedCodeSignatureCMSVerifiesAgainstSelectedIdentity() throws {
-            let fixtureURL = try XCTUnwrap(
-                Bundle.module.url(
-                    forResource: "modern-pbes2",
-                    withExtension: "p12",
-                    subdirectory: "Certificates/Fixtures"))
+            let fixtureURL = try TestFixtures.pkcs12URL(in: Bundle(for: Self.self))
             let identity = try PKCS12Identity.importFrom(
-                Data(contentsOf: fixtureURL), password: "test-pass")
+                Data(contentsOf: fixtureURL), password: TestFixtures.pkcs12Password)
             defer { try? KeychainPrivateKeyStore.deleteKey(for: identity.certificateDER) }
 
             let codeDirectory = Data("test CodeDirectory bytes".utf8)
@@ -587,20 +586,25 @@ final class SigningTests: XCTestCase {
                     }
                 } replace: { staged, destination in
                     XCTAssertTrue(FileManager.default.fileExists(atPath: staged.path))
-                    XCTAssertEqual(try Data(contentsOf: destination), priorBytes)
+                    let afterFailure = try Data(contentsOf: destination)
+                    XCTAssertEqual(afterFailure, priorBytes)
                     throw StoreError.signingFailed("injected replacement failure")
                 }
                 XCTFail("expected injected \(boundary) failure")
             } catch let error as StoreError {
-                let expectedMessage = boundary == "verification"
+                let expectedMessage =
+                    boundary == "verification"
                     ? "injected verification failure"
                     : "injected replacement failure"
                 XCTAssertEqual(error, .signingFailed(expectedMessage))
             }
             XCTAssertEqual(try Data(contentsOf: destination), priorBytes)
+            // `contentsOfDirectory(atPath:)` throws, and an assertion's boolean
+            // autoclosure cannot, so the listing happens first.
+            let leftovers = try FileManager.default.contentsOfDirectory(
+                atPath: directory.path)
             XCTAssertFalse(
-                FileManager.default.contentsOfDirectory(atPath: directory.path)
-                    .contains(where: { $0.hasPrefix(".kagistore-signed-") }),
+                leftovers.contains(where: { $0.hasPrefix(".kagistore-signed-") }),
                 "failed staged output should be cleaned up")
         }
     }
@@ -662,9 +666,9 @@ final class SigningTests: XCTestCase {
             // Expected: cancellation is observed after staging and before commit.
         }
         XCTAssertEqual(try Data(contentsOf: destination), priorBytes)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         XCTAssertFalse(
-            FileManager.default.contentsOfDirectory(atPath: directory.path)
-                .contains(where: { $0.hasPrefix(".kagistore-signed-") }))
+            leftovers.contains(where: { $0.hasPrefix(".kagistore-signed-") }))
     }
 
     func testStagedOutputSurfacesCleanupFailureWithoutReplacingDestination() async throws {
@@ -761,7 +765,8 @@ final class SigningTests: XCTestCase {
             try ProvisioningProfile.parse(
                 Self.makeProfileData(
                     applicationIdentifier: "OLDP123456.com.example.app",
-                    applicationIdentifierPrefixes: ["TEAM123456"]))) { error in
+                    applicationIdentifierPrefixes: ["TEAM123456"]))
+        ) { error in
             guard case ProvisioningProfile.ProfileError.notAProfile = error else {
                 return XCTFail("expected inconsistent prefix to be rejected, got \(error)")
             }
@@ -911,7 +916,8 @@ final class SigningTests: XCTestCase {
         var oversized = try MachOImage(data: Self.makeMachO())
         XCTAssertThrowsError(
             try oversized.prepareSignatureSlot(
-                contentEnd: Int(UInt32.max) + 1, blobSize: 64)) { error in
+                contentEnd: Int(UInt32.max) + 1, blobSize: 64)
+        ) { error in
             XCTAssertEqual(error as? MachOImage.MachOError, .unsupportedCodeSignatureSize)
         }
     }
@@ -1054,12 +1060,12 @@ final class SigningTests: XCTestCase {
         let profile = try ProvisioningProfile.parse(
             Self.makeProfileData(
                 applicationIdentifier: "OLDP123456.com.example.app",
-                applicationIdentifierPrefixes: ["OLDP123456"],
-                teamIdentifier: "TEAM123456",
                 extraEntitlements: """
                     <key>keychain-access-groups</key>
                     <array><string>OLDP123456.*</string></array>
-                    """))
+                    """,
+                applicationIdentifierPrefixes: ["OLDP123456"],
+                teamIdentifier: "TEAM123456"))
         let resolved = try EntitlementsPolicy.resolve(
             profile: profile,
             bundleIdentifier: "com.example.app",
@@ -1097,14 +1103,15 @@ final class SigningTests: XCTestCase {
                 bundleIdentifier: "com.example.app"))
 
         let outOfScopeGroup = common.merging([
-            "com.apple.security.application-groups": ["group.other.app"],
+            "com.apple.security.application-groups": ["group.other.app"]
         ]) { _, new in new }
         XCTAssertThrowsError(
             try EntitlementsPolicy.validateFinalGrantSubset(
                 outOfScopeGroup, granted: grants,
                 applicationIdentifierPrefix: "OLDP123456",
                 teamIdentifier: "TEAM123",
-                bundleIdentifier: "com.example.app")) { error in
+                bundleIdentifier: "com.example.app")
+        ) { error in
             XCTAssertEqual(
                 error as? EntitlementsPolicy.PolicyError,
                 .entitlementNotGranted(key: "com.apple.security.application-groups"))
@@ -1121,27 +1128,30 @@ final class SigningTests: XCTestCase {
                 bundleIdentifier: "com.example.app"))
 
         let falseUnrequestedCapability = common.merging([
-            "com.apple.developer.private-capability": false,
+            "com.apple.developer.private-capability": false
         ]) { _, new in new }
         XCTAssertThrowsError(
             try EntitlementsPolicy.validateFinalGrantSubset(
                 falseUnrequestedCapability, granted: grants,
                 applicationIdentifierPrefix: "OLDP123456",
                 teamIdentifier: "TEAM123",
-                bundleIdentifier: "com.example.app")) { error in
-            XCTAssertEqual(error as? EntitlementsPolicy.PolicyError,
+                bundleIdentifier: "com.example.app")
+        ) { error in
+            XCTAssertEqual(
+                error as? EntitlementsPolicy.PolicyError,
                 .entitlementNotGranted(key: "com.apple.developer.private-capability"))
         }
 
         let wrongApplicationID = common.merging([
-            "application-identifier": "TEAM123.com.example.app",
+            "application-identifier": "TEAM123.com.example.app"
         ]) { _, new in new }
         XCTAssertThrowsError(
             try EntitlementsPolicy.validateFinalGrantSubset(
                 wrongApplicationID, granted: grants,
                 applicationIdentifierPrefix: "OLDP123456",
                 teamIdentifier: "TEAM123",
-                bundleIdentifier: "com.example.app")) { error in
+                bundleIdentifier: "com.example.app")
+        ) { error in
             XCTAssertEqual(
                 error as? EntitlementsPolicy.PolicyError,
                 .signedIdentityMismatch(key: "application-identifier"))
@@ -1390,10 +1400,12 @@ final class SigningTests: XCTestCase {
             XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .propertyListRootIsNotDictionary)
         }
 
-        XCTAssertThrowsError(try EntitlementOverrides(
-            propertyListData: Data(repeating: 0, count: EntitlementOverrides.maximumImportedPropertyListBytes + 1))) { error in
-                XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .propertyListTooLarge)
-            }
+        XCTAssertThrowsError(
+            try EntitlementOverrides(
+                propertyListData: Data(repeating: 0, count: EntitlementOverrides.maximumImportedPropertyListBytes + 1))
+        ) { error in
+            XCTAssertEqual(error as? EntitlementOverrides.ValidationError, .propertyListTooLarge)
+        }
     }
 
     func testEmbeddedEntitlementsReaderOnFatImage() throws {
@@ -1469,11 +1481,12 @@ final class SigningTests: XCTestCase {
     ) -> Data {
         let iso = ISO8601DateFormatter()
         let getTaskAllowXML = getTaskAllow ? "<true/>" : "<false/>"
-        let prefixXML = applicationIdentifierPrefixes.map { prefixes in
-            "<key>ApplicationIdentifierPrefix</key><array>"
-                + prefixes.map { "<string>\($0)</string>" }.joined()
-                + "</array>"
-        } ?? ""
+        let prefixXML =
+            applicationIdentifierPrefixes.map { prefixes in
+                "<key>ApplicationIdentifierPrefix</key><array>"
+                    + prefixes.map { "<string>\($0)</string>" }.joined()
+                    + "</array>"
+            } ?? ""
         let plist = """
             <?xml version="1.0" encoding="UTF-8"?>
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

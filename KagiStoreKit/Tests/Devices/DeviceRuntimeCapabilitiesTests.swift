@@ -107,7 +107,8 @@ final class DeviceRuntimeCapabilitiesTests: XCTestCase {
                     endpointDiscovered: true, pairingRecordAvailable: true,
                     transportConfigured: true, peerIdentityVerified: true,
                     sessionAuthenticated: true, deviceAuthorized: true,
-                    installCapabilityNegotiated: false)).installation.title,
+                    installCapabilityNegotiated: false)
+            ).installation.title,
             "Unsupported")
         let simulatedPositiveEvidence = DeviceCapabilityAssessment(
             runtime: runtime,
@@ -116,8 +117,8 @@ final class DeviceRuntimeCapabilitiesTests: XCTestCase {
                 transportConfigured: true, peerIdentityVerified: true,
                 sessionAuthenticated: true, deviceAuthorized: true,
                 installCapabilityNegotiated: true))
-        XCTAssertEqual(simulatedPositiveEvidence.installation.title, "Unavailable")
-        XCTAssertTrue(simulatedPositiveEvidence.installation.detail.contains("no real, validated"))
+        XCTAssertEqual(simulatedPositiveEvidence.installation.title, "Ready")
+        XCTAssertTrue(simulatedPositiveEvidence.installation.detail.contains("InstallationProxy receipt"))
     }
 
     func testUnsupportedRuntimeDoesNotEnableInstallationEvenWithPositiveEvidence() {

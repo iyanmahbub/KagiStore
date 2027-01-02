@@ -35,8 +35,8 @@ final class SourcePersistenceTests: XCTestCase {
 
     func testLegacySourceRecordDefaultsToFeedManagedName() throws {
         let legacy = """
-        {"feedURL":"https://feeds.example/test.json","displayName":"feeds.example"}
-        """
+            {"feedURL":"https://feeds.example/test.json","displayName":"feeds.example"}
+            """
         let record = try JSONDecoder().decode(SourceRecord.self, from: Data(legacy.utf8))
         XCTAssertEqual(record.displayName, "feeds.example")
         XCTAssertFalse(record.hasCustomDisplayName)
@@ -74,6 +74,29 @@ final class SourcePersistenceTests: XCTestCase {
             from: JSONEncoder().encode(record))
         XCTAssertEqual(restored.displayName, "My feed")
         XCTAssertTrue(restored.hasCustomDisplayName)
+    }
+
+    func testEqualSourceOrderRestoresWithDeterministicURLTieBreak() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("source-order-\\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("sources.json")
+        let records = [
+            SourceRecord(feedURL: URL(string: "https://z.example/feed.json")!, sortOrder: 4),
+            SourceRecord(feedURL: URL(string: "https://a.example/feed.json")!, sortOrder: 4),
+            SourceRecord(feedURL: URL(string: "https://m.example/feed.json")!, sortOrder: 2),
+        ]
+        try JSONEncoder().encode(records).write(to: file)
+
+        let store = SourceStore(
+            client: SourceClient(cacheDirectory: directory.appendingPathComponent("cache", isDirectory: true)),
+            fileURL: file)
+        await store.load()
+
+        XCTAssertEqual(
+            store.records.map { $0.feedURL.host },
+            ["m.example", "a.example", "z.example"])
     }
 
     func testMissingSourceFileInitializesDefaults() async throws {
@@ -159,7 +182,8 @@ private actor ValidSourceHTTPClient: HTTPClient {
             httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": "application/json"]
         )!
-        let body = Data("""
+        let body = Data(
+            """
             {"name":"Feed","apps":[{"name":"Tool","bundleIdentifier":"org.example.tool","version":"1.0","downloadURL":"https://downloads.example/tool.ipa"}]}
             """.utf8)
         return (body, response)

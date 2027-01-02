@@ -18,6 +18,7 @@ struct SettingsView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var appearance: AppearanceStore
 
+    @State private var searchText = ""
     @State private var showResetConfirm = false
     @State private var shareItems: [Any]?
     @State private var statusMessage: String?
@@ -27,11 +28,53 @@ struct SettingsView: View {
     @State private var updateNotice: String?
     @State private var updateURL: URL?
     @State private var showAnisetteSheet = false
+    /// Spotlight indexing is opt-in; the default is off, and turning it off
+    /// removes what was indexed rather than leaving a stale index behind.
+    @AppStorage("kagi.spotlight.libraryIndexing") private var spotlightIndexing = false
+    @State private var spotlightSummary: String?
+
+    @State private var pendingStorageAction: StorageAction?
+
+    private enum StorageAction: String, Identifiable {
+        case exports
+        case sourceCache
+        case finishedDownloads
+        case unusedPackages
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .exports: "Clear exports?"
+            case .sourceCache: "Clear source cache?"
+            case .finishedDownloads: "Clear finished download history?"
+            case .unusedPackages: "Remove unused packages?"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .exports: "Exported files in the KagiStore workspace will be deleted. This cannot be undone."
+            case .sourceCache: "Cached source data will be deleted and fetched again on the next refresh."
+            case .finishedDownloads:
+                "Finished, failed, and cancelled download records will be removed. Downloaded package files remain available; active transfers are not affected."
+            case .unusedPackages: "Only package files not referenced by any Library entry will be removed."
+            }
+        }
+
+        var actionTitle: String {
+            switch self {
+            case .exports: "Clear exports"
+            case .sourceCache: "Clear source cache"
+            case .finishedDownloads: "Clear finished download history"
+            case .unusedPackages: "Remove unused packages"
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                SettingsHomeView()
                 if let persistenceError = settingsStore.persistenceError {
                     Section {
                         Label(persistenceError, systemImage: "exclamationmark.triangle.fill")
@@ -39,22 +82,182 @@ struct SettingsView: View {
                             .foregroundStyle(Theme.danger)
                     }
                 }
-                appearanceSection
-                refreshSection
-                downloadsSection
-                signingSection
-                installSection
-                backupSection
-                storageSection
-                githubSection
-                infoSection
+
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    SettingsHomeView()
+
+                    Section("Preferences") {
+                        settingsCategoryLink(
+                            "Appearance",
+                            subtitle: "Theme, font and tint",
+                            icon: "paintpalette"
+                        ) {
+                            Form { appearanceSection }
+                        }
+                        settingsCategoryLink(
+                            "Store & Sources",
+                            subtitle: "Refresh policy and source updates",
+                            icon: "rectangle.stack"
+                        ) {
+                            Form { refreshSection }
+                        }
+                    }
+
+                    Section("App Management") {
+                        settingsCategoryLink(
+                            "Downloads & Queue",
+                            subtitle: "Network, verification and automatic signing",
+                            icon: "arrow.down.circle"
+                        ) {
+                            Form { downloadsSection }
+                        }
+                    }
+
+                    Section("Signing & Accounts") {
+                        settingsCategoryLink(
+                            "Signing Preferences",
+                            subtitle: "Signing engine, Anisette and credentials",
+                            icon: "signature"
+                        ) {
+                            Form { signingSection }
+                        }
+                    }
+
+                    Section("Installation & Devices") {
+                        settingsCategoryLink(
+                            "Installation Methods",
+                            subtitle: "Tunnel availability, OTA and export",
+                            icon: "iphone.and.arrow.down"
+                        ) {
+                            Form {
+                                installSection
+                                LoopbackResponderSection()
+                                Section {
+                                    FixConnectionEntryRow()
+                                } header: {
+                                    Text("Connection")
+                                } footer: {
+                                    Text(
+                                        "Checks the network, pairing record, loopback tunnel and Anisette server, then identifies the failing component."
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Data & Security") {
+                        settingsCategoryLink(
+                            "Backup & Restore",
+                            subtitle: "Encrypted backups and recovery",
+                            icon: "lock.doc"
+                        ) {
+                            Form { backupSection }
+                        }
+                        settingsCategoryLink(
+                            "Storage",
+                            subtitle: "Workspace usage and cleanup",
+                            icon: "externaldrive"
+                        ) {
+                            Form { storageSection }
+                        }
+                    }
+
+                    Section("Support & Advanced") {
+                        settingsCategoryLink(
+                            "Guides",
+                            subtitle: "Setup and troubleshooting",
+                            icon: "book"
+                        ) {
+                            Form { guidesSection }
+                        }
+                        settingsCategoryLink(
+                            "Developer & GitHub",
+                            subtitle: "Repository credentials",
+                            icon: "chevron.left.forwardslash.chevron.right"
+                        ) {
+                            Form { githubSection }
+                        }
+                        settingsCategoryLink(
+                            "Diagnostics & Logs",
+                            subtitle: "Export app state and diagnostic logs",
+                            icon: "waveform.path"
+                        ) {
+                            Form { diagnosticsSection }
+                        }
+                        settingsCategoryLink(
+                            "About KagiStore",
+                            subtitle: "Version, updates and reset",
+                            icon: "info.circle"
+                        ) {
+                            Form { infoSection }
+                        }
+                    }
+                } else {
+                    if matchesSettingsSearch("home quick actions devices build version feature flags") {
+                        SettingsHomeView()
+                    }
+                    if matchesSettingsSearch("appearance theme font tint oled haptics") {
+                        appearanceSection
+                    }
+                    if matchesSettingsSearch("sources refresh automatic manual news repository") {
+                        refreshSection
+                    }
+                    if matchesSettingsSearch("downloads cellular sha-256 checksum signed packages auto sign size guard clipboard") {
+                        downloadsSection
+                    }
+                    if matchesSettingsSearch("signing mode certificates profiles anisette apple account api key") {
+                        signingSection
+                    }
+                    if matchesSettingsSearch("install installation tunnel ota export local server trust profile") {
+                        installSection
+                    }
+                    if matchesSettingsSearch("connectivity loopback responder server") {
+                        LoopbackResponderSection()
+                    }
+                    if matchesSettingsSearch("guides help documentation instructions") {
+                        guidesSection
+                    }
+                    if matchesSettingsSearch("connection network pairing tunnel anisette fix") {
+                        Section {
+                            FixConnectionEntryRow()
+                        } header: {
+                            Text("Connection")
+                        } footer: {
+                            Text(
+                                "Checks the network, the pairing record, the loopback tunnel and the Anisette server, and fixes whichever one is failing."
+                            )
+                        }
+                    }
+                    if matchesSettingsSearch("backup restore encrypted passphrase files") {
+                        backupSection
+                    }
+                    if matchesSettingsSearch("storage exports cache downloads packages cleanup") {
+                        storageSection
+                    }
+                    if matchesSettingsSearch("github token credential repository") {
+                        githubSection
+                    }
+                    if matchesSettingsSearch("diagnostics logs self test errors report") {
+                        diagnosticsSection
+                    }
+                    if matchesSettingsSearch("about version update reset app information") {
+                        infoSection
+                    }
+                }
             }
             .navigationTitle("Settings")
+            .searchable(
+                text: $searchText,
+                placement: .navigationBarDrawer(displayMode: .automatic),
+                prompt: "Search Settings"
+            )
             .onAppear {
                 if updateNotice == nil {
                     Task { await checkForUpdate() }
                 }
+                Task { await measureStorage() }
             }
+            .task { await refreshStoredGitHubToken() }
             .sheet(
                 isPresented: Binding(
                     get: { shareItems != nil },
@@ -82,15 +285,94 @@ struct SettingsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("All preferences return to their defaults. Sources, libraries, and certificates are untouched.")
+                Text(
+                    "All preferences return to their defaults. Sources, libraries, and certificates are untouched."
+                )
+            }
+            .confirmationDialog(
+                pendingStorageAction?.title ?? "Remove stored data?",
+                isPresented: Binding(
+                    get: { pendingStorageAction != nil },
+                    set: { if !$0 { pendingStorageAction = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let action = pendingStorageAction {
+                    Button(action.actionTitle, role: .destructive) {
+                        clearStorage(action)
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingStorageAction = nil
+                }
+            } message: {
+                Text(pendingStorageAction?.message ?? "")
+            }
+            .sheet(isPresented: $showAnisetteSheet) {
+                AnisetteServerSheet(
+                    serverURLString: Binding(
+                        get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
+                        set: { settingsStore.anisetteServerURL = URL(string: $0) }
+                    )
+                )
+                .kagiEnvironment()
             }
         }
+        .kagiEnvironment()
+    }
+
+    private func settingsCategoryLink<Destination: View>(
+        _ title: String,
+        subtitle: String,
+        icon: String,
+        @ViewBuilder destination: () -> Destination
+    ) -> some View {
+        NavigationLink {
+            destination()
+                .kagiEnvironment()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        Theme.cardBackground,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("settings.category.\(title)")
+        .simultaneousGesture(
+            TapGesture().onEnded { AppHaptics.selection() }
+        )
+    }
+
+    private func matchesSettingsSearch(_ keywords: String) -> Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || keywords.localizedStandardContains(query)
     }
 
     private var appearanceSection: some View {
         Section {
             NavigationLink {
                 AnyView(AppearanceView())
+                    .kagiEnvironment()
             } label: {
                 HStack {
                     Text("Theme, font & tint")
@@ -182,15 +464,20 @@ struct SettingsView: View {
             Toggle(
                 isOn: Binding(
                     get: { environment.clipboardWatcher.isEnabled },
-                    set: { environment.clipboardWatcher.setEnabled($0) })
+                    set: { environment.clipboardWatcher.setAutoDetect($0) })
             ) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clipboard IPA imports")
-                    Text("Offer a one-time import when a direct IPA link is copied.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Auto-Detect Copied Links")
+                    Text(
+                        "Offer an import when an IPA, a source repository, or a KagiStore link is copied. "
+                            + "Off by default: leaving it off keeps iOS from showing a paste prompt when the app launches. "
+                            + "You can always paste on demand from the + menu or a link field."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityIdentifier("settings.clipboardAutoDetect")
         } header: {
             Text("Downloads")
         }
@@ -205,7 +492,13 @@ struct SettingsView: View {
                     set: { settingsStore.setSigningMode($0) })
             ) {
                 ForEach(SigningBackendSelection.allCases, id: \.self) { selection in
-                    Text(selection.displayName).tag(selection)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selection.displayName)
+                        Text(selection.summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(selection)
                 }
             }
 
@@ -222,25 +515,18 @@ struct SettingsView: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            .sheet(isPresented: $showAnisetteSheet) {
-                AnisetteServerSheet(
-                    serverURLString: Binding(
-                        get: { settingsStore.anisetteServerURL?.absoluteString ?? "" },
-                        set: { settingsStore.anisetteServerURL = URL(string: $0) }
-                    ))
-            }
-
             LabeledContent(
                 "Native Apple accounts",
                 value: "\(signingStore.nativeAppleSessions.count)")
             Text(
                 "Sign in and manage native Apple sessions from Profile Hub → Accounts. "
-                    + "Apple ID credentials are not sent to a relay. Full session refresh and remote revocation remain unavailable until their authenticated contracts are verified."
+                    + "The sign-in runs on this device through the native GrandSlam exchange and Anisette headers; credentials are stored in the Keychain, never sent to a relay."
             )
             .font(.caption)
             .foregroundStyle(.secondary)
             NavigationLink("App Store Connect API key") {
                 AppStoreConnectAPIKeyView(vault: environment.credentialVault)
+                    .kagiEnvironment()
             }
             Toggle(
                 "Recheck Library signing readiness when the app becomes active",
@@ -270,15 +556,21 @@ struct SettingsView: View {
             Picker("Default channel", selection: $settingsStore.preferredChannel) {
                 Text("Tunnel")
                     .tag(InstallRequest.Channel.tunnel)
-                    .disabled(directInstallAvailability != .available)
+                    .disabled(!RemotePairingPacketTunnelController.providerExtensionIsEmbedded)
                 Text("OTA").tag(InstallRequest.Channel.ota)
                 Text("Export").tag(InstallRequest.Channel.export)
             }
-            LabeledContent("Direct device transport", value: "Unavailable")
-            Text("This build has no WireGuard responder or authenticated RemotePairing/RSD installation adapter. KagiStore will not generate a VPN profile with an unbacked responder key. Use OTA handoff or signed IPA export until an authenticated transport is available.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("settings.install.transportUnavailable")
+            LabeledContent(
+                "Direct device transport",
+                value: RemotePairingPacketTunnelController.providerExtensionIsEmbedded
+                    ? "Packet Tunnel Provider embedded"
+                    : "Provider extension missing")
+            Text(
+                "Direct installation requires a saved RemotePairing device record, a user-confirmed peer fingerprint, a nearby device advertisement, and a live authenticated provider session. The provider and Apple entitlement must be accepted by the signed build before connection can succeed."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("settings.install.transportUnavailable")
             Toggle(
                 "Local install server",
                 isOn: Binding(
@@ -295,13 +587,17 @@ struct SettingsView: View {
             Button("Export trust profile…") {
                 exportTrustProfile()
             }
+            LabeledContent(
+                "Certificate trust",
+                value: localInstallTrust.isTrusted ? "Trusted" : "Not trusted yet")
         } header: {
             Text("Install")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(
-                    "The local server supports the on-device OTA handoff after its trust profile is installed. It does not provide an authenticated RemotePairing/RSD device transport; direct device installation remains unavailable."
+                    "The local server supports the on-device OTA handoff after its trust profile is installed. Direct device installation uses the embedded Packet Tunnel Provider and remains gated by peer authentication and the signed Network Extension entitlement."
                 )
+                Text("Certificate trust: \(localInstallTrust.message)")
                 Text("Tunnel unavailable: \(directInstallAvailability.message)")
             }
         }
@@ -309,7 +605,13 @@ struct SettingsView: View {
 
     private var directInstallAvailability: DirectDeviceInstallAvailability {
         DeviceRuntimeCapabilities.current.directDeviceInstallAvailability(
-            transportConfigured: false)
+            transportConfigured: RemotePairingPacketTunnelController.providerExtensionIsEmbedded)
+    }
+
+    /// Evaluation is cheap and local, but it touches the keychain, so it is read
+    /// once per body evaluation rather than on every row.
+    private var localInstallTrust: LocalInstallTrust.Status {
+        LocalInstallTrust.evaluate()
     }
 
     private func startLocalServer() {
@@ -335,10 +637,46 @@ struct SettingsView: View {
         }
     }
 
+    /// The pages that explain what the previous sections do. Each row opens the
+    /// published page for that subject, so the instructions in Settings are the
+    /// same ones on the site — nobody has to reconcile two copies of a command.
+    private var guidesSection: some View {
+        Section {
+            ForEach(PublishedGuides.settingsRows, id: \.self) { guide in
+                if let url = PublishedGuides.url(for: guide) {
+                    Link(destination: url) {
+                        GuideRow(guide: guide)
+                    }
+                    .accessibilityIdentifier("settings.guide.\(guide.rawValue)")
+                }
+            }
+        } header: {
+            Text("Guides")
+        } footer: {
+            Text("These open the KagiStore site in your browser. The app works offline; the guides need a connection the first time.")
+        }
+    }
+
+    /// One guide row: title, what the page covers, and the address it opens.
+    private struct GuideRow: View {
+        let guide: PublishedGuide
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(guide.title, systemImage: "book")
+                    .font(.subheadline.weight(.medium))
+                Text(guide.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var backupSection: some View {
         Section {
             NavigationLink {
                 AnyView(BackupView())
+                    .kagiEnvironment()
             } label: {
                 Label("Backup & Restore", systemImage: "lock.doc")
             }
@@ -349,9 +687,33 @@ struct SettingsView: View {
         }
     }
 
+    /// Filled by `measureStorage`, never by the body: the section used to
+    /// enumerate five workspace folders on every render.
+    @State private var storageSlices: [StorageSlice] = []
+
+    private func measureStorage() async {
+        // The workspace URL is read on the main actor and handed to the detached
+        // measurement, because `AppEnvironment` is main-actor isolated and the
+        // enumeration itself must not run there.
+        let workspace = AppEnvironment.workspaceDirectory
+        storageSlices = await Task.detached(priority: .utility) {
+            Self.storageSlices(workspace: workspace)
+        }.value
+    }
+
     private var storageSection: some View {
         Section {
-            ForEach(Self.storageSlices(), id: \.label) { slice in
+            Toggle("Index library in Spotlight", isOn: $spotlightIndexing)
+                .onChange(of: spotlightIndexing) { _, enabled in
+                    Task { await syncSpotlight(enabled: enabled) }
+                }
+                .accessibilityIdentifier("settings.spotlightIndexing")
+            if let spotlightSummary {
+                Text(spotlightSummary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(storageSlices, id: \.label) { slice in
                 LabeledContent(slice.label) {
                     Text(
                         ByteCountFormatter.string(
@@ -361,30 +723,17 @@ struct SettingsView: View {
                     .font(.subheadline)
                 }
             }
-            Button("Clear exports") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Exports", isDirectory: true))
-                statusMessage = "Exports cleared."
+            Button("Clear exports", role: .destructive) {
+                pendingStorageAction = .exports
             }
-            Button("Clear source cache") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Sources", isDirectory: true))
-                statusMessage = "Source cache cleared; feeds refresh on next fetch."
+            Button("Clear source cache", role: .destructive) {
+                pendingStorageAction = .sourceCache
             }
-            Button("Clear finished downloads") {
-                Self.clear(
-                    directory: AppEnvironment.workspaceDirectory
-                        .appendingPathComponent("Downloads", isDirectory: true))
-                statusMessage = "Finished downloads cleared."
+            Button("Clear finished download history", role: .destructive) {
+                pendingStorageAction = .finishedDownloads
             }
-            Button("Remove unused packages") {
-                let removed = removeUnusedPackages()
-                statusMessage =
-                    removed == 0
-                    ? "No unused packages found."
-                    : "Removed \(removed) unused package(s)."
+            Button("Remove unused packages", role: .destructive) {
+                pendingStorageAction = .unusedPackages
             }
         } header: {
             Text("Storage")
@@ -395,13 +744,42 @@ struct SettingsView: View {
         }
     }
 
+    private func clearStorage(_ action: StorageAction) {
+        pendingStorageAction = nil
+        switch action {
+        case .exports:
+            Self.clear(
+                directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Exports", isDirectory: true))
+            statusMessage = "Exports cleared."
+        case .sourceCache:
+            Self.clear(
+                directory: AppEnvironment.workspaceDirectory
+                    .appendingPathComponent("Sources", isDirectory: true))
+            statusMessage = "Source cache cleared; feeds refresh on next fetch."
+        case .finishedDownloads:
+            // The Downloads directory also contains destinations reserved by
+            // active transfers. Clear through the queue owner so only terminal
+            // rows and their completed files are removed.
+            downloadStore.clearFinished()
+            statusMessage = "Finished download history cleared. Downloaded package files were kept."
+        case .unusedPackages:
+            let removed = removeUnusedPackages()
+            statusMessage =
+                removed == 0
+                ? "No unused packages found."
+                : "Removed \(removed) unused package(s)."
+        }
+        Task { await measureStorage() }
+    }
+
     /// One top-level bucket of the workspace with its byte total.
-    private struct StorageSlice {
+    private struct StorageSlice: Sendable {
         let label: String
         let size: Int64
     }
 
-    private static func directorySize(_ url: URL) -> Int64 {
+    nonisolated private static func directorySize(_ url: URL) -> Int64 {
         guard
             let enumerator = FileManager.default.enumerator(
                 at: url, includingPropertiesForKeys: [.fileSizeKey])
@@ -414,8 +792,7 @@ struct SettingsView: View {
         return total
     }
 
-    private static func storageSlices() -> [StorageSlice] {
-        let workspace = AppEnvironment.workspaceDirectory
+    nonisolated private static func storageSlices(workspace: URL) -> [StorageSlice] {
         let named = [
             ("Exports", "Exports"),
             ("Downloads", "Downloads"),
@@ -506,11 +883,84 @@ struct SettingsView: View {
         }
     }
 
+    /// True when a token is in the vault, read defensively.
+    ///
+    /// `contains` is the cheap question — it does not hand back the secret — and
+    /// any failure is treated as "not saved" rather than propagating, so the row
+    /// renders instead of the screen failing.
+    private func refreshStoredGitHubToken() async {
+        let vault = environment.credentialVault
+        let key = AppEnvironment.githubTokenKey
+        let saved = vault.contains(key)
+        githubTokenSaved = saved
+        guard saved, environment.sourceClient.githubToken == nil else { return }
+        environment.sourceClient.githubToken = (try? vault.readString(forKey: key)).flatMap { token in
+            token.isEmpty ? nil : token
+        }
+    }
+
     private func removeGitHubToken() {
         try? environment.credentialVault.delete(forKey: AppEnvironment.githubTokenKey)
         environment.sourceClient.githubToken = nil
         githubTokenSaved = false
         githubTokenDraft = ""
+    }
+
+    /// Where a recognised failure's fix lives, in this app's own navigation.
+    ///
+    /// Every mapping lands on a screen that can actually change the thing the
+    /// remedy describes — an Apple ID session, a machine identity, a certificate,
+    /// the signing mode, storage, or the connection checks.
+    private func openDiagnosticFix(_ remedy: DiagnosticErrorTranslator.Remedy) {
+        switch remedy {
+        case .reauthenticateAppleID:
+            environment.profileRequest = ProfileSheetRequest(target: .accounts)
+        case .rotateAnisette:
+            showAnisetteSheet = true
+        case .refreshDevelopmentProfile, .dropBundleExtensions, .reviewSigningMode:
+            environment.profileRequest = ProfileSheetRequest(target: .signing)
+        case .replaceCertificate:
+            environment.profileRequest = ProfileSheetRequest(target: .certificates)
+        case .openConnectionChecks, .reimportPairingRecord:
+            environment.profileRequest = ProfileSheetRequest(target: .installation)
+        case .waitForCooldown, .inspectLogs:
+            // Nothing to open: the cooldown ends on its own and the log is
+            // already on screen.
+            break
+        case .freeStorage:
+            environment.profileRequest = ProfileSheetRequest(target: .settings)
+        }
+    }
+
+    /// The log screen, one tap from where a person looks when something failed.
+    /// A NavigationLink destination still needs the stores injected: it is a new
+    /// subtree, and a destination that reads an unregistered store traps on the
+    /// first frame rather than showing an empty log.
+    private var diagnosticsSection: some View {
+        Section {
+            NavigationLink {
+                SelfTestRunnerView()
+                    .kagiEnvironment()
+            } label: {
+                Label("Self-Test", systemImage: "checkmark.seal")
+            }
+            .accessibilityIdentifier("settings.selfTest")
+            NavigationLink {
+                // The host knows how to route, so each recognised failure gets a
+                // button that opens the screen which fixes it.
+                DiagnosticLogsView(onFix: openDiagnosticFix)
+                    .kagiEnvironment()
+            } label: {
+                Label("Diagnostic Logs", systemImage: "text.alignleft")
+            }
+            .accessibilityIdentifier("settings.diagnosticLogs")
+        } header: {
+            Text("Diagnostics")
+        } footer: {
+            Text(
+                "Runtime steps, Apple ID and portal answers, imports, signing and network lines — with passwords, tokens and emails redacted. Copy the whole log or share it as a .txt file."
+            )
+        }
     }
 
     private var infoSection: some View {
@@ -522,6 +972,27 @@ struct SettingsView: View {
             },
             onExportDiagnostics: { shareItems = [diagnosticsText()] },
             onReset: { showResetConfirm = true })
+    }
+
+    /// Mirrors the library into Spotlight, off the main actor.
+    @MainActor
+    private func syncSpotlight(enabled: Bool) async {
+        let items = libraryStore.entries.map { entry in
+            LibrarySpotlightIndexer.Item(
+                bundleIdentifier: entry.bundleIdentifier,
+                name: entry.name,
+                version: entry.versionString,
+                keywords: [entry.origin == .file ? "imported" : "source"])
+        }
+        let summary = await LibrarySpotlightIndexer.sync(items, enabled: enabled)
+        if let reason = summary.skippedReason {
+            spotlightSummary = reason
+        } else {
+            spotlightSummary =
+                summary.indexed == 0
+                ? "No library apps are indexed."
+                : "Indexed \(summary.indexed) app(s) for Spotlight."
+        }
     }
 
     // MARK: - Diagnostics and updates

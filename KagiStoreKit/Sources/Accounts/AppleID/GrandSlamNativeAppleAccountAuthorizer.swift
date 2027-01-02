@@ -16,18 +16,32 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 {
     public nonisolated let capabilities: NativeAppleAccountCapabilities = .requiredForSignIn
 
+    private struct TwoFactorPreparation {
+        let sessionHeaders: [String: String]
+        let trustedPhoneNumbers: [AppleIDTrustedPhoneNumber]
+        let selectedPhoneNumberID: Int?
+    }
+
     private struct PendingSignIn {
         let email: String
         let password: String
         let serviceURL: URL
         let anisette: AnisetteHeaderBundle
-        let challenge: NativeAppleTwoFactorChallenge
+        var challenge: NativeAppleTwoFactorChallenge
+        let createdAt: Date
+        let emailGeneration: UInt64
+        let accountGeneration: UInt64
         var state = NativeAppleTwoFactorStateMachine()
+        var resendCount = 0
+        var isResending = false
     }
 
     private let sessionVault: AppleIDSessionVault
     private let exchange: AppleIDGrandSlamSRPExchange
     private var pending: [UUID: PendingSignIn] = [:]
+    private var expiryTasks: [UUID: Task<Void, Never>] = [:]
+    private var activeSignInAttempts = 0
+    private let sessionRevocation = AppleIDSessionRevocationManager()
 
     public init(vault: CredentialVault) {
         self.sessionVault = AppleIDSessionVault(vault: vault)
@@ -40,20 +54,44 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         serviceURL: URL,
         anisette: AnisetteHeaderBundle
     ) async throws -> NativeAppleAccountAuthorization {
-        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        pruneExpiredChallenges()
+        guard pending.count + activeSignInAttempts < AppleIDTwoFactorChallengePolicy.maximumPendingCount else {
+            throw AppleIDServiceError.tooManyPendingVerificationChallenges
+        }
+        activeSignInAttempts += 1
+        defer { activeSignInAttempts -= 1 }
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard cleanEmail.contains("@"), !password.isEmpty,
             let configuredService = AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString)
         else {
             throw AppleIDServiceError.invalidInput("Apple ID, password, or GrandSlam service URL is invalid.")
         }
-        let (gsServiceURL, urlBag) = try await loadURLBag(
-            serviceURL: configuredService,
-            anisette: anisette)
+        let emailGeneration = await sessionRevocation.generation(for: "email:" + cleanEmail.lowercased())
+        let gsServiceURL: URL
+        let urlBag: [String: String]
+        do {
+            (gsServiceURL, urlBag) = try await loadURLBag(
+                serviceURL: configuredService,
+                anisette: anisette)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.network", context: "GrandSlam service discovery")
+            throw error
+        }
+        try Task.checkCancellation()
         let request = GrandSlamSRPRequest(
             email: cleanEmail, password: password,
             serviceURL: gsServiceURL, anisette: anisette)
-        let result = try await exchange.perform(request)
+        let result: GrandSlamSRPExchange
+        do {
+            result = try await exchange.perform(request)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.authentication", context: "GrandSlam primary authentication")
+            throw error
+        }
+        try Task.checkCancellation()
         let credentials = try Self.credentials(from: result)
+        let accountKey = "account:" + credentials.accountIdentifier.adsid
+        let accountGeneration = await sessionRevocation.generation(for: accountKey)
 
         if result.requiresTwoFactor {
             let delivery: AppleIDTwoFactorDelivery = result.authStatus == "secondaryAuth" ? .sms : .trustedDevice
@@ -65,7 +103,17 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 anisette: anisette,
                 sessionHeaders: result.sessionHeaders,
                 credentials: credentials)
-            let triggeredHeaders = try await prepareTwoFactor(initialChallenge)
+            let preparation: TwoFactorPreparation
+            do {
+                preparation = try await prepareTwoFactor(initialChallenge)
+            } catch {
+                StoreLog.shared.capture(error, category: "apple-account.two-factor", context: "Prepare Apple verification challenge")
+                throw error
+            }
+            try Task.checkCancellation()
+            try await requireCurrentSession(
+                email: cleanEmail, emailGeneration: emailGeneration,
+                accountKey: accountKey, accountGeneration: accountGeneration)
             let challenge = NativeAppleTwoFactorChallenge(
                 id: initialChallenge.id,
                 email: cleanEmail,
@@ -73,22 +121,42 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 serviceURL: gsServiceURL,
                 urlBag: urlBag,
                 anisette: anisette,
-                sessionHeaders: triggeredHeaders,
-                credentials: credentials)
+                sessionHeaders: preparation.sessionHeaders,
+                credentials: credentials,
+                trustedPhoneNumbers: preparation.trustedPhoneNumbers,
+                selectedPhoneNumberID: preparation.selectedPhoneNumberID)
             pending[challenge.id] = PendingSignIn(
                 email: cleanEmail, password: password, serviceURL: gsServiceURL,
-                anisette: anisette, challenge: challenge)
+                anisette: anisette, challenge: challenge, createdAt: .now,
+                emailGeneration: emailGeneration, accountGeneration: accountGeneration)
+            scheduleExpiry(for: challenge.id)
             return .verificationRequired(challenge)
         }
 
-        let tokenResult = try await requestDeveloperToken(
-            credentials: credentials, serviceURL: gsServiceURL,
-            anisette: anisette, sessionHeaders: result.sessionHeaders)
+        let tokenResult: (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String])
+        do {
+            tokenResult = try await requestDeveloperToken(
+                credentials: credentials, serviceURL: gsServiceURL,
+                anisette: anisette, sessionHeaders: result.sessionHeaders)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.developer-portal", context: "Initial developer token exchange")
+            throw error
+        }
+        try Task.checkCancellation()
+        try await requireCurrentSession(
+            email: cleanEmail, emailGeneration: emailGeneration,
+            accountKey: accountKey, accountGeneration: accountGeneration)
         let session = try AppleIDNativeSession(
             email: cleanEmail, grandSlamCredentials: credentials,
             portalCredentials: tokenResult.credentials, serviceURL: gsServiceURL,
+            anisetteServerURL: anisette.serverURL,
             sessionHeaders: tokenResult.sessionHeaders)
-        try sessionVault.save(session)
+        try await requireCurrentSession(
+            email: cleanEmail, emailGeneration: emailGeneration,
+            accountKey: accountKey, accountGeneration: accountGeneration)
+        try await persistIfCurrent(
+            session, emailGeneration: emailGeneration,
+            accountGeneration: accountGeneration)
         return .authorized(session)
     }
 
@@ -96,19 +164,28 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         _ code: String,
         for challenge: NativeAppleTwoFactorChallenge
     ) async throws -> NativeAppleAccountAuthorization {
+        pruneExpiredChallenges()
         guard var context = pending[challenge.id],
             context.challenge.email == challenge.email,
+            !context.isResending,
             context.state.beginSubmission()
         else {
-            throw AppleIDServiceError.invalidInput("This Apple verification challenge is no longer active.")
+            throw AppleIDServiceError.verificationChallengeExpired
         }
         pending[challenge.id] = context
         var verificationAccepted = false
         do {
-            var sessionHeaders = try await executeTwoFactor(challenge, code: code)
+            var sessionHeaders = try await executeTwoFactor(context.challenge, code: code)
+            try Task.checkCancellation()
+            try await requireCurrentSession(
+                email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: "account:" + context.challenge.credentials.accountIdentifier.adsid,
+                accountGeneration: context.accountGeneration)
             verificationAccepted = true
             _ = context.state.markVerified()
-            pending[challenge.id] = nil
+            clearPendingChallenge(challenge.id)
+            try Task.checkCancellation()
             let refreshedRequest = GrandSlamSRPRequest(
                 email: context.email, password: context.password,
                 serviceURL: context.serviceURL, anisette: context.anisette,
@@ -129,22 +206,41 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
                 // material rather than prompting the user to spend another code.
                 authenticated = challenge.credentials
             }
+            let accountKey = "account:" + authenticated.accountIdentifier.adsid
+            try await requireCurrentSession(
+                email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
             let tokenResult = try await requestDeveloperToken(
                 credentials: authenticated,
                 serviceURL: context.serviceURL,
                 anisette: context.anisette,
                 sessionHeaders: sessionHeaders)
+            try Task.checkCancellation()
+            try await requireCurrentSession(
+                email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
             let session = try AppleIDNativeSession(
                 email: context.email, grandSlamCredentials: authenticated,
                 portalCredentials: tokenResult.credentials, serviceURL: context.serviceURL,
+                anisetteServerURL: context.anisette.serverURL,
                 sessionHeaders: tokenResult.sessionHeaders)
-            try sessionVault.save(session)
+            try await requireCurrentSession(
+                email: context.email,
+                emailGeneration: context.emailGeneration,
+                accountKey: accountKey, accountGeneration: context.accountGeneration)
+            try await persistIfCurrent(
+                session, emailGeneration: context.emailGeneration,
+                accountGeneration: context.accountGeneration)
             return .authorized(session)
         } catch {
+            StoreLog.shared.capture(
+                error, category: "apple-account", context: "Apple two-factor session authorization")
             if let serviceError = error as? AppleIDServiceError,
                 case .verificationCompleted = serviceError
             {
-                pending[challenge.id] = nil
+                clearPendingChallenge(challenge.id)
                 throw error
             }
             if verificationAccepted {
@@ -160,22 +256,217 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         }
     }
 
+    /// Re-sends the currently selected Apple verification challenge.
+    /// Resends are bounded to avoid accidental repeated SMS delivery.
+    public func resendVerification(
+        for challenge: NativeAppleTwoFactorChallenge,
+        delivery requestedDelivery: AppleIDTwoFactorDelivery? = nil,
+        phoneNumberID requestedPhoneNumberID: Int? = nil
+    ) async throws -> NativeAppleTwoFactorChallenge {
+        pruneExpiredChallenges()
+        guard var context = pending[challenge.id],
+            context.challenge.email == challenge.email,
+            !context.isResending,
+            context.state.phase != .submittingCode,
+            context.resendCount < 3
+        else {
+            throw AppleIDServiceError.verificationChallengeExpired
+        }
+
+        let previousChallenge = context.challenge
+        let delivery = requestedDelivery ?? previousChallenge.delivery
+        let selectedChallenge = NativeAppleTwoFactorChallenge(
+            id: context.challenge.id,
+            email: context.challenge.email,
+            delivery: delivery,
+            serviceURL: context.challenge.serviceURL,
+            urlBag: context.challenge.urlBag,
+            anisette: context.challenge.anisette,
+            sessionHeaders: context.challenge.sessionHeaders,
+            credentials: context.challenge.credentials,
+            trustedPhoneNumbers: context.challenge.trustedPhoneNumbers,
+            selectedPhoneNumberID: requestedPhoneNumberID ?? context.challenge.selectedPhoneNumberID)
+        context.challenge = selectedChallenge
+        context.isResending = true
+        pending[challenge.id] = context
+        do {
+            let preparation = try await prepareTwoFactor(selectedChallenge)
+            guard var latest = pending[challenge.id],
+                latest.challenge.email == challenge.email
+            else {
+                throw AppleIDServiceError.verificationChallengeExpired
+            }
+            latest.challenge = NativeAppleTwoFactorChallenge(
+                id: latest.challenge.id,
+                email: latest.challenge.email,
+                delivery: delivery,
+                serviceURL: latest.challenge.serviceURL,
+                urlBag: latest.challenge.urlBag,
+                anisette: latest.challenge.anisette,
+                sessionHeaders: preparation.sessionHeaders,
+                credentials: latest.challenge.credentials,
+                trustedPhoneNumbers: preparation.trustedPhoneNumbers.isEmpty
+                    ? latest.challenge.trustedPhoneNumbers : preparation.trustedPhoneNumbers,
+                selectedPhoneNumberID: preparation.selectedPhoneNumberID)
+            latest.resendCount += 1
+            latest.isResending = false
+            pending[challenge.id] = latest
+            return latest.challenge
+        } catch {
+            if var latest = pending[challenge.id] {
+                latest.isResending = false
+                // Restore the last confirmed delivery after a failed switch.
+                latest.challenge = previousChallenge
+                pending[challenge.id] = latest
+            }
+            throw error
+        }
+    }
+
+    public func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async {
+        clearPendingChallenge(challenge.id)
+    }
+
+    /// Persist first, then re-check generations without another suspension
+    /// after the final check. If sign-out raced the Keychain write, remove the
+    /// just-written record before returning. If sign-out starts after the final
+    /// check, this actor cannot process it until this synchronous tail returns,
+    /// and the subsequent removal deletes the record normally.
+    private func persistIfCurrent(
+        _ session: AppleIDNativeSession,
+        emailGeneration: UInt64? = nil,
+        accountGeneration: UInt64
+    ) async throws {
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        let emailKey = "email:" + session.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        try sessionVault.save(session)
+        let accountIsCurrent = await sessionRevocation.isCurrent(accountGeneration, for: accountKey)
+        let emailIsCurrent: Bool
+        if let emailGeneration {
+            emailIsCurrent = await sessionRevocation.isCurrent(emailGeneration, for: emailKey)
+        } else {
+            emailIsCurrent = true
+        }
+        guard accountIsCurrent && emailIsCurrent else {
+            try? sessionVault.remove(for: session.grandSlamCredentials.accountIdentifier)
+            throw AppleIDServiceError.sessionInvalidated
+        }
+    }
+
+    private func requireCurrentSession(
+        email: String, emailGeneration: UInt64,
+        accountKey: String, accountGeneration: UInt64
+    ) async throws {
+        let emailKey = "email:" + email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard await sessionRevocation.isCurrent(emailGeneration, for: emailKey),
+            await sessionRevocation.isCurrent(accountGeneration, for: accountKey)
+        else { throw AppleIDServiceError.sessionInvalidated }
+    }
+
+    private func clearPendingChallenge(_ identifier: UUID) {
+        pending[identifier] = nil
+        expiryTasks[identifier]?.cancel()
+        expiryTasks[identifier] = nil
+    }
+
+    private func scheduleExpiry(for identifier: UUID) {
+        expiryTasks[identifier]?.cancel()
+        expiryTasks[identifier] = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(AppleIDTwoFactorChallengePolicy.lifetime))
+            } catch {
+                return
+            }
+            await self?.expireChallenge(identifier)
+        }
+    }
+
+    private func expireChallenge(_ identifier: UUID) {
+        clearPendingChallenge(identifier)
+    }
+
+    private func pruneExpiredChallenges(now: Date = .now) {
+        let expired = pending.compactMap { identifier, context in
+            AppleIDTwoFactorChallengePolicy.isExpired(
+                createdAt: context.createdAt,
+                now: now) ? identifier : nil
+        }
+        for identifier in expired {
+            clearPendingChallenge(identifier)
+        }
+    }
+
+    /// Refreshes the Xcode Developer Portal app token using the still-valid
+    /// GrandSlam credentials saved at sign-in. This does not re-authenticate
+    /// the Apple ID or renew an expired GrandSlam session; those cases fail and
+    /// require an interactive sign-in. The refreshed session is persisted only
+    /// after Apple's token response has been fully validated.
     public func refreshSession(
         _ session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
     ) async throws -> AppleIDNativeSession {
-        _ = session
-        _ = anisette
-        // Renewing only a developer token is not a full Apple Account session
-        // refresh. Do not make an undocumented exchange or imply success.
-        throw AppleIDServiceError.sessionRefreshUnavailable
+        guard !session.grandSlamCredentials.idmsToken.isEmpty,
+            !session.grandSlamCredentials.sessionCookie.isEmpty,
+            session.grandSlamCredentials.sessionKey.count == 32
+        else {
+            throw AppleIDServiceError.sessionRefreshUnavailable
+        }
+        // Reuse the Anisette identity that established this Apple session.
+        // An unverified endpoint switch could mix ADI state across providers.
+        guard let savedAnisetteURL = session.anisetteServerURL,
+            let requestedAnisetteURL = anisette.serverURL,
+            AnisetteServerCatalog.canReuseIdentity(
+                from: savedAnisetteURL, to: requestedAnisetteURL)
+        else {
+            throw AppleIDServiceError.invalidInput(
+                "This Apple session is bound to a different or unknown Anisette identity. Select its original endpoint and try again; the saved session was not changed."
+            )
+        }
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        let generation = await sessionRevocation.generation(for: accountKey)
+        let refreshed: (credentials: AppleDeveloperPortalCredentials, sessionHeaders: [String: String])
+        do {
+            refreshed = try await requestDeveloperToken(
+                credentials: session.grandSlamCredentials,
+                serviceURL: session.serviceURL,
+                anisette: anisette,
+                sessionHeaders: session.sessionHeaders)
+        } catch {
+            StoreLog.shared.capture(error, category: "apple-account.session", context: "Refresh Apple developer session")
+            throw error
+        }
+        try Task.checkCancellation()
+        guard await sessionRevocation.isCurrent(generation, for: accountKey) else {
+            throw AppleIDServiceError.sessionInvalidated
+        }
+        guard refreshed.credentials.accountIdentifier == session.grandSlamCredentials.accountIdentifier,
+            !refreshed.credentials.developerToken.isEmpty
+        else {
+            throw AppleIDServiceError.sessionRefreshUnavailable
+        }
+        let updated = try AppleIDNativeSession(
+            email: session.email,
+            grandSlamCredentials: session.grandSlamCredentials,
+            portalCredentials: refreshed.credentials,
+            serviceURL: session.serviceURL,
+            anisetteServerURL: session.anisetteServerURL ?? anisette.serverURL,
+            sessionHeaders: refreshed.sessionHeaders)
+        try await persistIfCurrent(updated, accountGeneration: generation)
+        return updated
     }
 
     /// Local removal deletes the native credentials for this account from
     /// Keychain. This is not a remote Apple account revoke operation.
     public func removeSessionLocally(_ session: AppleIDNativeSession) async throws {
+        let emailKey = "email:" + session.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let accountKey = "account:" + session.grandSlamCredentials.accountIdentifier.adsid
+        await sessionRevocation.invalidate(emailKey, reason: .accountRemoval)
+        await sessionRevocation.invalidate(accountKey, reason: .accountRemoval)
+        let expired = pending.compactMap { id, context in
+            context.email.caseInsensitiveCompare(session.email) == .orderedSame ? id : nil
+        }
+        for identifier in expired { clearPendingChallenge(identifier) }
         try sessionVault.remove(for: session.grandSlamCredentials.accountIdentifier)
-        pending = pending.filter { $0.value.email.caseInsensitiveCompare(session.email) != .orderedSame }
     }
 
     public func revokeSessionRemotely(_ session: AppleIDNativeSession) async throws {
@@ -187,11 +478,37 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
 
     private func prepareTwoFactor(
         _ challenge: NativeAppleTwoFactorChallenge
-    ) async throws -> [String: String] {
-        let plan = try challenge.requestPlan()
+    ) async throws -> TwoFactorPreparation {
+        var selectedPhoneNumberID = challenge.selectedPhoneNumberID ?? 1
+        let plan = try challenge.requestPlan(phoneNumberID: selectedPhoneNumberID)
         var headers = challenge.sessionHeaders
-        for request in plan.triggerRequests {
-            let response = try await perform(request, addingSessionHeaders: headers)
+        var trustedNumbers = challenge.trustedPhoneNumbers
+        for originalRequest in plan.triggerRequests {
+            var response = try await perform(originalRequest, addingSessionHeaders: headers)
+            if originalRequest.httpMethod == "GET",
+                challenge.delivery == .sms || challenge.delivery == .voiceCall
+            {
+                if let discovered = Self.trustedPhoneNumbers(from: response.data), !discovered.isEmpty {
+                    trustedNumbers = discovered
+                }
+            }
+            // Apple may reject a stale phone ID but return the valid selected
+            // destination and the complete trusted-number list. Retry once.
+            if response.http.statusCode == 412,
+                originalRequest.httpMethod == "PUT",
+                challenge.delivery == .sms || challenge.delivery == .voiceCall,
+                let recovered = Self.trustedPhoneNumbers(from: response.data),
+                let selected = Self.suggestedTrustedPhoneNumberID(from: response.data)
+            {
+                trustedNumbers = recovered
+                selectedPhoneNumberID = selected
+                var retry = originalRequest
+                retry.httpBody = try JSONSerialization.data(withJSONObject: [
+                    "phoneNumber": ["id": selected],
+                    "mode": challenge.delivery == .voiceCall ? "voice" : "sms",
+                ])
+                response = try await perform(retry, addingSessionHeaders: headers)
+            }
             guard (200..<300).contains(response.http.statusCode) else {
                 throw Self.serviceFailure(response.data, response.http, message: "Apple could not start two-factor verification.")
             }
@@ -201,7 +518,44 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
             headers = AppleGrandSlamResponse.merging(
                 headers, with: AppleGrandSlamResponse.sessionHeaders(from: response.http))
         }
-        return headers
+        return TwoFactorPreparation(
+            sessionHeaders: headers,
+            trustedPhoneNumbers: trustedNumbers,
+            selectedPhoneNumberID: selectedPhoneNumberID)
+    }
+
+    private static func trustedPhoneNumbers(from data: Data) -> [AppleIDTrustedPhoneNumber]? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let response = root["Response"] as? [String: Any] ?? root
+        guard let numbers = response["trustedPhoneNumbers"] as? [[String: Any]] else {
+            return nil
+        }
+        return numbers.compactMap { item in
+            guard let id = (item["id"] as? NSNumber)?.intValue, id > 0,
+                let label = (item["numberWithDialCode"] as? String)
+                    ?? (item["number"] as? String),
+                !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return nil }
+            return AppleIDTrustedPhoneNumber(id: id, numberWithDialCode: label)
+        }
+    }
+
+    private static func suggestedTrustedPhoneNumberID(from data: Data) -> Int? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let response = root["Response"] as? [String: Any] ?? root
+        guard let selected = response["trustedPhoneNumber"] as? [String: Any],
+            let identifier = (selected["id"] as? NSNumber)?.intValue,
+            identifier > 0,
+            let numbers = trustedPhoneNumbers(from: data),
+            numbers.contains(where: { $0.id == identifier })
+        else {
+            return nil
+        }
+        return identifier
     }
 
     private func executeTwoFactor(
@@ -337,15 +691,23 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         let decrypted = try GrandSlamTokenEnvelope(blob: encryptedToken).open(using: credentials.sessionKey)
         let tokenPayload = try AnisetteGenerator.propertyList(from: decrypted)
         let groups = tokenPayload["t"] as? [String: Any]
-        guard let token = (groups?[app] as? [String: Any])?["token"] as? String, !token.isEmpty else {
+        guard let tokenInfo = groups?[app] as? [String: Any],
+            let token = tokenInfo["token"] as? String, !token.isEmpty
+        else {
             throw AppleIDServiceError.unavailable("Apple's token response did not contain the Xcode developer token.")
         }
         let updatedHeaders = AppleGrandSlamResponse.merging(
             sessionHeaders, with: AppleGrandSlamResponse.sessionHeaders(from: response))
+        let appleExpiry = Self.unsignedInteger(tokenInfo["expiry"])
+        let duration = Self.unsignedInteger(tokenInfo["duration"])
+        let savedAt = Date()
         let portalCredentials = try AppleDeveloperPortalCredentials(
             accountIdentifier: credentials.accountIdentifier,
             developerToken: token,
-            expiresAt: Self.expiration(from: token))
+            expiresAt: Self.expiration(from: token),
+            appleExpiry: appleExpiry,
+            duration: duration,
+            savedAt: savedAt)
         return (portalCredentials, updatedHeaders)
     }
 
@@ -396,12 +758,26 @@ public actor GrandSlamNativeAppleAccountAuthorizer: NativeAppleAccountAuthorizin
         Data(HMAC<CryptoKit.SHA256>.authenticationCode(for: data, using: SymmetricKey(data: key)))
     }
 
-    private static func expiration(from token: String) -> Date? {
-        let components = token.split(separator: ".")
-        guard components.count == 3,
-            let data = Data(base64Encoded: String(components[1]), options: .ignoreUnknownCharacters),
+    private static func unsignedInteger(_ value: Any?) -> UInt64? {
+        guard let number = value as? NSNumber else { return nil }
+        let double = number.doubleValue
+        guard double.isFinite, double >= 0, double.rounded(.towardZero) == double,
+            double < 18_446_744_073_709_551_616
+        else { return nil }
+        return number.uint64Value
+    }
+
+    static func expiration(from token: String) -> Date? {
+        let components = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard components.count == 3, components[1].utf8.count <= 65_536 else { return nil }
+        var payload = String(components[1])
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
             let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let epoch = claims["exp"] as? TimeInterval
+            let epoch = claims["exp"] as? TimeInterval,
+            epoch.isFinite, epoch > 0
         else { return nil }
         return Date(timeIntervalSince1970: epoch)
     }

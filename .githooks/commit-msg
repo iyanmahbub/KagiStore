@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message_file="${1:?commit message file is required}"
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  exit 0
+fi
+
+subject="$(sed -n '1p' "$message_file")"
+if [[ ${#subject} -gt 72 ]] || [[ ! "$subject" =~ ^(feat|fix|perf|refactor|style|test|docs|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?:\ .+ ]]; then
+  echo "commit-msg: use a Conventional Commit title of at most 72 characters." >&2
+  exit 1
+fi
+if ! awk 'NR > 1 && NF { found=1 } END { exit !found }' "$message_file"; then
+  echo "commit-msg: add a short description after the title." >&2
+  exit 1
+fi

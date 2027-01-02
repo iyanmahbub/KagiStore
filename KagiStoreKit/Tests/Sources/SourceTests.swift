@@ -80,6 +80,23 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(app.latestVersion?.minOSVersion, "15.0")
     }
 
+    func testMalformedAppEntryDoesNotDiscardValidAppsFromFeed() throws {
+        let json = """
+            {
+              "name": "Mixed Feed",
+              "apps": [
+                {"bundleIdentifier":"com.example.valid","name":"Valid","versions":[]},
+                {"name":"Broken","versions":"not-an-array"},
+                {"bundleIdentifier":42,"name":"Wrong identifier type","versions":[]}
+              ]
+            }
+            """
+        let source = try parser.parse(
+            Data(json.utf8),
+            feedURL: URL(string: "https://mixed.example/feed.json")!)
+        XCTAssertEqual(source.apps.map(\.bundleIdentifier), ["com.example.valid"])
+    }
+
     func testFeaturedAppsListPromotesMatchingCatalogEntries() throws {
         let json = """
             {
@@ -427,19 +444,84 @@ final class SourceTests: XCTestCase {
     }
 
     func testImportJSONList() throws {
-        let json = """
-            {"sources": ["https://one.test/feed.json", "http://insecure.test/f"]}
+        let settings = """
+            {
+              "schemaVersion": 1,
+              "sources": [
+                {"url":"https://one.test/feed.json","isEnabled":false,"isFavorite":true,"sortOrder":4},
+                {"url":"http://insecure.test/f","displayName":"Insecure"}
+              ]
+            }
             """
-        // An object without a top-level array is rejected as malformed…
-        XCTAssertThrowsError(try SourceListCodec.importList(json, format: .json))
+        let settingsResult = try SourceListCodec.importList(settings, format: .json)
+        XCTAssertEqual(
+            settingsResult.urls,
+            [
+                URL(string: "https://one.test/feed.json")!,
+                URL(string: "http://insecure.test/f")!,
+            ])
+        XCTAssertEqual(
+            settingsResult.settingsByURL[URL(string: "https://one.test/feed.json")!],
+            SourceListCodec.PortableSourceSettings(
+                displayName: nil, isEnabled: false, isFavorite: true, sortOrder: 4))
 
-        // …while a real array imports cleanly, keeping only http(s) entries.
+        // Legacy URL arrays remain supported, rejecting non-HTTP(S) entries.
         let array = """
             ["https://one.test/feed.json", "ftp://nope.test/f"]
             """
         let result = try SourceListCodec.importList(array, format: .json)
         XCTAssertEqual(result.urls, [URL(string: "https://one.test/feed.json")!])
         XCTAssertEqual(result.rejected, ["ftp://nope.test/f"])
+    }
+
+    func testPortableSourceSettingsExportImportPreservesDisabledFavoritesAndOrder() throws {
+        let firstURL = URL(string: "https://one.test/feed.json")!
+        let secondURL = URL(string: "https://two.test/feed.json")!
+        let records = [
+            SourceRecord(
+                feedURL: firstURL, displayName: "Pinned Feed",
+                isEnabled: false, sortOrder: 1, isFavorite: true, showsNews: false),
+            SourceRecord(
+                feedURL: secondURL, displayName: "Enabled Feed",
+                isEnabled: true, sortOrder: 0, isFavorite: false, showsNews: true),
+        ]
+        let exported = try SourceListCodec.exportSettings(records)
+        XCTAssertEqual(SourceListCodec.detectFormat(exported), .json)
+        let imported = try SourceListCodec.importList(exported, format: .json)
+
+        XCTAssertEqual(imported.urls.count, 2)
+        XCTAssertEqual(
+            imported.settingsByURL[firstURL],
+            SourceListCodec.PortableSourceSettings(
+                displayName: "Pinned Feed", isEnabled: false,
+                isFavorite: true, showsNews: false, sortOrder: 1))
+        XCTAssertEqual(
+            imported.settingsByURL[secondURL],
+            SourceListCodec.PortableSourceSettings(
+                displayName: "Enabled Feed", isEnabled: true,
+                isFavorite: false, showsNews: true, sortOrder: 0))
+    }
+
+    func testSourceRecordNewsPreferenceRoundTripsAndLegacyDefaultsOn() throws {
+        let feed = URL(string: "https://news.example/feed.json")!
+        var record = SourceRecord(feedURL: feed)
+        record.showsNews = false
+        let encoded = try JSONEncoder().encode(record)
+        let decoded = try JSONDecoder().decode(SourceRecord.self, from: encoded)
+        XCTAssertFalse(decoded.showsNews)
+
+        let legacy = Data(#"{"feedURL":"https://news.example/feed.json","displayName":"News","isEnabled":true,"sortOrder":0}"#.utf8)
+        let migrated = try JSONDecoder().decode(SourceRecord.self, from: legacy)
+        XCTAssertTrue(migrated.showsNews, "older source records keep their news enabled")
+    }
+
+    func testPortableSettingsRejectUnknownSchemaVersion() {
+        let json = #"{"schemaVersion":2,"sources":[{"url":"https://one.test/feed.json"}]}"#
+        XCTAssertThrowsError(try SourceListCodec.importList(json, format: .json)) { error in
+            guard case SourceListCodec.ListError.unsupportedSchemaVersion = error else {
+                return XCTFail("expected unsupportedSchemaVersion, got \(error)")
+            }
+        }
     }
 
     func testExportImportRoundTrip() throws {
@@ -457,10 +539,12 @@ final class SourceTests: XCTestCase {
         // Generated using the pinned AltSourceKit public share key format.
         let obfuscated = "source[5GHxhb1U7LczkY9gsTYKeNS0eg5D1LEPTrbwg3Of0OJxMQSdBGt9pCr6Ny0y4LqxOog6opDbmcSHOgg=]"
         let decoded = try SourceListCodec.importList(obfuscated, format: .text)
-        XCTAssertEqual(decoded.urls, [
-            URL(string: "https://one.example/feed.json")!,
-            URL(string: "https://two.example/feed.json")!,
-        ])
+        XCTAssertEqual(
+            decoded.urls,
+            [
+                URL(string: "https://one.example/feed.json")!,
+                URL(string: "https://two.example/feed.json")!,
+            ])
 
         let delimited = "aHR0cHM6Ly9vbmUuZXhhbXBsZS9mZWVkLmpzb25bSyRdaHR0cHM6Ly90d28uZXhhbXBsZS9mZWVkLmpzb24="
         let decodedDelimited = try SourceListCodec.importList(delimited, format: .text)
@@ -480,6 +564,13 @@ final class SourceTests: XCTestCase {
                 return XCTFail("expected documentTooLarge, got \(error)")
             }
         }
+        let maximum = (0..<SourceListCodec.maximumEntries).map {
+            "https://source\($0).example/feed.json"
+        }.joined(separator: "\n")
+        XCTAssertEqual(
+            try SourceListCodec.importList(maximum, format: .text).urls.count,
+            SourceListCodec.maximumEntries)
+
         let tooMany = (0...SourceListCodec.maximumEntries).map {
             "https://source\($0).example/feed.json"
         }.joined(separator: "\n")

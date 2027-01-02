@@ -9,7 +9,7 @@ import Foundation
 /// Ordered steps of computer-free pairing. Each step must complete
 /// before the next begins; the coordinator records progress and
 /// refuses to skip.
-public struct SelfPairingCoordinator: Sendable {
+public struct SelfPairingCoordinator: Sendable, Equatable {
     public enum Step: String, Codable, CaseIterable, Sendable {
         case identify
         case exchange

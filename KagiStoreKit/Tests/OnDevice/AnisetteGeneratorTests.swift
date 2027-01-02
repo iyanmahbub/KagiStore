@@ -24,6 +24,25 @@ final class AnisetteGeneratorTests: XCTestCase {
         XCTAssertNotEqual(generated, Data(repeating: 0x01, count: 15))
     }
 
+    func testAnisetteHeadersUseStableNonzeroClientSerial() throws {
+        let serial = AnisetteGenerator.defaultClientSerialNumber
+        XCTAssertEqual(serial, "C02000000000")
+
+        let v3 = AnisetteGenerator.v3HeaderValues(
+            ["X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "machine"],
+            deviceID: "device",
+            localUserID: "local",
+            clientTime: "2026-12-30T00:00:00Z")
+        XCTAssertEqual(v3["X-Apple-I-SRL-NO"], serial)
+
+        let legacy = AnisetteGenerator.legacyHeaderValues(
+            ["X-Apple-I-MD": "otp", "X-Apple-I-MD-M": "machine"],
+            deviceID: "device",
+            localUserID: "local",
+            clientTime: "2026-12-30T00:00:00Z")
+        XCTAssertEqual(legacy["X-Apple-I-SRL-NO"], serial)
+    }
+
     func testCatalogRequiresAnExplicitEndpointAndRejectsPublicPlainHTTP() throws {
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL("http://anisette.example.test"))
         XCTAssertNil(AnisetteServerCatalog.validatedServerURL(AnisetteServerCatalog.defaultURLString))
@@ -34,6 +53,61 @@ final class AnisetteGeneratorTests: XCTestCase {
         XCTAssertEqual(
             AnisetteServerCatalog.canonicalServerURL("https://self-host.example.test")?.host,
             "self-host.example.test")
+    }
+
+    func testSavedCatalogAcceptsOnlyValidatedUniqueUserEndpoints() throws {
+        let suite = "AnisetteCatalogTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(
+            "https://one.example.test\nhttp://public.example.test\nhttps://one.example.test\nhttp://192.168.1.4:8080",
+            forKey: AnisetteServerCatalog.savedEndpointsDefaultsKey)
+
+        let endpoints = AnisetteServerCatalog.savedUserEndpoints(defaults: defaults)
+        XCTAssertEqual(endpoints.map(\.host), ["one.example.test", "192.168.1.4"])
+    }
+
+    func testIdentityReuseRequiresSameEndpointOrExplicitMatchingFamily() throws {
+        let first = try XCTUnwrap(URL(string: "https://one.example.test"))
+        let second = try XCTUnwrap(URL(string: "https://two.example.test"))
+        XCTAssertTrue(AnisetteServerCatalog.canReuseIdentity(from: first, to: first))
+        XCTAssertFalse(AnisetteServerCatalog.canReuseIdentity(from: first, to: second))
+        XCTAssertFalse(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: nil))
+        XCTAssertTrue(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: " MAC-ADI "))
+        XCTAssertFalse(
+            AnisetteServerCatalog.canReuseIdentity(
+                from: first, to: second,
+                sourceCompatibilityGroup: "mac-adi",
+                targetCompatibilityGroup: "windows-adi"))
+    }
+
+    func testProvisioningStepDeadlineCancelsAnOverlongOperation() async throws {
+        XCTAssertEqual(URLSessionAnisetteProvisioningSocket.maximumStepTimeout, 15)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let socket = session.webSocketTask(
+            with: try XCTUnwrap(URL(string: "wss://127.0.0.1/provisioning-test")))
+
+        do {
+            _ = try await URLSessionAnisetteProvisioningSocket.withStepTimeout(
+                seconds: 0.01,
+                socketTask: socket
+            ) {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                return true
+            }
+            XCTFail("An overlong provisioning step must time out.")
+        } catch is AnisetteProvisioningStepTimeout {
+            // Expected: the per-step deadline wins and cancels the socket.
+        }
     }
 
     func testSnapshotCacheRequiresMatchingProvisioningStateAndExpires() async throws {

@@ -29,7 +29,14 @@ private struct AdaptiveMaterialBackground: ViewModifier {
         if reduceTransparency {
             content.background(Theme.cardBackground)
         } else {
-            content.background(material)
+            // The palette shows through the glass: a bare material over an OLED
+            // black canvas and a bare material over paper are the same grey,
+            // which is how a themed app ends up looking unthemed. `Material` is a
+            // `ShapeStyle`, not a `View`, so it goes on a background layer behind
+            // a translucent card colour rather than inside a `ZStack`.
+            content
+                .background(Theme.cardBackground.opacity(0.65))
+                .background(material)
         }
     }
 }

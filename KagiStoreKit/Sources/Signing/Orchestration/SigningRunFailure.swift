@@ -10,7 +10,7 @@ import Foundation
 /// Error details are for diagnostics; persistence consumers must sanitize them.
 public struct SigningRunFailure: Error, LocalizedError, Equatable, Sendable {
     public let attemptedBackends: [SigningBackendSelection]
-    /// Concrete engine that ran inside the final selected backend, when known.
+    /// Concrete backend that ran inside the final selected backend, when known.
     public let executedBackend: SigningBackendSelection?
     public let failures: [String]
 

@@ -101,14 +101,14 @@ final class SignerSelectorTests: XCTestCase {
     }
 
     func testCapabilityTableCoversEveryConcreteSigner() {
-        for id in [SigningBackendSelection.core, .standard, .native] {
+        for id in [SigningBackendSelection.core, .standard, .native, .auto] {
             XCTAssertFalse(
                 SigningCompatibility.capabilities(of: id).isEmpty,
                 "\(id.displayName) must declare capabilities")
         }
-        XCTAssertEqual(SigningBackendSelection.allCases, [.core, .standard, .native])
+        XCTAssertEqual(SigningBackendSelection.allCases, [.auto, .core, .standard, .native])
         XCTAssertNil(SigningBackendSelection(rawValue: "automatic"))
-        XCTAssertEqual(SigningBackendSelection.fromStoredValue("automatic"), .core)
+        XCTAssertEqual(SigningBackendSelection.fromStoredValue("automatic"), .auto)
         XCTAssertNil(SigningBackendSelection.fromStoredValue("futureBackend"))
     }
 
@@ -177,6 +177,9 @@ final class SignerSelectorTests: XCTestCase {
         XCTAssertTrue(CoreSigner().supports([.deepVerification]))
         XCTAssertTrue(NativeSigner().supports([.deepVerification]))
         XCTAssertTrue(StandardSigner().supports([.deepVerification]))
+        XCTAssertTrue(CoreSigner().supports([.deterministicPlanning, .artifactBoundaryValidation]))
+        XCTAssertFalse(NativeSigner().supports([.deterministicPlanning]))
+        XCTAssertFalse(StandardSigner().supports([.artifactBoundaryValidation]))
     }
 
     func testRunFailureRetainsAttemptedBackendsAndActionableDiagnostics() {

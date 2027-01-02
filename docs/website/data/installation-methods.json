@@ -1,0 +1,965 @@
+{
+  "schema": 3,
+  "updated": "2026-12-29",
+  "notes": [
+    "One registry for every installation method. The website renders it, the selector filters it, and scripts/check_site_data.py refuses a method whose declared channel the app does not have or whose evidence file is missing.",
+    "Three separate axes, never collapsed. status describes the software path: available (it exists and can be exercised with the stated prerequisites), experimental, deprecated, unavailable (it does not exist in this build). validation records evidence: implemented says the path exists, unit_tested says an automated test covers some of it and names the file, device_verified says someone ran it on hardware and committed the record.",
+    "No method is device_verified in this build, because no such record exists. A method being available is a statement about code that exists, not about hardware anyone has seen it work on.",
+    "accountEligibility distinguishes a free Apple ID, paid membership, and a preconfigured third-party signer; needs.existingSignerApp is an explicit answer, never inferred from the absence of a computer.",
+    "The on-device signer handoff is only eligible when the user confirms they already have a trusted KagiStore IPA; the current release registry does not publish one."
+  ],
+  "methods": [
+    {
+      "id": "development-build",
+      "name": "Xcode development build",
+      "summary": "Run KagiStore on a device you own from Xcode, signed by your Apple ID.",
+      "channel": "export",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "macOS with Xcode 15 or later",
+        "an Apple ID added to Xcode",
+        "a connected device"
+      ],
+      "computer": [
+        "macos"
+      ],
+      "pairing": "none",
+      "account": "none",
+      "proves": "The app runs under your own signature. Seven-day profile on a free Apple ID, one year with a paid membership.",
+      "steps": [
+        "make generate",
+        "Open KagiStore.xcodeproj and select your personal team under Signing & Capabilities.",
+        "Select the device and run.",
+        "On the device, trust the developer under Settings › General › VPN & Device Management."
+      ],
+      "recovery": "Re-run from Xcode, or re-sign in KagiStore, when the profile expires.",
+      "doc": "install.html#development",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "xcode",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": true,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "KagiStore opens on the device under your own team's signature, and the developer profile in Settings shows the expiry date.",
+        "actions": [
+          {
+            "do": "Clone the repository and run <code>make generate</code>.",
+            "expect": "KagiStore.xcodeproj appears and opens in Xcode 15 or later.",
+            "ifFails": "If the target is missing, XcodeGen is not installed: <code>brew install xcodegen</code> and re-run. On a fresh macOS, accept Xcode's licence first."
+          },
+          {
+            "do": "Select the KagiStore target and pick your team under <em>Signing &amp; Capabilities</em>.",
+            "expect": "Xcode fills in a provisioning profile for the bundle identifier; nothing else has to change.",
+            "ifFails": "If Xcode reports no profiles, add the Apple ID under Xcode &rsaquo; Settings &rsaquo; Accounts. If the identifier is taken by your team, change it here and everywhere it is referenced."
+          },
+          {
+            "do": "Select the connected iPhone or iPad and press Run.",
+            "expect": "The app installs and launches on the device.",
+            "ifFails": "If the device is 'unavailable, already in use', unlock it and wait for the trust prompt. If the build stops on a signing step, the team is not selected for the target."
+          },
+          {
+            "do": "Trust the developer certificate when iOS offers it.",
+            "expect": "Settings &rsaquo; General &rsaquo; VPN &amp; Device Management lists your developer profile.",
+            "ifFails": "If the prompt never appears, delete the app and run again with the device unlocked and the Mac trusted."
+          }
+        ],
+        "verify": [
+          "Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows your developer profile, its team, and its expiry date.",
+          "KagiStore &rsaquo; Profile Hub &rsaquo; Devices shows the same certificate expiry, so the app agrees with the system."
+        ],
+        "warnings": [
+          "A free Apple ID signs for seven days. When the profile expires the app stops launching until it is re-signed, and its data stays where it was.",
+          "This route needs Developer Mode on iOS 16 and later: Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode, then restart."
+        ],
+        "limits": [
+          "Requires macOS and Xcode; this route has no iOS-only equivalent.",
+          "A paid membership is not required, and a free membership does not restrict what the signed app can do afterwards."
+        ]
+      },
+      "accountEligibility": "apple-id"
+    },
+    {
+      "id": "testflight",
+      "name": "TestFlight",
+      "summary": "Apple serves the build to invited testers; no cable and no pairing file.",
+      "channel": "export",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "Apple Developer Program membership",
+        "a Mac with Xcode",
+        "an App Store Connect app record",
+        "a processed App Store Connect build that is ready for TestFlight distribution"
+      ],
+      "computer": [
+        "macos"
+      ],
+      "pairing": "none",
+      "account": "required",
+      "proves": "Apple accepted the build and served it to testers. 90 days per build.",
+      "steps": [
+        "Create the app record with bundle identifier app.kagistore.ios.",
+        "Archive in Xcode and upload to App Store Connect.",
+        "Add your Apple ID as an internal tester.",
+        "Install from the TestFlight app."
+      ],
+      "recovery": "Re-upload before the 90-day expiry. A rejected build is reported with Apple's own reason.",
+      "doc": "install.html#testflight",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "app-store-connect",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false,
+        "testFlightBuildReady": true
+      },
+      "guide": {
+        "outcome": "TestFlight lists the build with its expiry date and installs it without a computer.",
+        "actions": [
+          {
+            "do": "Create an app record in App Store Connect with the same bundle identifier as the build.",
+            "expect": "App Store Connect shows an app page with a 'TestFlight' tab.",
+            "ifFails": "If the identifier is rejected as taken, it belongs to another team; use an identifier your team owns."
+          },
+          {
+            "do": "Archive the app in Xcode and upload it to App Store Connect.",
+            "expect": "The upload finishes and the build appears as 'Processing', then 'Ready to submit'.",
+            "ifFails": "Most upload failures are a missing export-compliance answer or a duplicate build number; fix and re-upload rather than deleting the build."
+          },
+          {
+            "do": "Add yourself or the tester under TestFlight, then install Apple's TestFlight app and accept the invitation.",
+            "expect": "The build installs from TestFlight and launches.",
+            "ifFails": "If the invitation never arrives, use the public link or add the tester's Apple ID to the team."
+          }
+        ],
+        "verify": [
+          "TestFlight shows the build with 'Expires in' counting down; KagiStore &rsaquo; Profile Hub shows the same version."
+        ],
+        "warnings": [
+          "Requires a paid Apple Developer Program membership and Apple's review for external testing.",
+          "Every TestFlight build expires — 90 days by default — and stops launching afterwards."
+        ],
+        "limits": [
+          "Internal testing is limited to team members; external testing needs review, and a build rejected in review cannot be used this way.",
+          "The build is signed by Apple's distribution certificate, so it cannot carry entitlements Apple does not grant to TestFlight builds."
+        ]
+      },
+      "accountEligibility": "paid-membership"
+    },
+    {
+      "id": "adhoc-ota",
+      "name": "Ad Hoc package over OTA",
+      "summary": "Install a signed Ad Hoc package through an HTTPS OTA manifest; the device must be registered in the paid team.",
+      "channel": "ota",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "paid membership",
+        "a registered device UDID",
+        "an Apple Distribution certificate with its private key",
+        "an Ad Hoc profile that includes the device and certificate",
+        "an HTTPS host for the package and manifest"
+      ],
+      "computer": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "pairing": "none",
+      "account": "required",
+      "proves": "The registered device receives a package signed by the team's Ad Hoc profile. No pairing record or authenticated device transport is used.",
+      "steps": [
+        "Build the manifest with scripts/ota_manifest.py so software-package names the IPA.",
+        "Publish the package and the manifest over HTTPS.",
+        "Open the itms-services link in Safari and confirm the prompt.",
+        "Check the home screen rather than the prompt for the result."
+      ],
+      "recovery": "Rebuild the manifest against the same package; verify the published SHA-256 before retrying.",
+      "doc": "install.html#ota",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift"
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "ota-link",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false,
+        "adHocProfileReady": true,
+        "adHocIdentityReady": true,
+        "adHocDeliveryReady": true
+      },
+      "guide": {
+        "outcome": "The device installs the package from an HTTPS manifest link, and Settings lists the app with the Ad Hoc profile's expiry.",
+        "actions": [
+          {
+            "do": "Register the device's UDID in the developer portal, create or select an Apple Distribution certificate with its private key, and create an Ad Hoc profile that includes both.",
+            "expect": "The profile lists the device UDID and the certificate it was issued for.",
+            "ifFails": "If the profile does not list the device or certificate, recheck the UDID and certificate selection, then regenerate the profile."
+          },
+          {
+            "do": "Sign the package with that certificate and profile, then upload the IPA and a manifest.plist to an HTTPS host.",
+            "expect": "Both URLs open in a browser; the manifest names the same bundle identifier and version as the IPA.",
+            "ifFails": "If the install sheet says 'cannot connect', the host is not HTTPS or the manifest points at a URL that 404s."
+          },
+          {
+            "do": "Open the manifest link in Safari on the device and confirm the install prompt.",
+            "expect": "The Home Screen shows the app installing, then a normal app icon.",
+            "ifFails": "If Safari refuses the link, the manifest's <code>bundle-identifier</code> or certificate does not match the IPA."
+          }
+        ],
+        "verify": [
+          "Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows the Ad Hoc profile and the UDID it covers.",
+          "The installed app reports the same version as the manifest, and its SHA-256 matches the published digest."
+        ],
+        "warnings": [
+          "The package only installs on devices whose UDIDs the profile names; a new device needs a new profile and a new signature.",
+          "The manifest must be served over HTTPS: iOS refuses a plain-HTTP manifest, and a self-signed certificate is not trusted unless you installed its root."
+        ],
+        "limits": [
+          "Requires a paid membership and a host you control.",
+          "Apple's Ad Hoc distribution is intended for testing, not for public distribution."
+        ]
+      },
+      "accountEligibility": "paid-membership"
+    },
+    {
+      "id": "local-ota-server",
+      "name": "On-device local OTA handoff",
+      "summary": "KagiStore signs a package, serves it from a loopback HTTPS listener and opens the handoff link itself.",
+      "channel": "ota",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "the Local Install trust profile installed and fully trusted",
+        "a signing identity imported"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "KagiStore produced a signed package and iOS accepted the handoff. It does not prove the app installed.",
+      "steps": [
+        "Settings › Install › Export trust profile, install it, then enable full trust for it.",
+        "Confirm Settings shows Certificate trust: Trusted.",
+        "Select OTA as the delivery channel and install a package.",
+        "The certificate trust is checked before the server starts."
+      ],
+      "recovery": "If trust is refused, re-install the profile and enable full trust; KagiStore names the missing step instead of opening a link that must fail.",
+      "doc": "install.html#ota",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreTests/DeviceTests/LoopbackServingTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "local-ota",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "The manifest is served from the device itself on 127.0.0.1, and the system installer accepts it.",
+        "actions": [
+          {
+            "do": "Install the Local Install trust profile when KagiStore offers it, then trust it under Settings &rsaquo; General &rsaquo; About &rsaquo; Certificate Trust Settings.",
+            "expect": "The trust switch is on and the certificate is listed as verified.",
+            "ifFails": "If the trust switch is missing, the profile is not installed; install it again from the app rather than from a saved copy."
+          },
+          {
+            "do": "Import a signing identity and a profile that covers the bundle identifier.",
+            "expect": "Certificates shows the identity with its team and expiry.",
+            "ifFails": "A password-protected .p12 with the wrong passphrase cannot be opened; re-export it from the machine that made it."
+          },
+          {
+            "do": "Open the package in KagiStore and choose 'Install locally'.",
+            "expect": "The system install sheet appears naming a 127.0.0.1 address, and the app installs.",
+            "ifFails": "If the sheet reports an untrusted certificate, the trust switch in step 1 was not applied to this certificate."
+          }
+        ],
+        "verify": [
+          "The local server answers only while KagiStore is running; open its address in Safari to see the status page.",
+          "Library records the install with the certificate and profile it used, so the evidence names the signature rather than assuming one."
+        ],
+        "warnings": [
+          "The server listens on loopback only: it is not reachable from another device, and it stops when the app is suspended.",
+          "The trust profile makes the app's own certificate signing authority trusted for this device. Remove it in Settings when you no longer use this route."
+        ],
+        "limits": [
+          "Needs KagiStore already installed, so it cannot be the first install.",
+          "Only packages signed on this device by an identity you imported can be served."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "export-ipa",
+      "name": "Export a signed IPA",
+      "summary": "KagiStore writes the signed package to its Files-visible Exports folder with a SHA-256, for any installer you choose.",
+      "channel": "export",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "a signing identity and a profile matching the package"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "A signed file exists and its digest was computed. It does not prove installation.",
+      "steps": [
+        "Sign a package in KagiStore.",
+        "Choose Export as the delivery channel.",
+        "Find the file in On My iPhone › KagiStore › Exports.",
+        "Verify the digest with scripts/release_checksums.py --verify."
+      ],
+      "recovery": "A failed export never removes the source package; re-export after fixing the signature.",
+      "doc": "install.html#after",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "scripts/tests/test_build_ipa.py"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "A signed .ipa on disk, with its digest shown, that you install by whichever route you choose.",
+        "actions": [
+          {
+            "do": "Import an identity and a profile that covers the package's bundle identifier.",
+            "expect": "Signing preflight lists the certificate, the profile, and the entitlements the pair allows.",
+            "ifFails": "A profile whose App ID does not match the bundle identifier is refused before signing starts; pick or create the matching one."
+          },
+          {
+            "do": "Choose 'Sign and export' and pick a destination in Files.",
+            "expect": "The file is written, and its SHA-256 is shown next to it.",
+            "ifFails": "If the destination is read-only, choose On My iPhone rather than an external provider."
+          },
+          {
+            "do": "Install the exported file with any route that accepts an .ipa.",
+            "expect": "The receiving installer reports its own result; KagiStore does not claim the install.",
+            "ifFails": "If the receiving app rejects the package, its bundle identifier or profile does not match — the export's digest is unchanged, so re-sign rather than re-export."
+          }
+        ],
+        "verify": [
+          "Compare the digest shown by KagiStore with the file's SHA-256 in Files or on a computer."
+        ],
+        "warnings": [
+          "Export is a file, not an installation. Nothing in KagiStore is marked installed by this step."
+        ],
+        "limits": [
+          "Needs KagiStore already installed and a matching identity and profile.",
+          "The exported package is only as portable as the profile: a profile tied to specific devices will not install elsewhere."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "ipsw-sign-install",
+      "name": "Import, sign and install a local IPA",
+      "summary": "Bring an IPA or TIPA into KagiStore, inspect it, sign it with your identity and carry it through a delivery channel.",
+      "channel": "ota",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "an imported certificate and profile that cover the bundle identifier"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "The package was inspected, signed and verified structurally. Delivery is a separate, honestly reported step.",
+      "steps": [
+        "Import the IPA from Files, a share sheet or a clipboard link.",
+        "Inspect the manifest, nested bundles and dependency findings.",
+        "Pick the signing backend and the profile.",
+        "Choose OTA or Export to deliver the signed result."
+      ],
+      "recovery": "A signing failure leaves the original IPA intact; the diagnostics name the failing check.",
+      "doc": "docs.html",
+      "validation": {
+        "implemented": true,
+        "unit_tested": false,
+        "device_verified": false,
+        "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "The bundle id you chose is signed with the imported identity and installed on this device.",
+        "actions": [
+          {
+            "do": "Import the certificate and a profile that covers the bundle identifier you intend to sign.",
+            "expect": "The profile's App ID matches the bundle identifier, and the entitlements are listed.",
+            "ifFails": "A profile for a different App ID is refused; create the App ID first, then its profile."
+          },
+          {
+            "do": "Choose the package and start the signing run.",
+            "expect": "Progress is reported per step, the signed bundle is verified, and the install sheet names the app.",
+            "ifFails": "Cancel is always available; a cancelled run leaves the original package untouched and records no install."
+          }
+        ],
+        "verify": [
+          "The installed app launches, and Library shows it with the expiry of the profile used."
+        ],
+        "warnings": [
+          "Nothing here asks Apple to issue a certificate: if your account has no usable certificate, this route cannot start."
+        ],
+        "limits": [
+          "Needs KagiStore already installed.",
+          "The entitlements a profile allows are the entitlements the app gets; requesting more fails at signing, not at launch."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "pairing-file-import",
+      "name": "Imported pairing record",
+      "summary": "Import and validate a pairing record. The record is stored, but this build has no live transport that can use it.",
+      "channel": null,
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "a pairing record created by a supported pairing utility"
+      ],
+      "computer": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "pairing": "lockdown",
+      "account": "none",
+      "proves": "KagiStore holds a structurally valid pairing record whose identifier matches the device. It does not authenticate a session or enable direct installation.",
+      "steps": [
+        "Create a pairing record with a supported desktop pairing utility.",
+        "In KagiStore, open Devices and import the pairing file.",
+        "Confirm the record's device identifier and import status. No live device session is created."
+      ],
+      "recovery": "An unreadable or mismatched record is refused by name rather than stored. A record from an erased or restored device must be recreated.",
+      "doc": "install.html#pairing",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreTests/AppTests/PairingStoreRecoveryTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "pairing-import",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": true,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "KagiStore stores a pairing record for the named device and Device centre shows its identifier and import date. It does not show the device as connected.",
+        "actions": [
+          {
+            "do": "On a computer, use a supported pairing utility to write a pairing record for the connected device.",
+            "expect": "A .mobiledevicepairing or supported pairing plist exists and identifies the device.",
+            "ifFails": "If the tool cannot see the device, unlock it and accept Trust This Computer; a locked device cannot be paired."
+          },
+          {
+            "do": "Move the file to the iPhone with AirDrop or Files, then import it in KagiStore › Device centre › Import pairing file.",
+            "expect": "The record is parsed, its device identifier is shown, and the import reports success without claiming a connection.",
+            "ifFails": "A record for a different device is refused by identifier; a truncated file is refused by length."
+          },
+          {
+            "do": "Review the imported record in Device centre.",
+            "expect": "The record is listed as stored and validated. Direct device operations remain unavailable until an authenticated transport is implemented.",
+            "ifFails": "If the device has been erased or restored, the record is stale; create and import a new one."
+          }
+        ],
+        "verify": [
+          "Device centre shows the pairing record's device identifier and the date it was imported.",
+          "The app does not mark the device connected or offer direct installation from this record alone."
+        ],
+        "warnings": [
+          "A pairing record is a credential for this device. Keep it in Files or Keychain, not in a shared folder, and delete copies you no longer need.",
+          "iOS 27 exposes a remote-pairing service, but KagiStore's live transport is not connected in this build."
+        ],
+        "limits": [
+          "Needs KagiStore already installed and a supported pairing utility to create the record.",
+          "The record does not authenticate a session, enable app listing or direct installation, grant Developer Portal access, or renew a certificate."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "direct-device-install",
+      "name": "Direct on-device installation",
+      "summary": "Install through an authenticated device session, without a cable or a file handoff.",
+      "channel": "tunnel",
+      "status": "unavailable",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "an authenticated device transport"
+      ],
+      "computer": [],
+      "pairing": "authenticated",
+      "account": "none",
+      "proves": "Nothing yet: this build has no authenticated transport, so the channel reports why it is unavailable and cannot be selected.",
+      "steps": [],
+      "recovery": "Use OTA or Export. The channel becomes selectable only when a transport is implemented and reports a real session.",
+      "doc": "install.html#unavailable",
+      "validation": {
+        "implemented": false,
+        "unit_tested": false,
+        "device_verified": false,
+        "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "device-transport",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "Nothing yet. This route is declared so the site and the app can refuse it by name instead of implying it works.",
+        "actions": [],
+        "verify": [
+          "Nothing to verify: the transport is not implemented, so there is no channel to test."
+        ],
+        "warnings": [
+          "A route that is not implemented cannot be verified, tested, or silently attempted: asking for it here returns 'unavailable'."
+        ],
+        "limits": [
+          "The authenticated lockdown transport this would need is not implemented; the pairing record is parsed, but the channel that would carry a package over it is not.",
+          "Until it exists and is verified on hardware, it stays unavailable in the registry, the wizard and the app alike."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "livecontainer-host",
+      "name": "Install the LiveContainer host",
+      "summary": "Install LiveContainer itself so unsigned apps can run inside it.",
+      "channel": "ota",
+      "status": "unavailable",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "a signed LiveContainer build",
+        "a signing identity that covers its bundle identifier"
+      ],
+      "computer": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "pairing": "none",
+      "account": "none",
+      "proves": "Nothing yet: KagiStore has no LiveContainer host integration in this build.",
+      "steps": [],
+      "recovery": "Install LiveContainer by its own documented route and import the IPA into KagiStore for signing.",
+      "doc": "livecontainer.html",
+      "validation": {
+        "implemented": false,
+        "unit_tested": false,
+        "device_verified": false,
+        "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "livecontainer",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "Nothing yet. LiveContainer hosting needs a LiveContainer build this project does not produce or ship.",
+        "actions": [],
+        "verify": [
+          "Nothing to verify: no LiveContainer build is produced or signed here, so there is no host to check."
+        ],
+        "warnings": [
+          "LiveContainer is a separate project under its own licence; this repository neither bundles it nor redistributes a signed copy."
+        ],
+        "limits": [
+          "Without a hosted LiveContainer, there is no container to hand a package to.",
+          "Signing LiveContainer would still leave the sandbox limits in place: a hosted app is not a differently-signed app."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "livecontainer-ipa-handoff",
+      "name": "Hand an IPA to LiveContainer",
+      "summary": "Pass a signed package to LiveContainer's own import flow.",
+      "channel": "export",
+      "status": "unavailable",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "LiveContainer installed",
+        "a signed package"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "Nothing yet: this build does not open LiveContainer's URL scheme or verify its import result.",
+      "steps": [],
+      "recovery": "Export the signed IPA and import it manually in LiveContainer.",
+      "doc": "livecontainer.html",
+      "validation": {
+        "implemented": false,
+        "unit_tested": false,
+        "device_verified": false,
+        "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "livecontainer",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "Nothing yet. There is no LiveContainer on this device for a package to be handed to.",
+        "actions": [],
+        "verify": [
+          "Nothing to verify: with no host, no handoff can be observed."
+        ],
+        "warnings": [
+          "The handoff is refused rather than simulated, because a container that is not there cannot report an install."
+        ],
+        "limits": [
+          "Depends on the host route above, which is unavailable."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "jit-enable",
+      "name": "Enable JIT for a running app",
+      "summary": "Attach debugger-based JIT to an installed app.",
+      "channel": "tunnel",
+      "status": "unavailable",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "an authenticated device transport",
+        "a debug-enabled signed app"
+      ],
+      "computer": [
+        "macos"
+      ],
+      "pairing": "authenticated",
+      "account": "none",
+      "proves": "Nothing yet: without a transport, KagiStore cannot attach to a process and does not report JIT as enabled.",
+      "steps": [],
+      "recovery": "Use a computer-side debugger attach. KagiStore shows JIT as unavailable rather than offering a control it cannot honour.",
+      "doc": "jit.html",
+      "validation": {
+        "implemented": false,
+        "unit_tested": false,
+        "device_verified": false,
+        "evidence": ""
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "jit",
+        "sendsPackage": false,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": true,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "Nothing yet. JIT needs a debugger attach path and a debug-enabled process, neither of which this build implements.",
+        "actions": [],
+        "verify": [
+          "Nothing to verify: this build cannot launch a debug-enabled process, so no JIT session can be observed."
+        ],
+        "warnings": [
+          "Enabling JIT on a signed-but-not-debugged app is not possible from inside the app; no amount of retrying will change that."
+        ],
+        "limits": [
+          "Would need Developer Mode, a debug-enabled signed app, and a transport this build does not have.",
+          "The website's JIT page documents what the limitation is rather than offering a switch that does nothing."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "refresh-installed",
+      "name": "Refresh an installed app",
+      "summary": "Re-sign an installed app before its provisioning profile expires.",
+      "channel": "ota",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "KagiStore already installed",
+        "the original or re-imported package",
+        "a valid identity and profile"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "A newly signed package was produced and delivered. The device decides whether it installs.",
+      "steps": [
+        "Open Library and read the remaining days on the entry.",
+        "Refresh before expiry; KagiStore re-signs with the current profile.",
+        "Deliver through OTA or Export."
+      ],
+      "recovery": "If the profile already expired, re-import the package and sign it again.",
+      "doc": "docs.html",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "KagiStoreTests/InstallationTests/InstalledAppReconciliationTests.swift"
+      },
+      "stage": "subsequent",
+      "handoff": {
+        "interface": "files",
+        "sendsPackage": true,
+        "returnsPackage": false
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": false,
+        "packageAvailable": false
+      },
+      "guide": {
+        "outcome": "The installed app keeps its data and gets a new expiry date from a fresh profile.",
+        "actions": [
+          {
+            "do": "Open Library and select the app whose profile is near its expiry date.",
+            "expect": "The app's certificate, profile and remaining days are shown.",
+            "ifFails": "If no expiry is listed, the app was not installed by this device's signing flow; import its package first."
+          },
+          {
+            "do": "Choose Refresh.",
+            "expect": "KagiStore re-signs the stored package with a valid identity and profile, then installs it over the existing app.",
+            "ifFails": "If the profile expired, sign in again to obtain a fresh one; the installed app is left exactly as it was."
+          },
+          {
+            "do": "Cancel at any point to test recovery.",
+            "expect": "The existing install and its data are untouched, and the run records 'cancelled' rather than 'failed'.",
+            "ifFails": "A cancelled run that leaves a partial download cleans up after itself; Library's storage line goes back to its previous value."
+          }
+        ],
+        "verify": [
+          "Library shows a later expiry date and the same bundle identifier and version.",
+          "The app opens with its data intact; nothing in Library is marked installed that the device did not confirm."
+        ],
+        "warnings": [
+          "Refresh is not reinstall. Deleting an app to 'refresh' it destroys its data, and no refresh can bring that data back."
+        ],
+        "limits": [
+          "Needs KagiStore already installed and the original package or a re-importable copy.",
+          "A revoked certificate cannot be refreshed around: a new certificate has to be issued by Apple."
+        ]
+      },
+      "accountEligibility": "none"
+    },
+    {
+      "id": "on-device-signer-handoff",
+      "name": "Hand an IPA to a signing app on the device",
+      "summary": "Download the package on the iPhone and open it in a signing app you already have; that app signs it with your Apple ID and installs it.",
+      "channel": "export",
+      "status": "available",
+      "ios": {
+        "minimum": "17.0"
+      },
+      "requires": [
+        "an IPA signing app already installed on this device, with your Apple ID added and ready to sign",
+        "a KagiStore .ipa from a release that publishes one, or one you built yourself"
+      ],
+      "computer": [],
+      "pairing": "none",
+      "account": "none",
+      "proves": "This is the only route that needs no computer and no paid membership. It cannot create the signing app: iOS installs a package only when something with a signing identity has signed it.",
+      "steps": [
+        "On this site, check the release page for a package that lists a SHA-256. No package is published for the current version yet, so until one is, this route needs a build of your own.",
+        "In Safari on the iPhone, download the .ipa and keep it in Files.",
+        "In Files, tap the .ipa and choose Share, then the signing app you already use.",
+        "Sign it in that app with your Apple ID, and install from there.",
+        "If iOS refuses the first launch, trust the developer under Settings › General › VPN & Device Management."
+      ],
+      "recovery": "A free Apple ID's development profile lasts seven days. Sign the package again in the same app before it expires; reinstall over the existing app to keep its data.",
+      "doc": "install.html#computerless",
+      "validation": {
+        "implemented": true,
+        "unit_tested": true,
+        "device_verified": false,
+        "evidence": "scripts/tests/test_publish_release.py"
+      },
+      "stage": "first",
+      "handoff": {
+        "interface": "share-sheet",
+        "sendsPackage": true,
+        "returnsPackage": true
+      },
+      "needs": {
+        "pairingFile": false,
+        "developerMode": false,
+        "wifi": false,
+        "existingSignerApp": true,
+        "packageAvailable": true
+      },
+      "guide": {
+        "outcome": "KagiStore is signed and installed by a signer app you already have, then imported into KagiStore's own Library so later refreshes and installs happen on the device.",
+        "actions": [
+          {
+            "do": "Install an IPA signing app on the device and add your Apple ID to it, if it is not already there.",
+            "expect": "The signer app shows your account and can list certificates it manages.",
+            "ifFails": "If the signer app cannot sign in, its own server for Apple's authentication is unreachable; retry there before continuing here."
+          },
+          {
+            "do": "Get a KagiStore .ipa: a release that publishes one, or a build you compiled yourself.",
+            "expect": "Files holds a .ipa whose digest you can check against the release notes.",
+            "ifFails": "If the release has no verified package, this route is not available today — use the Mac route or TestFlight instead of a build from an unknown mirror."
+          },
+          {
+            "do": "Open the .ipa in the signer app and let it sign and install.",
+            "expect": "The signer reports its own success and iOS shows the app on the Home Screen.",
+            "ifFails": "A 'no certificate' error means the signer has not issued one for your account; a 'bundle id taken' error needs a different identifier."
+          },
+          {
+            "do": "Open KagiStore and import the pairing record or ticket the signer offers, if it offers one.",
+            "expect": "KagiStore shows the imported record and the app in Library, with the certificate the signer used.",
+            "ifFails": "If the signer offers no handoff, KagiStore stays unpaired: refresh and further installs then happen in the signer app, not here."
+          }
+        ],
+        "verify": [
+          "The app opens; Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows the certificate and its expiry.",
+          "KagiStore &rsaquo; Library lists the app with the same expiry date the system reports."
+        ],
+        "warnings": [
+          "KagiStore cannot install itself: this route exists precisely because the first signature has to come from something already installed.",
+          "A free Apple ID signs for seven days. After that the app stops launching until it is signed again."
+        ],
+        "limits": [
+          "The signer app's own limits apply — the number of apps, the certificates it will issue, and whether it hands anything back at all.",
+          "If the signer cannot export or hand off a pairing record, KagiStore's on-device install and refresh are unavailable until one is imported."
+        ]
+      },
+      "accountEligibility": "signer-app-configured"
+    }
+  ]
+}

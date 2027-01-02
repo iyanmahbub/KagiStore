@@ -62,6 +62,35 @@ final class SourceDiscoveryTests: XCTestCase {
             try SourceURLIdentity.normalizedURL(http, requireHTTPS: false), http)
     }
 
+    func testGitHubRepositoryAcceptsOnlyCanonicalGitHubLinks() throws {
+        XCTAssertEqual(try GitHubRepository("Publisher/Feed").slug, "Publisher/Feed")
+        XCTAssertEqual(
+            try GitHubRepository("https://github.com/Publisher/Feed").slug,
+            "Publisher/Feed")
+        XCTAssertEqual(
+            try GitHubRepository("https://api.github.com/repos/Publisher/Feed/releases").slug,
+            "Publisher/Feed")
+        XCTAssertEqual(
+            try GitHubRepository("https://github.com/Publisher/Feed/releases").slug,
+            "Publisher/Feed")
+    }
+
+    func testGitHubRepositoryRejectsForeignHostsAndDecoratedURLs() {
+        let rejected = [
+            "https://evil.example/Publisher/Feed",
+            "http://github.com/Publisher/Feed",
+            "https://user@github.com/Publisher/Feed",
+            "https://github.com:8443/Publisher/Feed",
+            "https://github.com/Publisher/Feed?token=secret",
+            "https://github.com/Publisher/Feed#releases",
+            "https://github.com/Publisher/Feed/tree/main",
+            "https://api.github.com/repos/Publisher/Feed/issues",
+        ]
+        for value in rejected {
+            XCTAssertThrowsError(try GitHubRepository(value), value)
+        }
+    }
+
     func testCandidateBoundsAndCleansUntrustedSearchMetadata() throws {
         let repo = try GitHubRepository("Publisher/Feed")
         let candidate = SourceDiscoveryCandidate(
@@ -80,11 +109,11 @@ final class SourceDiscoveryTests: XCTestCase {
 
     func testReleaseResolverPreservesPrereleaseChannelAndStableBuilds() throws {
         let payload = """
-        [
-          {"tag_name":"v2.0","prerelease":false,"assets":[{"name":"stable.ipa","browser_download_url":"https://cdn.example/stable.ipa"}]},
-          {"tag_name":"v2.1-beta","prerelease":true,"assets":[{"name":"beta.tipa","browser_download_url":"https://cdn.example/beta.tipa"}]}
-        ]
-        """
+            [
+              {"tag_name":"v2.0","prerelease":false,"assets":[{"name":"stable.ipa","browser_download_url":"https://cdn.example/stable.ipa"}]},
+              {"tag_name":"v2.1-beta","prerelease":true,"assets":[{"name":"beta.tipa","browser_download_url":"https://cdn.example/beta.tipa"}]}
+            ]
+            """
         let stable = try ReleaseFeedResolver.versions(fromReleases: Data(payload.utf8))
         let all = try ReleaseFeedResolver.versions(fromReleases: Data(payload.utf8), track: .all)
         XCTAssertEqual(stable.map(\.versionString), ["2.0"])

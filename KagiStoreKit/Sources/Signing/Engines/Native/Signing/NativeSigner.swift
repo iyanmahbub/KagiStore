@@ -94,19 +94,23 @@ public struct NativeSigner: CodeSigner {
                     : "No package edits requested")
             if !request.injections.isEmpty {
                 do {
-                    let injector = PackageInjector(options: request.injectionOptions)
-                    let review = try injector.review(payloads: request.injections, into: appDirectory)
+                    let review = try DylibInjector.review(
+                        payloads: request.injections, into: appDirectory,
+                        options: request.injectionOptions)
                     let warningDetail: String
                     if review.dependencyWarnings.isEmpty {
                         warningDetail = "Static dependency scan found no non-system libraries; runtime compatibility is not guaranteed."
                     } else {
                         let visibleWarnings = review.dependencyWarnings.prefix(20).joined(separator: " ")
                         let omittedCount = max(0, review.dependencyWarnings.count - 20)
-                        warningDetail = "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
+                        warningDetail =
+                            "Dependency/runtime compatibility is unverified: \(visibleWarnings)"
                             + (omittedCount == 0 ? "" : " \(omittedCount) additional warning(s) omitted.")
                     }
                     request.report(.injecting, 0.25, detail: warningDetail)
-                    try injector.inject(payloads: request.injections, into: appDirectory)
+                    try DylibInjector.inject(
+                        payloads: request.injections, into: appDirectory,
+                        options: request.injectionOptions)
                 } catch {
                     throw StoreError.signingFailed("injection failed: \(error.localizedDescription)")
                 }

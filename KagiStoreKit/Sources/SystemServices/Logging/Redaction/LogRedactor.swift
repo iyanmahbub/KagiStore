@@ -13,7 +13,7 @@ public struct LogRedactor: Sendable {
     public init() {}
 
     private static let pattern = try! NSRegularExpression(
-        pattern: #"(?i)\b(password|passphrase|secret|token|api[_-]?key|private\s*key)\b(\s*[:=]\s*)\S+"#)
+        pattern: #"(?i)\b(password|passphrase|secret|token|api[_-]?key|private(?:\s*|[_-])key)\b(\s*[:=]\s*)\S+"#)
 
     public func redact(_ message: String) -> String {
         let range = NSRange(message.startIndex..., in: message)

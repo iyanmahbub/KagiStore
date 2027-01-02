@@ -6,26 +6,45 @@
 //
 import Foundation
 
-/// The three signing engines a configuration can select. The former
-/// `automatic` preference is migrated to Core, its original first choice.
+/// The four signing backends a configuration can select.
+///
+/// `Auto` is the default and is a router rather than a fourth engine: it inspects the
+/// request, chooses Core, Native or Standard by declared capability, and records both
+/// facts in the result. The historical `automatic` preference therefore migrates to
+/// `Auto`, which is what it always meant.
 public enum SigningBackendSelection: String, Codable, CaseIterable, Sendable {
+    case auto
     case core
     case standard
     case native
 
     public var displayName: String {
         switch self {
+        case .auto: return "Auto"
         case .core: return "Core"
         case .standard: return "Standard"
         case .native: return "Native"
         }
     }
 
-    /// Only historical `automatic` data is accepted as Core. It is not a
-    /// fourth engine or a user-visible selection; unknown values stay invalid.
+    /// One line for a picker: what the backend is for, not what it is called.
+    public var summary: String {
+        switch self {
+        case .auto:
+            return "Chooses Core, Native or Standard for each package, and says why."
+        case .core:
+            return "Advanced preflight planner, per-target profile reconciliation, artifact safety and deep-verification orchestration."
+        case .standard:
+            return "Parser-and-CMS path; signs without the platform's signer."
+        case .native:
+            return "Signs with the platform's own facilities; shortest path."
+        }
+    }
+
+    /// Historical `automatic` data becomes `Auto`. Unknown values stay invalid.
     public static func fromStoredValue(_ rawValue: String?) -> Self? {
         guard let rawValue else { return nil }
-        if rawValue == "automatic" { return .core }
+        if rawValue == "automatic" { return .auto }
         return Self(rawValue: rawValue)
     }
 
@@ -34,7 +53,7 @@ public enum SigningBackendSelection: String, Codable, CaseIterable, Sendable {
         let raw = try container.decode(String.self)
         guard let selection = Self.fromStoredValue(raw) else {
             throw DecodingError.dataCorruptedError(
-                in: container, debugDescription: "Unknown signing engine")
+                in: container, debugDescription: "Unknown signing backend")
         }
         self = selection
     }
@@ -46,6 +65,8 @@ public enum SigningBackendSelection: String, Codable, CaseIterable, Sendable {
 
     public func makeSigner(allowFallback: Bool = false) -> any CodeSigner {
         switch self {
+        case .auto:
+            return AutoSigner()
         case .core:
             return CoreSigner(allowStandardFallback: allowFallback)
         case .standard:

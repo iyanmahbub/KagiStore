@@ -39,8 +39,9 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
 
         private static func restrictedIdentifier(_ value: String, limit: Int) -> String {
             let candidate = String(value.prefix(limit))
-            guard candidate.range(
-                of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+            guard
+                candidate.range(
+                    of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
             else { return "" }
             return candidate
         }
@@ -85,7 +86,7 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     public let packageName: String
     public let displayName: String?
     public let outcome: Outcome
-    /// Policy-selected backend and concrete engine, stored separately for composites.
+    /// Policy-selected backend and concrete backend, stored separately for composites.
     public let backendID: String?
     public let backendName: String?
     public let executedBackendID: String?
@@ -168,11 +169,12 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         self.certificateName = Self.safePublicLabel(certificateName, limit: 160)
         self.profileUUID = Self.safeText(profileUUID, limit: 80)
         self.profileAssignments = profileAssignments.map {
-            Array(Set($0.filter(\.isValid)).sorted {
-                $0.bundleIdentifier == $1.bundleIdentifier
-                    ? $0.profileUUID < $1.profileUUID
-                    : $0.bundleIdentifier < $1.bundleIdentifier
-            }.prefix(64))
+            Array(
+                Set($0.filter(\.isValid)).sorted {
+                    $0.bundleIdentifier == $1.bundleIdentifier
+                        ? $0.profileUUID < $1.profileUUID
+                        : $0.bundleIdentifier < $1.bundleIdentifier
+                }.prefix(64))
         }
         self.appBundleInventory = appBundleInventory.map {
             Array(Set($0.compactMap(Self.safeBundleIdentifier)).sorted().prefix(64))
@@ -206,7 +208,8 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var isValid: Bool {
-        let identityFieldsAreSafe = packageName == Self.safeFilename(packageName)
+        let identityFieldsAreSafe =
+            packageName == Self.safeFilename(packageName)
             && signedAt.timeIntervalSince1970.isFinite
             && Self.isSafePublicLabel(displayName, limit: 160)
             && Self.isSafe(backendID, limit: 40)
@@ -221,9 +224,10 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             && Self.isSafe(failureReason, limit: 500, diagnostic: true)
             && Self.isSafe(recoverySuggestion, limit: 500, diagnostic: true)
             && Self.isSafePublicLabel(presetName, limit: 80)
-        let optionalEvidenceIsSafe = profileAssignments.map {
-            $0.count <= 64 && $0.allSatisfy(\.isValid)
-        } != false
+        let optionalEvidenceIsSafe =
+            profileAssignments.map {
+                $0.count <= 64 && $0.allSatisfy(\.isValid)
+            } != false
             && appBundleInventory.map {
                 $0.count <= 64 && $0.allSatisfy { Self.safeBundleIdentifier($0) == $0 }
             } != false
@@ -234,15 +238,17 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
             } != false
             && bundleIdentifier.map { Self.safeBundleIdentifier($0) == $0 } != false
             && certificateFingerprint.map { Self.safeFingerprint($0) == $0 } != false
-        let verificationStateIsConsistent = Self.isVerificationStatusConsistent(
-            codeDirectoryVerification, outcome: outcome)
+        let verificationStateIsConsistent =
+            Self.isVerificationStatusConsistent(
+                codeDirectoryVerification, outcome: outcome)
             && Self.isVerificationStatusConsistent(cmsVerification, outcome: outcome)
             && Self.isVerificationStatusConsistent(resourceSealVerification, outcome: outcome)
             && Self.isVerificationStatusConsistent(
                 entitlementAuthorizationVerification, outcome: outcome)
-        let deliveryStateIsConsistent = deliveryChannel.map {
-            ["export", "ota", "tunnel"].contains($0)
-        } != false
+        let deliveryStateIsConsistent =
+            deliveryChannel.map {
+                ["export", "ota", "tunnel"].contains($0)
+            } != false
             && deliveryArtifactSHA256.map { Self.safeFingerprint($0) == $0 } != false
             && Self.deliveryMetadataIsConsistent(
                 channel: deliveryChannel,
@@ -345,7 +351,8 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
         _ value: String?, limit: Int, diagnostic: Bool = false
     ) -> Bool {
         guard let value else { return true }
-        let sanitized = diagnostic
+        let sanitized =
+            diagnostic
             ? safeDiagnostic(value)
             : safeText(value, limit: limit)
         return sanitized == value
@@ -363,9 +370,11 @@ public struct SigningHistoryRecord: Codable, Hashable, Sendable, Identifiable {
 
     private static func safeText(_ value: String?, limit: Int) -> String? {
         guard let value else { return nil }
-        let visible = String(value.unicodeScalars.filter {
-            !CharacterSet.controlCharacters.contains($0)
-        }.prefix(limit)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let visible = String(
+            value.unicodeScalars.filter {
+                !CharacterSet.controlCharacters.contains($0)
+            }.prefix(limit)
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
         return visible.isEmpty ? nil : visible
     }
 }

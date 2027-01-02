@@ -22,8 +22,8 @@ struct RefreshSourcesIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let environment = AppEnvironment.shared
         await environment.bootstrap()
-        await environment.sourceStore.refreshAll()
-        let count = environment.sourceStore.catalog.appCount
-        return .result(dialog: "Refreshed \(count) apps.")
+        _ = await environment.automationCoordinator.runManual(
+            action: .refreshSources, title: "Shortcut source refresh")
+        return .result(dialog: environment.automationCoordinator.lastSummary)
     }
 }

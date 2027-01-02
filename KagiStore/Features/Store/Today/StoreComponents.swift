@@ -13,11 +13,11 @@ struct StoreAppRow: View {
     let entry: SourceCatalog.Entry
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Spacing.medium) {
             AppIconView(url: entry.app.iconURL, size: 52)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xSmall) {
+                HStack(spacing: Theme.Spacing.xSmall) {
                     Text(entry.app.name)
                         .font(.headline)
                         .lineLimit(1)
@@ -44,6 +44,15 @@ struct StoreAppRow: View {
                         Text(version.versionString)
                             .font(.caption)
                             .foregroundStyle(.tertiary)
+                    }
+                    if let badge = entry.verificationBadge {
+                        StatusPill(
+                            text: badge,
+                            color: Theme.warning
+                        )
+                        .accessibilityLabel(
+                            "The newest version publishes no SHA-256, so it will not be "
+                                + "downloaded")
                     }
                     if entry.sources.count > 1 {
                         StatusPill(
@@ -72,20 +81,28 @@ struct StoreAppRow: View {
 struct CategoryChip: View {
     let title: String
     let isSelected: Bool
+    var identifier: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(LocalizedStringKey(title))
                 .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, Theme.Spacing.medium)
+                .padding(.vertical, Theme.Spacing.small)
                 .background(
                     isSelected ? Theme.accent : Theme.cardBackground,
                     in: Capsule()
                 )
                 .foregroundStyle(isSelected ? .white : .primary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ThemePressButtonStyle())
+        // Preserve the compact capsule visually while giving touch and pointer
+        // users a platform-sized target and exposing the active filter state.
+        .frame(minHeight: Theme.Control.minimumHitTarget)
+        .contentShape(Rectangle())
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(identifier ?? "store.category.\(title)")
     }
 }

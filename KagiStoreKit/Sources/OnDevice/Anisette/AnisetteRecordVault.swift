@@ -12,11 +12,18 @@ import Foundation
 /// Every record travels through the credential vault: the identifier and
 /// `adi_pb` blobs are machine identity and never touch plain files.
 public enum AnisetteRecordVault {
-    public static func load(serverURL: URL, vault: CredentialVault) -> AnisetteProvisioningRecord? {
-        let keys = [
-            CertificateVaultKeys.anisetteRecord(serverURL),
-            CertificateVaultKeys.legacyAnisetteRecord(serverURL),
-        ]
+    public static func load(
+        serverURL: URL,
+        vault: CredentialVault,
+        allowLegacyHostFallback: Bool = true
+    ) -> AnisetteProvisioningRecord? {
+        let keys =
+            allowLegacyHostFallback
+            ? [
+                CertificateVaultKeys.anisetteRecord(serverURL),
+                CertificateVaultKeys.legacyAnisetteRecord(serverURL),
+            ]
+            : [CertificateVaultKeys.anisetteRecord(serverURL)]
         for key in keys {
             guard let data = try? vault.read(forKey: key),
                 let record = try? JSONDecoder().decode(
@@ -31,6 +38,16 @@ public enum AnisetteRecordVault {
             return record
         }
         return nil
+    }
+
+    /// Forgets the stored machine identity for one endpoint.
+    ///
+    /// Used when Apple refuses a session: a stale provisioned record is one of
+    /// the two reasons a `QH65B2` action comes back `1100`, so the retry starts
+    /// from a freshly provisioned identity rather than replaying the old one.
+    public static func clear(serverURL: URL, vault: CredentialVault) {
+        try? vault.delete(forKey: CertificateVaultKeys.anisetteRecord(serverURL))
+        try? vault.delete(forKey: CertificateVaultKeys.legacyAnisetteRecord(serverURL))
     }
 
     public static func save(

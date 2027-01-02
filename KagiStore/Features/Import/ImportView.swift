@@ -16,7 +16,9 @@ struct ImportView: View {
     var body: some View {
         List {
             Section {
-                Button { showingImporter = true } label: {
+                Button {
+                    showingImporter = true
+                } label: {
                     Label("Choose an IPA or TIPA from Files", systemImage: "square.and.arrow.down")
                 }
                 .accessibilityIdentifier("quick.import.choose")
@@ -42,7 +44,8 @@ struct ImportView: View {
         .navigationTitle("Import")
         .fileImporter(
             isPresented: $showingImporter,
-            allowedContentTypes: [.archive, .data], allowsMultipleSelection: false
+            allowedContentTypes: PackageFileTypes.importable + [.data],
+            allowsMultipleSelection: false
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task { await environment.importSelection(from: url) }

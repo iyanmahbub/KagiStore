@@ -35,12 +35,35 @@ struct SourcesView: View {
     var body: some View {
         NavigationStack {
             List {
+                if !sourceStore.downloadRefusals.isEmpty {
+                    Section {
+                        ForEach(sourceStore.downloadRefusals) { refusal in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(refusal.title)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(refusal.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.danger)
+                                Text(refusal.remedy)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Dismiss") {
+                            sourceStore.dismissDownloadRefusals()
+                        }
+                    } header: {
+                        Text("Not downloaded")
+                    }
+                }
                 Section("Add a source") {
                     HStack {
                         TextField("https://example.com/feed.json", text: $newSourceURL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
+                            .accessibilityLabel("Source feed URL")
+                            .accessibilityHint("Enter the HTTPS or HTTP address of a compatible source feed.")
                         Button("Add") {
                             Task {
                                 if let url = URL(string: newSourceURL.trimmingCharacters(in: .whitespaces)),
@@ -75,6 +98,7 @@ struct SourcesView: View {
                     Section {
                         NavigationLink {
                             AnyView(SourceNewsView())
+                                .kagiEnvironment()
                         } label: {
                             Label("Source news", systemImage: "newspaper")
                         }
@@ -99,9 +123,15 @@ struct SourcesView: View {
 
                 Section {
                     if visibleRecords.isEmpty {
-                        Text("No favorites yet — tap the star on a source to pin it here.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            favoritesOnly
+                                ? "No favorites yet — tap the star on a source to pin it here."
+                                : "No sources yet. Add a feed URL or discover sources on GitHub."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier(
+                            favoritesOnly ? "sources.empty.favorites" : "sources.empty.all")
                     }
                     ForEach(visibleRecords) { record in
                         SourceRow(record: record, editingSource: $editingSource) {
@@ -188,6 +218,12 @@ struct SourcesView: View {
                         } label: {
                             Label("Export as JSON", systemImage: "doc.text")
                         }
+                        Button {
+                            exportText = sourceStore.exportSettings()
+                            showExportSheet = true
+                        } label: {
+                            Label("Export source settings", systemImage: "slider.horizontal.3")
+                        }
                         Toggle(isOn: $favoritesOnly) {
                             Label("Favorites only", systemImage: "star")
                         }
@@ -207,15 +243,18 @@ struct SourcesView: View {
             }
             .sheet(isPresented: $showDirectInstall) {
                 GitHubInstallSheet()
+                    .kagiEnvironment()
             }
             .sheet(isPresented: $showDiscovery) {
                 SourceDiscoveryView()
                     .environmentObject(sourceStore)
+                    .kagiEnvironment()
             }
             .sheet(item: $editingSource) { record in
                 SourceEditorSheet(record: record) { url, name in
                     await sourceStore.updateSource(id: record.feedURL, url: url, displayName: name)
                 }
+                .kagiEnvironment()
             }
             .confirmationDialog(
                 pendingRemovals.count == 1
@@ -372,8 +411,16 @@ private struct SourceRow: View {
                 } label: {
                     Image(systemName: record.isFavorite ? "star.fill" : "star")
                         .foregroundStyle(record.isFavorite ? Theme.accent : .secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(
+                    record.isFavorite
+                        ? "Remove \(record.displayName) from favorites"
+                        : "Add \(record.displayName) to favorites"
+                )
+                .accessibilityHint("Controls whether this source appears in the favorites filter.")
                 Menu {
                     Button {
                         editingSource = record
@@ -386,12 +433,22 @@ private struct SourceRow: View {
                         Label("Refresh source", systemImage: "arrow.clockwise")
                     }
                     .disabled(!record.isEnabled || sourceStore.refreshingSourceIDs.contains(record.feedURL))
+                    Toggle(
+                        isOn: Binding(
+                            get: { record.showsNews },
+                            set: { sourceStore.setNewsEnabled($0, id: record.feedURL) }
+                        )
+                    ) {
+                        Label("Show source news", systemImage: "newspaper")
+                    }
                     Button(role: .destructive, action: onRemove) {
                         Label("Remove source…", systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .accessibilityLabel("Actions for \(record.displayName)")
                 if sourceStore.refreshingSourceIDs.contains(record.feedURL) {
@@ -402,6 +459,17 @@ private struct SourceRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            if let readiness = sourceStore.sourceReadiness[record.feedURL],
+                readiness.verdict != .empty
+            {
+                Text(readiness.summary)
+                    .font(.caption2)
+                    .foregroundStyle(
+                        readiness.canVerifyEveryPackage ? .secondary : Theme.warning
+                    )
+                    .accessibilityLabel(
+                        readiness.warning ?? "Every package in this source can be verified")
+            }
             HStack(spacing: 4) {
                 Image(systemName: originIcon)
                 Text(originLabel)

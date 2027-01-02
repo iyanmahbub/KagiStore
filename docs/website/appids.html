@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App IDs — the weekly ledger and the per-app account</title>
+<meta name="description" content="Apple's rolling App ID limit, the ledger that reports the next free slot, and how a bundle identifier is pinned to one Apple ID.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="App IDs — the weekly ledger and the per-app account">
+<meta property="og:description" content="Apple's rolling App ID limit, the ledger that reports the next free slot, and how a bundle identifier is pinned to one Apple ID.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/appids.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="App IDs — the weekly ledger and the per-app account">
+<meta name="twitter:description" content="Apple's rolling App ID limit, the ledger that reports the next free slot, and how a bundle identifier is pinned to one Apple ID.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/appids.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · No KagiStore Credential Server
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Signing & Developer section" data-section="developer">
+  <div class="shell section-nav-inner">
+        <a href="developer.html">Developer centre</a>
+        <a href="account.html">Apple Account</a>
+        <a href="signing.html">Signing studio</a>
+        <a href="certificates.html">Certificates</a>
+        <a href="provisioning.html">Profiles</a>
+        <a href="appids.html" aria-current="page">App IDs</a>
+        <a href="entitlements.html">Entitlements</a>
+        <a href="devices.html">Devices</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">App IDs</p>
+  <h1>Ten a week, and a ledger that says how many are left</h1>
+  <p class="lead">
+    A free Apple ID may register a limited number of App IDs in a rolling week. That
+    limit is the reason an installer has to know what it already created, instead of
+    creating a new identifier on every attempt and then failing with a message from
+    Apple that explains nothing.
+  </p>
+</section>
+
+<section class="section" id="budget">
+  <div class="shell">
+    <h2>App ID and slot budget calculator</h2>
+    <p class="section-lead">
+      Two limits, and they are not the same limit. A free account may create ten App
+      IDs in a rolling week, and it may keep three apps installed at once. Tell the
+      calculator what you want on the phone and it does the arithmetic — including
+      what offloading does and does not save.
+    </p>
+    <form class="tool slot-calculator" data-slot-calculator onsubmit="return false">
+      <div class="grid three">
+        <p class="field">
+          <label for="slot-apps">Apps you want installed</label>
+          <input id="slot-apps" type="number" min="0" max="200" step="1" value="4" data-slot-apps>
+        </p>
+        <p class="field">
+          <label for="slot-extensions">Extensions in each app</label>
+          <input id="slot-extensions" type="number" min="0" max="20" step="1" value="1" data-slot-extensions>
+        </p>
+        <p class="field">
+          <span class="field-label">Account and habits</span>
+          <label><input type="checkbox" data-slot-paid> Paid Apple ID (no weekly ceiling)</label>
+          <label><input type="checkbox" data-slot-offload> Offload apps I am not using</label>
+        </p>
+      </div>
+      <p class="slot-result" data-slot-output role="status" aria-live="polite">Reading your numbers…</p>
+      <p class="fineprint" data-slot-detail></p>
+      <p class="fineprint">
+        An App ID is created per app <em>and</em> per extension. Offloading frees an
+        active slot by keeping the app's data in a <code>.zip</code>; it does not give
+        the weekly App ID count back. Guest containers keep a second copy of an app
+        under a different identifier, which costs a slot rather than saving one.
+      </p>
+    </form>
+  </div>
+</section>
+
+<section class="section" id="ledger">
+  <div class="shell">
+    <h2>What KagiStore counts</h2>
+    <div class="grid three">
+      <article class="card">
+        <h3>The window is rolling</h3>
+        <p>
+          The count is of identifiers created in the last seven days, not of a
+          calendar week. A slot frees itself as its creation date ages out, and the
+          app tells you the date the next one frees.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Ten per week on a free account</h3>
+        <p>
+          The ledger counts creations in the last seven days against a limit of 10,
+          and refuses an eleventh with the date the next slot frees — rather than
+          letting Apple's error surface as "unknown failure". A paid team has a
+          different allowance, which the ledger reports from the team's own record.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Three apps at once on a free account</h3>
+        <p>
+          A free Apple ID also limits how many sideloaded apps can be signed at the
+          same time: three. That limit belongs to the account, not to this app, and it
+          is shown in the accounts list next to the ledger.
+        </p>
+      </article>
+    </div>
+    <p class="fineprint">
+      Numbers come from Apple's published limits and this app's own ledger
+      (<code>AppleIDAppIDUsageLedger</code>). Where the two disagree, the app shows
+      Apple's answer and records it.
+    </p>
+  </div>
+</section>
+
+<section class="section alt" id="per-app">
+  <div class="shell">
+    <h2>Choosing which account signs which app</h2>
+    <p class="section-lead">
+      With more than one Apple ID, the account that owns an App ID is the account that
+      has to sign packages for it. KagiStore keeps one default and an override per
+      bundle identifier.
+    </p>
+    <ul class="checks">
+      <li>The default signs everything that has no override.</li>
+      <li>An override names an account for one bundle identifier, and the app shows it in Accounts.</li>
+      <li>Signing an account out drops every override that named it — and those apps then resolve to <em>no account</em> until you choose one, rather than silently switching to another identity.</li>
+    </ul>
+    <p class="cta-row">
+      <a class="button primary" href="account.html">Apple Account</a>
+      <a class="button ghost" href="signing.html">Signing</a>
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Signing & Developer</p>
+    <a class="button primary" href="entitlements.html">Next: Entitlements</a>
+    <a class="button ghost" href="developer.html">Developer centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

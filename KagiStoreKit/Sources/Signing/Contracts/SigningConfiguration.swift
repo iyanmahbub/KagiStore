@@ -8,7 +8,8 @@ import Foundation
 
 /// Policy that governs how a signing run picks and runs its signer.
 public struct SigningConfiguration: Sendable, Codable, Equatable {
-    /// Which of the three signing engines to use; Core is the default.
+    /// Which signing backend to use. `Auto` is the default: it routes each package
+    /// to Core, Native or Standard and records the choice.
     public var selection: SigningBackendSelection
     /// Opt-in capability fallback before execution. Runtime failures never retry.
     public var allowFallback: Bool
@@ -16,7 +17,7 @@ public struct SigningConfiguration: Sendable, Codable, Equatable {
     public var verifyAfterSigning: Bool
 
     public init(
-        selection: SigningBackendSelection = .core,
+        selection: SigningBackendSelection = .auto,
         allowFallback: Bool = false,
         verifyAfterSigning: Bool = true
     ) {

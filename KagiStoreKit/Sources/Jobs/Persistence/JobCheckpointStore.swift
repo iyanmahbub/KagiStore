@@ -24,11 +24,16 @@ public actor JobCheckpointStore {
         /// without persisting the request or credentials needed to replay it.
         public let title: String?
         public let updatedAt: Date
+        /// What the installation operation had reached, when the job is one.
+        /// Absent for jobs that are not installations and for records written
+        /// before this field existed.
+        public let operation: OperationSnapshot?
 
         public init(
             jobID: String, state: JobState, step: Int,
             safeResumeStep: Int? = nil,
             title: String? = nil,
+            operation: OperationSnapshot? = nil,
             updatedAt: Date = Date()
         ) {
             self.jobID = jobID
@@ -36,7 +41,69 @@ public actor JobCheckpointStore {
             self.step = step
             self.safeResumeStep = safeResumeStep
             self.title = title
+            self.operation = operation
             self.updatedAt = updatedAt
+        }
+
+        /// The installation-relevant part of a checkpoint.
+        ///
+        /// Deliberately small and secret-free: identity of the target, the stage,
+        /// timestamps, the failure's obstacle name, how many attempts ran, the
+        /// version a device reported, and the final outcome. No request, URL,
+        /// password, token, certificate or pairing payload is stored here.
+        public struct OperationSnapshot: Codable, Equatable, Sendable {
+            public let bundleIdentifier: String?
+            public let deviceUDID: String?
+            public let route: String?
+            /// `InstallOperationState` raw value; stored as text so the journal
+            /// stays readable and does not depend on the enum's stability.
+            public let stage: String
+            public let startedAt: Date
+            public let updatedAt: Date
+            /// The obstacle's stable name, or `unmapped` when none matched.
+            public let obstacle: String?
+            public let recoveryAction: String?
+            public let recoveryAttempts: Int
+            public let deviceReportedVersion: String?
+            public let outcome: String?
+
+            public init(
+                bundleIdentifier: String?,
+                deviceUDID: String?,
+                route: String?,
+                stage: String,
+                startedAt: Date,
+                updatedAt: Date,
+                obstacle: String? = nil,
+                recoveryAction: String? = nil,
+                recoveryAttempts: Int = 0,
+                deviceReportedVersion: String? = nil,
+                outcome: String? = nil
+            ) {
+                self.bundleIdentifier = bundleIdentifier
+                self.deviceUDID = deviceUDID
+                self.route = route
+                self.stage = stage
+                self.startedAt = startedAt
+                self.updatedAt = updatedAt
+                self.obstacle = obstacle
+                self.recoveryAction = recoveryAction
+                self.recoveryAttempts = recoveryAttempts
+                self.deviceReportedVersion = deviceReportedVersion
+                self.outcome = outcome
+            }
+
+            /// Whether an interrupted operation at this stage was already past a
+            /// step that must not be replayed without checking its prerequisites.
+            public var needsPrerequisiteCheck: Bool {
+                switch stage {
+                case "signing", "verifyingPackage", "prepared", "handingOff", "handedOff",
+                    "awaitingDeviceEvidence":
+                    return true
+                default:
+                    return false
+                }
+            }
         }
     }
 

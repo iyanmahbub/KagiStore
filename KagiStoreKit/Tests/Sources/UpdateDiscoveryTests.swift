@@ -95,9 +95,11 @@ final class UpdateDiscoveryTests: XCTestCase {
         let all = UpdateDiscovery.candidates(
             bundleIdentifier: "com.example.app", currentVersion: "1.0.0",
             catalog: catalog)
-        XCTAssertEqual(all.candidates.map(\.version.versionString), [
-            "2.2.0-beta.1", "2.1.0-beta.2", "2.0.0", "2.0.0", "2.0.0-beta.3",
-        ])
+        XCTAssertEqual(
+            all.candidates.map(\.version.versionString),
+            [
+                "2.2.0-beta.1", "2.1.0-beta.2", "2.0.0", "2.0.0", "2.0.0-beta.3",
+            ])
         XCTAssertEqual(all.invalidVersionCount, 1)
         XCTAssertTrue(all.hasDuplicateBundleRecords)
         XCTAssertTrue(all.hasAmbiguity)
@@ -122,6 +124,44 @@ final class UpdateDiscoveryTests: XCTestCase {
         XCTAssertEqual(stableChannel.candidates.map(\.version.versionString), ["2.0.0", "2.0.0"])
     }
 
+    func testPreferredSourceRanksFirstOnlyAfterVersionAndChannelPrecedence() {
+        let olderFeed = URL(string: "https://older.example/feed.json")!
+        let preferredFeed = URL(string: "https://preferred.example/feed.json?token=temporary")!
+        let otherFeed = URL(string: "https://other.example/feed.json")!
+        let olderApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "2.0.0", links: [link("older")])])
+        let preferredApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "3.0.0", links: [link("preferred")])])
+        let otherApp = StoreApp(
+            bundleIdentifier: "com.example.pinned", name: "Pinned App",
+            versions: [AppVersion(versionString: "3.0.0", links: [link("other")])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(id: olderFeed, name: "Older", apps: [olderApp]),
+            AppSource(id: preferredFeed, name: "Preferred", apps: [preferredApp]),
+            AppSource(id: otherFeed, name: "Other", apps: [otherApp]),
+        ])
+        let candidates = UpdateDiscovery.candidates(
+            bundleIdentifier: "com.example.pinned", currentVersion: "1.0.0",
+            catalog: catalog
+        ).candidates
+
+        let ranked = UpdateDiscovery.prioritizingPreferredSource(
+            candidates,
+            preferredSourceURL: URL(
+                string: "https://preferred.example/feed.json?rotated=credential")!)
+        XCTAssertEqual(ranked.first?.source.name, "Preferred")
+        XCTAssertEqual(ranked.first?.version.versionString, "3.0.0")
+
+        let olderPinned = UpdateDiscovery.prioritizingPreferredSource(
+            candidates, preferredSourceURL: olderFeed)
+        XCTAssertEqual(
+            olderPinned.first?.version.versionString, "3.0.0",
+            "A source preference must never promote an older release above a newer one.")
+        XCTAssertNotEqual(olderPinned.first?.source.id, olderFeed)
+    }
+
     func testUpdateBaselinePreventsDowngradeBelowLastDeviceReportedVersion() {
         var entry = LibraryEntry(
             bundleIdentifier: "com.example.app", name: "App", versionString: "2.0",
@@ -141,16 +181,20 @@ final class UpdateDiscoveryTests: XCTestCase {
     func testIdentityGuardRejectsUnexpectedBundleOrVersion() {
         let expected = ExpectedPackageIdentity(
             bundleIdentifier: "com.example.app", version: "3.0.0-beta.1")
-        XCTAssertTrue(expected.matches(
-            bundleIdentifier: "com.example.app", version: "3.0.0-beta.1"))
+        XCTAssertTrue(
+            expected.matches(
+                bundleIdentifier: "com.example.app", version: "3.0.0-beta.1"))
         let taggedExpected = ExpectedPackageIdentity(
             bundleIdentifier: "com.example.app", version: "v3.0.0-beta.1+build.7")
-        XCTAssertTrue(taggedExpected.matches(
-            bundleIdentifier: "com.example.app", version: "3.0.0-beta.1"))
-        XCTAssertFalse(expected.matches(
-            bundleIdentifier: "com.example.other", version: "3.0.0-beta.1"))
-        XCTAssertFalse(expected.matches(
-            bundleIdentifier: "com.example.app", version: "3.0.0"))
+        XCTAssertTrue(
+            taggedExpected.matches(
+                bundleIdentifier: "com.example.app", version: "3.0.0-beta.1"))
+        XCTAssertFalse(
+            expected.matches(
+                bundleIdentifier: "com.example.other", version: "3.0.0-beta.1"))
+        XCTAssertFalse(
+            expected.matches(
+                bundleIdentifier: "com.example.app", version: "3.0.0"))
     }
 
     private func source(apps: [StoreApp]) -> AppSource {

@@ -12,7 +12,10 @@ import KagiStoreKit
 struct SearchResultsView: View {
     @EnvironmentObject private var sourceStore: SourceStore
     let results: [SearchResult]
+    let query: String
+    let hasActiveFilters: Bool
     let onSelect: (SearchResult) -> Void
+    let onResetFilters: () -> Void
 
     private func storeApp(for result: SearchResult) -> StoreApp? {
         let bundleIdentifier: String
@@ -29,8 +32,33 @@ struct SearchResultsView: View {
 
     var body: some View {
         if results.isEmpty {
-            ContentUnavailableView("No Results", systemImage: "magnifyingglass")
-                .accessibilityIdentifier("search.empty")
+            VStack(spacing: Theme.Spacing.small) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 26, weight: .regular))
+                    .foregroundStyle(Theme.tertiary)
+                    .accessibilityHidden(true)
+                Text("No Results")
+                    .font(.headline)
+                    .foregroundStyle(Theme.primary)
+                Text(
+                    query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "No items match the selected filters."
+                        : "Try a different search term or adjust your filters."
+                )
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondary)
+                .multilineTextAlignment(.center)
+                if hasActiveFilters {
+                    Button("Clear Filters", action: onResetFilters)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: Theme.Control.minimumHitTarget)
+                        .accessibilityIdentifier("search.empty.clearFilters")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Theme.Spacing.large)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("search.empty")
         } else {
             ForEach(results) { result in
                 let app = storeApp(for: result)
@@ -66,7 +94,7 @@ struct SearchResultsView: View {
                             .accessibilityHidden(true)
                     }
                     .padding(Theme.Spacing.small)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Theme.Control.minimumHitTarget, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -76,8 +104,20 @@ struct SearchResultsView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel("\(result.title), \(result.localizedSubtitle)")
+                .accessibilityHint(accessibilityHint(for: result.destination))
                 .accessibilityIdentifier("search.result.\(result.id)")
             }
+        }
+    }
+
+    private func accessibilityHint(for destination: SearchResultDestination) -> String {
+        switch destination {
+        case .app: "Opens this app's details in Apps."
+        case .game: "Opens this game’s details in Games."
+        case .library: "Opens this package in your Library."
+        case .source: "Opens this repository in Sources."
+        case .certificate: "Opens signing certificates in Profile."
+        case .activity: "Opens this activity in Library downloads."
         }
     }
 

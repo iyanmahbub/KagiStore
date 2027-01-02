@@ -37,6 +37,9 @@ struct ImportCertificateSheet: View {
     @State var passwordValid: Bool?
     @State private var profileMatched: Bool?
     @State private var deviceIncluded: Bool?
+    @State var validationGeneration = CertificateImportValidationGeneration()
+    /// Prevents an older ZIP extraction from replacing a newer file selection.
+    @State var zipImportGeneration: UInt64 = 0
 
     enum PickerTarget: Identifiable, Equatable {
         case p12
@@ -84,10 +87,22 @@ struct ImportCertificateSheet: View {
             .onAppear {
                 Task { await validateImportFiles() }
             }
-            .onChange(of: p12URL) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: provisionURL) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: password) { _, _ in Task { await validateImportFiles() } }
-            .onChange(of: deviceUDID) { _, _ in Task { await validateImportFiles() } }
+            .onChange(of: p12URL) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: provisionURL) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: password) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
+            .onChange(of: deviceUDID) { _, _ in
+                invalidateCertificateValidation()
+                Task { await validateImportFiles() }
+            }
             .onDisappear { cleanupTemporaryFiles() }
             .fileImporter(
                 isPresented: pickerBinding,
@@ -247,11 +262,12 @@ struct ImportCertificateSheet: View {
             .buttonStyle(.plain)
             .disabled(
                 p12URL == nil || passwordValid != true
-                    || profileMatched == false || isImporting
+                    || (provisionURL != nil && profileMatched != true)
+                    || isImporting
             )
             .opacity(
                 p12URL == nil || passwordValid != true
-                    || profileMatched == false ? 0.45 : 1)
+                    || (provisionURL != nil && profileMatched != true) ? 0.45 : 1)
         }
     }
 
@@ -299,8 +315,20 @@ struct ImportCertificateSheet: View {
         }
     }
 
+    /// Immediately invalidates in-flight checks and clears their verdicts.
+    /// This runs synchronously with each selection/password change, before a
+    /// replacement validation task can be scheduled.
+    @MainActor
+    func invalidateCertificateValidation() {
+        _ = validationGeneration.begin()
+        passwordValid = nil
+        profileMatched = nil
+        deviceIncluded = nil
+    }
+
     @MainActor
     private func validateImportFiles() async {
+        let generation = validationGeneration.begin()
         guard let p12URL else {
             passwordValid = nil
             profileMatched = nil
@@ -332,10 +360,15 @@ struct ImportCertificateSheet: View {
                 let authorized =
                     (try? DeveloperCertificateAuthorizer.authorizes(
                         certificateDER: identity.certificateDER, in: profileData)) ?? false
-                let teamMatched =
-                    profile.teamIdentifiers.isEmpty
-                    || profile.matches(teamIdentifier: identity.teamIdentifier ?? "")
-                let matched = authorized && teamMatched
+                let teamMatched: Bool
+                if let team = identity.teamIdentifier, !team.isEmpty,
+                    !profile.teamIdentifiers.isEmpty
+                {
+                    teamMatched = profile.matches(teamIdentifier: team)
+                } else {
+                    teamMatched = false
+                }
+                let matched = authorized && teamMatched && profile.isValid()
                 let included: Bool
                 if !selectedDeviceUDID.isEmpty {
                     if profile.provisionsAllDevices {
@@ -351,10 +384,12 @@ struct ImportCertificateSheet: View {
                 }
                 return (true, matched, included)
             }.value
+            guard validationGeneration.isCurrent(generation) else { return }
             passwordValid = values.0
             profileMatched = values.1
             deviceIncluded = values.2
         } catch {
+            guard validationGeneration.isCurrent(generation) else { return }
             passwordValid = false
             profileMatched = false
             deviceIncluded = false
@@ -386,4 +421,18 @@ func readCredentialFile(from url: URL, maximumSize: Int64) throws -> Data {
         throw SecurityScopedFileCopier.CopyError.exceedsMaximumSize
     }
     return data
+}
+
+/// Prevents slower file/password checks from overwriting a newer selection.
+struct CertificateImportValidationGeneration: Sendable {
+    private(set) var value: UInt64 = 0
+
+    mutating func begin() -> UInt64 {
+        value &+= 1
+        return value
+    }
+
+    func isCurrent(_ candidate: UInt64) -> Bool {
+        value == candidate
+    }
 }

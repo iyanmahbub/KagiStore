@@ -179,7 +179,10 @@ final class NativeVerificationTests: XCTestCase {
 
     func testVerifierRefusesImageWithoutASignatureSlot() throws {
         try writePackage(image: thinImage(slot: nil))
-        XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
+        XCTAssertThrowsError(
+            try SignatureVerifier.verify(
+                outputURL: packageURL, expectedCertificateDER: Data())
+        ) {
             error in
             XCTAssertEqual(
                 error as? SignatureVerifier.VerificationError,
@@ -191,7 +194,10 @@ final class NativeVerificationTests: XCTestCase {
         // The command exists but its dataoff is far beyond the file:
         // a malformed superblob, never a silent pass.
         try writePackage(image: thinImage(slot: (dataoff: 9_999, datasize: 64)))
-        XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
+        XCTAssertThrowsError(
+            try SignatureVerifier.verify(
+                outputURL: packageURL, expectedCertificateDER: Data())
+        ) {
             error in
             XCTAssertEqual(
                 error as? SignatureVerifier.VerificationError,
@@ -205,7 +211,10 @@ final class NativeVerificationTests: XCTestCase {
         var torn = Data([0xCF, 0xFA, 0xED, 0xFE])
         torn.append(Data(repeating: 0x07, count: 40))
         try writePackage(image: torn)
-        XCTAssertThrowsError(try SignatureVerifier.verify(outputURL: packageURL)) {
+        XCTAssertThrowsError(
+            try SignatureVerifier.verify(
+                outputURL: packageURL, expectedCertificateDER: Data())
+        ) {
             error in
             XCTAssertEqual(
                 error as? SignatureVerifier.VerificationError,
@@ -248,6 +257,8 @@ final class NativeVerificationTests: XCTestCase {
         fat.append(Data(repeating: 0, count: 48 - fat.count))
         fat.append(payload)
         try writePackage(image: fat)
-        XCTAssertNoThrow(try SignatureVerifier.verify(outputURL: packageURL))
+        XCTAssertNoThrow(
+            try SignatureVerifier.verify(
+                outputURL: packageURL, expectedCertificateDER: Data()))
     }
 }

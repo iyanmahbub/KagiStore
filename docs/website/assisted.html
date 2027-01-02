@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer-assisted installation — what a Mac, Windows or Linux adds</title>
+<meta name="description" content="The Mac build route, pairing-record import limits, and what Windows and Linux can and cannot do here.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Computer-assisted installation — what a Mac, Windows or Linux adds">
+<meta property="og:description" content="The Mac build route, pairing-record import limits, and what Windows and Linux can and cannot do here.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/assisted.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Computer-assisted installation — what a Mac, Windows or Linux adds">
+<meta name="twitter:description" content="The Mac build route, pairing-record import limits, and what Windows and Linux can and cannot do here.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/assisted.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" aria-current="true" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · No KagiStore Credential Server
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Install section" data-section="install">
+  <div class="shell section-nav-inner">
+        <a href="install.html">Install centre</a>
+        <a href="wizard.html">Wizard</a>
+        <a href="bootstrapper.html">On-device handoff</a>
+        <a href="assisted.html" aria-current="page">Computer-assisted</a>
+        <a href="pairing.html">Pairing</a>
+        <a href="loopback.html">Loopback</a>
+        <a href="direct-connection.html">Direct Connection</a>
+        <a href="ota-install.html">OTA install</a>
+        <a href="signer.html">OTA signer</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Computer-assisted</p>
+  <h1>What a computer can and cannot add</h1>
+  <p class="lead">
+    A computer is one of three things here: a build machine that compiles and signs
+    a package, a source of a pairing record, or a place to host a manifest. It is
+    never required to keep KagiStore running — and no step below pretends a file
+    that crossed a cable was an installation.
+  </p>
+</section>
+
+<section class="section" id="macos">
+  <div class="shell">
+    <h2>The Mac route</h2>
+    <p class="section-lead">
+      A Mac with Xcode builds KagiStore from this repository and installs it with
+      your own team. This is the route that proves the most and needs the most.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3>Clone and generate the project</h3>
+        <pre class="code"><code>git clone https://github.com/iyanmahbub/KagiStore.git
+cd KagiStore &amp;&amp; make generate</code></pre>
+      </li>
+      <li>
+        <h3>Choose your team</h3>
+        <p>
+          Open <code>KagiStore.xcodeproj</code>, select the KagiStore target, and
+          pick your personal team under <em>Signing &amp; Capabilities</em>. Xcode
+          creates the provisioning profile, which is why this route needs a Mac and
+          an Apple ID.
+        </p>
+      </li>
+      <li>
+        <h3>Run it on the device</h3>
+        <p>
+          Select the connected iPhone and press Run. On the device, trust the
+          developer under <em>Settings &rsaquo; General &rsaquo; VPN &amp; Device
+          Management</em>.
+        </p>
+      </li>
+    </ol>
+    <p class="fineprint">
+      What this proves: the app runs under your own signature. A free Apple ID signs
+      for seven days, a paid membership for a year. Neither changes what the app
+      can do afterwards.
+    </p>
+  </div>
+</section>
+
+<section class="section alt" id="pairing-file">
+  <div class="shell">
+    <h2>Creating a pairing record for import</h2>
+    <p class="section-lead">
+      Below iOS 27 the phone cannot answer the pairing service itself. A computer
+      can produce one record for that device; after it is imported, the phone does
+      the rest and the computer is not needed again.
+    </p>
+    <div class="grid two">
+      <article class="card">
+        <h3>What the record is</h3>
+        <p>
+          A <code>.mobiledevicepairing</code> property list holding the device's
+          identifier, its public key and a host certificate. It is a credential:
+          anyone who has it can address that device. KagiStore stores it in the
+          device-only keychain and refuses a record whose identifier does not match
+          the device.
+        </p>
+      </article>
+      <article class="card">
+        <h3>What it is not</h3>
+        <p>
+          It is not a session and not an installation. Importing a record makes the
+          device addressable; the signature, the delivery and the install are
+          separate steps, each of which can fail on its own terms.
+        </p>
+      </article>
+    </div>
+    <p class="cta-row">
+      <a class="button primary" href="pairing.html">Import a pairing record</a>
+      <a class="button ghost" href="loopback.html">Keep the connection up</a>
+    </p>
+  </div>
+</section>
+
+<section class="section" id="other-platforms">
+  <div class="shell">
+    <h2>Windows and Linux</h2>
+    <p class="section-lead">
+      KagiStore ships no Windows or Linux helper, so there is nothing to download
+      here. Those platforms are supported exactly as far as they are honest:
+    </p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th scope="col">Task</th><th scope="col">macOS</th><th scope="col">Windows</th><th scope="col">Linux</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Build and sign from source</th>
+            <td>Xcode, supported</td>
+            <td>Not supported by Apple's toolchain</td>
+            <td>Not supported by Apple's toolchain</td>
+          </tr>
+          <tr>
+            <th scope="row">Produce a pairing record</th>
+            <td>Supported with Apple's own tools</td>
+            <td>Supported by third-party open-source tooling, which KagiStore does not ship</td>
+            <td>Supported by third-party open-source tooling, which KagiStore does not ship</td>
+          </tr>
+          <tr>
+            <th scope="row">Host a manifest for OTA</th>
+            <td>Any static host</td>
+            <td>Any static host</td>
+            <td>Any static host</td>
+          </tr>
+          <tr>
+            <th scope="row">Install on the phone</th>
+            <td>The phone does it</td>
+            <td>The phone does it</td>
+            <td>The phone does it</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      A link this repository publishes is served over HTTPS from one host. A
+      manifest you host yourself must be reachable by the iPhone, which is why the
+      OTA page asks for an HTTPS address rather than a path on a laptop.
+    </p>
+    <p class="cta-row">
+      <a class="button ghost" href="ota-install.html">Host an OTA manifest</a>
+      <a class="button ghost" href="wizard.html">Let the wizard choose</a>
+    </p>
+  </div>
+</section>
+
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Install</p>
+    <a class="button primary" href="pairing.html">Next: Pairing</a>
+    <a class="button ghost" href="install.html">Install centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

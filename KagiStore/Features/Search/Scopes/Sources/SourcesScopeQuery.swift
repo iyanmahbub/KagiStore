@@ -6,8 +6,9 @@
 //
 import Foundation
 
-/// Search scope over repository identity without indexing URL credentials,
-/// query parameters, or fragments that may contain feed access tokens.
+/// Search scope over repository identity. Only the display name and host are
+/// indexed: credentials, paths, query parameters, and fragments may contain
+/// feed access tokens and are deliberately excluded.
 struct SourcesScopeQuery {
     let term: String
 
@@ -21,8 +22,6 @@ struct SourcesScopeQuery {
     }
 
     func matches(sourceName: String, feedURL: URL? = nil) -> Bool {
-        contains(sourceName)
-            || contains(feedURL?.host ?? "")
-            || contains(feedURL?.path ?? "")
+        contains(sourceName) || contains(feedURL?.host ?? "")
     }
 }

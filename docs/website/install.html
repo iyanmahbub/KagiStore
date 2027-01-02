@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install KagiStore — TestFlight, Ad Hoc and OTA</title>
+<meta name="description" content="Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Install KagiStore — TestFlight, Ad Hoc and OTA">
+<meta property="og:description" content="Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/install.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Install KagiStore — TestFlight, Ad Hoc and OTA">
+<meta name="twitter:description" content="Step-by-step installation routes for KagiStore with the prerequisites for each one stated up front.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/install.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" aria-current="page" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · No KagiStore Credential Server
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Install section" data-section="install">
+  <div class="shell section-nav-inner">
+        <a href="install.html" aria-current="page">Install centre</a>
+        <a href="wizard.html">Wizard</a>
+        <a href="bootstrapper.html">On-device handoff</a>
+        <a href="assisted.html">Computer-assisted</a>
+        <a href="pairing.html">Pairing</a>
+        <a href="loopback.html">Loopback</a>
+        <a href="direct-connection.html">Direct Connection</a>
+        <a href="ota-install.html">OTA install</a>
+        <a href="signer.html">OTA signer</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Installation</p>
+  <h1>Install KagiStore, step by step</h1>
+  <p class="lead">
+    Choose one route. Each one lists its prerequisites first, so you know whether
+    it can work for your account before you start.
+  </p>
+</section>
+
+
+<section class="section" id="band">
+  <div class="shell">
+    <p class="eyebrow">Start here</p>
+    <h2>Which iOS is on the phone?</h2>
+    <p class="section-lead">
+      The app's runtime floor is iOS 17.0 and its on-device signing floor is iOS 17.4.
+      Pairing records are a separate device-connection credential; the live transport
+      is not connected in this build. Pick the band below for the current limits.
+    </p>
+    <div class="segmented" role="group" aria-label="iOS version">
+      <button class="segment" type="button" data-ios-band="27" aria-pressed="true">iOS 27+</button>
+      <button class="segment" type="button" data-ios-band="26" aria-pressed="false">iOS 26.4 – 26.x</button>
+      <button class="segment" type="button" data-ios-band="17" aria-pressed="false">iOS 17.4 – 26.3</button>
+      <button class="segment" type="button" data-ios-band="old" aria-pressed="false">Below 17.4</button>
+    </div>
+    <div class="band-panels">
+      <article class="band-panel" data-band-panel="27">
+        <h3>iOS 27 and later — system service, app transport not connected</h3>
+        <ul class="checks">
+          <li><strong>Needs:</strong> the same first-install signing route as other iOS versions.</li>
+          <li><strong>Pairing:</strong> the system service exists, but KagiStore does not yet connect to it.</li>
+          <li><strong>Available now:</strong> import and inspect a pairing record; this does not establish a live session.</li>
+        </ul>
+        <p><a class="button small primary" href="wizard.html">Choose a supported install route</a></p>
+      </article>
+      <article class="band-panel" data-band-panel="26" hidden>
+        <h3>iOS 26.4 – 26.x — pairing record import only</h3>
+        <ul class="checks">
+          <li><strong>Needs:</strong> a pairing record from a supported tool; import is available, but no live device transport is connected.</li>
+          <li><strong>Pairing:</strong> the record can be imported and checked; no live transport consumes it yet.</li>
+          <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, Clash Mi or WireGuard.</li>
+        </ul>
+        <p><a class="button small primary" href="pairing.html">Make and import a record</a></p>
+      </article>
+      <article class="band-panel" data-band-panel="17" hidden>
+        <h3>iOS 17.4 – 26.3 — lockdown record import only</h3>
+        <ul class="checks">
+          <li><strong>Needs:</strong> a pairing record may be imported, but the AFC/device transport that would copy a package is not connected in this build.</li>
+          <li><strong>Pairing:</strong> the record can be imported and checked; the authenticated device transport is not available yet.</li>
+          <li><strong>Also needed:</strong> Developer Mode, a-Shell mini, Clash Mi or WireGuard.</li>
+        </ul>
+        <p><a class="button small primary" href="pairing.html#file">Pairing before iOS 27</a></p>
+      </article>
+      <article class="band-panel" data-band-panel="old" hidden>
+        <h3>Below iOS 17.4 — not supported, and said plainly</h3>
+        <p class="notice">
+          KagiStore requires iOS 17.4 or later. Nothing on this site will install it on
+          an older release, and no route here claims otherwise.
+        </p>
+        <p><a class="button small ghost" href="compatibility.html">What each release supports</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+
+<section class="section" id="centre">
+  <div class="shell">
+    <h2>Install centre</h2>
+    <p class="section-lead">
+      Four ways to start, depending on what you have in front of you. Each one has a
+      page of its own; none of them promises an install it cannot finish.
+    </p>
+    <div class="grid four centre-grid">
+      <a class="card centre-card" href="wizard.html">
+        <h3>Not sure which?</h3>
+        <p>Answer five questions and the site filters the registry down to the routes that fit.</p>
+        <span class="centre-link">Open the wizard</span>
+      </a>
+      <a class="card centre-card" href="bootstrapper.html">
+        <h3>Existing signer required</h3>
+        <p>A terminal on the iPhone fetches and measures a package; an existing signer app must still sign and install it.</p>
+        <span class="centre-link">Existing-signer handoff</span>
+      </a>
+      <a class="card centre-card" href="assisted.html">
+        <h3>A computer nearby</h3>
+        <p>For a computerless first install, a signing app and a trusted KagiStore IPA must already be available. A pairing record alone is not enough.</p>
+        <span class="centre-link">Computer-assisted</span>
+      </a>
+      <a class="card centre-card" href="ota-install.html">
+        <h3>A published build</h3>
+        <p>An <code>itms-services</code> manifest installs a signed package in one tap, then you trust it.</p>
+        <span class="centre-link">OTA install</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="steps">
+  <div class="shell">
+    <p class="eyebrow">The four steps</p>
+    <h2>From a phone with nothing on it to a running KagiStore</h2>
+    <p class="section-lead">
+      Do them in order. Each step says what it needs and what it leaves behind, and
+      the whole sequence happens on the iPhone.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3 data-i18n="step1Title" data-i18n-fallback="Get the apps and switch on the loopback bridge">Get the apps and switch on the loopback bridge</h3>
+        <p>
+          <strong>a-Shell mini</strong> runs the installer.
+          <strong>Clash Mi</strong> or <strong>WireGuard</strong> carries the loopback
+          bridge from <code>127.0.0.1:51820</code> to <code>10.7.0.1:49152</code>.
+        </p>
+        <div class="store-row">
+          <a class="store-button" href="https://apps.apple.com/app/a-shell-mini/id1543537943" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">a-Shell mini</span>
+          </a>
+          <a class="store-button" href="https://apps.apple.com/app/clash-mi/id6743051619" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">Clash Mi</span>
+          </a>
+          <a class="store-button" href="https://apps.apple.com/app/wireguard/id1441195209" rel="noopener">
+            <span class="store-kicker">Download on the</span>
+            <span class="store-name">App Store</span>
+            <span class="store-app">WireGuard</span>
+          </a>
+        </div>
+        <p class="cta-row">
+          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Add loopback to Clash Mi</a>
+          <a class="button small ghost" href="Loopback.conf" download>Download Loopback.conf</a>
+          <a class="button small ghost" href="loopback.yaml" download>Download loopback.yaml</a>
+        </p>
+        <p class="fineprint">
+          The one-tap link names the profile <em>KagiStore Loopback</em> and never
+          overwrites one you already have. Full detail on
+          <a href="loopback.html">the loopback page</a>.
+        </p>
+      </li>
+      <li>
+        <h3 data-i18n="step2Title" data-i18n-fallback="Turn on Developer Mode">Turn on Developer Mode</h3>
+        <p class="path-pill">
+          <span class="path-step">Settings</span>
+          <span class="path-arrow">&rsaquo;</span>
+          <span class="path-step">Privacy &amp; Security</span>
+          <span class="path-arrow">&rsaquo;</span>
+          <span class="path-step">Developer Mode</span>
+          <span class="path-arrow">&rarr; on &rarr; restart</span>
+        </p>
+        <p>
+          iOS asks for a restart before it grants the entitlement. Developer Mode does not
+          install KagiStore or create a signing identity; enable it only when the selected
+          development-signing route requires it.
+        </p>
+      </li>
+      <li>
+        <h3>Run kagiboot in a-Shell mini</h3>
+        <p>Paste this line, press return, and keep the terminal open:</p>
+        <pre class="code"><code id="install-primary-command">curl -fsSL https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh | sh</code></pre>
+        <p class="cta-row">
+          <button class="button small primary" type="button" data-copy-target="#install-primary-command">Copy the command</button>
+          <a class="button small ghost" href="kagiboot/install.sh">Read install.sh first</a>
+        </p>
+        <p class="fineprint">
+          If the site cannot be reached from your network, the same script is served
+          from the repository. This is the mirror, not a second installer:
+        </p>
+        <pre class="code"><code id="install-mirror-command">curl -fsSL https://raw.githubusercontent.com/iyanmahbub/KagiStore/arena/a12cfe26-kagistore/scripts/bootstrap/install.sh | sh</code></pre>
+        <p class="cta-row">
+          <button class="button small ghost" type="button" data-copy-target="#install-mirror-command">Copy the mirror command</button>
+        </p>
+        <p>The console answers the questions this step asks:</p>
+        <ul class="checks">
+          <li>The console downloads and measures a package, then serves a local handoff.</li>
+          <li>The existing signing app or computer-based route performs the signature and installation.</li>
+          <li>Apple ID sign-in inside KagiStore is available only after KagiStore has been installed and launched.</li>
+        </ul>
+        <h4>Command reference</h4>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th scope="col">Flag</th><th scope="col">What it does</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row"><code>--check</code></th><td>Reports the runtime and the console address, then exits without downloading anything.</td></tr>
+              <tr><th scope="row"><code>--ipa FILE</code></th><td>Uses a package already on the device instead of downloading one.</td></tr>
+              <tr><th scope="row"><code>--ipa-url URL</code></th><td>Downloads the package from a direct https address — useful when there is no release asset yet.</td></tr>
+              <tr><th scope="row"><code>--port 8848</code></th><td>Moves the console to another loopback port.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </li>
+      <li>
+        <h3>Trust the developer, then open KagiStore</h3>
+        <p class="path-pill">
+          <span class="path-step">Settings</span>
+          <span class="path-arrow">&rsaquo;</span>
+          <span class="path-step">General</span>
+          <span class="path-arrow">&rsaquo;</span>
+          <span class="path-step">VPN &amp; Device Management</span>
+          <span class="path-arrow">&rarr; Trust &rarr; Open</span>
+        </p>
+        <p>
+          The entry is named after the certificate Apple issued to you, not after this
+          project. After trusting it, open KagiStore from the Home Screen.
+        </p>
+        <p class="fineprint">
+          If the entry is missing, the signature did not complete — the number in
+          <a href="help.html">Help</a> names the reason.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="step-1">
+  <div class="shell">
+    <p class="eyebrow">Step 1</p>
+    <h2>Install KagiStore</h2>
+    <p class="section-lead">
+      Four ways to get the app onto the phone. Each one states what it needs before
+      it starts, and none of them needs a second app: the installer, the signer and
+      the source list live in KagiStore itself.
+    </p>
+    <div class="grid two">
+      <article class="card stack">
+        <h3>A. Direct over-the-air install</h3>
+        <p>
+          One tap installs a build signed with a certificate this project publishes.
+          The list below is read from the site's own <code>ota/certificates.json</code>:
+          a certificate is only offered while its status reads <span class="badge ok">Signed</span>.
+        </p>
+        <div class="ota-cards" data-ota-cards data-ota-source="ota/certificates.json">
+          <p class="notice" data-ota-empty>
+            No enterprise certificate is published yet. The list fills itself when the
+            signing pipeline publishes one; until then use route B, C or D.
+          </p>
+        </div>
+        <p><a class="button small ghost" href="help.html#trust">Trust guide</a></p>
+      </article>
+      <article class="card stack">
+        <h3>B. Terminal helper (not an installer)</h3>
+        <p>
+          Run the helper in a terminal app on the phone. It starts a local console on
+          <code>127.0.0.1:8848</code>, downloads and measures a package, and prepares
+          handoff links. It does not pair a device, request your Apple ID, sign an IPA,
+          create a certificate or install KagiStore.
+        </p>
+        <p class="hint">
+          Shell: <strong>a-Shell</strong>, <strong>a-Shell mini</strong> or
+          <strong>iSH</strong>. Node instead: <strong>Node.js Lab</strong>, or any
+          environment with Python 3. <code>install.sh</code> picks whichever runtime it
+          finds.
+        </p>
+        <p class="hint">
+          Before you sign anything, switch on
+          <strong>Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode</strong>
+          and restart when iOS asks. Without it a locally signed app installs and then
+          refuses to launch, which reads like a signing failure and is not one.
+        </p>
+        <pre class="code"><code>curl -fsSL <span data-absolute-path="kagiboot/install.sh">https://iyanmahbub.github.io/KagiStore/kagiboot/install.sh</span> | sh</code></pre>
+        <p>
+          <a class="button small primary" href="bootstrapper.html">Open the bootstrapper guide</a>
+        </p>
+      </article>
+      <article class="card stack">
+        <h3>C. Manual packages</h3>
+        <p>
+          The build artifacts, with their digests beside them. Verify the digest in
+          <a href="verify.html">the verifier</a> before you install anything.
+        </p>
+        <p class="package-links">
+          <a class="button small ghost" href="download.html">Download Package</a>
+          <a class="button small ghost" href="download.html#tipa">KagiStore.tipa</a>
+        </p>
+      </article>
+      <article class="card stack">
+        <h3>D. Certificate and OTA signer</h3>
+        <p>
+          Inspect a <code>.mobileprovision</code>, build a manifest for any IPA URL, or
+          sign a package with a certificate you already hold.
+        </p>
+        <p><a class="button small ghost" href="signer.html">Open the signer</a></p>
+      </article>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>Step 2 — pairing and connection status</h3>
+        <p>
+          Pairing records can be imported and inspected, but the live device transport
+          is not connected in this build. A stored record is not a live session and does
+          not enable direct installation. See <a href="pairing.html">pairing limits</a>.
+        </p>
+      </li>
+      <li>
+        <h3>Step 3 — sources, signing, containers</h3>
+        <p>
+          Add a feed, sign an app, clone it, keep its data separate:
+          <a href="sources.html">sources</a> and <a href="signing.html">signing</a>.
+        </p>
+      </li>
+      <li>
+        <h3>Step 4 — refresh, JIT and automation</h3>
+        <p>
+          <a href="jit.html">JIT</a>, <a href="shortcuts.html">31 Shortcuts</a> and
+          <a href="verify.html">verification</a>, plus <a href="help.html">troubleshooting</a>.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section" id="routes">
+  <div class="shell">
+    <h2>Which route fits you?</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>I have a Mac and a developer account</h3>
+        <p>
+          Build with your own team, or upload the build to TestFlight from App
+          Store Connect. This is the most durable route: the app keeps working
+          while the profile stays valid, and TestFlight builds are re-served by
+          Apple.
+        </p>
+        <p><a class="button small primary" href="#testflight">TestFlight route</a></p>
+      </article>
+      <article class="card">
+        <h3>I have a registered device</h3>
+        <p>
+          Ad Hoc distribution signs the app for your specific device. You need
+          your UDID registered in the team and an Ad Hoc profile that includes
+          it.
+        </p>
+        <p><a class="button small ghost" href="#adhoc">Ad Hoc route</a></p>
+      </article>
+      <article class="card">
+        <h3>I want to serve an IPA over HTTPS</h3>
+        <p>
+          OTA handoff works from Safari on the device, with a manifest and a
+          signed IPA the device will accept.
+        </p>
+        <p><a class="button small ghost" href="#ota">OTA route</a></p>
+      </article>
+      <article class="card">
+        <h3>I have only my iPhone</h3>
+        <p>
+          One route can avoid a computer and paid membership only if a signing app is already
+          installed and configured and a trusted KagiStore IPA is available. Without
+          both, there is no supported iPhone-only first install.
+        </p>
+        <p><a class="button small ghost" href="#computerless">iPhone-only route</a></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="testflight">
+  <div class="shell">
+
+    
+    <section class="section alt" id="methods">
+      <div class="shell">
+
+    <div class="method-selector" data-method-selector>
+      <h2>Which method fits you?</h2>
+      <p class="lead">
+        Answer what you have. The list below narrows to the methods that can run
+        on your setup, and says why the others do not.
+      </p>
+      <div class="selector-controls">
+        <label>
+          <span>Installation stage</span>
+          <select data-selector-stage>
+            <option value="first">First installation</option>
+            <option value="subsequent">KagiStore already installed</option>
+          </select>
+        </label>
+        <label>
+          <span>Your iOS version</span>
+          <select data-selector-ios>
+            <option value="17">iOS 17</option>
+            <option value="18">iOS 18</option>
+            <option value="26">iOS 26</option>
+            <option value="27">iOS 27 or later</option>
+          </select>
+        </label>
+        <label>
+          <span>Computer</span>
+          <select data-selector-computer>
+            <option value="none">No computer</option>
+            <option value="macos">Mac</option>
+            <option value="windows">Windows</option>
+            <option value="linux">Linux</option>
+          </select>
+        </label>
+        <label>
+          <span>Pairing</span>
+          <select data-selector-pairing>
+            <option value="none">Not paired</option>
+            <option value="lockdown">Pairing file imported</option>
+          </select>
+        </label>
+        <label>
+          <span>Paid Apple Developer membership</span>
+          <select data-selector-account>
+            <option value="none">No</option>
+            <option value="required">Yes</option>
+          </select>
+        </label>
+        <label>
+          <span>Apple ID available for Xcode</span>
+          <select data-selector-apple-id>
+            <option value="unknown">Not sure</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </label>
+        <label>
+          <span>Signing app already installed and configured</span>
+          <select data-selector-signer-app>
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </label>
+        <label>
+          <span>Developer Mode</span>
+          <select data-selector-dev-mode>
+            <option value="unknown">Off or not sure</option>
+            <option value="on">On</option>
+          </select>
+        </label>
+        <label>
+          <span>Trusted KagiStore IPA already available</span>
+          <select data-selector-package-available>
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+          </select>
+        </label>
+        <label>
+          <span>Processed TestFlight build available in App Store Connect</span>
+          <select data-selector-testflight-build-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Ad Hoc profile includes this iPhone's UDID and KagiStore bundle ID</span>
+          <select data-selector-adhoc-profile-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Matching Apple Distribution certificate and private key are available</span>
+          <select data-selector-adhoc-identity-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+        <label>
+          <span>Trusted IPA and OTA manifest are published over HTTPS</span>
+          <select data-selector-adhoc-delivery-ready><option value="no">No or not sure</option><option value="yes">Yes</option></select>
+        </label>
+      </div>
+      <p class="selector-summary" data-selector-summary role="status"></p>
+    </div>
+
+        <h2 class="section-title">Every method, grouped by when it works</h2>
+        <p class="lead">
+          One registry drives this page, the selector above and the app. A method marked
+          <em>not in this build</em> has no implementation behind it and is listed so
+          nobody plans around it.
+        </p>
+        <p class="fineprint" data-verification-cue>
+          Every package this site lists is published with a SHA-256 and a size measured
+          from the bytes served, and the release data refuses an entry without them. A
+          package handed to another app, or accepted for installation, is not evidence
+          that anything was installed: only the Home Screen knows that.
+        </p>
+
+        <h3 class="method-group-title" id="methods-first">First installation</h3>
+        <p class="lead">
+          These routes can put KagiStore on an iPhone that does not have it. Every one of
+          them needs a signature: an Apple ID and a computer once, or a signing app already
+          on the device. There is no route that needs neither, and this page does not
+          pretend otherwise.
+        </p>
+        <div class="method-grid">
+    <article class="method-card" id="method-development-build"
+      data-method-card
+      data-method-status="available"
+      data-method-computer="macos"
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="apple-id"
+      data-method-existing-signer="false"
+      data-method-developer-mode="true"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="export"
+      data-method-stage="first"
+      data-handoff-interface="xcode"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Xcode development build</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Run KagiStore on a device you own from Xcode, signed by your Apple ID.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>export</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>First installation</dd>
+        <dt>Hands over</dt><dd>No package changes hands (xcode).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>macOS with Xcode 15 or later</li><li>an Apple ID added to Xcode</li><li>a connected device</li></ul>
+      <ol class="method-steps"><li>make generate</li><li>Open KagiStore.xcodeproj and select your personal team under Signing & Capabilities.</li><li>Select the device and run.</li><li>On the device, trust the developer under Settings › General › VPN & Device Management.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> The app runs under your own signature. Seven-day profile on a free Apple ID, one year with a paid membership.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Re-run from Xcode, or re-sign in KagiStore, when the profile expires.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> KagiStore opens on the device under your own team's signature, and the developer profile in Settings shows the expiry date.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Clone the repository and run <code>make generate</code>.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> KagiStore.xcodeproj appears and opens in Xcode 15 or later.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the target is missing, XcodeGen is not installed: <code>brew install xcodegen</code> and re-run. On a fresh macOS, accept Xcode's licence first.</p>
+        </li><li class="guide-step">
+          <h4>2. Select the KagiStore target and pick your team under <em>Signing &amp; Capabilities</em>.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Xcode fills in a provisioning profile for the bundle identifier; nothing else has to change.</p>
+          <p class="guide-fail"><strong>If not:</strong> If Xcode reports no profiles, add the Apple ID under Xcode &rsaquo; Settings &rsaquo; Accounts. If the identifier is taken by your team, change it here and everywhere it is referenced.</p>
+        </li><li class="guide-step">
+          <h4>3. Select the connected iPhone or iPad and press Run.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The app installs and launches on the device.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the device is 'unavailable, already in use', unlock it and wait for the trust prompt. If the build stops on a signing step, the team is not selected for the target.</p>
+        </li><li class="guide-step">
+          <h4>4. Trust the developer certificate when iOS offers it.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Settings &rsaquo; General &rsaquo; VPN &amp; Device Management lists your developer profile.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the prompt never appears, delete the app and run again with the device unlocked and the Mac trusted.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows your developer profile, its team, and its expiry date.</li><li>KagiStore &rsaquo; Profile Hub &rsaquo; Devices shows the same certificate expiry, so the app agrees with the system.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>A free Apple ID signs for seven days. When the profile expires the app stops launching until it is re-signed, and its data stays where it was.</li><li>This route needs Developer Mode on iOS 16 and later: Settings &rsaquo; Privacy &amp; Security &rsaquo; Developer Mode, then restart.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Requires macOS and Xcode; this route has no iOS-only equivalent.</li><li>A paid membership is not required, and a free membership does not restrict what the signed app can do afterwards.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-testflight"
+      data-method-card
+      data-method-status="available"
+      data-method-computer="macos"
+      data-method-pairing="none"
+      data-method-account="required"
+      data-method-account-eligibility="paid-membership"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="true"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="export"
+      data-method-stage="first"
+      data-handoff-interface="app-store-connect"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>TestFlight</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Apple serves the build to invited testers; no cable and no pairing file.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>export</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>First installation</dd>
+        <dt>Hands over</dt><dd>No package changes hands (app-store-connect).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>Apple Developer Program membership</li><li>a Mac with Xcode</li><li>an App Store Connect app record</li><li>a processed App Store Connect build that is ready for TestFlight distribution</li></ul>
+      <ol class="method-steps"><li>Create the app record with bundle identifier app.kagistore.ios.</li><li>Archive in Xcode and upload to App Store Connect.</li><li>Add your Apple ID as an internal tester.</li><li>Install from the TestFlight app.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> Apple accepted the build and served it to testers. 90 days per build.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Re-upload before the 90-day expiry. A rejected build is reported with Apple's own reason.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> TestFlight lists the build with its expiry date and installs it without a computer.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Create an app record in App Store Connect with the same bundle identifier as the build.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> App Store Connect shows an app page with a 'TestFlight' tab.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the identifier is rejected as taken, it belongs to another team; use an identifier your team owns.</p>
+        </li><li class="guide-step">
+          <h4>2. Archive the app in Xcode and upload it to App Store Connect.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The upload finishes and the build appears as 'Processing', then 'Ready to submit'.</p>
+          <p class="guide-fail"><strong>If not:</strong> Most upload failures are a missing export-compliance answer or a duplicate build number; fix and re-upload rather than deleting the build.</p>
+        </li><li class="guide-step">
+          <h4>3. Add yourself or the tester under TestFlight, then install Apple's TestFlight app and accept the invitation.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The build installs from TestFlight and launches.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the invitation never arrives, use the public link or add the tester's Apple ID to the team.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>TestFlight shows the build with 'Expires in' counting down; KagiStore &rsaquo; Profile Hub shows the same version.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>Requires a paid Apple Developer Program membership and Apple's review for external testing.</li><li>Every TestFlight build expires — 90 days by default — and stops launching afterwards.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Internal testing is limited to team members; external testing needs review, and a build rejected in review cannot be used this way.</li><li>The build is signed by Apple's distribution certificate, so it cannot carry entitlements Apple does not grant to TestFlight builds.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-adhoc-ota"
+      data-method-card
+      data-method-status="available"
+      data-method-computer="macos windows linux"
+      data-method-pairing="none"
+      data-method-account="required"
+      data-method-account-eligibility="paid-membership"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="true"
+      data-method-adhoc-identity-ready="true"
+      data-method-adhoc-delivery-ready="true"
+      data-method-channel="ota"
+      data-method-stage="first"
+      data-handoff-interface="ota-link"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Ad Hoc package over OTA</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Install a signed Ad Hoc package through an HTTPS OTA manifest; the device must be registered in the paid team.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos, windows, linux</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>ota</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>First installation</dd>
+        <dt>Hands over</dt><dd>No package changes hands (ota-link).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>paid membership</li><li>a registered device UDID</li><li>an Apple Distribution certificate with its private key</li><li>an Ad Hoc profile that includes the device and certificate</li><li>an HTTPS host for the package and manifest</li></ul>
+      <ol class="method-steps"><li>Build the manifest with scripts/ota_manifest.py so software-package names the IPA.</li><li>Publish the package and the manifest over HTTPS.</li><li>Open the itms-services link in Safari and confirm the prompt.</li><li>Check the home screen rather than the prompt for the result.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreKit/Tests/OnDevice/FirstInstallationEvaluatorTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> The registered device receives a package signed by the team's Ad Hoc profile. No pairing record or authenticated device transport is used.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Rebuild the manifest against the same package; verify the published SHA-256 before retrying.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> The device installs the package from an HTTPS manifest link, and Settings lists the app with the Ad Hoc profile's expiry.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Register the device's UDID in the developer portal, create or select an Apple Distribution certificate with its private key, and create an Ad Hoc profile that includes both.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The profile lists the device UDID and the certificate it was issued for.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the profile does not list the device or certificate, recheck the UDID and certificate selection, then regenerate the profile.</p>
+        </li><li class="guide-step">
+          <h4>2. Sign the package with that certificate and profile, then upload the IPA and a manifest.plist to an HTTPS host.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Both URLs open in a browser; the manifest names the same bundle identifier and version as the IPA.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the install sheet says 'cannot connect', the host is not HTTPS or the manifest points at a URL that 404s.</p>
+        </li><li class="guide-step">
+          <h4>3. Open the manifest link in Safari on the device and confirm the install prompt.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The Home Screen shows the app installing, then a normal app icon.</p>
+          <p class="guide-fail"><strong>If not:</strong> If Safari refuses the link, the manifest's <code>bundle-identifier</code> or certificate does not match the IPA.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows the Ad Hoc profile and the UDID it covers.</li><li>The installed app reports the same version as the manifest, and its SHA-256 matches the published digest.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>The package only installs on devices whose UDIDs the profile names; a new device needs a new profile and a new signature.</li><li>The manifest must be served over HTTPS: iOS refuses a plain-HTTP manifest, and a self-signed certificate is not trusted unless you installed its root.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Requires a paid membership and a host you control.</li><li>Apple's Ad Hoc distribution is intended for testing, not for public distribution.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-on-device-signer-handoff"
+      data-method-card
+      data-method-status="available"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="signer-app-configured"
+      data-method-existing-signer="true"
+      data-method-developer-mode="false"
+      data-method-package-available="true"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="export"
+      data-method-stage="first"
+      data-handoff-interface="share-sheet"
+      data-handoff-sends="true"
+      data-handoff-returns="true"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Hand an IPA to a signing app on the device</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Download the package on the iPhone and open it in a signing app you already have; that app signs it with your Apple ID and installs it.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>export</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>First installation</dd>
+        <dt>Hands over</dt><dd>Sends the package out and takes a package back through share-sheet.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>an IPA signing app already installed on this device, with your Apple ID added and ready to sign</li><li>a KagiStore .ipa from a release that publishes one, or one you built yourself</li></ul>
+      <ol class="method-steps"><li>On this site, check the release page for a package that lists a SHA-256. No package is published for the current version yet, so until one is, this route needs a build of your own.</li><li>In Safari on the iPhone, download the .ipa and keep it in Files.</li><li>In Files, tap the .ipa and choose Share, then the signing app you already use.</li><li>Sign it in that app with your Apple ID, and install from there.</li><li>If iOS refuses the first launch, trust the developer under Settings › General › VPN & Device Management.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>scripts/tests/test_publish_release.py</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> This is the only route that needs no computer and no paid membership. It cannot create the signing app: iOS installs a package only when something with a signing identity has signed it.</p>
+      <p class="fineprint"><strong>If it fails:</strong> A free Apple ID's development profile lasts seven days. Sign the package again in the same app before it expires; reinstall over the existing app to keep its data.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> KagiStore is signed and installed by a signer app you already have, then imported into KagiStore's own Library so later refreshes and installs happen on the device.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Install an IPA signing app on the device and add your Apple ID to it, if it is not already there.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The signer app shows your account and can list certificates it manages.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the signer app cannot sign in, its own server for Apple's authentication is unreachable; retry there before continuing here.</p>
+        </li><li class="guide-step">
+          <h4>2. Get a KagiStore .ipa: a release that publishes one, or a build you compiled yourself.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Files holds a .ipa whose digest you can check against the release notes.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the release has no verified package, this route is not available today — use the Mac route or TestFlight instead of a build from an unknown mirror.</p>
+        </li><li class="guide-step">
+          <h4>3. Open the .ipa in the signer app and let it sign and install.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The signer reports its own success and iOS shows the app on the Home Screen.</p>
+          <p class="guide-fail"><strong>If not:</strong> A 'no certificate' error means the signer has not issued one for your account; a 'bundle id taken' error needs a different identifier.</p>
+        </li><li class="guide-step">
+          <h4>4. Open KagiStore and import the pairing record or ticket the signer offers, if it offers one.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> KagiStore shows the imported record and the app in Library, with the certificate the signer used.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the signer offers no handoff, KagiStore stays unpaired: refresh and further installs then happen in the signer app, not here.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>The app opens; Settings &rsaquo; General &rsaquo; VPN &amp; Device Management shows the certificate and its expiry.</li><li>KagiStore &rsaquo; Library lists the app with the same expiry date the system reports.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>KagiStore cannot install itself: this route exists precisely because the first signature has to come from something already installed.</li><li>A free Apple ID signs for seven days. After that the app stops launching until it is signed again.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>The signer app's own limits apply — the number of apps, the certificates it will issue, and whether it hands anything back at all.</li><li>If the signer cannot export or hand off a pairing record, KagiStore's on-device install and refresh are unavailable until one is imported.</li></ul>
+    </details>
+    </article>
+
+</div>
+
+        <h3 class="method-group-title" id="methods-subsequent">After KagiStore is installed</h3>
+        <p class="lead">
+          These routes run inside KagiStore itself: signing another package, exporting it,
+          refreshing it, or handing it to a container. They are useful once the app is
+          there, and none of them can install it the first time.
+        </p>
+        <div class="method-grid">
+    <article class="method-card" id="method-local-ota-server"
+      data-method-card
+      data-method-status="available"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="ota"
+      data-method-stage="subsequent"
+      data-handoff-interface="local-ota"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>On-device local OTA handoff</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>KagiStore signs a package, serves it from a loopback HTTPS listener and opens the handoff link itself.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>ota</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through local-ota.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>the Local Install trust profile installed and fully trusted</li><li>a signing identity imported</li></ul>
+      <ol class="method-steps"><li>Settings › Install › Export trust profile, install it, then enable full trust for it.</li><li>Confirm Settings shows Certificate trust: Trusted.</li><li>Select OTA as the delivery channel and install a package.</li><li>The certificate trust is checked before the server starts.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreTests/DeviceTests/LoopbackServingTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> KagiStore produced a signed package and iOS accepted the handoff. It does not prove the app installed.</p>
+      <p class="fineprint"><strong>If it fails:</strong> If trust is refused, re-install the profile and enable full trust; KagiStore names the missing step instead of opening a link that must fail.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> The manifest is served from the device itself on 127.0.0.1, and the system installer accepts it.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Install the Local Install trust profile when KagiStore offers it, then trust it under Settings &rsaquo; General &rsaquo; About &rsaquo; Certificate Trust Settings.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The trust switch is on and the certificate is listed as verified.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the trust switch is missing, the profile is not installed; install it again from the app rather than from a saved copy.</p>
+        </li><li class="guide-step">
+          <h4>2. Import a signing identity and a profile that covers the bundle identifier.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Certificates shows the identity with its team and expiry.</p>
+          <p class="guide-fail"><strong>If not:</strong> A password-protected .p12 with the wrong passphrase cannot be opened; re-export it from the machine that made it.</p>
+        </li><li class="guide-step">
+          <h4>3. Open the package in KagiStore and choose 'Install locally'.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The system install sheet appears naming a 127.0.0.1 address, and the app installs.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the sheet reports an untrusted certificate, the trust switch in step 1 was not applied to this certificate.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>The local server answers only while KagiStore is running; open its address in Safari to see the status page.</li><li>Library records the install with the certificate and profile it used, so the evidence names the signature rather than assuming one.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>The server listens on loopback only: it is not reachable from another device, and it stops when the app is suspended.</li><li>The trust profile makes the app's own certificate signing authority trusted for this device. Remove it in Settings when you no longer use this route.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Needs KagiStore already installed, so it cannot be the first install.</li><li>Only packages signed on this device by an identity you imported can be served.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-export-ipa"
+      data-method-card
+      data-method-status="available"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="export"
+      data-method-stage="subsequent"
+      data-handoff-interface="files"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Export a signed IPA</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>KagiStore writes the signed package to its Files-visible Exports folder with a SHA-256, for any installer you choose.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>export</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through files.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>a signing identity and a profile matching the package</li></ul>
+      <ol class="method-steps"><li>Sign a package in KagiStore.</li><li>Choose Export as the delivery channel.</li><li>Find the file in On My iPhone › KagiStore › Exports.</li><li>Verify the digest with scripts/release_checksums.py --verify.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>scripts/tests/test_build_ipa.py</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> A signed file exists and its digest was computed. It does not prove installation.</p>
+      <p class="fineprint"><strong>If it fails:</strong> A failed export never removes the source package; re-export after fixing the signature.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> A signed .ipa on disk, with its digest shown, that you install by whichever route you choose.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Import an identity and a profile that covers the package's bundle identifier.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Signing preflight lists the certificate, the profile, and the entitlements the pair allows.</p>
+          <p class="guide-fail"><strong>If not:</strong> A profile whose App ID does not match the bundle identifier is refused before signing starts; pick or create the matching one.</p>
+        </li><li class="guide-step">
+          <h4>2. Choose 'Sign and export' and pick a destination in Files.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The file is written, and its SHA-256 is shown next to it.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the destination is read-only, choose On My iPhone rather than an external provider.</p>
+        </li><li class="guide-step">
+          <h4>3. Install the exported file with any route that accepts an .ipa.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The receiving installer reports its own result; KagiStore does not claim the install.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the receiving app rejects the package, its bundle identifier or profile does not match — the export's digest is unchanged, so re-sign rather than re-export.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Compare the digest shown by KagiStore with the file's SHA-256 in Files or on a computer.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>Export is a file, not an installation. Nothing in KagiStore is marked installed by this step.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Needs KagiStore already installed and a matching identity and profile.</li><li>The exported package is only as portable as the profile: a profile tied to specific devices will not install elsewhere.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-ipsw-sign-install"
+      data-method-card
+      data-method-status="available"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="ota"
+      data-method-stage="subsequent"
+      data-handoff-interface="files"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Import, sign and install a local IPA</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Bring an IPA or TIPA into KagiStore, inspect it, sign it with your identity and carry it through a delivery channel.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>ota</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through files.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>an imported certificate and profile that cover the bundle identifier</li></ul>
+      <ol class="method-steps"><li>Import the IPA from Files, a share sheet or a clipboard link.</li><li>Inspect the manifest, nested bundles and dependency findings.</li><li>Pick the signing backend and the profile.</li><li>Choose OTA or Export to deliver the signed result.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build. Not established: an automated test covers it, a device run is on record.</p>
+      <p class="method-proves"><strong>What it proves:</strong> The package was inspected, signed and verified structurally. Delivery is a separate, honestly reported step.</p>
+      <p class="fineprint"><strong>If it fails:</strong> A signing failure leaves the original IPA intact; the diagnostics name the failing check.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> The bundle id you chose is signed with the imported identity and installed on this device.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Import the certificate and a profile that covers the bundle identifier you intend to sign.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The profile's App ID matches the bundle identifier, and the entitlements are listed.</p>
+          <p class="guide-fail"><strong>If not:</strong> A profile for a different App ID is refused; create the App ID first, then its profile.</p>
+        </li><li class="guide-step">
+          <h4>2. Choose the package and start the signing run.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> Progress is reported per step, the signed bundle is verified, and the install sheet names the app.</p>
+          <p class="guide-fail"><strong>If not:</strong> Cancel is always available; a cancelled run leaves the original package untouched and records no install.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>The installed app launches, and Library shows it with the expiry of the profile used.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>Nothing here asks Apple to issue a certificate: if your account has no usable certificate, this route cannot start.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Needs KagiStore already installed.</li><li>The entitlements a profile allows are the entitlements the app gets; requesting more fails at signing, not at launch.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-pairing-file-import"
+      data-method-card
+      data-method-status="available"
+      data-method-computer="macos windows linux"
+      data-method-pairing="lockdown"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel=""
+      data-method-stage="subsequent"
+      data-handoff-interface="pairing-import"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Imported pairing record</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Import and validate a pairing record. The record is stored, but this build has no live transport that can use it.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos, windows, linux</dd>
+        <dt>Pairing</dt><dd>lockdown</dd>
+        <dt>Delivery</dt><dd>not a delivery method</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>No package changes hands (pairing-import).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>a pairing record created by a supported pairing utility</li></ul>
+      <ol class="method-steps"><li>Create a pairing record with a supported desktop pairing utility.</li><li>In KagiStore, open Devices and import the pairing file.</li><li>Confirm the record's device identifier and import status. No live device session is created.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreTests/AppTests/PairingStoreRecoveryTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> KagiStore holds a structurally valid pairing record whose identifier matches the device. It does not authenticate a session or enable direct installation.</p>
+      <p class="fineprint"><strong>If it fails:</strong> An unreadable or mismatched record is refused by name rather than stored. A record from an erased or restored device must be recreated.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> KagiStore stores a pairing record for the named device and Device centre shows its identifier and import date. It does not show the device as connected.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. On a computer, use a supported pairing utility to write a pairing record for the connected device.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> A .mobiledevicepairing or supported pairing plist exists and identifies the device.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the tool cannot see the device, unlock it and accept Trust This Computer; a locked device cannot be paired.</p>
+        </li><li class="guide-step">
+          <h4>2. Move the file to the iPhone with AirDrop or Files, then import it in KagiStore › Device centre › Import pairing file.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The record is parsed, its device identifier is shown, and the import reports success without claiming a connection.</p>
+          <p class="guide-fail"><strong>If not:</strong> A record for a different device is refused by identifier; a truncated file is refused by length.</p>
+        </li><li class="guide-step">
+          <h4>3. Review the imported record in Device centre.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The record is listed as stored and validated. Direct device operations remain unavailable until an authenticated transport is implemented.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the device has been erased or restored, the record is stale; create and import a new one.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Device centre shows the pairing record's device identifier and the date it was imported.</li><li>The app does not mark the device connected or offer direct installation from this record alone.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>A pairing record is a credential for this device. Keep it in Files or Keychain, not in a shared folder, and delete copies you no longer need.</li><li>iOS 27 exposes a remote-pairing service, but KagiStore's live transport is not connected in this build.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Needs KagiStore already installed and a supported pairing utility to create the record.</li><li>The record does not authenticate a session, enable app listing or direct installation, grant Developer Portal access, or renew a certificate.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-direct-device-install"
+      data-method-card
+      data-method-status="unavailable"
+      data-method-computer=""
+      data-method-pairing="authenticated"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="tunnel"
+      data-method-stage="subsequent"
+      data-handoff-interface="device-transport"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Direct on-device installation</h3>
+        <span class="badge off">Not in this build</span>
+      </header>
+      <p>Install through an authenticated device session, without a cable or a file handoff.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>authenticated</dd>
+        <dt>Delivery</dt><dd>tunnel</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through device-transport.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>an authenticated device transport</li></ul>
+      <p class="fineprint">No steps, because this method cannot run yet.</p>
+      <p class="method-validation" data-method-validation>Not established: the path exists in this build, an automated test covers it, a device run is on record.</p>
+      <p class="method-proves"><strong>What it proves:</strong> Nothing yet: this build has no authenticated transport, so the channel reports why it is unavailable and cannot be selected.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Use OTA or Export. The channel becomes selectable only when a transport is implemented and reports a real session.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> Nothing yet. This route is declared so the site and the app can refuse it by name instead of implying it works.</p>
+      <p class="fineprint">No steps to follow: this route cannot run in this build.</p>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Nothing to verify: the transport is not implemented, so there is no channel to test.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>A route that is not implemented cannot be verified, tested, or silently attempted: asking for it here returns 'unavailable'.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>The authenticated lockdown transport this would need is not implemented; the pairing record is parsed, but the channel that would carry a package over it is not.</li><li>Until it exists and is verified on hardware, it stays unavailable in the registry, the wizard and the app alike.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-livecontainer-host"
+      data-method-card
+      data-method-status="unavailable"
+      data-method-computer="macos windows linux"
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="ota"
+      data-method-stage="subsequent"
+      data-handoff-interface="livecontainer"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Install the LiveContainer host</h3>
+        <span class="badge off">Not in this build</span>
+      </header>
+      <p>Install LiveContainer itself so unsigned apps can run inside it.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos, windows, linux</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>ota</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>No package changes hands (livecontainer).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>a signed LiveContainer build</li><li>a signing identity that covers its bundle identifier</li></ul>
+      <p class="fineprint">No steps, because this method cannot run yet.</p>
+      <p class="method-validation" data-method-validation>Not established: the path exists in this build, an automated test covers it, a device run is on record.</p>
+      <p class="method-proves"><strong>What it proves:</strong> Nothing yet: KagiStore has no LiveContainer host integration in this build.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Install LiveContainer by its own documented route and import the IPA into KagiStore for signing.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> Nothing yet. LiveContainer hosting needs a LiveContainer build this project does not produce or ship.</p>
+      <p class="fineprint">No steps to follow: this route cannot run in this build.</p>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Nothing to verify: no LiveContainer build is produced or signed here, so there is no host to check.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>LiveContainer is a separate project under its own licence; this repository neither bundles it nor redistributes a signed copy.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Without a hosted LiveContainer, there is no container to hand a package to.</li><li>Signing LiveContainer would still leave the sandbox limits in place: a hosted app is not a differently-signed app.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-livecontainer-ipa-handoff"
+      data-method-card
+      data-method-status="unavailable"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="export"
+      data-method-stage="subsequent"
+      data-handoff-interface="livecontainer"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Hand an IPA to LiveContainer</h3>
+        <span class="badge off">Not in this build</span>
+      </header>
+      <p>Pass a signed package to LiveContainer's own import flow.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>export</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through livecontainer.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>LiveContainer installed</li><li>a signed package</li></ul>
+      <p class="fineprint">No steps, because this method cannot run yet.</p>
+      <p class="method-validation" data-method-validation>Not established: the path exists in this build, an automated test covers it, a device run is on record.</p>
+      <p class="method-proves"><strong>What it proves:</strong> Nothing yet: this build does not open LiveContainer's URL scheme or verify its import result.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Export the signed IPA and import it manually in LiveContainer.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> Nothing yet. There is no LiveContainer on this device for a package to be handed to.</p>
+      <p class="fineprint">No steps to follow: this route cannot run in this build.</p>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Nothing to verify: with no host, no handoff can be observed.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>The handoff is refused rather than simulated, because a container that is not there cannot report an install.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Depends on the host route above, which is unavailable.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-jit-enable"
+      data-method-card
+      data-method-status="unavailable"
+      data-method-computer="macos"
+      data-method-pairing="authenticated"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="true"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="tunnel"
+      data-method-stage="subsequent"
+      data-handoff-interface="jit"
+      data-handoff-sends="false"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Enable JIT for a running app</h3>
+        <span class="badge off">Not in this build</span>
+      </header>
+      <p>Attach debugger-based JIT to an installed app.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>macos</dd>
+        <dt>Pairing</dt><dd>authenticated</dd>
+        <dt>Delivery</dt><dd>tunnel</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>No package changes hands (jit).</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>an authenticated device transport</li><li>a debug-enabled signed app</li></ul>
+      <p class="fineprint">No steps, because this method cannot run yet.</p>
+      <p class="method-validation" data-method-validation>Not established: the path exists in this build, an automated test covers it, a device run is on record.</p>
+      <p class="method-proves"><strong>What it proves:</strong> Nothing yet: without a transport, KagiStore cannot attach to a process and does not report JIT as enabled.</p>
+      <p class="fineprint"><strong>If it fails:</strong> Use a computer-side debugger attach. KagiStore shows JIT as unavailable rather than offering a control it cannot honour.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> Nothing yet. JIT needs a debugger attach path and a debug-enabled process, neither of which this build implements.</p>
+      <p class="fineprint">No steps to follow: this route cannot run in this build.</p>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Nothing to verify: this build cannot launch a debug-enabled process, so no JIT session can be observed.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>Enabling JIT on a signed-but-not-debugged app is not possible from inside the app; no amount of retrying will change that.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Would need Developer Mode, a debug-enabled signed app, and a transport this build does not have.</li><li>The website's JIT page documents what the limitation is rather than offering a switch that does nothing.</li></ul>
+    </details>
+    </article>
+
+
+    <article class="method-card" id="method-refresh-installed"
+      data-method-card
+      data-method-status="available"
+      data-method-computer=""
+      data-method-pairing="none"
+      data-method-account="none"
+      data-method-account-eligibility="none"
+      data-method-existing-signer="false"
+      data-method-developer-mode="false"
+      data-method-package-available="false"
+      data-method-testflight-build-ready="false"
+      data-method-adhoc-profile-ready="false"
+      data-method-adhoc-identity-ready="false"
+      data-method-adhoc-delivery-ready="false"
+      data-method-channel="ota"
+      data-method-stage="subsequent"
+      data-handoff-interface="files"
+      data-handoff-sends="true"
+      data-handoff-returns="false"
+      data-method-ios="17.0">
+      <header class="method-head">
+        <h3>Refresh an installed app</h3>
+        <span class="badge ok">Available</span>
+      </header>
+      <p>Re-sign an installed app before its provisioning profile expires.</p>
+      <dl class="method-facts">
+        <dt>Platforms</dt><dd>on the device itself</dd>
+        <dt>Pairing</dt><dd>none</dd>
+        <dt>Delivery</dt><dd>ota</dd>
+        <dt>Since iOS</dt><dd>17.0</dd>
+        <dt>Stage</dt><dd>After KagiStore is installed</dd>
+        <dt>Hands over</dt><dd>Sends the package out through files.</dd>
+      </dl>
+      <h4>You need</h4>
+      <ul class="method-requires"><li>KagiStore already installed</li><li>the original or re-imported package</li><li>a valid identity and profile</li></ul>
+      <ol class="method-steps"><li>Open Library and read the remaining days on the entry.</li><li>Refresh before expiry; KagiStore re-signs with the current profile.</li><li>Deliver through OTA or Export.</li></ol>
+      <p class="method-validation" data-method-validation>Established: the path exists in this build, an automated test covers it. Not established: a device run is on record. Evidence: <code>KagiStoreTests/InstallationTests/InstalledAppReconciliationTests.swift</code>.</p>
+      <p class="method-proves"><strong>What it proves:</strong> A newly signed package was produced and delivered. The device decides whether it installs.</p>
+      <p class="fineprint"><strong>If it fails:</strong> If the profile already expired, re-import the package and sign it again.</p>
+      <details class="method-guide" data-method-guide>
+      <summary>Steps, expected results and recovery</summary>
+      <p class="guide-outcome"><strong>When it works:</strong> The installed app keeps its data and gets a new expiry date from a fresh profile.</p>
+      <ol class="guide-steps"><li class="guide-step">
+          <h4>1. Open Library and select the app whose profile is near its expiry date.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The app's certificate, profile and remaining days are shown.</p>
+          <p class="guide-fail"><strong>If not:</strong> If no expiry is listed, the app was not installed by this device's signing flow; import its package first.</p>
+        </li><li class="guide-step">
+          <h4>2. Choose Refresh.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> KagiStore re-signs the stored package with a valid identity and profile, then installs it over the existing app.</p>
+          <p class="guide-fail"><strong>If not:</strong> If the profile expired, sign in again to obtain a fresh one; the installed app is left exactly as it was.</p>
+        </li><li class="guide-step">
+          <h4>3. Cancel at any point to test recovery.</h4>
+          <p class="guide-expect"><strong>You should see:</strong> The existing install and its data are untouched, and the run records 'cancelled' rather than 'failed'.</p>
+          <p class="guide-fail"><strong>If not:</strong> A cancelled run that leaves a partial download cleans up after itself; Library's storage line goes back to its previous value.</p>
+        </li></ol>
+      <h4>How to check it worked</h4>
+      <ul class="guide-verify"><li>Library shows a later expiry date and the same bundle identifier and version.</li><li>The app opens with its data intact; nothing in Library is marked installed that the device did not confirm.</li></ul>
+      <h4>Before you start</h4>
+      <ul class="guide-warnings"><li>Refresh is not reinstall. Deleting an app to 'refresh' it destroys its data, and no refresh can bring that data back.</li></ul>
+      <h4>What this route cannot do</h4>
+      <ul class="guide-limits"><li>Needs KagiStore already installed and the original package or a re-importable copy.</li><li>A revoked certificate cannot be refreshed around: a new certificate has to be issued by Apple.</li></ul>
+    </details>
+    </article>
+
+</div>
+
+      </div>
+    </section>
+
+
+
+<section class="section" id="adhoc">
+  <div class="shell">
+    <h2>Ad Hoc</h2>
+    <ol class="steps">
+      <li>
+        <h3>Register the device</h3>
+        <p>
+          Add the iPhone's UDID in the developer portal. KagiStore's Device
+          Center shows the identifier it has stored, and can register a device
+          through the App Store Connect API when a key is configured there.
+        </p>
+      </li>
+      <li>
+        <h3>Create an Ad Hoc profile</h3>
+        <p>
+          The profile must include the device and the app's identifier. Import it
+          into KagiStore under Certificates so signing can check that it covers
+          the bundle.
+        </p>
+      </li>
+      <li>
+        <h3>Export and install</h3>
+        <p>
+          In Xcode, <em>Distribute App → Ad Hoc</em> produces an installable
+          <code>.ipa</code>. Install it with Apple Configurator, Xcode's devices
+          window, or the OTA route below.
+        </p>
+      </li>
+      <li>
+        <h3>Trust the profile</h3>
+        <p>
+          If iOS refuses the first launch, open Settings → General → VPN &amp;
+          Device Management, select the developer profile, and trust it. This
+          step is not needed for TestFlight.
+        </p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="section alt" id="ota">
+  <div class="shell">
+    <h2>OTA handoff</h2>
+    <ol class="steps">
+      <li>
+        <h3>Serve the package over HTTPS</h3>
+        <p>
+          Host the signed <code>.ipa</code> and a manifest plist on an HTTPS
+          origin with a certificate iOS trusts. Plain HTTP will not work, and a
+          self-signed certificate on the host will not work either.
+        </p>
+      </li>
+      <li>
+        <h3>Point the manifest at the package</h3>
+        <p>
+          The manifest's <code>software-package</code> URL is the IPA, and its
+          <code>bundle-identifier</code> and <code>bundle-version</code> must
+          match the signed app.
+        </p>
+      </li>
+      <li>
+        <h3>Trust the local certificate first</h3>
+        <p>
+          iOS fetches an <code>itms-services</code> manifest over HTTPS only, so
+          the on-device handoff serves it from a local certificate authority.
+          Export the trust profile from <strong>Settings → Install → Export trust
+          profile</strong>, install it, then enable full trust for it in
+          <strong>Settings → General → About → Certificate Trust Settings</strong>.
+          KagiStore checks that trust before offering the handoff and says so when
+          it is missing, instead of letting Safari fail with a network error.
+        </p>
+      </li>
+      <li>
+        <h3>Open the install link on the device</h3>
+        <p>
+          An <code>itms-services://?action=download-manifest&amp;url=&hellip;</code>
+          link in Safari starts the install. iOS then decides whether the
+          signature and profile allow it.
+        </p>
+      </li>
+      <li>
+        <h3>Check the result, not the prompt</h3>
+        <p>
+          iOS accepting the request means it started. Whether the app appears on
+          the home screen, and whether it launches, is the result. KagiStore
+          records a handoff as a handoff for exactly this reason.
+        </p>
+      </li>
+    </ol>
+    <div class="callout">
+      <h3>Inside KagiStore</h3>
+      <p>
+        Once KagiStore is running, its own OTA channel serves a signed package
+        from a loopback listener and hands the link to iOS. That channel needs a
+        signed package first — it is a delivery method, not a signing bypass.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="after">
+  <div class="shell">
+    <h2>After the first launch</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Add your certificate</h3>
+        <p>
+          Import a <code>.p12</code> and the matching provisioning profile under
+          Certificates. KagiStore checks that the profile covers the identities
+          you intend to sign before it will start a run.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Add a source</h3>
+        <p>
+          Open Apps → Sources and add the feed URL. The
+          <a href="sources.html">sources guide</a> shows the JSON shape and a
+          working example.
+        </p>
+      </article>
+      <article class="card">
+        <h3>Keep it alive</h3>
+        <p>
+          Free Apple IDs issue seven-day profiles; paid memberships last a year.
+          The Library shows the remaining days and refreshes before expiry.
+        </p>
+      </article>
+      <article class="card">
+        <h3>If something fails</h3>
+        <p>
+          The <a href="faq.html">FAQ</a> covers trust prompts, free-profile app
+          limits and expired profiles. The download page explains how to verify
+          an artifact before installing it.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="computerless">
+  <div class="shell">
+    <h2>Only an iPhone</h2>
+    <p class="lead">
+      This route needs no computer, no cable, no pairing file and no paid
+      membership. It has one prerequisite that cannot be removed, and it is
+      stated first because everything else depends on it.
+    </p>
+    <ol class="steps">
+      <li>
+        <h3>The prerequisite: a signing app you already have</h3>
+        <p>
+          iOS installs a package only when a certificate signed it. A website
+          cannot sign, and Safari cannot install an unsigned <code>.ipa</code>, so
+          something on the phone must hold your Apple ID and a signing identity. If
+          you already use an IPA signing app, that is the something. KagiStore does
+          not ship one and does not name one: recommending a particular app would
+          be a claim about software this project does not maintain.
+        </p>
+        <p class="fineprint">
+          If you have neither a signing app nor a computer, there is no supported
+          path on a non-jailbroken device. That is Apple's restriction, not an
+          unfinished feature, and no amount of website work removes it.
+        </p>
+      </li>
+      <li>
+        <h3>A package with a published checksum</h3>
+        <p>
+          The package itself has to come from somewhere. This site publishes one
+          only after it has been measured: <code>scripts/publish_release.py</code>
+          reads the built archive, checks the bundle identifier, version, build and
+          deployment target against this project, refuses an archive that is not
+          signed, and records the SHA-256 of the file it actually hashed. Until a
+          release lists an artifact with a checksum, there is nothing to download
+          here and this page will not pretend otherwise — check the
+          <a href="releases.html">release page</a>, which renders exactly what the
+          metadata contains.
+        </p>
+      </li>
+      <li>
+        <h3>Download it on the phone</h3>
+        <p>
+          Open the release page in Safari on the iPhone and download the
+          <code>.ipa</code>. Choose <em>Save to Files</em> rather than opening it
+          immediately, so a failed handoff does not lose the file.
+        </p>
+      </li>
+      <li>
+        <h3>Hand it to the signing app</h3>
+        <p>
+          In Files, tap the package and choose <em>Share</em>, then the signing app
+          you use. Some signing apps appear in the share sheet, others import from
+          their own file browser; either way the file is copied, not modified.
+        </p>
+      </li>
+      <li>
+        <h3>Sign with your Apple ID and install</h3>
+        <p>
+          The signing app creates or reuses a development certificate and a profile
+          for <code>app.kagistore.ios</code>, signs the package and installs it. On
+          a free Apple ID the profile lasts seven days and three apps can be signed
+          at once. Signing happens entirely in that app; KagiStore is not involved
+          until it launches.
+        </p>
+      </li>
+      <li>
+        <h3>Trust the developer, then launch</h3>
+        <p>
+          If iOS refuses the first launch, open Settings → General → VPN &amp;
+          Device Management, select the developer profile the signing app created,
+          and trust it. Then open KagiStore.
+        </p>
+      </li>
+    </ol>
+    <p class="fineprint">
+      <strong>After seven days:</strong> the development profile expires and the app
+      stops launching. Sign the same package again in the same app and reinstall
+      over the existing copy; a free account cannot renew a profile without
+      re-signing from the app that holds the certificate.
+    </p>
+    <p class="fineprint">
+      <strong>What this route never does:</strong> it does not bypass code signing,
+      does not use an enterprise certificate this project does not hold, and does not
+      claim the install succeeded. The first confirmation that the app runs is the
+      app running.
+    </p>
+  </div>
+</section>
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Install</p>
+    <a class="button primary" href="wizard.html">Next: Wizard</a>
+    <a class="button ghost" href="install.html">Install centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

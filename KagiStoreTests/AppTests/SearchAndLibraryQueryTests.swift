@@ -92,9 +92,12 @@ final class SearchAndLibraryQueryTests: XCTestCase {
 
     func testGlobalGameResultRoutesToGamesAndCategorySearchUsesPublishedMetadata() async {
         let game = StoreApp(bundleIdentifier: "org.example.puzzle", name: "Puzzle", category: .games, versions: [])
+        let inferredGame = StoreApp(bundleIdentifier: "org.example.retroarch", name: "RetroArch", category: .other, versions: [])
         let tool = StoreApp(bundleIdentifier: "org.example.tool", name: "Toolkit", category: .utilities, versions: [])
-        let catalog = SourceCatalog(sources: [AppSource(
-            id: URL(string: "https://scope.example/feed.json")!, name: "Scope", apps: [game, tool])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: URL(string: "https://scope.example/feed.json")!, name: "Scope", apps: [game, inferredGame, tool])
+        ])
         let service = SearchQueryService()
         func search(_ term: String, scope: SearchScope) async -> [SearchResult] {
             await service.results(
@@ -104,10 +107,12 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         }
 
         let global = await search("Puzzle", scope: .all)
+        let inferred = await search("RetroArch", scope: .all)
         let games = await search("games", scope: .games)
         let apps = await search("utilities", scope: .apps)
         XCTAssertEqual(global.first?.destination, .game(bundleIdentifier: game.bundleIdentifier))
-        XCTAssertEqual(games.map(\.title), ["Puzzle"])
+        XCTAssertEqual(inferred.first?.destination, .game(bundleIdentifier: inferredGame.bundleIdentifier))
+        XCTAssertEqual(games.map(\.title), ["Puzzle", "RetroArch"])
         XCTAssertEqual(apps.map(\.title), ["Toolkit"])
         XCTAssertTrue(SearchScope.all.supportsCatalogFilters)
         XCTAssertTrue(SearchScope.games.supportsCatalogFilters)
@@ -118,12 +123,67 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertFalse(SearchScope.activity.supportsCatalogFilters)
     }
 
+    func testSearchAppliesDeveloperAndReleaseTrackFacetsTogether() async {
+        let source = AppSource(
+            id: URL(string: "https://search-facets.example/feed.json")!,
+            name: "Search facets",
+            apps: [
+                StoreApp(
+                    bundleIdentifier: "org.example.alpha", name: "Alpha Toolkit",
+                    developerName: "North Studio", category: .utilities,
+                    versions: [
+                        AppVersion(
+                            versionString: "1.0",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/alpha.ipa")!)
+                            ]),
+                        AppVersion(
+                            versionString: "2.0-beta",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/alpha-beta.ipa")!)
+                            ], channel: "beta"),
+                    ]),
+                StoreApp(
+                    bundleIdentifier: "org.example.beta", name: "Beta Toolkit",
+                    developerName: "South Studio", category: .utilities,
+                    versions: [
+                        AppVersion(
+                            versionString: "2.0-beta",
+                            links: [
+                                AppDownloadLink(url: URL(string: "https://cdn.example/beta-beta.ipa")!)
+                            ], channel: "beta")
+                    ]),
+            ])
+        let service = SearchQueryService()
+        let results = await service.results(
+            term: "Toolkit", scope: .apps, sortOrder: .newest, installedOnly: false,
+            catalog: SourceCatalog(sources: [source]), library: [], sources: [],
+            certificateNames: [], catalogRevision: 902, recordsRevision: 902,
+            libraryRevision: 902, identityRevision: 902,
+            developerFilter: " north studio ", releaseTrackFilter: "beta")
+
+        XCTAssertEqual(results.map(\.destination), [.app(bundleIdentifier: "org.example.alpha")])
+        XCTAssertNil(results.first?.sortDate)
+
+        let facetBrowse = await service.results(
+            term: "", scope: .apps, sortOrder: .name, installedOnly: false,
+            catalog: SourceCatalog(sources: [source]), library: [], sources: [],
+            certificateNames: [], catalogRevision: 903, recordsRevision: 903,
+            libraryRevision: 903, identityRevision: 903,
+            categoryFilter: .utilities,
+            developerFilter: "north studio", releaseTrackFilter: "beta")
+        XCTAssertEqual(facetBrowse.map(\.destination), [.app(bundleIdentifier: "org.example.alpha")])
+    }
+
     func testSearchSuggestionsKeepRecentPriorityExcludeExactMatchesAndRespectLimit() async {
-        let catalog = SourceCatalog(sources: [AppSource(
-            id: URL(string: "https://suggestions.example/feed.json")!, name: "Suggestions", apps: [
-                StoreApp(bundleIdentifier: "org.example.nova", name: "Nova Notes", developerName: "Northstar", versions: []),
-                StoreApp(bundleIdentifier: "org.example.north", name: "Northwind", developerName: "Northstar", versions: []),
-            ])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: URL(string: "https://suggestions.example/feed.json")!, name: "Suggestions",
+                apps: [
+                    StoreApp(bundleIdentifier: "org.example.nova", name: "Nova Notes", developerName: "Northstar", versions: []),
+                    StoreApp(bundleIdentifier: "org.example.north", name: "Northwind", developerName: "Northstar", versions: []),
+                ])
+        ])
         let service = SearchQueryService()
         let suggestions = await service.suggestions(
             ["Nova", "Nova Notes", "Nova Plus", "Noise"], matching: "nova", catalog: catalog, limit: 3)
@@ -136,10 +196,13 @@ final class SearchAndLibraryQueryTests: XCTestCase {
 
     func testGlobalSearchRetainsDistinctLibraryNamesWhenCatalogDidNotMatch() async {
         let bundle = "org.example.shared"
-        let catalog = SourceCatalog(sources: [AppSource(
-            id: URL(string: "https://library-search.example/feed.json")!, name: "Library Search", apps: [
-                StoreApp(bundleIdentifier: bundle, name: "Catalog Name", versions: []),
-            ])])
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: URL(string: "https://library-search.example/feed.json")!, name: "Library Search",
+                apps: [
+                    StoreApp(bundleIdentifier: bundle, name: "Catalog Name", versions: [])
+                ])
+        ])
         let library = [LibraryEntry(bundleIdentifier: bundle, name: "Local Alias", versionString: "1.0", origin: .file)]
         let service = SearchQueryService()
         func search(_ term: String) async -> [SearchResult] {
@@ -219,7 +282,8 @@ final class SearchAndLibraryQueryTests: XCTestCase {
                 entries,
                 revision: revision,
                 sort: .name,
-                filter: filter)
+                filter: filter
+            )
             .map(\.bundleIdentifier)
         }
 
@@ -247,12 +311,14 @@ final class SearchAndLibraryQueryTests: XCTestCase {
             operation: .imported, packageSHA256: String(repeating: "1", count: 64))!
         let editedLineage = LibraryEntry.PackageLineage(
             operation: .edited, packageSHA256: String(repeating: "2", count: 64))!
-        func entry(_ id: String, origin: LibraryEntry.Origin = .link,
+        func entry(
+            _ id: String, origin: LibraryEntry.Origin = .link,
             packageURL: URL? = nil, status: LibraryEntry.Status = .ready,
             signedWith: String? = "Known", lastError: String? = nil,
             expiry: Date? = nil, update: String? = nil,
             skipped: String? = nil, muted: Bool = false,
-            lineage: [LibraryEntry.PackageLineage] = []) -> LibraryEntry {
+            lineage: [LibraryEntry.PackageLineage] = []
+        ) -> LibraryEntry {
             var value = LibraryEntry(
                 bundleIdentifier: "test.\(id)", name: id, versionString: "1.0", origin: origin,
                 packageURL: packageURL, status: status, profileExpiry: expiry,
@@ -332,19 +398,26 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         let failures = QuickActionsSummary.failureCount(
             queueIDs: [shared, queueOnly, shared], signingHistoryIDs: [shared, historyOnly])
         XCTAssertEqual(failures, 3)
-        XCTAssertEqual(QuickActionsSummary.activeCount([
-            .queued, .running(received: 1, total: 2), .paused(received: 1, total: 2), .verifying,
-            .finished(URL(fileURLWithPath: "/tmp/finished.ipa")), .failed("failed"), .cancelled,
-        ]), 4)
-        XCTAssertEqual(QuickActionsSummary(
-            activeImports: 1, activeOperations: 2, failedOperations: failures,
-            hasUsableIdentity: false).activity, .failed(3))
-        XCTAssertEqual(QuickActionsSummary(
-            activeImports: 0, activeOperations: 2, failedOperations: 0,
-            hasUsableIdentity: true).activity, .active(2))
-        XCTAssertEqual(QuickActionsSummary(
-            activeImports: 0, activeOperations: 0, failedOperations: 0,
-            hasUsableIdentity: false).activity, .idle)
+        XCTAssertEqual(
+            QuickActionsSummary.activeCount([
+                .queued, .running(received: 1, total: 2), .paused(received: 1, total: 2), .verifying,
+                .finished(URL(fileURLWithPath: "/tmp/finished.ipa")), .failed("failed"), .cancelled,
+            ]), 4)
+        XCTAssertEqual(
+            QuickActionsSummary(
+                activeImports: 1, activeOperations: 2, failedOperations: failures,
+                hasUsableIdentity: false
+            ).activity, .failed(3))
+        XCTAssertEqual(
+            QuickActionsSummary(
+                activeImports: 0, activeOperations: 2, failedOperations: 0,
+                hasUsableIdentity: true
+            ).activity, .active(2))
+        XCTAssertEqual(
+            QuickActionsSummary(
+                activeImports: 0, activeOperations: 0, failedOperations: 0,
+                hasUsableIdentity: false
+            ).activity, .idle)
     }
 
     func testLibrarySearchMatchesSafeMetadataAndCombinesWithFilters() async {
@@ -414,9 +487,11 @@ final class SearchAndLibraryQueryTests: XCTestCase {
 
         let result = await LibraryListQueryService().sortedEntries(
             [alpha, beta, gamma], revision: 91, sort: .name)
-        XCTAssertEqual(result.map(\.bundleIdentifier), [
-            "org.example.gamma", "org.example.beta", "org.example.alpha",
-        ])
+        XCTAssertEqual(
+            result.map(\.bundleIdentifier),
+            [
+                "org.example.gamma", "org.example.beta", "org.example.alpha",
+            ])
     }
 
     func testAppSearchMatchesPublishedDeveloperAndSubtitle() async {
@@ -475,20 +550,26 @@ final class SearchAndLibraryQueryTests: XCTestCase {
     func testSearchCategoryCompatibilityAndNewestSortFiltersCatalogEntries() async {
         let feedURL = URL(string: "https://filters.example/apps.json")!
         let catalog = SourceCatalog(sources: [
-            AppSource(id: feedURL, name: "Filters", apps: [
-                StoreApp(
-                    bundleIdentifier: "org.example.game", name: "Search Game",
-                    category: .games,
-                    versions: [AppVersion(
-                        versionString: "1.0", date: Date(timeIntervalSince1970: 100),
-                        links: [], minOSVersion: "17.0")]),
-                StoreApp(
-                    bundleIdentifier: "org.example.tool", name: "Search Tool",
-                    category: .utilities,
-                    versions: [AppVersion(
-                        versionString: "2.0", date: Date(timeIntervalSince1970: 200),
-                        links: [], minOSVersion: "18.0")]),
-            ])
+            AppSource(
+                id: feedURL, name: "Filters",
+                apps: [
+                    StoreApp(
+                        bundleIdentifier: "org.example.game", name: "Search Game",
+                        category: .games,
+                        versions: [
+                            AppVersion(
+                                versionString: "1.0", date: Date(timeIntervalSince1970: 100),
+                                links: [], minOSVersion: "17.0")
+                        ]),
+                    StoreApp(
+                        bundleIdentifier: "org.example.tool", name: "Search Tool",
+                        category: .utilities,
+                        versions: [
+                            AppVersion(
+                                versionString: "2.0", date: Date(timeIntervalSince1970: 200),
+                                links: [], minOSVersion: "18.0")
+                        ]),
+                ])
         ])
         let service = SearchQueryService()
         func query(
@@ -600,4 +681,122 @@ final class SearchAndLibraryQueryTests: XCTestCase {
         XCTAssertEqual(first.map(\.name), ["Alpha", "Zulu"])
         XCTAssertEqual(cached.map(\.name), ["Alpha", "Zulu"])
     }
+    func testRecentSearchesTrimDeduplicateCapRemoveAndClear() {
+        let suiteName = "RecentSearchesStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = RecentSearchesStore(defaults: defaults, storageKey: "terms", limit: 3)
+        store.record("  Alpha  ")
+        store.record("Beta")
+        store.record("alpha")
+        XCTAssertEqual(store.terms, ["alpha", "Beta"])
+
+        store.record("Gamma")
+        store.record("Delta")
+        XCTAssertEqual(store.terms, ["Delta", "Gamma", "alpha"])
+        XCTAssertEqual(defaults.stringArray(forKey: "terms"), store.terms)
+
+        store.remove("Gamma")
+        XCTAssertEqual(store.terms, ["Delta", "alpha"])
+        store.clear()
+        XCTAssertTrue(store.terms.isEmpty)
+        XCTAssertNil(defaults.stringArray(forKey: "terms"))
+    }
+
+    func testRecentSearchesNormalizeLegacyPersistedTermsOnLoad() {
+        let suiteName = "RecentSearchesLegacyTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set([" Alpha ", "alpha", "", "Beta", "Gamma"], forKey: "terms")
+
+        let store = RecentSearchesStore(defaults: defaults, storageKey: "terms", limit: 2)
+
+        XCTAssertEqual(store.terms, ["Alpha", "Beta"])
+        XCTAssertEqual(defaults.stringArray(forKey: "terms"), ["Alpha", "Beta"])
+        store.remove("ALPHA")
+        XCTAssertEqual(store.terms, ["Beta"])
+    }
+
+    func testSearchResultIdentitySeparatesEveryDestinationType() {
+        let bundleID = "org.example.shared"
+        let sourceURL = URL(string: "https://search-identity.test/feed.json")!
+        let results = [
+            SearchResult(title: "App", subtitle: "App", destination: .app(bundleIdentifier: bundleID)),
+            SearchResult(title: "Game", subtitle: "Game", destination: .game(bundleIdentifier: bundleID)),
+            SearchResult(title: "Library", subtitle: "Library", destination: .library(bundleIdentifier: bundleID)),
+            SearchResult(title: "Source", subtitle: "Source", destination: .source(sourceURL)),
+            SearchResult(title: "Certificate", subtitle: "Certificate", destination: .certificate("Developer")),
+            SearchResult(title: "Activity", subtitle: "Activity", destination: .activity("activity-1")),
+        ]
+
+        XCTAssertEqual(Set(results.map(\.id)).count, results.count)
+        XCTAssertEqual(results[0].id, "app:\(bundleID)")
+        XCTAssertEqual(results[1].id, "game:\(bundleID)")
+        XCTAssertEqual(results[2].id, "library:\(bundleID)")
+        XCTAssertTrue(results[3].id.hasPrefix("source:"))
+        XCTAssertEqual(results[3].id.count, "source:".count + 64)
+        XCTAssertFalse(results[3].id.contains(sourceURL.absoluteString))
+        XCTAssertEqual(results[4].id, "certificate:Developer")
+        XCTAssertEqual(results[5].id, "activity:activity-1")
+    }
+
+    func testSourceSearchDoesNotIndexPotentiallySecretURLPathsOrQueries() async {
+        let feedURL = URL(string: "https://private-search.example/secret-path-token/feed.json?access_token=secret-query-token")!
+        let source = SourceRecord(feedURL: feedURL, displayName: "Private Feed")
+        let service = SearchQueryService()
+
+        func search(_ term: String, revision: UInt64) async -> [SearchResult] {
+            await service.results(
+                term: term, scope: .sources, sortOrder: .relevance, installedOnly: false,
+                catalog: SourceCatalog(sources: []), library: [], sources: [source],
+                certificateNames: [], catalogRevision: revision, recordsRevision: revision,
+                libraryRevision: revision, identityRevision: revision)
+        }
+
+        let hostMatches = await search("private-search.example", revision: 1201)
+        let pathMatches = await search("secret-path-token", revision: 1202)
+        let queryMatches = await search("secret-query-token", revision: 1203)
+        XCTAssertEqual(hostMatches.map(\.title), ["Private Feed"])
+        XCTAssertTrue(pathMatches.isEmpty)
+        XCTAssertTrue(queryMatches.isEmpty)
+    }
+
+    func testEmptyAllScopeCatalogFacetsDoNotLeakOtherSearchDomains() async {
+        let catalog = SourceCatalog(sources: [
+            AppSource(
+                id: URL(string: "https://facet-isolation.example/feed.json")!,
+                name: "Facet Isolation",
+                apps: [
+                    StoreApp(bundleIdentifier: "org.example.utility", name: "Utility", category: .utilities, versions: []),
+                    StoreApp(bundleIdentifier: "org.example.game", name: "Game", category: .games, versions: []),
+                ])
+        ])
+        let library = [
+            LibraryEntry(
+                bundleIdentifier: "org.example.local", name: "Local Package",
+                versionString: "1.0", origin: .file)
+        ]
+        let sources = [
+            SourceRecord(
+                feedURL: URL(string: "https://other-source.example/feed.json")!,
+                displayName: "Other Source")
+        ]
+        let activity = [
+            SearchActivityRecord(
+                id: "activity-empty-facet", title: "Old Download",
+                searchableText: "download", status: "Completed", updatedAt: nil)
+        ]
+        let results = await SearchQueryService().results(
+            term: "", scope: .all, sortOrder: .name, installedOnly: false,
+            catalog: catalog, library: library, sources: sources,
+            certificateNames: ["Signing Certificate"],
+            catalogRevision: 1301, recordsRevision: 1301,
+            libraryRevision: 1301, identityRevision: 1301,
+            categoryFilter: .utilities, activityRecords: activity,
+            activityRevision: "facet-isolation")
+
+        XCTAssertEqual(results.map(\.destination), [.app(bundleIdentifier: "org.example.utility")])
+    }
+
 }

@@ -1,16 +1,35 @@
 name: CI
 
-# Manual-only while physical-device readiness is being stabilized.
+# Validate pull requests targeting the integration branch and retain a manual
+# dispatch for reproducing checks against an explicitly selected revision.
+# Physical-device validation remains a separate release/readiness gate.
 on:
+  pull_request:
+    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      swift_base:
+        description: >-
+          Base revision for the changed-Swift-sources gate. Empty uses the
+          repository default (the previous commit for a dispatched run).
+        required: false
+        default: ""
 
 permissions:
   contents: read
+
+# A PR push is validated once by pull_request; omitting a second push event
+# avoids running the fast and full lanes concurrently for the same commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
   hygiene:
     name: Repository hygiene
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,6 +38,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Install pinned Anisette signing test dependency
+        run: python -m pip install --disable-pip-version-check cryptography==46.0.3
       - name: Validate branding manifest output
         run: scripts/rebrand.sh --check
       - name: Check changed content for embedded credentials and oversized files
@@ -41,53 +62,15 @@ jobs:
             base="$(git rev-parse HEAD^)"
           fi
           python3 scripts/check_commits.py --range "$base" HEAD
+          python3 scripts/check_commits.py --require-conventional
           python3 scripts/check_license_headers.py "$base" HEAD
-      - name: Layout, content, and commit checks
-        run: |
-          set +e
-          python3 scripts/check_repo.py 2>&1 | tee /tmp/check-repo.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-repo.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Static site validation
-        run: |
-          set +e
-          python3 scripts/check_website.py 2>&1 | tee /tmp/check-site.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-site.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Feed is up to date
-        run: |
-          set +e
-          python3 scripts/generate_feed.py --check 2>&1 | tee /tmp/check-feed.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            tail -n 40 /tmp/check-feed.log | sed 's/^/::error::/'
-            exit "$status"
-          fi
-      - name: Script unit tests
-        run: |
-          set +e
-          python3 -m unittest discover -s scripts/tests -v 2>&1 | tee /tmp/script-tests.log
-          status=${PIPESTATUS[0]}
-          set -e
-          if [ "$status" -ne 0 ]; then
-            grep -E "FAIL:|Error:|error" /tmp/script-tests.log | head -n 60 | sed 's/^/::error::/' > /tmp/st-annots || true
-            if [ ! -s /tmp/st-annots ]; then tail -n 40 /tmp/script-tests.log | sed 's/^/::error::/' > /tmp/st-annots; fi
-            cat /tmp/st-annots
-            exit "$status"
-          fi
+      - name: Complete repository preflight
+        run: scripts/preflight.sh
 
   javascript:
     name: Website JavaScript
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -95,18 +78,174 @@ jobs:
           node-version: "24"
       - name: Syntax check
         run: |
-          for file in website/assets/*.js; do
+          for file in docs/website/assets/*.js; do
             node --check "$file"
           done
 
-  kit-tests:
-    name: KagiStoreKit tests
-    runs-on: macos-26
+  swift-format:
+    name: Swift format (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      formatted: ${{ steps.format_repair.outputs.formatted }}
+    env:
+      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: build/.format-tool
+          key: swift-format-linux-swift6.0-v1
+      - name: Check and safely format changed Swift sources
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -uo pipefail
+          base="${SWIFT_BASE:-$BASE_SHA}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^)"
+          fi
+          changed=()
+          while IFS= read -r -d '' file; do changed+=("$file"); done < <(git diff --name-only -z "$base" HEAD -- '*.swift')
+          if [[ ${#changed[@]} -eq 0 ]]; then
+            echo "No changed Swift sources."
+            exit 0
+          fi
+          rm -rf .format-out
+          mkdir -p .format-out build/.format-tool
+          docker run --rm -i -v "$PWD:/w" -w /w swift:6.0 bash -s -- "${changed[@]}" <<'CONTAINER'
+          set -euo pipefail
+          command -v git >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq git >/dev/null; }
+          git config --global --add safe.directory /w
+          if [[ -x /w/build/.format-tool/swift-format ]]; then
+            export PATH="/w/build/.format-tool:$PATH"
+          elif ! command -v swift-format >/dev/null 2>&1; then
+            echo "swift-format cache miss; building the Swift 6 formatter" >&2
+            git clone --depth 1 https://github.com/swiftlang/swift-format /tmp/swift-format >&2
+            swift build -c release --package-path /tmp/swift-format >&2
+            cp /tmp/swift-format/.build/release/swift-format /w/build/.format-tool/swift-format
+            export PATH="/w/build/.format-tool:$PATH"
+          fi
+          files=("$@")
+          printf '%s\0' "${files[@]}" > .format-out/changed-files
+          scripts/format-check.sh "${files[@]}" > .format-out/initial-lint.log 2>&1 || true
+          swift-format format --in-place --configuration .swift-format "${files[@]}"
+          set +e
+          scripts/format-check.sh "${files[@]}" > .format-out/lint.log 2>&1
+          status=$?
+          set -e
+          git diff -- "${files[@]}" > .format-out/canonical.diff
+          printf '%s\n' "$status" > .format-out/status
+          exit 0
+          CONTAINER
+          docker_status=$?
+          set -e
+          if [[ "$docker_status" -ne 0 || ! -f .format-out/status ]]; then
+            echo '::error::The formatting gate could not run (container failure).'
+            exit 1
+          fi
+          status="$(cat .format-out/status)"
+          grep -E ': (warning|error): ' .format-out/lint.log | head -n 400 > .format-out/findings.log || true
+          python3 - .format-out <<'PYTHON'
+          import pathlib
+          import sys
+          import urllib.parse
+
+          out = pathlib.Path(sys.argv[1])
+          diff = (out / "canonical.diff").read_text(encoding="utf-8", errors="replace")
+          chunks = [diff[i:i + 20000] for i in range(0, len(diff), 20000)][:8]
+          for index, chunk in enumerate(chunks, start=1):
+              body = urllib.parse.quote(chunk, safe="")
+              print(
+                  "::notice file=.github/workflows/ci.yml,line=1,"
+                  f"title=swift-format-repair-diff-{index}::{body}"
+              )
+          findings = (out / "findings.log").read_text(
+              encoding="utf-8", errors="replace").splitlines()
+          for line in findings[: max(0, 9 - len(chunks))]:
+              parts = line.split(":", 3)
+              if len(parts) < 4:
+                  continue
+              path, lineno, column, message = parts
+              rel = path[3:] if path.startswith("/w/") else path.lstrip("/")
+              prefix = pathlib.Path.cwd().name + "/"
+              if rel.startswith(prefix):
+                  rel = rel[len(prefix):]
+              title = urllib.parse.quote("swift-format", safe="")
+              body = urllib.parse.quote(message.strip(), safe="")
+              print(f"::error file={rel},line={lineno},col={column},title={title}::{body}")
+          PYTHON
+          echo "swift-format post-repair status: $status"
+          echo "Swift formatting diagnostics before repair:"
+          cat .format-out/initial-lint.log || true
+          echo "Swift formatting diagnostics after repair:"
+          cat .format-out/lint.log || true
+          if [[ "$status" -ne 0 ]]; then
+            echo '::error::swift-format could not produce a clean result; manual source correction is required.'
+            exit 1
+          fi
+          echo "swift-format: changed sources are clean after formatting"
+
+      - name: Commit and redispatch after safe formatting
+        id: format_repair
+        env:
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "formatted=false" >> "$GITHUB_OUTPUT"
+          if [[ ! -s .format-out/changed-files ]]; then
+            exit 0
+          fi
+          mapfile -d '' -t changed < .format-out/changed-files
+          if git diff --quiet -- "${changed[@]}"; then
+            exit 0
+          fi
+          git config user.name "KagiStore Automation"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${changed[@]}"
+          git commit -m "style(swift): format changed source files" -m "Apply the repository Swift formatting configuration to the affected sources."
+          git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+          if ! git rebase "origin/$SOURCE_BRANCH"; then
+            git rebase --abort || true
+            echo "::error::Formatting repair conflicts with newer branch changes; no force-push was attempted."
+            exit 1
+          fi
+          if ! git push origin "HEAD:$SOURCE_BRANCH"; then
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            if ! git rebase "origin/$SOURCE_BRANCH"; then
+              git rebase --abort || true
+              echo "::error::Formatting repair could not rebase onto the latest branch head."
+              exit 1
+            fi
+            git push origin "HEAD:$SOURCE_BRANCH"
+          fi
+          echo "formatted=true" >> "$GITHUB_OUTPUT"
+
+  kit-tests:
+    name: KagiStoreKit tests
+    if: ${{ needs.swift-format.outputs.formatted != 'true' }}
+    needs: [hygiene, javascript, swift-format]
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      SWIFT_BASE: ${{ github.event.inputs.swift_base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+      - name: Cache SwiftPM build products
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: KagiStoreKit/.build
+          key: swiftpm-macos26-swift6-${{ hashFiles('KagiStoreKit/Package.swift', 'KagiStoreKit/Package.resolved') }}
+
       - name: Verify stable Swift toolchain
         run: scripts/check_swift_toolchain.sh
       - name: Install Swift format and lint tools
@@ -120,7 +259,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          base="$BASE_SHA"
+          base="${SWIFT_BASE:-$BASE_SHA}"
           if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^)"
           fi
@@ -133,6 +272,11 @@ jobs:
             echo "No changed Swift sources."
           fi
       - name: Run package tests
+        env:
+          # A Swift runtime trap prints a symbolized stack trace to stderr when
+          # this is set; without it the log only says "Index out of range" and
+          # the crash report lands in an artifact CI cannot read back.
+          SWIFT_BACKTRACE: enable=yes,interactive=no
         run: |
           rm -f /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
           mkfifo /tmp/kit-test.stdout.pipe /tmp/kit-test.stderr.pipe
@@ -140,6 +284,15 @@ jobs:
           stdout_tee_pid=$!
           tee /tmp/kit-test.stderr.log < /tmp/kit-test.stderr.pipe >&2 &
           stderr_tee_pid=$!
+          # The whole package runs here, with no filter: the installation engine,
+          # its device evidence and the routes they decide on are part of this suite.
+          test -f KagiStoreKit/Tests/Installation/UnifiedInstallEngineTests.swift
+          test -f KagiStoreKit/Tests/Installation/DeviceInstallEvidenceTests.swift
+          test -f KagiStoreKit/Tests/Installation/InstallOperationLifecycleTests.swift
+          test -f KagiStoreKit/Tests/Installation/InstallRecoveryTests.swift
+          test -f KagiStoreKit/Tests/Installation/RuntimeObstacleMappingTests.swift
+          test -f KagiStoreKit/Tests/Devices/DeviceAppListingTests.swift
+          test -f KagiStoreKit/Tests/Devices/DeviceListingServiceTests.swift
           set +e
           swift test --package-path KagiStoreKit \
             > /tmp/kit-test.stdout.pipe \
@@ -169,7 +322,18 @@ jobs:
               cat /tmp/kit-test-failures.log
               sed 's/^/::error::/' /tmp/kit-test-failures.log
             fi
-            grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            if grep -q "Fatal error" /tmp/kit-test.log; then
+              # A trap ends the run, so the useful lines are the trap itself, the
+              # test that was running, and the frames that name our own sources.
+              {
+                grep -m 1 "Fatal error" /tmp/kit-test.log
+                grep -E "Test Case .* (started|passed)" /tmp/kit-test.log | tail -n 1
+                grep -E "^ *[0-9]+ +[^ ]*.*(KagiStoreKit|KagiStore)" /tmp/kit-test.log | head -n 8
+                grep -E "at /Users/runner/work/KagiStore" /tmp/kit-test.log | head -n 8
+              } | sed 's/^/::error::/' > /tmp/kit-annots || true
+            else
+              grep -E "Test Case .* (started|passed|failed)|Test Suite .* (started|passed|failed)|unexpected signal|Fatal error|Thread 0 Crashed|EXC_BREAKPOINT|SIGTRAP|\\.swift:[0-9]+: error:" /tmp/kit-test.log | tail -n 18 | sed 's/^/::error::/' > /tmp/kit-annots || true
+            fi
             if [ ! -s /tmp/kit-annots ]; then tail -n 80 /tmp/kit-test.log | sed 's/^/::error::/' > /tmp/kit-annots; fi
             cat /tmp/kit-annots
             {
@@ -183,6 +347,16 @@ jobs:
               if [ -s /tmp/kit-test-failures.log ]; then cat /tmp/kit-test-failures.log; else tail -n 80 /tmp/kit-test.log; fi
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            # One annotation carries the complete failure index. GitHub keeps
+            # only a handful of annotations per step and truncates each one,
+            # while the job log is not readable from every client, so the list
+            # of failing tests plus the total failure count has to travel in a
+            # single short line.
+            {
+              grep -E "Test Case '.*' failed" /tmp/kit-test.log \
+                | sed -E "s/.*-\[KagiStoreKitTests\.([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\].*/\1.\2/" | sort -u
+              grep -E "Executed [0-9]+ tests?, with [0-9]+ failures?" /tmp/kit-test.log | tail -n 1
+            } | tr '\n' ';' | sed -E 's/;+$//' | sed 's/^/::error::Failing tests: /'
             exit "$status"
           fi
       - name: Build package for iOS
@@ -217,7 +391,10 @@ jobs:
 
   app-build:
     name: App build (simulator)
+    if: ${{ needs.swift-format.outputs.formatted != 'true' }}
+    needs: [hygiene, javascript, swift-format]
     runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,6 +405,11 @@ jobs:
       - name: Generate project when the project manifest exists
         if: ${{ hashFiles('project.yml') != '' }}
         run: xcodegen generate
+      - name: Cache compatible Xcode DerivedData
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: build/DerivedData
+          key: xcode-deriveddata-macos26-${{ hashFiles('project.yml', 'KagiStoreKit/Package.swift', 'Package.resolved', 'KagiStoreKit/Package.resolved') }}
       - name: Build
         run: |
           rm -f /tmp/app-build.stdout.pipe /tmp/app-build.stderr.pipe
@@ -242,6 +424,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             > /tmp/app-build.stdout.pipe \
             2> /tmp/app-build.stderr.pipe
@@ -298,6 +481,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$phone" \
+            -derivedDataPath build/DerivedData \
             -resultBundlePath /tmp/app-test.xcresult \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/app-test.log
           status=${PIPESTATUS[0]}
@@ -353,6 +537,7 @@ jobs:
             -scheme KagiStore \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$pad" \
+            -derivedDataPath build/DerivedData \
             -resultBundlePath /tmp/ipad-test.xcresult \
             CODE_SIGNING_ALLOWED=NO ENABLE_TESTABILITY=YES 2>&1 | tee /tmp/ipad-test.log
           status=${PIPESTATUS[0]}

@@ -9,6 +9,16 @@ import XCTest
 @testable import KagiStoreKit
 
 final class AppleIDGrandSlamProtocolTests: XCTestCase {
+    func testGrandSlamTransientHTTPRetryPolicyIsNarrowAndBounded() {
+        XCTAssertEqual(AppleIDGrandSlamSRPExchange.maximumTransientHTTPAttempts, 3)
+        for status in [502, 503, 504] {
+            XCTAssertTrue(AppleIDGrandSlamSRPExchange.shouldRetryTransientHTTPStatus(status))
+        }
+        for status in [400, 401, 403, 408, 429, 500, 501, 505] {
+            XCTAssertFalse(AppleIDGrandSlamSRPExchange.shouldRetryTransientHTTPStatus(status))
+        }
+    }
+
     func testStatusSummaryPreservesCodeButRedactsSensitiveMessageValues() {
         let secret = "person@example.com"
         let payload: [String: Any] = [
@@ -145,6 +155,32 @@ final class AppleIDGrandSlamProtocolTests: XCTestCase {
         XCTAssertFalse(invalid.shouldFailoverAnisetteServer)
         XCTAssertEqual(anisette.kind, .anisetteRejected)
         XCTAssertTrue(anisette.shouldFailoverAnisetteServer)
+
+        let rejectedMachineIdentity = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-29004",
+            reason: nil)
+        let rejectedClientHeaders = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-20970",
+            reason: nil)
+        XCTAssertEqual(rejectedMachineIdentity.kind, .anisetteRejected)
+        XCTAssertTrue(rejectedMachineIdentity.shouldFailoverAnisetteServer)
+        XCTAssertEqual(rejectedClientHeaders.kind, .serverRejected)
+        XCTAssertFalse(rejectedClientHeaders.shouldFailoverAnisetteServer)
+
+        let genericAppleFailure = AppleIDAuthenticationError(
+            httpStatusCode: 500,
+            grandSlamCode: "42",
+            reason: nil,
+            origin: .appleService)
+        let genericEndpointFailure = AppleIDAuthenticationError(
+            httpStatusCode: 500,
+            grandSlamCode: "42",
+            reason: nil,
+            origin: .anisetteServer)
+        XCTAssertFalse(genericAppleFailure.shouldFailoverAnisetteServer)
+        XCTAssertTrue(genericEndpointFailure.shouldFailoverAnisetteServer)
         XCTAssertTrue(invalid.localizedDescription.contains("Apple code -22406"))
     }
 }

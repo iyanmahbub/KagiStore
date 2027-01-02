@@ -20,7 +20,6 @@ extension AnisetteGenerator {
             if usesDefaultTransport, let cached = await cache.value(now: .now) {
                 candidates = Self.merging(cached, with: fallback)
             } else if let liveCandidates = await fetchManifestCandidates(from: manifestURL) {
-                if usesDefaultTransport { await cache.store(liveCandidates, now: .now) }
                 candidates = Self.merging(liveCandidates, with: fallback)
             }
         }
@@ -85,7 +84,8 @@ extension AnisetteGenerator {
                     let failure = AppleIDAuthenticationError(
                         httpStatusCode: response.statusCode,
                         grandSlamCode: grandSlamCode,
-                        reason: (payload?["error"] as? String) ?? (payload?["message"] as? String)
+                        reason: (payload?["error"] as? String) ?? (payload?["message"] as? String),
+                        origin: .anisetteServer
                     )
                     await AnisetteServerCircuitBreaker.shared.recordFailure(failure, for: endpoint)
                 }
@@ -118,49 +118,46 @@ extension AnisetteGenerator {
         do {
             let (data, response) = try await transport(request)
             guard response.statusCode == 200, data.count <= 65_536,
-                let manifest = try? JSONDecoder().decode(AnisetteEndpointManifest.self, from: data),
-                manifest.schemaVersion == 1,
-                let lastChecked = Self.parseManifestDate(manifest.lastCheckedUtc),
-                Date.now.timeIntervalSince(lastChecked) >= 0,
-                Date.now.timeIntervalSince(lastChecked) <= 48 * 60 * 60
+                let signedCatalog = try? JSONDecoder().decode(AnisetteSignedCatalog.self, from: data),
+                let verifiedCatalog = AnisetteCatalogVerifier.verify(
+                    signedCatalog,
+                    trustedPublicKeys: AnisetteCatalogTrust.trustedPublicKeys
+                )
             else {
                 return nil
             }
-            let candidates = Self.verifiedCandidates(from: manifest)
-            return candidates.isEmpty ? nil : candidates
+            await AnisetteVerifiedCatalogCache.shared.store(verifiedCatalog)
+            let candidates = Self.verifiedCandidates(from: verifiedCatalog)
+            guard !candidates.isEmpty else { return nil }
+            if usesDefaultTransport {
+                await AnisetteEndpointManifestCache.shared.store(
+                    candidates,
+                    now: .now,
+                    validUntil: verifiedCatalog.expiresAt
+                )
+            }
+            return candidates
         } catch {
             return nil
         }
     }
 
-    private static func verifiedCandidates(from manifest: AnisetteEndpointManifest) -> [URL] {
-        let allowedHosts = Set(
-            AnisetteServerCatalog.serverURLStrings.compactMap {
-                URL(string: $0)?.host?.lowercased()
-            })
-        let ranked = manifest.servers.sorted {
-            if $0.rank == $1.rank { return $0.latencyMs < $1.latencyMs }
-            return $0.rank < $1.rank
+    private static func verifiedCandidates(from catalog: VerifiedAnisetteCatalog) -> [URL] {
+        var seen = Set<String>()
+        return catalog.servers.compactMap { server in
+            guard let endpoint = AnisetteServerCatalog.validatedServerURL(server.url),
+                endpoint.scheme?.lowercased() == "https",
+                endpoint.query == nil,
+                endpoint.fragment == nil,
+                endpoint.path.isEmpty || endpoint.path == "/"
+            else { return nil }
+            var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
+            components?.path = ""
+            guard let normalized = components?.url,
+                seen.insert(normalized.absoluteString).inserted
+            else { return nil }
+            return normalized
         }
-        var candidates: [URL] = []
-        for server in ranked
-        where server.protocolVersion == "v3"
-            && server.rank > 0 && (0...120_000).contains(server.latencyMs)
-        {
-            guard let candidate = AnisetteServerCatalog.validatedServerURL(server.url),
-                let host = candidate.host?.lowercased(), allowedHosts.contains(host),
-                candidate.port == nil, candidate.query == nil, candidate.fragment == nil,
-                candidate.path.isEmpty || candidate.path == "/",
-                var components = URLComponents(url: candidate, resolvingAgainstBaseURL: false)
-            else {
-                continue
-            }
-            components.path = ""
-            if let normalized = components.url, !candidates.contains(normalized) {
-                candidates.append(normalized)
-            }
-        }
-        return candidates
     }
 
     private static func merging(_ preferred: [URL], with fallback: [URL]) -> [URL] {
@@ -168,37 +165,34 @@ extension AnisetteGenerator {
         return (preferred + fallback).filter { seen.insert($0.absoluteString).inserted }
     }
 
-    private static func parseManifestDate(_ value: String) -> Date? {
-        ISO8601DateFormatter().date(from: value)
-    }
 }
 
-private struct AnisetteEndpointManifest: Decodable {
-    struct Server: Decodable {
-        let url: String
-        let protocolVersion: String
-        let latencyMs: Int
-        let rank: Int
-    }
-
-    let schemaVersion: Int
-    let lastCheckedUtc: String
-    let servers: [Server]
-}
-
-private actor AnisetteEndpointManifestCache {
+actor AnisetteEndpointManifestCache {
     static let shared = AnisetteEndpointManifestCache()
 
     private var candidates: [URL] = []
     private var expiresAt = Date.distantPast
 
     func value(now: Date) -> [URL]? {
-        guard now < expiresAt, !candidates.isEmpty else { return nil }
+        guard now < expiresAt, !candidates.isEmpty else {
+            candidates = []
+            expiresAt = .distantPast
+            return nil
+        }
         return candidates
     }
 
-    func store(_ candidates: [URL], now: Date) {
+    /// The local cache lifetime is capped by the signed catalog's expiry.
+    /// A refresh interval can never extend the authority granted by the signature.
+    func store(_ candidates: [URL], now: Date, validUntil: Date) {
+        let localRefreshDeadline = now.addingTimeInterval(6 * 60 * 60)
+        let effectiveDeadline = min(localRefreshDeadline, validUntil)
+        guard effectiveDeadline > now else {
+            self.candidates = []
+            expiresAt = .distantPast
+            return
+        }
         self.candidates = candidates
-        expiresAt = now.addingTimeInterval(6 * 60 * 60)
+        expiresAt = effectiveDeadline
     }
 }

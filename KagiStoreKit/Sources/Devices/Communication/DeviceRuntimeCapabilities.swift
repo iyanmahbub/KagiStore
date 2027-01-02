@@ -37,7 +37,8 @@ public enum DirectDeviceInstallAvailability: Sendable, Equatable {
         case .requiresIOSPlatform:
             return "Direct device delivery is available only on iOS."
         case .transportNotConfigured:
-            return "This build has no authenticated device-session transport. Importing a pairing record or finding a Bonjour service does not connect or authorize the device. Use OTA handoff or IPA export instead."
+            return
+                "This build has no embedded Packet Tunnel Provider extension. Importing a pairing record or finding a Bonjour service does not connect or authorize the device. Use OTA handoff or IPA export instead."
         case .sessionNotAuthenticated:
             return "The device identity and session have not been authenticated. No direct device operation can start."
         case .installCapabilityNotNegotiated:
@@ -202,13 +203,14 @@ public struct DeviceCapabilityAssessment: Sendable, Equatable {
         } else if !runtime.supportsCoreDeviceFallbacks {
             installation = .unsupported("Direct device operations require a supported iOS runtime.")
         } else if !evidence.transportConfigured {
-            installation = .unavailable("No authenticated Apple-device installation transport is configured. Use OTA handoff or signed export.")
+            installation = .unavailable("No Packet Tunnel Provider extension is embedded. Use OTA handoff or signed export.")
         } else if !evidence.endpointDiscovered {
             installation = .unavailable("Select a device endpoint before attempting a connection.")
         } else if !evidence.pairingRecordAvailable {
             installation = .requiresPairing("Pair the device through a supported Apple workflow, then import its pairing credential.")
         } else if !evidence.peerIdentityVerified || !evidence.sessionAuthenticated {
-            installation = .requiresAuthorization("Authenticate the peer and establish a fresh device session; discovery and record import are insufficient.")
+            installation = .requiresAuthorization(
+                "Authenticate the peer and establish a fresh device session; discovery and record import are insufficient.")
         } else if !evidence.deviceAuthorized {
             installation = .requiresAuthorization("The authenticated device must authorize app installation before it can begin.")
         } else if evidence.installCapabilityNegotiated == nil {
@@ -216,8 +218,9 @@ public struct DeviceCapabilityAssessment: Sendable, Equatable {
         } else if evidence.installCapabilityNegotiated == false {
             installation = .unsupported("The authenticated device did not negotiate app installation.")
         } else {
-            installation = .unavailable(
-                "The reported capability evidence is not sufficient to enable production delivery: this build has no real, validated Apple-device installation adapter. Use OTA handoff or signed export.")
+            installation = .ready(
+                "The authenticated provider session verified the peer, authorized the device, and exposed the installation service. Each install still requires a matching signed package and a device-authoritative InstallationProxy receipt."
+            )
         }
     }
 }

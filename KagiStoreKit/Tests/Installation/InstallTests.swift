@@ -91,6 +91,12 @@ final class InstallTests: XCTestCase {
         XCTAssertEqual(
             result.withDeliveryResult(.otaHandoffOpened(handoff, sha256: digest)).deliveryResult,
             .otaHandoffOpened(handoff, sha256: digest))
+        XCTAssertEqual(
+            result.withDeliveryResult(
+                .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted")
+            )
+            .deliveryResult,
+            .otaFallbackExported(artifact, sha256: digest, reason: "certificate not trusted"))
         XCTAssertNil(result.deliveryResult)
     }
 
@@ -106,23 +112,69 @@ final class InstallTests: XCTestCase {
         try bytes.write(to: exported)
         let digest = InstallPipeline.artifactSHA256(of: bytes)
 
-        XCTAssertTrue(InstallPipeline.hasValidDeliveryReceipt(
-            .exported(exported, sha256: digest), for: .export,
-            signedArtifactURL: signed))
-        XCTAssertFalse(InstallPipeline.hasValidDeliveryReceipt(
-            .exported(exported, sha256: String(repeating: "0", count: 64)),
-            for: .export, signedArtifactURL: signed))
-        XCTAssertFalse(InstallPipeline.hasValidDeliveryReceipt(
-            .exported(exported, sha256: digest), for: .ota,
-            signedArtifactURL: signed))
-        XCTAssertTrue(InstallPipeline.hasValidDeliveryReceipt(
-            .otaHandoffOpened(
-                URL(string: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.test%2Fmanifest.plist")!,
-                sha256: digest),
-            for: .ota, signedArtifactURL: signed))
-        XCTAssertFalse(InstallPipeline.hasValidDeliveryReceipt(
-            .otaHandoffOpened(URL(string: "https://example.test/install")!, sha256: digest),
-            for: .ota, signedArtifactURL: signed))
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .exported(exported, sha256: digest), for: .export,
+                signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .exported(exported, sha256: String(repeating: "0", count: 64)),
+                for: .export, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .exported(exported, sha256: digest), for: .ota,
+                signedArtifactURL: signed))
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaHandoffOpened(
+                    URL(string: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.test%2Fmanifest.plist")!,
+                    sha256: digest),
+                for: .ota, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaHandoffOpened(URL(string: "https://example.test/install")!, sha256: digest),
+                for: .ota, signedArtifactURL: signed))
+
+        let fallback = directory.appendingPathComponent("ota-fallback.ipa")
+        try bytes.write(to: fallback)
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaFallbackExported(fallback, sha256: digest, reason: "untrusted CA"),
+                for: .ota, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .otaFallbackExported(
+                    fallback, sha256: String(repeating: "0", count: 64), reason: "untrusted CA"),
+                for: .ota, signedArtifactURL: signed))
+
+        XCTAssertTrue(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: String(repeating: "0", count: 64)),
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .export, signedArtifactURL: signed))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "other-device", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed,
+                expectedDeviceUDID: "device-123"))
+        XCTAssertFalse(
+            InstallPipeline.hasValidDeliveryReceipt(
+                .deviceInstalled(deviceUDID: "device-123", sha256: digest),
+                for: .tunnel, signedArtifactURL: signed))
     }
 
     func testFailureDiagnosticsCarryStageAndManualRecoveryPolicy() {
@@ -152,8 +204,8 @@ final class InstallTests: XCTestCase {
         let request = InstallRequest(
             source: .local(URL(fileURLWithPath: "/tmp/app.ipa")),
             channel: .export,
-            workspaceDirectory: URL(fileURLWithPath: "/tmp"),
-            entitlementOverrides: requested)
+            entitlementOverrides: requested,
+            workspaceDirectory: URL(fileURLWithPath: "/tmp"))
         requested["get-task-allow"] = true
 
         XCTAssertEqual(
@@ -441,7 +493,9 @@ final class InstallTests: XCTestCase {
             }
             if case .some(.failed) = settled[first],
                 case .some(.failed) = settled[second]
-            { break }
+            {
+                break
+            }
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         guard case .some(.failed(let firstMessage)) = settled[first],

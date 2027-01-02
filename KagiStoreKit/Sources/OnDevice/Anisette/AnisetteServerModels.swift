@@ -5,6 +5,7 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 
+import CryptoKit
 import Foundation
 
 /// Modular Anisette v3 machine-identity generation shared by every Free Apple ID flow.
@@ -33,10 +34,43 @@ public enum AnisetteServerCatalog {
 
     private static let legacyHostMigrations: [String: String] = [:]
 
-    /// Known endpoints offered in the account sign-in flow.
-    /// There are no built-in third-party Anisette endpoints. Auto uses only
-    /// endpoints explicitly supplied by the caller.
+    /// Known endpoints offered in the account sign-in flow. No third-party
+    /// endpoints ship with KagiStore; Auto uses only URLs the user saved.
     public static let serverURLStrings: [String] = []
+
+    public static let savedEndpointsDefaultsKey = "anisetteSavedServerURLs"
+
+    /// Saved user endpoints are configuration, not a trust assertion. Each
+    /// endpoint keeps its own ADI identity unless a future verified catalog
+    /// explicitly declares a shared compatibility family.
+    public static func savedUserEndpoints(defaults: UserDefaults = .standard) -> [URL] {
+        let raw = defaults.string(forKey: savedEndpointsDefaultsKey) ?? ""
+        var seen = Set<String>()
+        return raw.split(whereSeparator: \.isNewline).compactMap { line in
+            guard let url = validatedServerURL(String(line)) else { return nil }
+            let key = url.absoluteString
+            guard seen.insert(key).inserted else { return nil }
+            return url
+        }.prefix(8).map { $0 }
+    }
+
+    /// ADI blobs may cross endpoints only when both endpoints have an explicit,
+    /// matching compatibility declaration. No current built-in endpoint has
+    /// such a declaration, so URL equality is the only implicit safe case.
+    public static func canReuseIdentity(
+        from sourceURL: URL,
+        to targetURL: URL,
+        sourceCompatibilityGroup: String? = nil,
+        targetCompatibilityGroup: String? = nil
+    ) -> Bool {
+        let source = canonicalServerURL(sourceURL.absoluteString)?.absoluteString
+        let target = canonicalServerURL(targetURL.absoluteString)?.absoluteString
+        if let source, source == target { return true }
+        guard let sourceCompatibilityGroup, let targetCompatibilityGroup else { return false }
+        let lhs = sourceCompatibilityGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rhs = targetCompatibilityGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !lhs.isEmpty && lhs == rhs
+    }
 
     /// Ordered concrete endpoints for Auto. A configured custom URL remains a single candidate.
     public static func candidateURLs(forSelection selection: String?) -> [URL] {
@@ -106,15 +140,43 @@ public enum AnisetteServerCatalog {
         ?? URL(fileURLWithPath: "/")
 }
 
-/// Temporarily suppresses endpoints that have timed out or returned known rejection statuses.
+/// A timeout raised while talking to an Anisette endpoint (not to Apple).
+struct AnisetteServerTransportError: Error, Sendable, Equatable {
+    let urlErrorCode: Int
+}
+
+/// Temporarily suppresses unavailable Anisette endpoints and remembers that
+/// decision across launches. Stored keys are SHA-256 endpoint fingerprints;
+/// raw custom server URLs are not written to preferences.
 public actor AnisetteServerCircuitBreaker {
     public static let shared = AnisetteServerCircuitBreaker()
+    public static let defaultStorageKey = "app.kagistore.anisette.server-circuit-breaker.v1"
 
     private let cooldown: TimeInterval
-    private var unavailableUntil: [String: Date] = [:]
+    private let defaults: UserDefaults
+    private let storageKey: String
+    private var unavailableUntil: [String: Date]
 
-    public init(cooldown: TimeInterval = 60) {
+    public init(
+        cooldown: TimeInterval = 60,
+        defaults: UserDefaults = .standard,
+        storageKey: String = AnisetteServerCircuitBreaker.defaultStorageKey
+    ) {
         self.cooldown = max(1, cooldown)
+        self.defaults = defaults
+        self.storageKey = storageKey
+
+        let now = Date()
+        let stored = defaults.dictionary(forKey: storageKey) as? [String: Double] ?? [:]
+        var restored: [String: Date] = [:]
+        for (key, timestamp) in stored where timestamp > now.timeIntervalSince1970 {
+            restored[key] = Date(timeIntervalSince1970: timestamp)
+        }
+        unavailableUntil = restored
+        if restored.count != stored.count {
+            let values = restored.mapValues(\.timeIntervalSince1970)
+            defaults.set(values, forKey: storageKey)
+        }
     }
 
     public func canAttempt(_ url: URL, now: Date = .now) -> Bool {
@@ -122,11 +184,12 @@ public actor AnisetteServerCircuitBreaker {
     }
 
     public func cooldownRemaining(for url: URL, now: Date = .now) -> TimeInterval {
-        let key = url.absoluteString
+        let key = Self.endpointFingerprint(url)
         guard let deadline = unavailableUntil[key] else { return 0 }
         let remaining = deadline.timeIntervalSince(now)
         if remaining <= 0 {
             unavailableUntil.removeValue(forKey: key)
+            persist(now: now)
             return 0
         }
         return remaining
@@ -142,23 +205,52 @@ public actor AnisetteServerCircuitBreaker {
         } else {
             duration = cooldown
         }
-        unavailableUntil[url.absoluteString] = now.addingTimeInterval(duration)
+        unavailableUntil[Self.endpointFingerprint(url)] = now.addingTimeInterval(duration)
+        persist(now: now)
     }
 
     public func recordSuccess(for url: URL) {
-        unavailableUntil.removeValue(forKey: url.absoluteString)
+        guard unavailableUntil.removeValue(forKey: Self.endpointFingerprint(url)) != nil else { return }
+        persist()
     }
 
     public static func isCircuitBreakingFailure(_ error: any Error) -> Bool {
         if let authenticationError = error as? AppleIDAuthenticationError {
+            if authenticationError.origin == .appleService {
+                // Apple explicitly rejected the generated machine identity;
+                // cool down this endpoint before Auto tries it again.
+                return authenticationError.kind == .anisetteRejected
+            }
             return authenticationError.httpStatusCode == 401
                 || authenticationError.httpStatusCode == 503
                 || authenticationError.grandSlamCode == "-80045"
         }
-        if let urlError = error as? URLError {
-            return urlError.code == .timedOut
+        if let transportError = error as? AnisetteServerTransportError {
+            return transportError.urlErrorCode == URLError.timedOut.rawValue
         }
         return false
+    }
+
+    private static func endpointFingerprint(_ url: URL) -> String {
+        let identity =
+            AnisetteServerCatalog.canonicalServerURL(url.absoluteString)?.absoluteString
+            ?? url.absoluteString
+        let digest = SHA256.hash(Data(identity.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func persist(now: Date = .now) {
+        let live =
+            unavailableUntil
+            .filter { $0.value > now }
+            .sorted { $0.value > $1.value }
+            .prefix(64)
+        let values = Dictionary(
+            uniqueKeysWithValues: live.map {
+                ($0.key, $0.value.timeIntervalSince1970)
+            })
+        defaults.set(values, forKey: storageKey)
+        unavailableUntil = Dictionary(uniqueKeysWithValues: live.map { ($0.key, $0.value) })
     }
 }
 
@@ -201,7 +293,12 @@ protocol AnisetteProvisioningSocket: Sendable {
     ) async throws -> Data
 }
 
+/// Raised when one Anisette provisioning WebSocket step exceeds its deadline.
+struct AnisetteProvisioningStepTimeout: Error, Sendable, Equatable {}
+
 struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
+    static let maximumStepTimeout: TimeInterval = 15
+
     func provision(
         at socketURL: URL,
         identifierBase64: String,
@@ -217,19 +314,33 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
         socketTask.resume()
         defer { socketTask.cancel(with: .normalClosure, reason: nil) }
 
+        let stepTimeout = min(max(1, requestTimeout), Self.maximumStepTimeout)
         while true {
-            let message = try await AnisetteGenerator.receiveJSON(from: socketTask)
+            let messageData = try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                try await AnisetteGenerator.receiveData(from: socketTask)
+            }
+            guard let message = (try? JSONSerialization.jsonObject(with: messageData)) as? [String: Any] else {
+                throw AppleIDServiceError.unavailable("Received malformed JSON from the Anisette WebSocket.")
+            }
             switch (message["result"] as? String) ?? "" {
             case "GiveIdentifier":
-                try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                    try await AnisetteGenerator.sendJSON(["identifier": identifierBase64], to: socketTask)
+                }
             case "GiveStartProvisioningData":
-                try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                    try await AnisetteGenerator.sendJSON(["spim": startProvisioningData], to: socketTask)
+                }
             case "GiveEndProvisioningData":
                 guard let cpim = message["cpim"] as? String else {
                     throw AppleIDServiceError.unavailable("Anisette server omitted cpim during provisioning.")
                 }
-                let result = try await finishProvisioning(cpim)
-                try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
+                let result = try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                    try await finishProvisioning(cpim)
+                }
+                try await Self.withStepTimeout(seconds: stepTimeout, socketTask: socketTask) {
+                    try await AnisetteGenerator.sendJSON(["ptm": result.ptm, "tk": result.tk], to: socketTask)
+                }
             case "ProvisioningSuccess":
                 guard let encoded = message["adi_pb"] as? String,
                     let data = Data(base64Encoded: encoded),
@@ -241,6 +352,33 @@ struct URLSessionAnisetteProvisioningSocket: AnisetteProvisioningSocket {
             default:
                 let detail = (message["message"] as? String) ?? (message["result"] as? String) ?? "unknown"
                 throw AppleIDServiceError.unavailable("Anisette v3 provisioning failed: \(detail)")
+            }
+        }
+    }
+
+    static func withStepTimeout<T: Sendable>(
+        seconds: TimeInterval,
+        socketTask: URLSessionWebSocketTask,
+        operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let bounded = max(0.001, min(seconds, maximumStepTimeout))
+        let nanoseconds = UInt64(bounded * 1_000_000_000)
+        return try await withThrowingTaskGroup(of: T.self) { group in
+            group.addTask { try await operation() }
+            group.addTask {
+                try await Task.sleep(nanoseconds: nanoseconds)
+                throw AnisetteProvisioningStepTimeout()
+            }
+            do {
+                guard let result = try await group.next() else {
+                    throw AnisetteProvisioningStepTimeout()
+                }
+                group.cancelAll()
+                return result
+            } catch {
+                group.cancelAll()
+                socketTask.cancel(with: .goingAway, reason: nil)
+                throw error
             }
         }
     }

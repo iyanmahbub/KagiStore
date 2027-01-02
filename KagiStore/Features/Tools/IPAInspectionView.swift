@@ -44,6 +44,7 @@ struct IPAInspectionView: View {
     @State private var thinnedURLsByDigest: [String: [String: URL]] = [:]
     @State private var thinningErrors: [String: String] = [:]
     private let initialPackageURLs: [URL]
+    @State private var manifestViewer: ManifestViewerTarget?
     @State private var didInspectInitialURL = false
     private let maximumInspectedPackages = 16
 
@@ -105,7 +106,8 @@ struct IPAInspectionView: View {
                 if !batchResults.isEmpty {
                     DisclosureGroup("Batch validation results (\(batchResults.count))") {
                         ForEach(batchResults) { item in
-                            let packageName = reports.first(where: { $0.packageSHA256 == item.id })?.fileName
+                            let packageName =
+                                reports.first(where: { $0.packageSHA256 == item.id })?.fileName
                                 ?? String(item.id.prefix(12))
                             DisclosureGroup {
                                 LabeledContent("Outcome", value: item.outcome.rawValue.capitalized)
@@ -114,9 +116,11 @@ struct IPAInspectionView: View {
                                     Text(diagnostic.element).font(.caption).foregroundStyle(.secondary)
                                 }
                             } label: {
-                                Label("\(packageName) · \(item.outcome.rawValue.capitalized) · \(item.findingCount) finding(s)",
-                                    systemImage: item.outcome == .succeeded ? "checkmark.shield" : "exclamationmark.shield")
-                                    .font(.footnote)
+                                Label(
+                                    "\(packageName) · \(item.outcome.rawValue.capitalized) · \(item.findingCount) finding(s)",
+                                    systemImage: item.outcome == .succeeded ? "checkmark.shield" : "exclamationmark.shield"
+                                )
+                                .font(.footnote)
                             }
                         }
                     }
@@ -128,9 +132,11 @@ struct IPAInspectionView: View {
 
             if !retainedPackageEntries.isEmpty {
                 Section("Retained Library packages (\(retainedPackageEntries.count))") {
-                    Text("Select retained packages to inspect alongside the current selection; each run is limited to 16 total inputs. Comparison uses actual archive contents; names and versions are selection labels only.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Select retained packages to inspect alongside the current selection; each run is limited to 16 total inputs. Comparison uses actual archive contents; names and versions are selection labels only."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     ForEach(Array(retainedPackageEntries.prefix(200))) { entry in
                         Button {
                             if selectedRetainedEntryIDs.contains(entry.bundleIdentifier) {
@@ -142,9 +148,12 @@ struct IPAInspectionView: View {
                             }
                         } label: {
                             HStack(spacing: 8) {
-                                Image(systemName: selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
-                                    ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
+                                Image(
+                                    systemName: selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
+                                        ? "checkmark.circle.fill" : "circle"
+                                )
+                                .foregroundStyle(
+                                    selectedRetainedEntryIDs.contains(entry.bundleIdentifier)
                                         ? Theme.accent : Color.secondary)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.name).font(.subheadline.weight(.medium))
@@ -164,7 +173,8 @@ struct IPAInspectionView: View {
                     Button {
                         inspectSelectedRetainedPackages()
                     } label: {
-                        Label("Inspect selected retained packages (\(selectedRetainedEntryIDs.count))",
+                        Label(
+                            "Inspect selected retained packages (\(selectedRetainedEntryIDs.count))",
                             systemImage: "arrow.clockwise")
                     }
                     .disabled(selectedRetainedEntryIDs.isEmpty || isInspecting || batchTask != nil)
@@ -198,6 +208,7 @@ struct IPAInspectionView: View {
 
             ForEach(reports, id: \.packageSHA256) { report in
                 reportSection(report)
+                BundleDependencySection(report: report)
                 if let manifest = manifestsByDigest[report.packageSHA256] {
                     packageAnalysisSection(report, manifest: manifest)
                 } else if !isInspecting {
@@ -223,7 +234,8 @@ struct IPAInspectionView: View {
             isPresented: $isImporting,
             allowedContentTypes: [.data],
             allowsMultipleSelection: true,
-            onCompletion: handleSelection)
+            onCompletion: handleSelection
+        )
         .task {
             environment.refreshDurableExtractionSessions()
             guard !didInspectInitialURL, !initialPackageURLs.isEmpty else { return }
@@ -238,13 +250,19 @@ struct IPAInspectionView: View {
             thinningTasks.values.forEach { $0.cancel() }
             thinningTasks.removeAll()
         }
-        .alert("Inspection", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) { errorMessage = nil }
-            } message: {
-                Text(errorMessage ?? "")
-            }
+        .alert(
+            "Inspection",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } })
+        ) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .sheet(item: $manifestViewer) { target in
+            PackageManifestView(report: target.report, manifest: target.manifest)
+        }
     }
 
     @ViewBuilder
@@ -253,10 +271,19 @@ struct IPAInspectionView: View {
             LabeledContent("App", value: report.displayName)
             LabeledContent("Bundle ID", value: report.bundleIdentifier)
             LabeledContent("Version / Build", value: "\(report.version) (\(report.build))")
-            LabeledContent("Package size", value: ByteCountFormatter.string(
-                fromByteCount: report.packageBytes, countStyle: .file))
+            LabeledContent(
+                "Package size",
+                value: ByteCountFormatter.string(
+                    fromByteCount: report.packageBytes, countStyle: .file))
             LabeledContent("SHA-256", value: report.packageSHA256)
                 .textSelection(.enabled)
+            Button {
+                manifestViewer = ManifestViewerTarget(
+                    report: report,
+                    manifest: manifestsByDigest[report.packageSHA256])
+            } label: {
+                Label("View manifest", systemImage: "doc.text.magnifyingglass")
+            }
             if let minimumOSVersion = report.minimumOSVersion {
                 LabeledContent("Minimum iOS", value: minimumOSVersion)
                 let compatibility = osCompatibility(required: minimumOSVersion)
@@ -271,18 +298,22 @@ struct IPAInspectionView: View {
                 let sourceURL = packageURLsByDigest[report.packageSHA256]
             {
                 DisclosureGroup("Create architecture-specific package") {
-                    Text("Thinning edits a staged copy, verifies every Mach-O image and ZIP member, and leaves the source unchanged. Any changed package has stale bundle seals removed and must be signed again before installation.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "Thinning edits a staged copy, verifies every Mach-O image and ZIP member, and leaves the source unchanged. Any changed package has stale bundle seals removed and must be signed again before installation."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     ForEach(report.architectures, id: \.self) { architecture in
                         let key = thinningKey(report.packageSHA256, architecture)
                         if let outputURL = thinnedURLsByDigest[report.packageSHA256]?[architecture] {
                             ShareLink(item: outputURL) {
                                 Label("Share \(architecture) IPA", systemImage: "square.and.arrow.up")
                             }
-                            Text("Archive and architecture checks passed. This is not a signature-trust check or an install receipt; sign with an authorized identity before installing.")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
+                            Text(
+                                "Archive and architecture checks passed. This is not a signature-trust check or an install receipt; sign with an authorized identity before installing."
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.orange)
                         } else {
                             Button {
                                 thinPackage(sourceURL, report: report, retaining: architecture)
@@ -350,9 +381,10 @@ struct IPAInspectionView: View {
                     }
                     Text(
                         "These are Info.plist declarations only. They do not prove runtime access, "
-                            + "user consent, or that the app will request each permission.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                            + "user consent, or that the app will request each permission."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
             if let encrypted = report.fairPlayEncrypted {
@@ -373,12 +405,16 @@ struct IPAInspectionView: View {
                 LabeledContent("Profile expires", value: profile.expirationDate.formatted(date: .abbreviated, time: .omitted))
                 LabeledContent("Profile team", value: profile.teamIdentifiers.joined(separator: ", "))
                 LabeledContent("App ID prefix", value: profile.applicationIdentifierPrefixes.joined(separator: ", "))
-                LabeledContent("Provisioned devices", value: profile.provisionedDeviceCount.map { "\($0)" } ?? (profile.provisionsAllDevices ? "All devices" : "Not listed"))
+                LabeledContent(
+                    "Provisioned devices",
+                    value: profile.provisionedDeviceCount.map { "\($0)" } ?? (profile.provisionsAllDevices ? "All devices" : "Not listed"))
                 LabeledContent("Profile certs", value: "\(profile.developerCertificateSHA256.count) public certificate(s)")
                 LabeledContent("Local authorized identities", value: "\(authorizedIdentityCount(in: profile))")
-                Text("Profile certificates are authorization candidates, not identification of the actual code-signing certificate. The per-image signature section reports that certificate separately when supported; chain trust and Apple-wide trust are not implied.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Profile certificates are authorization candidates, not identification of the actual code-signing certificate. The per-image signature section reports that certificate separately when supported; chain trust and Apple-wide trust are not implied."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             } else {
                 Label("No parseable embedded provisioning profile", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
@@ -412,9 +448,11 @@ struct IPAInspectionView: View {
                     Label("Deep-check ZIP members", systemImage: "checkmark.shield")
                 }
                 .disabled(validatingDigest != nil)
-                Text("Copies the selected archive into a private app-owned snapshot, then streams members to a checkpointed workspace and validates paths, sizes, compression and CRC. Recovery is available in IPA Inspector and Library; the selected source IPA is never modified.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Copies the selected archive into a private app-owned snapshot, then streams members to a checkpointed workspace and validates paths, sizes, compression and CRC. Recovery is available in IPA Inspector and Library; the selected source IPA is never modified."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             if !report.embeddedEntitlementKeys.isEmpty {
@@ -424,9 +462,11 @@ struct IPAInspectionView: View {
             }
             if !report.entitlementDifferenceKeys.isEmpty {
                 DisclosureGroup("Entitlement differences (\(report.entitlementDifferenceKeys.count))") {
-                    Text("These signed values are missing from or exceed the embedded profile grants. This is diagnostic only; the signing policy remains authoritative.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "These signed values are missing from or exceed the embedded profile grants. This is diagnostic only; the signing policy remains authoritative."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     keyList(report.entitlementDifferenceKeys)
                 }
             }
@@ -460,17 +500,25 @@ struct IPAInspectionView: View {
             if report.signatureInspectionError == nil {
                 DisclosureGroup("Code-signature inspection (\(report.codeSignatureImages.count) images)") {
                     if report.codeSignatureImages.isEmpty {
-                        Text("No candidate Mach-O images were discovered from bundle executable declarations, executable-mode entries, or .dylib names.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            "No candidate Mach-O images were discovered from bundle executable declarations, executable-mode entries, or .dylib names."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                     ForEach(report.codeSignatureImages) { image in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(image.imagePath).font(.subheadline.monospaced())
                             if let slice = image.sliceIndex {
-                                LabeledContent("Slice", value: "#\(slice) · CPU \(image.sliceCPUType.map { String($0) } ?? "unknown") / subtype \(image.sliceCPUSubtype.map { String($0) } ?? "unknown")")
+                                LabeledContent(
+                                    "Slice",
+                                    value:
+                                        "#\(slice) · CPU \(image.sliceCPUType.map { String($0) } ?? "unknown") / subtype \(image.sliceCPUSubtype.map { String($0) } ?? "unknown")"
+                                )
                             }
-                            LabeledContent("Signature structure", value: image.structureDetected.map { $0 ? "Detected" : "Missing" } ?? "Unknown / unsupported")
+                            LabeledContent(
+                                "Signature structure",
+                                value: image.structureDetected.map { $0 ? "Detected" : "Missing" } ?? "Unknown / unsupported")
                             if let identifier = image.codeDirectoryIdentifier {
                                 LabeledContent("CodeDirectory ID", value: identifier)
                             }
@@ -495,35 +543,64 @@ struct IPAInspectionView: View {
                                     if let algorithm = candidate.hashAlgorithm {
                                         LabeledContent("Candidate hash", value: algorithm)
                                     }
-                                    LabeledContent("Apple digest preference", value: candidate.selectionPriority.map { "Rank \($0)" } ?? "Unknown / not eligible")
+                                    LabeledContent(
+                                        "Apple digest preference",
+                                        value: candidate.selectionPriority.map { "Rank \($0)" } ?? "Unknown / not eligible")
                                     if let candidateID = candidate.codeDirectoryIdentifier {
                                         LabeledContent("Candidate identifier", value: candidateID)
                                     }
                                     if let candidateTeam = candidate.codeDirectoryTeamIdentifier {
                                         LabeledContent("Candidate Team ID", value: candidateTeam)
                                     }
-                                    LabeledContent("Candidate page hashes", value: candidate.pageHashesVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
-                                    LabeledContent("Candidate special slots", value: candidate.specialSlotsVerified.map { $0 ? "Checked" : "Failed" } ?? "Not independently checked")
-                                    LabeledContent("CMS cryptographic signature", value: candidate.cmsSignatureVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
-                                    LabeledContent("CMS binds this CodeDirectory", value: candidate.cmsToCodeDirectoryBindingVerified.map { $0 ? "Verified" : "Failed" } ?? "Not established")
+                                    LabeledContent(
+                                        "Candidate page hashes",
+                                        value: candidate.pageHashesVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
+                                    LabeledContent(
+                                        "Candidate special slots",
+                                        value: candidate.specialSlotsVerified.map { $0 ? "Checked" : "Failed" }
+                                            ?? "Not independently checked")
+                                    LabeledContent(
+                                        "CMS cryptographic signature",
+                                        value: candidate.cmsSignatureVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
+                                    LabeledContent(
+                                        "CMS binds this CodeDirectory",
+                                        value: candidate.cmsToCodeDirectoryBindingVerified.map { $0 ? "Verified" : "Failed" }
+                                            ?? "Not established")
                                     Text(candidate.diagnostic).font(.caption2).foregroundStyle(.secondary)
                                 }
                                 .padding(.leading, 8)
                             }
                             if let hash = image.hashAlgorithm {
-                                LabeledContent("Page hashes", value: "\(hash) · \(image.pageHashesVerified == true ? "verified" : "not verified")")
+                                LabeledContent(
+                                    "Page hashes", value: "\(hash) · \(image.pageHashesVerified == true ? "verified" : "not verified")")
                             }
-                            LabeledContent("Special-slot digests", value: image.specialSlotsVerified.map { $0 ? "Present slots checked" : "Failed" } ?? "Not established")
+                            LabeledContent(
+                                "Special-slot digests",
+                                value: image.specialSlotsVerified.map { $0 ? "Present slots checked" : "Failed" } ?? "Not established")
                             if let cms = image.cmsSignatureAlgorithm {
-                                LabeledContent("CMS cryptographic signature", value: "\(cms) · \(image.cmsSignatureVerified.map { $0 ? "verified" : "failed" } ?? "unverified")")
+                                LabeledContent(
+                                    "CMS cryptographic signature",
+                                    value: "\(cms) · \(image.cmsSignatureVerified.map { $0 ? "verified" : "failed" } ?? "unverified")")
                             } else {
-                                LabeledContent("CMS cryptographic signature", value: image.cmsSignatureVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
+                                LabeledContent(
+                                    "CMS cryptographic signature",
+                                    value: image.cmsSignatureVerified.map { $0 ? "Verified" : "Failed" } ?? "Unverified")
                             }
-                            LabeledContent("CMS → primary CodeDirectory binding", value: image.cmsToCodeDirectoryBindingVerified.map { $0 ? "Verified" : "Failed" } ?? "Not established")
-                            LabeledContent("CMS hash agility v1", value: image.cmsHashAgilityV1Verified.map { $0 ? "Verified" : "Failed" } ?? "Absent / not verified")
-                            LabeledContent("CMS hash agility v2", value: image.cmsHashAgilityV2Verified.map { $0 ? "Verified" : "Failed" } ?? "Absent / not verified")
-                            LabeledContent("Signer certificate identified", value: image.actualSignerCertificateIdentified.map { $0 ? "Yes" : "No" } ?? "Not established")
-                            LabeledContent("Revocation status", value: image.revocationStatusEstablished.map { $0 ? "Established" : "Not established" } ?? "Not checked")
+                            LabeledContent(
+                                "CMS → primary CodeDirectory binding",
+                                value: image.cmsToCodeDirectoryBindingVerified.map { $0 ? "Verified" : "Failed" } ?? "Not established")
+                            LabeledContent(
+                                "CMS hash agility v1",
+                                value: image.cmsHashAgilityV1Verified.map { $0 ? "Verified" : "Failed" } ?? "Absent / not verified")
+                            LabeledContent(
+                                "CMS hash agility v2",
+                                value: image.cmsHashAgilityV2Verified.map { $0 ? "Verified" : "Failed" } ?? "Absent / not verified")
+                            LabeledContent(
+                                "Signer certificate identified",
+                                value: image.actualSignerCertificateIdentified.map { $0 ? "Yes" : "No" } ?? "Not established")
+                            LabeledContent(
+                                "Revocation status",
+                                value: image.revocationStatusEstablished.map { $0 ? "Established" : "Not established" } ?? "Not checked")
                             if let digest = image.cmsDigestAlgorithm {
                                 LabeledContent("CMS digest", value: digest)
                             }
@@ -537,10 +614,20 @@ struct IPAInspectionView: View {
                             if let match = image.signerIdentityMatched {
                                 LabeledContent("Selected identity match", value: match ? "Yes" : "Not matched")
                             }
-                            LabeledContent("Signer listed in profile", value: image.signerCertificateListedInProfile.map { $0 ? "Yes (membership only)" : "No" } ?? "Not assessed")
-                            LabeledContent("Profile CMS", value: image.provisioningProfileAuthenticated.map { $0 ? "CMS and pinned profile trust passed" : "Not authenticated" } ?? "Not assessed")
-                            LabeledContent("Profile covers code ID", value: image.profileCoversCodeDirectoryIdentifier.map { $0 ? "Yes" : "No" } ?? "Not assessed")
-                            LabeledContent("Profile / CodeDirectory Team ID", value: image.profileTeamMatchesCodeDirectoryTeam.map { $0 ? "Match" : "Mismatch" } ?? "Not assessed")
+                            LabeledContent(
+                                "Signer listed in profile",
+                                value: image.signerCertificateListedInProfile.map { $0 ? "Yes (membership only)" : "No" } ?? "Not assessed")
+                            LabeledContent(
+                                "Profile CMS",
+                                value: image.provisioningProfileAuthenticated.map {
+                                    $0 ? "CMS and pinned profile trust passed" : "Not authenticated"
+                                } ?? "Not assessed")
+                            LabeledContent(
+                                "Profile covers code ID",
+                                value: image.profileCoversCodeDirectoryIdentifier.map { $0 ? "Yes" : "No" } ?? "Not assessed")
+                            LabeledContent(
+                                "Profile / CodeDirectory Team ID",
+                                value: image.profileTeamMatchesCodeDirectoryTeam.map { $0 ? "Match" : "Mismatch" } ?? "Not assessed")
                             if !image.embeddedEntitlementKeys.isEmpty {
                                 Text("Signed entitlement keys: \(image.embeddedEntitlementKeys.joined(separator: ", "))")
                                     .font(.caption2)
@@ -560,7 +647,9 @@ struct IPAInspectionView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
-                            LabeledContent("Certificate-chain trust", value: image.certificateChainTrusted.map { $0 ? "Trusted" : "Not trusted" } ?? "Not assessed")
+                            LabeledContent(
+                                "Certificate-chain trust",
+                                value: image.certificateChainTrusted.map { $0 ? "Trusted" : "Not trusted" } ?? "Not assessed")
                             LabeledContent("Apple-wide trust", value: image.appleGlobalTrustEstablished ? "Established" : "Not established")
                             if let requirements = image.requirements {
                                 Text(requirements).font(.caption)
@@ -588,14 +677,19 @@ struct IPAInspectionView: View {
 
             if !report.compatibilityFindings.isEmpty {
                 DisclosureGroup("Compatibility and signing-readiness diagnostics (\(report.compatibilityFindings.count))") {
-                    Text("These are advisory package/profile diagnostics, not a signing authorization or device-installability decision. The existing signing pipeline remains authoritative.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "These are advisory package/profile diagnostics, not a signing authorization or device-installability decision. The existing signing pipeline remains authoritative."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     ForEach(report.compatibilityFindings) { finding in
                         VStack(alignment: .leading, spacing: 3) {
-                            Label("\(finding.component): \(finding.message)", systemImage: finding.severity == .actionRequired ? "exclamationmark.triangle.fill" : "info.circle")
-                                .font(.footnote)
-                                .foregroundStyle(finding.severity == .actionRequired ? Theme.warning : .secondary)
+                            Label(
+                                "\(finding.component): \(finding.message)",
+                                systemImage: finding.severity == .actionRequired ? "exclamationmark.triangle.fill" : "info.circle"
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(finding.severity == .actionRequired ? Theme.warning : .secondary)
                             Text("Evidence: \(finding.evidence)")
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.secondary)
@@ -644,9 +738,11 @@ struct IPAInspectionView: View {
                     }
                 }
                 .disabled(importingDigest != nil || importedDigests.contains(report.packageSHA256))
-                Text("A staged copy is added; the selected source package remains unchanged. If you enabled auto-signing, that separate export-mode job may produce a newly signed package and applies the normal signing checks. This does not install the app on a device.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(
+                    "A staged copy is added; the selected source package remains unchanged. If you enabled auto-signing, that separate export-mode job may produce a newly signed package and applies the normal signing checks. This does not install the app on a device."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             ShareLink(item: report.exportJSON, subject: Text("KagiStore IPA Inspection Report")) {
                 Label("Export report", systemImage: "square.and.arrow.up")
@@ -671,7 +767,9 @@ struct IPAInspectionView: View {
                 DisclosureGroup("Analysis findings (\(manifest.findings.count))") {
                     ForEach(manifest.findings) { finding in
                         VStack(alignment: .leading, spacing: 2) {
-                            Label(finding.message, systemImage: finding.severity == .warning ? "exclamationmark.triangle" : "questionmark.circle")
+                            Label(
+                                finding.message,
+                                systemImage: finding.severity == .warning ? "exclamationmark.triangle" : "questionmark.circle")
                             Text(finding.recommendation).font(.caption).foregroundStyle(.secondary)
                         }.padding(.vertical, 2)
                     }
@@ -680,8 +778,10 @@ struct IPAInspectionView: View {
             ShareLink(item: manifest.exportJSON, subject: Text("KagiStore Package Manifest")) {
                 Label("Export bundle/dependency manifest", systemImage: "square.and.arrow.up")
             }
-            Text("Dependency resolution and profile parsing are static observations only; no runtime compatibility, trust chain, or signing authorization is inferred.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                "Dependency resolution and profile parsing are static observations only; no runtime compatibility, trust chain, or signing authorization is inferred."
+            )
+            .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -694,7 +794,9 @@ struct IPAInspectionView: View {
                 ContentUnavailableView(
                     "No completed graph analysis",
                     systemImage: "point.3.connected.trianglepath.dotted",
-                    description: Text("Analysis was cancelled or unavailable. No bundle or dependency relationships are inferred without a completed manifest."))
+                    description: Text(
+                        "Analysis was cancelled or unavailable. No bundle or dependency relationships are inferred without a completed manifest."
+                    ))
             }
         }
     }
@@ -709,7 +811,8 @@ struct IPAInspectionView: View {
                     Text(check.recommendation).font(.caption).foregroundStyle(.secondary)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("\(check.category.rawValue) · \(check.state.rawValue)",
+                        Label(
+                            "\(check.category.rawValue) · \(check.state.rawValue)",
                             systemImage: check.state == .verified ? "checkmark.circle" : "exclamationmark.circle")
                         Text(check.summary).font(.caption).foregroundStyle(.secondary)
                     }
@@ -748,7 +851,8 @@ struct IPAInspectionView: View {
                 batchProgress = (completed, total)
             }
             if result.cancelled {
-                errorMessage = "Batch validation was cancelled after \(result.items.count) completed package(s); \(result.remainingItemCount) remain unvalidated."
+                errorMessage =
+                    "Batch validation was cancelled after \(result.items.count) completed package(s); \(result.remainingItemCount) remain unvalidated."
             }
             batchTask = nil
         }
@@ -761,12 +865,14 @@ struct IPAInspectionView: View {
         case "NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription": "Photo Library"
         case "NSLocationWhenInUseUsageDescription": "Location While Using"
         case "NSLocationAlwaysAndWhenInUseUsageDescription",
-            "NSLocationAlwaysUsageDescription": "Location Always"
+            "NSLocationAlwaysUsageDescription":
+            "Location Always"
         case "NSContactsUsageDescription": "Contacts"
         case "NSCalendarsUsageDescription", "NSCalendarsFullAccessUsageDescription": "Calendars"
         case "NSRemindersUsageDescription": "Reminders"
         case "NSBluetoothAlwaysUsageDescription",
-            "NSBluetoothPeripheralUsageDescription": "Bluetooth"
+            "NSBluetoothPeripheralUsageDescription":
+            "Bluetooth"
         case "NSLocalNetworkUsageDescription": "Local Network"
         case "NSSpeechRecognitionUsageDescription": "Speech Recognition"
         case "NSMotionUsageDescription": "Motion & Fitness"
@@ -827,21 +933,30 @@ struct IPAInspectionView: View {
 
     private var packageConflictSection: some View {
         let findings = PackageConflictAnalyzer.analyze(conflictPackages)
-        let severityFiltered = conflictSeverityFilter == "all" ? findings : findings.filter {
-            $0.severity.rawValue == conflictSeverityFilter
-        }
-        let visible = conflictPackageFilter == "all" ? severityFiltered : severityFiltered.filter {
-            $0.packageIDs.contains(conflictPackageFilter)
-        }
+        let severityFiltered =
+            conflictSeverityFilter == "all"
+            ? findings
+            : findings.filter {
+                $0.severity.rawValue == conflictSeverityFilter
+            }
+        let visible =
+            conflictPackageFilter == "all"
+            ? severityFiltered
+            : severityFiltered.filter {
+                $0.packageIDs.contains(conflictPackageFilter)
+            }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let export = (try? encoder.encode(findings)).flatMap { data -> String? in
-            guard data.count <= 2 * 1_024 * 1_024 else { return nil }
-            return String(data: data, encoding: .utf8)
-        } ?? "Conflict report exceeded the safe 2 MiB export limit; narrow the package set and retry."
+        let export =
+            (try? encoder.encode(findings)).flatMap { data -> String? in
+                guard data.count <= 2 * 1_024 * 1_024 else { return nil }
+                return String(data: data, encoding: .utf8)
+            } ?? "Conflict report exceeded the safe 2 MiB export limit; narrow the package set and retry."
         return Section("Package conflicts & review (\(findings.count))") {
-            Text("Findings combine inspected package evidence and Library lineage. Static observations are not proof of runtime incompatibility; missing evidence remains unknown.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                "Findings combine inspected package evidence and Library lineage. Static observations are not proof of runtime incompatibility; missing evidence remains unknown."
+            )
+            .font(.caption).foregroundStyle(.secondary)
             Picker("Severity", selection: $conflictSeverityFilter) {
                 Text("All").tag("all")
                 ForEach(PackageConflictAnalyzer.Severity.allCases, id: \.rawValue) { severity in
@@ -882,16 +997,19 @@ struct IPAInspectionView: View {
                                     comparisonRightDigest = affected[1].report?.packageSHA256
                                 }
                             }
-                            .disabled(finding.packageIDs.allSatisfy { id in
-                                !conflictPackages.contains(where: { $0.stableID == id && $0.report != nil })
-                            })
+                            .disabled(
+                                finding.packageIDs.allSatisfy { id in
+                                    !conflictPackages.contains(where: { $0.stableID == id && $0.report != nil })
+                                })
                         }
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
-                            Label("\(finding.severity.rawValue.capitalized) · \(finding.kind.rawValue)",
-                                systemImage: finding.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(finding.severity == .critical ? Theme.danger : Theme.warning)
+                            Label(
+                                "\(finding.severity.rawValue.capitalized) · \(finding.kind.rawValue)",
+                                systemImage: finding.severity == .critical ? "exclamationmark.octagon.fill" : "exclamationmark.triangle"
+                            )
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(finding.severity == .critical ? Theme.danger : Theme.warning)
                             Text("\(finding.component) · \(finding.packageLabels.joined(separator: ", "))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
@@ -911,22 +1029,28 @@ struct IPAInspectionView: View {
         let right = reports.first(where: { $0.packageSHA256 == comparisonRightDigest }) ?? fallbackRight
         let taskKey = left.packageSHA256 + "|" + right.packageSHA256
         return Section("Package comparison") {
-            Picker("Left package", selection: Binding(
-                get: { comparisonLeftDigest ?? first.packageSHA256 },
-                set: { comparisonLeftDigest = $0 })) {
-                    ForEach(reports, id: \.packageSHA256) { report in
-                        Text("\(report.fileName) · \(report.version) (\(report.build))")
-                            .tag(report.packageSHA256)
-                    }
+            Picker(
+                "Left package",
+                selection: Binding(
+                    get: { comparisonLeftDigest ?? first.packageSHA256 },
+                    set: { comparisonLeftDigest = $0 })
+            ) {
+                ForEach(reports, id: \.packageSHA256) { report in
+                    Text("\(report.fileName) · \(report.version) (\(report.build))")
+                        .tag(report.packageSHA256)
                 }
-            Picker("Right package", selection: Binding(
-                get: { comparisonRightDigest ?? fallbackRight.packageSHA256 },
-                set: { comparisonRightDigest = $0 })) {
-                    ForEach(reports, id: \.packageSHA256) { report in
-                        Text("\(report.fileName) · \(report.version) (\(report.build))")
-                            .tag(report.packageSHA256)
-                    }
+            }
+            Picker(
+                "Right package",
+                selection: Binding(
+                    get: { comparisonRightDigest ?? fallbackRight.packageSHA256 },
+                    set: { comparisonRightDigest = $0 })
+            ) {
+                ForEach(reports, id: \.packageSHA256) { report in
+                    Text("\(report.fileName) · \(report.version) (\(report.build))")
+                        .tag(report.packageSHA256)
                 }
+            }
             Text("Each side is matched to its inspected package SHA-256; file labels do not supply comparison data.")
                 .font(.caption).foregroundStyle(.secondary)
 
@@ -937,28 +1061,35 @@ struct IPAInspectionView: View {
                 packageComparison.leftSHA256 == left.packageSHA256,
                 packageComparison.rightSHA256 == right.packageSHA256
             {
-                LabeledContent("Complete package bytes", value: packageComparison.packageBytesIdentical
-                    ? "Identical SHA-256" : "Different SHA-256")
+                LabeledContent(
+                    "Complete package bytes",
+                    value: packageComparison.packageBytesIdentical
+                        ? "Identical SHA-256" : "Different SHA-256")
                 LabeledContent("Inspected executable comparison", value: packageComparison.executableComparison.displayTitle)
                 if packageComparison.provenanceConflict {
                     Label("Different publication provenance is recorded for these packages.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.warning)
                 }
                 if packageComparison.metadataComparisonIncomplete || packageComparison.graphAnalysisIncomplete {
-                    Label("Some bundle or dependency evidence was unavailable or exceeded safe analysis bounds.",
-                        systemImage: "questionmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Label(
+                        "Some bundle or dependency evidence was unavailable or exceeded safe analysis bounds.",
+                        systemImage: "questionmark.circle"
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 let riskFields: Set<String> = ["Bundle identifier", "Minimum OS", "Architectures"]
-                let risky = packageComparison.metadataDifferences.contains { riskFields.contains($0.field) }
+                let risky =
+                    packageComparison.metadataDifferences.contains { riskFields.contains($0.field) }
                     || packageComparison.componentDifferences.contains {
                         ["Extension", "Framework", "Watch app", "Static dependency", "Run path"]
                             .contains($0.category)
                     }
                 if risky {
-                    Label("Bundle identity, deployment target, architecture, or nested-component changes may affect signing or compatibility. Review before replacing a retained package.",
-                        systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote).foregroundStyle(Theme.warning)
+                    Label(
+                        "Bundle identity, deployment target, architecture, or nested-component changes may affect signing or compatibility. Review before replacing a retained package.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.footnote).foregroundStyle(Theme.warning)
                 }
                 ForEach(packageComparison.metadataDifferences) { difference in
                     comparisonRow(difference.field, difference.left ?? "Unavailable", difference.right ?? "Unavailable")
@@ -967,10 +1098,12 @@ struct IPAInspectionView: View {
                     DisclosureGroup("Added, removed, or changed components (\(packageComparison.componentDifferences.count))") {
                         ForEach(packageComparison.componentDifferences) { difference in
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("\(difference.change.rawValue.capitalized) · \(difference.category)",
-                                    systemImage: componentChangeSymbol(difference.change))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(difference.change == .changed ? Theme.warning : Theme.accent)
+                                Label(
+                                    "\(difference.change.rawValue.capitalized) · \(difference.category)",
+                                    systemImage: componentChangeSymbol(difference.change)
+                                )
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(difference.change == .changed ? Theme.warning : Theme.accent)
                                 Text(difference.path).font(.caption2.monospaced()).textSelection(.enabled)
                                 if let leftSummary = difference.leftSummary {
                                     Text("Left · \(leftSummary)").font(.caption2).foregroundStyle(.secondary)
@@ -990,9 +1123,11 @@ struct IPAInspectionView: View {
                     DisclosureGroup("Bundle identifier collisions (\(packageComparison.identifierCollisions.count))") {
                         ForEach(packageComparison.identifierCollisions) { collision in
                             VStack(alignment: .leading, spacing: 3) {
-                                Label("\(collision.side) package · \(collision.bundleIdentifier)",
-                                    systemImage: "exclamationmark.triangle.fill")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
+                                Label(
+                                    "\(collision.side) package · \(collision.bundleIdentifier)",
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                                .font(.caption.weight(.semibold)).foregroundStyle(Theme.warning)
                                 ForEach(collision.bundlePaths, id: \.self) { path in
                                     Text(path).font(.caption2.monospaced()).foregroundStyle(.secondary)
                                 }
@@ -1026,10 +1161,12 @@ struct IPAInspectionView: View {
                             let rightURL = packageURLsByDigest[right.packageSHA256]
                         else {
                             comparisonError = "A distinct inspected package file is no longer available. Reinspect both packages."
-                            environment.libraryManagementStore.record(.comparePackages,
+                            environment.libraryManagementStore.record(
+                                .comparePackages,
                                 outcome: .failed, packageSHA256: left.packageSHA256,
                                 sourceName: left.fileName, destinationName: right.fileName,
-                                detail: "Comparison was unavailable because both current package files could not be verified.", retryEligible: true)
+                                detail: "Comparison was unavailable because both current package files could not be verified.",
+                                retryEligible: true)
                             return
                         }
                         let leftSource = PackageComparisonService.Source(
@@ -1049,27 +1186,34 @@ struct IPAInspectionView: View {
                         do {
                             packageComparison = try await PackageComparisonService.compareInBackground(
                                 leftSource, rightSource)
-                            environment.libraryManagementStore.record(.comparePackages,
+                            environment.libraryManagementStore.record(
+                                .comparePackages,
                                 outcome: .succeeded, packageSHA256: left.packageSHA256,
                                 sourceName: left.fileName, destinationName: right.fileName,
-                                detail: "Compared two inspected packages. The result is static evidence only; it does not assert runtime compatibility.")
+                                detail:
+                                    "Compared two inspected packages. The result is static evidence only; it does not assert runtime compatibility."
+                            )
                         } catch is CancellationError {
-                            environment.libraryManagementStore.record(.comparePackages,
+                            environment.libraryManagementStore.record(
+                                .comparePackages,
                                 outcome: .cancelled, packageSHA256: left.packageSHA256,
                                 sourceName: left.fileName, destinationName: right.fileName,
                                 detail: "Package comparison was cancelled.", retryEligible: true)
                             return
                         } catch {
                             comparisonError = "Comparison stopped: \(error.localizedDescription)"
-                            environment.libraryManagementStore.record(.comparePackages,
+                            environment.libraryManagementStore.record(
+                                .comparePackages,
                                 outcome: .failed, packageSHA256: left.packageSHA256,
                                 sourceName: left.fileName, destinationName: right.fileName,
                                 detail: "Package comparison failed: \(error.localizedDescription)", retryEligible: true)
                         }
                     }
             }
-            Text("Static dependency observations do not establish runtime dependency resolution, app compatibility, signature authenticity, or signing authorization.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                "Static dependency observations do not establish runtime dependency resolution, app compatibility, signature authenticity, or signing authorization."
+            )
+            .font(.caption).foregroundStyle(.secondary)
         }
         .onChange(of: comparisonLeftDigest) { _, _ in
             packageComparison = nil
@@ -1131,7 +1275,8 @@ struct IPAInspectionView: View {
             if imported {
                 importedDigests.insert(report.packageSHA256)
             } else {
-                errorMessage = environment.importStatus
+                errorMessage =
+                    environment.importStatus
                     ?? "The package could not be added to the Library."
             }
             importingDigest = nil
@@ -1196,7 +1341,9 @@ struct IPAInspectionView: View {
                     updated.fullArchiveIntegrity = IPAInspectionReport.ArchiveIntegrityCheck(
                         verifiedEntryCount: result.session.totalMembers,
                         completedAt: Date(),
-                        result: "Every extracted ZIP member passed path, size, supported-compression and CRC validation under the standard archive budget. The source IPA remains unchanged; extraction output is private and is not an installed or re-signed package.")
+                        result:
+                            "Every extracted ZIP member passed path, size, supported-compression and CRC validation under the standard archive budget. The source IPA remains unchanged; extraction output is private and is not an installed or re-signed package."
+                    )
                     reports[index] = updated
                 }
             } catch {

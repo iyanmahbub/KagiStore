@@ -24,9 +24,11 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertEqual(
             RootTab.allCases,
             [.today, .games, .apps, .library, .search])
-        XCTAssertEqual(RootTab.allCases.map(\.title), [
-            "Today", "Games", "Apps", "Library", "Search",
-        ])
+        XCTAssertEqual(
+            RootTab.allCases.map(\.title),
+            [
+                "Today", "Games", "Apps", "Library", "Search",
+            ])
     }
 
     // MARK: - Actions
@@ -166,6 +168,18 @@ final class DeepLinkRouterTests: XCTestCase {
         XCTAssertTrue(AppDetailNavigation.accepts(.games, target: nil, category: .games))
         XCTAssertFalse(AppDetailNavigation.accepts(.apps, target: nil, category: .games))
         XCTAssertFalse(AppDetailNavigation.accepts(.today, target: .today, category: .games))
+    }
+
+    func testAppDetailNavigationRequestKeepsBundleSourceAndTargetTogether() {
+        let sourceURL = URL(string: "https://example.com/source.json")
+        let request = AppDetailNavigationRequest(
+            bundleIdentifier: "org.example.app",
+            sourceURL: sourceURL,
+            tab: .games)
+
+        XCTAssertEqual(request.bundleIdentifier, "org.example.app")
+        XCTAssertEqual(request.sourceURL, sourceURL)
+        XCTAssertEqual(request.tab, .games)
     }
 
     func testProfileOrbitMapping() {

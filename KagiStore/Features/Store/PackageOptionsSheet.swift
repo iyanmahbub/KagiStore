@@ -43,6 +43,7 @@ struct PackageOptionsSheet: View {
                 iconSection
                 trimmingSection
                 injectionSection
+                PersistentTweakVaultSection()
                 appGroupsSection
                 Section {
                     Button("Reset to defaults", role: .destructive) {
@@ -92,7 +93,8 @@ struct PackageOptionsSheet: View {
                     try packageOptionsStore.importEntitlementOverrides(from: data)
                     entitlementImportError = nil
                 } catch {
-                    entitlementImportError = "Choose a readable XML or binary entitlement plist under 512 KB with a dictionary at its root. Imported values are requests only and are still checked against the selected provisioning profile."
+                    entitlementImportError =
+                        "Choose a readable XML or binary entitlement plist under 512 KB with a dictionary at its root. Imported values are requests only and are still checked against the selected provisioning profile."
                 }
             }
             .fileImporter(
@@ -124,13 +126,16 @@ struct PackageOptionsSheet: View {
                     iconImportError = "Choose a readable image under 15 MB. It will be converted to PNG and replaced during signing."
                 }
             }
-            .alert("Icon", isPresented: Binding(
-                get: { iconImportError != nil },
-                set: { if !$0 { iconImportError = nil } })) {
-                    Button("OK", role: .cancel) { iconImportError = nil }
-                } message: {
-                    Text(iconImportError ?? "")
-                }
+            .alert(
+                "Icon",
+                isPresented: Binding(
+                    get: { iconImportError != nil },
+                    set: { if !$0 { iconImportError = nil } })
+            ) {
+                Button("OK", role: .cancel) { iconImportError = nil }
+            } message: {
+                Text(iconImportError ?? "")
+            }
             .confirmationDialog(
                 "Apply saved package options?",
                 isPresented: $showingPresetApplyConfirmation,
@@ -143,7 +148,9 @@ struct PackageOptionsSheet: View {
                 }
                 Button("Cancel", role: .cancel) { pendingPreset = nil }
             } message: {
-                Text("This replaces current metadata, tweak-link settings, entitlement requests, and app-group selection. The current icon and imported tweak files are kept as-is; they are not stored in presets. Every signing run still checks requests against its trusted profile.")
+                Text(
+                    "This replaces current metadata, tweak-link settings, entitlement requests, and app-group selection. The current icon and imported tweak files are kept as-is; they are not stored in presets. Every signing run still checks requests against its trusted profile."
+                )
             }
         }
     }
@@ -184,9 +191,11 @@ struct PackageOptionsSheet: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(preset.name)
                                     .foregroundStyle(.primary)
-                                Text("\(preset.appGroups.count) app group(s) · \(preset.entitlementOverrides == nil ? "no" : "saved") entitlement requests · tweak-link settings")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Text(
+                                    "\(preset.appGroups.count) app group(s) · \(preset.entitlementOverrides == nil ? "no" : "saved") entitlement requests · tweak-link settings"
+                                )
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -211,7 +220,9 @@ struct PackageOptionsSheet: View {
         } header: {
             Text("Reusable configurations")
         } footer: {
-            Text("Up to 12 presets are saved on this device. The current icon and imported injection files are left untouched when applying a preset but are never saved in one; file access is session-only. Tweak-link settings are included. Entitlements and app groups remain requests only and are revalidated for every signing job.")
+            Text(
+                "Up to 12 presets are saved on this device. The current icon and imported injection files are left untouched when applying a preset but are never saved in one; file access is session-only. Tweak-link settings are included. Entitlements and app groups remain requests only and are revalidated for every signing job."
+            )
         }
     }
 
@@ -325,13 +336,16 @@ struct PackageOptionsSheet: View {
             }
             Label(
                 "Requests are not grants. The signing pipeline checks them against the selected profile and does not treat plist parsing as trust or signature verification.",
-                systemImage: "checkmark.shield")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                systemImage: "checkmark.shield"
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         } header: {
             Text("Entitlement Requests")
         } footer: {
-            Text("Import accepts XML or binary property-list dictionaries up to 512 KB. Adding or replacing a value creates a string entitlement. Values persist with Package Options and are revalidated for every signing job.")
+            Text(
+                "Import accepts XML or binary property-list dictionaries up to 512 KB. Adding or replacing a value creates a string entitlement. Values persist with Package Options and are revalidated for every signing job."
+            )
         }
     }
 
@@ -364,13 +378,16 @@ struct PackageOptionsSheet: View {
             }
             Label(
                 "Editing changes the signed bytes. The original IPA signature is not preserved; the pipeline must re-sign and verify the resulting package.",
-                systemImage: "exclamationmark.shield")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
+                systemImage: "exclamationmark.shield"
+            )
+            .font(.footnote)
+            .foregroundStyle(Theme.warning)
         } header: {
             Text("Change Preview")
         } footer: {
-            Text("These settings are planned edits, not changes to the selected IPA. The next signing run applies them to an isolated staging copy before signing. A failed edit or verifier produces no successful artifact; check Activity for the completed signed output and its separate export or OTA receipt.")
+            Text(
+                "These settings are planned edits, not changes to the selected IPA. The next signing run applies them to an isolated staging copy before signing. A failed edit or verifier produces no successful artifact; check Activity for the completed signed output and its separate export or OTA receipt."
+            )
         }
     }
 
@@ -396,7 +413,8 @@ struct PackageOptionsSheet: View {
             changes.append("Request selected app groups; signer enforces profile grants")
         }
         if !packageOptionsStore.entitlementOverrideValues.isEmpty {
-            changes.append("Request \(packageOptionsStore.entitlementOverrideValues.count) entitlement(s); signer reconciles profile grants")
+            changes.append(
+                "Request \(packageOptionsStore.entitlementOverrideValues.count) entitlement(s); signer reconciles profile grants")
         }
         if options.removeProvisioning { changes.append("Remove embedded profile before re-signing") }
         if !packageOptionsStore.injections.isEmpty {
@@ -433,7 +451,9 @@ struct PackageOptionsSheet: View {
         } header: {
             Text("App Icon")
         } footer: {
-            Text("The selected image is converted to PNG and applied to declared icon slots during repacking. It is session-only and the package must be re-signed.")
+            Text(
+                "The selected image is converted to PNG and applied to declared icon slots during repacking. It is session-only and the package must be re-signed."
+            )
         }
     }
 
@@ -465,22 +485,98 @@ struct PackageOptionsSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(packageOptionsStore.injections, id: \.self) { url in
-                    HStack {
-                        Image(systemName: "shippingbox")
-                            .foregroundStyle(Theme.accent)
-                        Text(url.lastPathComponent)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Spacer()
-                        Button(role: .destructive) {
-                            if let index = packageOptionsStore.injections.firstIndex(of: url) {
-                                packageOptionsStore.removeInjections(at: IndexSet(integer: index))
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Image(systemName: url.pathExtension.lowercased() == "appex" ? "puzzlepiece.extension" : "shippingbox")
+                                .foregroundStyle(Theme.accent)
+                            Text(url.lastPathComponent)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                            Toggle(
+                                "Enabled",
+                                isOn: Binding(
+                                    get: {
+                                        !(packageOptionsStore.injectionOptions.disabledPayloadNames?
+                                            .contains(url.lastPathComponent) ?? false)
+                                    },
+                                    set: { enabled in
+                                        var disabled = packageOptionsStore.injectionOptions.disabledPayloadNames ?? []
+                                        if enabled {
+                                            disabled.remove(url.lastPathComponent)
+                                        } else {
+                                            disabled.insert(url.lastPathComponent)
+                                        }
+                                        packageOptionsStore.injectionOptions.disabledPayloadNames =
+                                            disabled.isEmpty ? nil : disabled
+                                    })
+                            )
+                            .labelsHidden()
+                            .accessibilityLabel("Enable \(url.lastPathComponent)")
+                            Spacer()
+                            Button(role: .destructive) {
+                                if let index = packageOptionsStore.injections.firstIndex(of: url) {
+                                    packageOptionsStore.removeInjections(at: IndexSet(integer: index))
+                                }
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(Theme.danger)
                             }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(Theme.danger)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                        if packageOptionsStore.injectionOptions.folder == .custom,
+                            !["appex", "deb"].contains(url.pathExtension.lowercased())
+                        {
+                            TextField(
+                                "App-relative path for this payload",
+                                text: Binding(
+                                    get: {
+                                        packageOptionsStore.injectionOptions.customPathsByPayload?[url.lastPathComponent]
+                                            ?? packageOptionsStore.injectionOptions.customRelativePath
+                                            ?? "Frameworks/Injected"
+                                    },
+                                    set: { value in
+                                        var paths = packageOptionsStore.injectionOptions.customPathsByPayload ?? [:]
+                                        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        if trimmed.isEmpty {
+                                            paths.removeValue(forKey: url.lastPathComponent)
+                                        } else {
+                                            paths[url.lastPathComponent] = trimmed
+                                        }
+                                        packageOptionsStore.injectionOptions.customPathsByPayload = paths.isEmpty ? nil : paths
+                                    })
+                            )
+                            .font(.caption.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
+                        if packageOptionsStore.injectionOptions.injectIntoExtensions,
+                            !["appex", "deb"].contains(url.pathExtension.lowercased())
+                        {
+                            TextField(
+                                "Target extensions (e.g. Widget.appex, Share.appex)",
+                                text: Binding(
+                                    get: {
+                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload?[url.lastPathComponent]?.joined(
+                                            separator: ", ") ?? ""
+                                    },
+                                    set: { value in
+                                        var targets = packageOptionsStore.injectionOptions.extensionTargetsByPayload ?? [:]
+                                        let selected = value.split(separator: ",")
+                                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                                            .filter { !$0.isEmpty }
+                                        if selected.isEmpty {
+                                            targets.removeValue(forKey: url.lastPathComponent)
+                                        } else {
+                                            targets[url.lastPathComponent] = selected
+                                        }
+                                        packageOptionsStore.injectionOptions.extensionTargetsByPayload =
+                                            targets.isEmpty ? nil : targets
+                                    })
+                            )
+                            .font(.caption.monospaced())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        }
                     }
                 }
             }
@@ -498,6 +594,19 @@ struct PackageOptionsSheet: View {
             ) {
                 Text("Frameworks").tag(InjectionOptions.Folder.frameworks)
                 Text("App root").tag(InjectionOptions.Folder.root)
+                Text("Custom app-relative path").tag(InjectionOptions.Folder.custom)
+            }
+            if packageOptionsStore.injectionOptions.folder == .custom {
+                TextField(
+                    "Default folder (e.g. Frameworks/Injected)",
+                    text: Binding(
+                        get: { packageOptionsStore.injectionOptions.customRelativePath ?? "Frameworks/Injected" },
+                        set: { packageOptionsStore.injectionOptions.customRelativePath = $0 }
+                    )
+                )
+                .font(.footnote.monospaced())
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
             }
             Toggle(
                 "Also link into app extensions",
@@ -508,9 +617,12 @@ struct PackageOptionsSheet: View {
             } label: {
                 Label("Add tweak file", systemImage: "plus")
             }
-            .alert("Tweak Payload", isPresented: Binding(
-                get: { injectionImportError != nil },
-                set: { if !$0 { injectionImportError = nil } })) {
+            .alert(
+                "Tweak Payload",
+                isPresented: Binding(
+                    get: { injectionImportError != nil },
+                    set: { if !$0 { injectionImportError = nil } })
+            ) {
                 Button("OK", role: .cancel) { injectionImportError = nil }
             } message: {
                 Text(injectionImportError ?? "")
@@ -518,7 +630,9 @@ struct PackageOptionsSheet: View {
         } header: {
             Text("Tweak injection")
         } footer: {
-            Text("Supported payloads are thin matching-architecture .dylibs, safe dynamic-framework folders, and .deb packages containing .dylibs. Symlinked frameworks, .bundle files, and other payloads are rejected. A clean static dependency scan cannot guarantee runtime compatibility.")
+            Text(
+                "Supported payloads are thin matching-architecture .dylibs, dynamic frameworks, resource .bundles, validated .appex extensions, and .deb packages containing these payloads. App extensions are placed in PlugIns/ (not linked as dylibs), must belong to the selected app's bundle-ID namespace, and require their own matching profile and authorized entitlements at signing. Custom paths are relative to the app bundle; each selected payload can override the default. A clean static dependency scan cannot guarantee runtime compatibility."
+            )
         }
     }
 

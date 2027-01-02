@@ -22,6 +22,8 @@ extension AppEnvironment {
         } catch is CancellationError {
             return
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.staging", context: "Stage selected file for import")
             importStatus =
                 "Could not import this file. Download it in Files and retry. "
                 + error.localizedDescription
@@ -47,7 +49,8 @@ extension AppEnvironment {
         // index persistence rolled back. Do not report success or enqueue
         // auto-sign work unless the retained package is indexed.
         guard libraryStore.entries.contains(where: { $0.packageURL == imported }) else {
-            libraryStore.importError = libraryStore.persistenceError
+            libraryStore.importError =
+                libraryStore.persistenceError
                 ?? "The package could not be retained in your Library."
             return nil
         }
@@ -69,7 +72,8 @@ extension AppEnvironment {
         do {
             let staged = try await stageSelection(from: url, maximumSize: 8_589_934_592)
             guard let imported = await importStagedPackageAndMaybeSign(at: staged) else {
-                importStatus = libraryStore.importError
+                importStatus =
+                    libraryStore.importError
                     ?? "The inspected package could not be added to the Library."
                 return false
             }
@@ -80,7 +84,10 @@ extension AppEnvironment {
             importStatus = "Library import was cancelled. The source package was not changed."
             return false
         } catch {
-            importStatus = "Could not add the inspected package to the Library: "
+            StoreLog.shared.capture(
+                error, category: "imports.inspector", context: "Import inspected IPA or TIPA")
+            importStatus =
+                "Could not add the inspected package to the Library: "
                 + error.localizedDescription
             return false
         }
@@ -106,12 +113,13 @@ extension AppEnvironment {
             else {
                 return "The selected package does not match this Library bundle identifier. The retained package was not changed."
             }
-            guard let retainedURL = await libraryStore.importStagedPackage(
-                at: staged, origin: .file, replaceExisting: true,
-                expectedBundleIdentifier: bundleIdentifier,
-                expectedVersion: info.versionString,
-                expectedPackageSHA256: expectedPackageSHA256,
-                expectedExistingSHA256: expectedExistingSHA256),
+            guard
+                let retainedURL = await libraryStore.importStagedPackage(
+                    at: staged, origin: .file, replaceExisting: true,
+                    expectedBundleIdentifier: bundleIdentifier,
+                    expectedVersion: info.versionString,
+                    expectedPackageSHA256: expectedPackageSHA256,
+                    expectedExistingSHA256: expectedExistingSHA256),
                 libraryStore.entries.contains(where: {
                     $0.bundleIdentifier == bundleIdentifier && $0.packageURL == retainedURL
                 })
@@ -121,6 +129,8 @@ extension AppEnvironment {
             }
             return nil
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.library", context: "Stage Library package replacement")
             return "The replacement could not be staged: \(error.localizedDescription)"
         }
     }
@@ -154,7 +164,8 @@ extension AppEnvironment {
 
         let expectedIdentity = downloadStore.expectedPackageIdentity(for: id)
         if downloadStore.hasExpectedPackageIdentityMetadata(for: id), expectedIdentity == nil {
-            let message = "The update is missing part of its expected package identity. No Library entry was changed; keep the download for review and select a source release again."
+            let message =
+                "The update is missing part of its expected package identity. No Library entry was changed; keep the download for review and select a source release again."
             downloadStore.recordLibraryImportFailure(message, id: id)
             importStatus = message
             return
@@ -165,7 +176,8 @@ extension AppEnvironment {
                 version: expectedIdentity.version
             ).matches(bundleIdentifier: info.bundleIdentifier, version: info.versionString)
         {
-            let message = "The downloaded package does not match the selected update bundle and version. No Library entry was changed. The downloaded archive remains in Downloads for review or retry."
+            let message =
+                "The downloaded package does not match the selected update bundle and version. No Library entry was changed. The downloaded archive remains in Downloads for review or retry."
             downloadStore.recordLibraryImportFailure(message, id: id)
             importStatus = message
             return
@@ -178,7 +190,8 @@ extension AppEnvironment {
                 $0.bundleIdentifier == info.bundleIdentifier
             }), let existingURL = existing.packageURL
         {
-            let conflict = existing.sourceProvenance != nil && provenance != nil
+            let conflict =
+                existing.sourceProvenance != nil && provenance != nil
                 && existing.sourceProvenance != provenance
             var observationSaved = false
             if let provenance {
@@ -189,7 +202,8 @@ extension AppEnvironment {
             downloadStore.recordLibraryPackage(
                 id: id, bundleIdentifier: existing.bundleIdentifier,
                 retainedURL: existingURL, alreadyPresent: true)
-            importStatus = conflict
+            importStatus =
+                conflict
                 ? (observationSaved
                     ? "These archives have identical bytes but different feed/app/version/link provenance. Original attribution was retained and the second observation was saved."
                     : "These archives have identical bytes but different provenance. Original attribution was retained; the second observation could not be saved.")
@@ -198,16 +212,18 @@ extension AppEnvironment {
         }
 
         let origin = downloadStore.libraryOrigin(for: id) ?? .file
-        guard let retainedURL = await libraryStore.importStagedPackage(
-            at: resolved, origin: origin, sourceProvenance: provenance,
-            replaceExisting: replaceExisting,
-            expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
-            expectedVersion: expectedIdentity?.version,
-            expectedPackageSHA256: expectedPackageSHA256,
-            expectedExistingSHA256: expectedExistingSHA256),
+        guard
+            let retainedURL = await libraryStore.importStagedPackage(
+                at: resolved, origin: origin, sourceProvenance: provenance,
+                replaceExisting: replaceExisting,
+                expectedBundleIdentifier: expectedIdentity?.bundleIdentifier,
+                expectedVersion: expectedIdentity?.version,
+                expectedPackageSHA256: expectedPackageSHA256,
+                expectedExistingSHA256: expectedExistingSHA256),
             libraryStore.entries.contains(where: { $0.packageURL == retainedURL })
         else {
-            let message = libraryStore.importError
+            let message =
+                libraryStore.importError
                 ?? libraryStore.persistenceError
                 ?? "The download could not be committed to the Library index."
             downloadStore.recordLibraryImportFailure(message, id: id)
@@ -237,6 +253,8 @@ extension AppEnvironment {
                 let destination = try moveStagedFileToInbox(staged)
                 importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
             } catch {
+                StoreLog.shared.capture(
+                    error, category: "imports.inbox", context: "Move staged file into Library inbox")
                 try? FileManager.default.removeItem(at: staged)
                 importStatus =
                     "Could not move the imported file into the Library inbox: "
@@ -270,8 +288,11 @@ extension AppEnvironment {
                 discardDurableArchiveExtraction(extraction.session.id)
             }
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.archive", context: "Classify imported ZIP archive")
             refreshDurableExtractionSessions()
-            importStatus = "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
+            importStatus =
+                "This ZIP could not be safely inspected. Its source copy is unchanged. If a durable checkpoint was created, recovery and cleanup are available in the Library: \(error.localizedDescription)"
         }
     }
 
@@ -292,33 +313,49 @@ extension AppEnvironment {
                 discardDurableArchiveExtraction(id)
             }
         } catch {
+            StoreLog.shared.capture(
+                error, category: "imports.archive", context: "Resume recovered ZIP import")
             importStatus = "The recovered ZIP could not be added to the Library: \(error.localizedDescription)"
         }
     }
 
     @discardableResult
     private func classifyExtractedZIP(archive: URL, root: URL) async throws -> Bool {
-        if containsPayloadApp(root) {
-            return await importStagedIPA(archive, fileExtension: "ipa")
-        }
         let files = regularFiles(in: root)
         let nestedIPAs = files.filter {
             ["ipa", "tipa"].contains($0.pathExtension.lowercased())
         }
-        if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
-            return await importStagedIPA(nestedIPA)
-        }
-        let extensions = files.map { $0.pathExtension.lowercased() }
         let identities = files.filter {
             ["p12", "pfx"].contains($0.pathExtension.lowercased())
         }
         let profiles = files.filter {
             ["mobileprovision", "provisionprofile"].contains($0.pathExtension.lowercased())
         }
-        if extensions.filter({ ["p12", "pfx"].contains($0) }).count == 1,
-            extensions.filter({ ["mobileprovision", "provisionprofile"].contains($0) }).count == 1
-        {
-            return importCertificateBundle(identity: identities[0], profile: profiles[0])
+        let containsAppPayload = containsPayloadApp(root)
+        let hasPackageCandidate = containsAppPayload || !nestedIPAs.isEmpty
+        let hasCredentialCandidate = !identities.isEmpty || !profiles.isEmpty
+
+        // A ZIP may legitimately contain more than one kind of payload. Never
+        // guess which item the user intended to import: keep the original
+        // archive intact in the inbox for explicit review instead.
+        if hasPackageCandidate && hasCredentialCandidate {
+            let destination = try moveStagedFileToInbox(archive)
+            importStatus =
+                "This ZIP contains both app and certificate material. The archive was kept in the Library inbox; choose each item explicitly to avoid importing the wrong payload."
+            log.notice("imports.archive", "Ambiguous ZIP payload retained for manual review: \(destination.lastPathComponent)")
+            return true
+        }
+
+        if containsAppPayload {
+            return await importStagedIPA(archive, fileExtension: "ipa")
+        }
+        if nestedIPAs.count == 1, let nestedIPA = nestedIPAs.first {
+            return await importStagedIPA(nestedIPA)
+        }
+        if identities.count == 1, profiles.count == 1 {
+            return importCertificateBundle(
+                identity: identities[0], profile: profiles[0],
+                password: CertificateArchivePasswordDiscovery.discover(in: files))
         }
         let destination = try moveStagedFileToInbox(archive)
         importStatus = "Imported \(destination.lastPathComponent) to the Library inbox."
@@ -330,10 +367,17 @@ extension AppEnvironment {
     @discardableResult
     private func importStagedIPA(_ staged: URL, fileExtension: String? = nil) async -> Bool {
         let renamed: URL
-        if let fileExtension, staged.pathExtension.lowercased() != fileExtension.lowercased() {
-            renamed = staged.deletingPathExtension()
-                .appendingPathExtension(fileExtension)
-            try? FileManager.default.moveItem(at: staged, to: renamed)
+        if let fileExtension {
+            do {
+                renamed = try StagedIPARenamer.rename(staged, toExtension: fileExtension)
+            } catch {
+                StoreLog.shared.capture(
+                    error, category: "imports.archive", context: "Prepare ZIP-contained app package")
+                importStatus =
+                    "Could not prepare the ZIP-contained app for import: "
+                    + error.localizedDescription
+                return false
+            }
         } else {
             renamed = staged
         }
@@ -348,25 +392,50 @@ extension AppEnvironment {
 
     /// Hands a ZIP that pairs exactly one identity with exactly one
     /// provisioning profile to the Certificates screen for review.
-    private func importCertificateBundle(identity: URL, profile: URL) -> Bool {
-        guard let profileData = try? Data(contentsOf: profile),
-            let identityData = try? Data(contentsOf: identity)
-        else {
-            importStatus = "The certificate bundle could not be read."
-            return false
-        }
-        signingStore.importProfile(data: profileData)
-        let stored = uniqueImportDestination(named: identity.lastPathComponent)
+    private func importCertificateBundle(
+        identity: URL, profile: URL, password: String?
+    ) -> Bool {
+        var stagedIdentity: URL?
         do {
-            try identityData.write(to: stored, options: .atomic)
-            pendingP12URL = stored
-            pendingRoute = .certificates
+            let profileData = try UniversalImportRouter.readBoundedData(
+                of: profile,
+                maximumSize: Int64(ProvisioningProfile.maximumImportSize))
+            let parsedProfile = try ProvisioningProfile.parse(profileData)
+            guard parsedProfile.isValid() else {
+                throw StoreError.profileUnavailable(
+                    "The certificate bundle contains an expired, not-yet-valid, or unverified provisioning profile.")
+            }
+            let identityData = try UniversalImportRouter.readBoundedData(
+                of: identity,
+                maximumSize: Int64(PKCS12Identity.maximumImportSize))
+            let incoming = AppEnvironment.workspaceDirectory
+                .appendingPathComponent("IncomingCertificates", isDirectory: true)
+            let stored = incoming.appendingPathComponent(
+                "Certificate-\(UUID().uuidString).p12")
+            stagedIdentity = stored
+            try FileManager.default.createDirectory(
+                at: stored.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try identityData.write(to: stored, options: [.atomic, .completeFileProtection])
+            // Publish only after the complete P12 file is durably staged.
+            // Replacing an earlier handoff also clears its managed orphan file.
+            guard
+                replacePendingCertificateHandoff(
+                    with: stored, profileData: profileData, password: password)
+            else {
+                throw StoreError.preconditionFailed(
+                    "The certificate handoff could not be saved for secure recovery.")
+            }
+            stagedIdentity = nil
             importStatus = "Certificate bundle opened in Certificates for pairing and validation."
             return true
         } catch {
-            importStatus =
-                "The certificate identity could not be saved: "
-                + error.localizedDescription
+            if let stagedIdentity {
+                try? FileManager.default.removeItem(at: stagedIdentity)
+            }
+            StoreLog.shared.capture(
+                error, category: "imports.certificate", context: "Validate ZIP certificate bundle")
+            importStatus = "The certificate bundle could not be validated: " + error.localizedDescription
             return false
         }
     }
@@ -442,6 +511,37 @@ extension AppEnvironment {
             withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: staged, to: destination)
+        return destination
+    }
+}
+
+/// Renames a ZIP-contained app without overwriting an existing staged IPA.
+enum StagedIPARenamer {
+    static func rename(
+        _ staged: URL,
+        toExtension fileExtension: String,
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        let normalizedExtension = fileExtension.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        guard !normalizedExtension.isEmpty,
+            normalizedExtension.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) })
+        else {
+            throw StoreError.preconditionFailed("The staged package extension is invalid.")
+        }
+        guard staged.pathExtension.lowercased() != normalizedExtension.lowercased() else {
+            return staged
+        }
+        let base = staged.deletingPathExtension()
+        let proposed = base.appendingPathExtension(normalizedExtension)
+        let destination: URL
+        if fileManager.fileExists(atPath: proposed.path) {
+            destination = base.deletingLastPathComponent()
+                .appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
+                .appendingPathExtension(normalizedExtension)
+        } else {
+            destination = proposed
+        }
+        try fileManager.moveItem(at: staged, to: destination)
         return destination
     }
 }

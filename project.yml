@@ -55,6 +55,8 @@ targets:
         embed: true
       - target: KagiStoreShare
         embed: true
+      - target: KagiStorePacketTunnel
+        embed: true
     entitlements:
       path: KagiStore/Resources/KagiStore.entitlements
   KagiStoreShare:
@@ -111,6 +113,34 @@ targets:
     dependencies:
       - package: KagiStoreKit
         product: KagiStoreKit
+  KagiStorePacketTunnel:
+    type: app-extension
+    platform: iOS
+    configFiles:
+      Dev: config/Dev.xcconfig
+      Beta: config/Beta.xcconfig
+      Release: config/Release.xcconfig
+    sources:
+      - path: Extensions/PacketTunnel
+        excludes:
+          - "Info.plist"
+          - "KagiStorePacketTunnel.entitlements"
+          - "**/.gitkeep"
+    settings:
+      base:
+        PRODUCT_NAME: KagiStorePacketTunnel
+        PRODUCT_MODULE_NAME: KagiStorePacketTunnel
+        EXECUTABLE_NAME: $(PRODUCT_NAME)
+        WRAPPER_NAME: $(PRODUCT_NAME).appex
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).packet-tunnel
+        INFOPLIST_FILE: Extensions/PacketTunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Extensions/PacketTunnel/KagiStorePacketTunnel.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: KagiStoreKit
+        product: KagiStoreKit
   KagiStoreTests:
     type: bundle.unit-test
     platform: iOS
@@ -157,8 +187,11 @@ targets:
       - path: KagiStoreKit/Tests
         excludes:
           - "Certificates/Fixtures/modern-pbes2.p12"
-    resources:
+      # The fixture is a resource, not source: `buildPhase` keeps it out of the
+      # compiler and in the test bundle. A top-level `resources` key is not part
+      # of the target spec, so XcodeGen ignored it with a warning.
       - path: KagiStoreKit/Tests/Certificates/Fixtures/modern-pbes2.p12
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests

@@ -20,16 +20,37 @@ class CommitMessageTests(unittest.TestCase):
         message = "fix: protect transfer boundary\n\nKeep validation before the atomic move.\n"
         self.assertEqual(check_commits.commit_message_violations(message), [])
 
-    def test_only_exact_arena_generated_coauthor_is_ignored(self) -> None:
-        message = (
-            "fix: preserve commit validation\n\n"
-            + check_commits.AUTOMATION_COAUTHOR
-            + "\n"
-        )
-        self.assertEqual(check_commits.commit_message_violations(message), [])
+    def test_every_coauthor_trailer_is_rejected(self) -> None:
+        marker = "Co-authored-by: Example <example@example.invalid>"
+        self.assertEqual(check_commits.commit_message_violations(marker), [marker])
 
-        forged = "Co-authored-by: Someone Else <someone@example.invalid>"
-        self.assertEqual(check_commits.commit_message_violations(forged), [forged])
+    def test_conventional_commit_subject_with_scope_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations(
+                "fix(signing): validate the returned package"),
+            [],
+        )
+
+    def test_conventional_commit_subject_without_scope_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations("ci: validate workflow files"),
+            [],
+        )
+
+    def test_style_commit_subject_is_accepted(self) -> None:
+        self.assertEqual(
+            check_commits.conventional_subject_violations(
+                "style(swift): format changed source files"),
+            [],
+        )
+
+    def test_non_conventional_subject_is_rejected(self) -> None:
+        self.assertTrue(
+            check_commits.conventional_subject_violations("fixed the build"))
+
+    def test_subject_longer_than_72_characters_is_rejected(self) -> None:
+        subject = "fix(signing): " + "x" * 70
+        self.assertTrue(check_commits.conventional_subject_violations(subject))
 
 
 if __name__ == "__main__":

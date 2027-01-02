@@ -36,6 +36,7 @@ final class ProfileSelectionTests: XCTestCase {
             uuid: uuid,
             teamName: "Team",
             teamIdentifiers: ["TEAMID"],
+            applicationIdentifierPrefixes: ["TEAMID"],
             appName: nil,
             creationDate: nil,
             expirationDate: expires,

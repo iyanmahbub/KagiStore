@@ -33,7 +33,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             case .platformUnavailable:
                 return "Certificate import requires Apple Security.framework."
             case .unreadable(let reason):
-                return "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
+                return
+                    "The PKCS#12 identity could not be safely imported: \(reason). Re-export the certificate and private key together, then try again."
             case .tooLarge:
                 return "The PKCS#12 file exceeds the \(PKCS12Identity.maximumImportSize)-byte import limit."
             case .badPassword:
@@ -67,6 +68,11 @@ public final class PKCS12Identity: @unchecked Sendable {
     /// Unlike `label`, this remains unambiguous when two certificates have
     /// the same display name.
     public var stableReference: String {
+        Self.fingerprint(for: certificateDER)
+    }
+
+    /// Stable SHA-256 fingerprint for a public leaf certificate.
+    public static func fingerprint(for certificateDER: Data) -> String {
         SHA256.hash(certificateDER)
             .map { String(format: "%02x", $0) }
             .joined()
@@ -152,6 +158,100 @@ public final class PKCS12Identity: @unchecked Sendable {
             self.serialNumber = serialNumber
             self.certificateChain = certificateChain
             self.certificateKeyMatchVerified = true
+        }
+    #endif
+
+    #if canImport(Security)
+        /// Restores an issued-certificate identity after relaunch. Only the
+        /// non-secret certificate chain and opaque Keychain tag are persisted;
+        /// the private key itself remains a device-only Keychain item.
+        public static func restoreIssuedCertificate(
+            certificateDER: Data,
+            chainDER: [Data],
+            keychainApplicationTag: Data
+        ) throws -> PKCS12Identity {
+            let privateKey: SecKey
+            if let rsaKey = try? KeychainPrivateKeyStore.copyGeneratedRSAKey(
+                applicationTag: keychainApplicationTag,
+                certificateDER: certificateDER)
+            {
+                privateKey = rsaKey
+            } else {
+                // Restore native-issued EC identities created before the
+                // certificate request path switched to RSA-2048.
+                privateKey = try KeychainPrivateKeyStore.copyECKey(
+                    applicationTag: keychainApplicationTag,
+                    certificateDER: certificateDER)
+            }
+            return try fromIssuedCertificate(
+                certificateDER: certificateDER,
+                chainDER: chainDER,
+                privateKey: privateKey)
+        }
+
+        /// Builds a first-party signing identity from a certificate issued for
+        /// a KagiStore-generated CSR. The leaf certificate must cryptographically
+        /// match the private key already held in Keychain; names and team labels
+        /// are not accepted as key-association evidence.
+        public static func fromIssuedCertificate(
+            certificateDER: Data,
+            chainDER: [Data],
+            privateKey: SecKey
+        ) throws -> PKCS12Identity {
+            guard !certificateDER.isEmpty,
+                certificateDER.count <= maximumImportSize,
+                chainDER.count <= 8,
+                chainDER.allSatisfy({ !$0.isEmpty && $0.count <= maximumImportSize }),
+                let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+                let certificatePublicKey = SecCertificateCopyKey(certificate),
+                let privatePublicKey = SecKeyCopyPublicKey(privateKey)
+            else {
+                throw ImportError.unreadable("the issued certificate or chain is malformed")
+            }
+            var certificateError: Unmanaged<CFError>?
+            var privateError: Unmanaged<CFError>?
+            guard
+                let certificatePublicDER = SecKeyCopyExternalRepresentation(
+                    certificatePublicKey, &certificateError) as Data?,
+                let privatePublicDER = SecKeyCopyExternalRepresentation(
+                    privatePublicKey, &privateError) as Data?,
+                certificatePublicDER == privatePublicDER
+            else {
+                throw ImportError.unreadable("the issued certificate does not match its generated private key")
+            }
+            let fields: CertificateFields.Info
+            do {
+                fields = try CertificateFields.parse(certificateDER)
+            } catch {
+                throw ImportError.unreadable("the issued certificate fields are malformed")
+            }
+            guard let team = fields.teamIdentifier,
+                fields.notBefore != nil,
+                fields.notAfter != nil
+            else {
+                throw ImportError.unreadable("the issued certificate has no valid Apple team or validity fields")
+            }
+            var verifiedChain = [certificateDER]
+            for item in chainDER where item != certificateDER {
+                guard SecCertificateCreateWithData(nil, item as CFData) != nil else {
+                    throw ImportError.unreadable("the issued certificate chain contains malformed data")
+                }
+                verifiedChain.append(item)
+            }
+            let name = fields.commonName ?? "Apple Development"
+            return PKCS12Identity(
+                label: name,
+                commonName: fields.commonName,
+                teamIdentifier: team,
+                notBefore: fields.notBefore,
+                notAfter: fields.notAfter,
+                certificateDER: certificateDER,
+                issuerDER: fields.issuerDER,
+                serialNumber: fields.serialNumber,
+                certificateChain: verifiedChain,
+                identity: nil,
+                privateKey: privateKey
+            )
         }
     #endif
 
@@ -268,7 +368,8 @@ public final class PKCS12Identity: @unchecked Sendable {
             else { return false }
             var certificateError: Unmanaged<CFError>?
             var privateError: Unmanaged<CFError>?
-            guard let certificatePublic = SecKeyCopyExternalRepresentation(
+            guard
+                let certificatePublic = SecKeyCopyExternalRepresentation(
                     certificateKey, &certificateError) as Data?,
                 let privatePublic = SecKeyCopyExternalRepresentation(
                     privatePublicKey, &privateError) as Data?

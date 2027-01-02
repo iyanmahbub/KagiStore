@@ -50,6 +50,31 @@ public enum LocalInstallCA {
         return ServerIdentity(certificateDER: leafCertDER, identity: identity)
     }
 
+    /// Issues or retrieves a leaf identity whose SAN matches a local-network
+    /// address. This avoids presenting the loopback-only certificate to a
+    /// remote WebDAV client, which would correctly reject the hostname.
+    public static func serverIdentity(forHost host: String) throws -> ServerIdentity {
+        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !cleanHost.isEmpty, cleanHost.utf8.count <= 253,
+            cleanHost.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") })
+        else { throw CAError.certificateCreationFailed }
+        let suffix = cleanHost.utf8.map { String(format: "%02x", $0) }.joined()
+        let hostKeyTag = leafKeyTag + "." + suffix
+        let hostCertTag = leafCertTag + "." + suffix
+        let caKey = try loadOrMakeKey(tag: caKeyTag)
+        let caCertDER = try loadOrMakeCertificate(tag: caCertTag) {
+            try makeCACertificate(key: caKey)
+        }
+        let leafKey = try loadOrMakeKey(tag: hostKeyTag)
+        let leafCertDER = try loadOrMakeCertificate(tag: hostCertTag) {
+            try makeLeafCertificate(
+                key: leafKey, caKey: caKey, caCertDER: caCertDER,
+                subjectAlternativeName: cleanHost)
+        }
+        let identity = try findIdentity(certificateDER: leafCertDER)
+        return ServerIdentity(certificateDER: leafCertDER, identity: identity)
+    }
+
     /// The CA certificate, for the trust profile.
     public static func caCertificateDER() throws -> Data {
         if let existing = certificateData(tag: caCertTag) { return existing }
@@ -232,7 +257,7 @@ public enum LocalInstallCA {
 
     private static func makeLeafCertificate(
         key: SecKey, caKey: SecKey,
-        caCertDER: Data
+        caCertDER: Data, subjectAlternativeName host: String = "localhost"
     ) throws -> Data {
         let spki = try subjectPublicKeyInfo(from: key)
         let issuer = try CertificateFields.parse(caCertDER).commonName ?? caCommonName
@@ -250,7 +275,7 @@ public enum LocalInstallCA {
             value: extendedKeyUsageServerAuth())
         extensions.append(
             extensionOID: "2.5.29.17", critical: false,
-            value: subjectAltNameLocalhost())
+            value: subjectAltName(host: host))
         let tbs = tbsCertificate(
             serial: randomSerial(),
             subject: leafCommonName,
@@ -380,10 +405,16 @@ public enum LocalInstallCA {
         return DERBuilder.wrapped(tag: 0x30, content: usage.data)
     }
 
-    private static func subjectAltNameLocalhost() -> Data {
+    private static func subjectAltName(host: String) -> Data {
         var names = DERBuilder()
         names.appendTLV(tag: 0x82, content: Data("localhost".utf8))
         names.appendTLV(tag: 0x87, content: Data([127, 0, 0, 1]))
+        let octets = host.split(separator: ".").compactMap { UInt8($0) }
+        if octets.count == 4 {
+            names.appendTLV(tag: 0x87, content: Data(octets))
+        } else if host != "localhost" {
+            names.appendTLV(tag: 0x82, content: Data(host.utf8))
+        }
         return DERBuilder.wrapped(tag: 0x30, content: names.data)
     }
 

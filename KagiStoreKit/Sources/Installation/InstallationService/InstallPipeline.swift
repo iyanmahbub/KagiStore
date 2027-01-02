@@ -5,7 +5,6 @@
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
 import Foundation
-import CryptoKit
 
 /// One install run, from source to delivery.
 ///
@@ -18,7 +17,24 @@ public actor InstallPipeline {
     public typealias Downloader = @Sendable (InstallRequest, URL) async throws -> Void
     /// Delivery stage: hands a signed package to the channel and returns a
     /// channel receipt when an externally observable result exists.
-    public typealias Deliverer = @Sendable (URL, InstallRequest.Channel) async throws -> InstallDeliveryResult?
+    public typealias Deliverer = @Sendable (
+        URL, InstallRequest, UUID, InstallProgressReporter
+    ) async throws -> InstallDeliveryResult?
+
+    /// A sendable reference to the live progress callback. Passing a reference
+    /// instead of a nested closure keeps delivery adapters free to retain and
+    /// invoke progress safely across asynchronous provider callbacks.
+    public final class InstallProgressReporter: @unchecked Sendable {
+        private let handler: @Sendable (Double, String?) -> Void
+
+        public init(handler: @escaping @Sendable (Double, String?) -> Void) {
+            self.handler = handler
+        }
+
+        public func report(_ fraction: Double, _ detail: String?) {
+            handler(fraction, detail)
+        }
+    }
     /// App-specific admission check run before identity lookup or signing.
     public typealias DeliveryPreflight = @Sendable (InstallRequest) async throws -> Void
 
@@ -97,14 +113,26 @@ public actor InstallPipeline {
 
     /// Runs the pipeline to completion, reporting stage transitions.
     /// Throws `InstallFailure` when a stage cannot proceed.
-    public func run(_ request: InstallRequest) async throws -> SigningResult {
-        let policySnapshot = request.signingPolicy
+    public func run(
+        _ request: InstallRequest,
+        operationID: UUID = UUID()
+    ) async throws -> SigningResult {
+        let policySnapshot =
+            request.signingPolicy
             ?? signingPolicyStore?.snapshot()
             ?? SigningPolicySnapshot(configuration: signingConfiguration)
+        log.info("install", "Operation \(operationID.uuidString) started")
         try Task.checkCancellation()
         // Refuse an unavailable delivery mode before resolving credentials,
         // downloading, or signing anything.
-        try await preflightDelivery(request)
+        do {
+            try await preflightDelivery(request)
+        } catch {
+            log.capture(
+                error, category: "install.preflight", context: "Delivery preflight",
+                operationID: operationID)
+            throw error
+        }
         try Task.checkCancellation()
         if case .remote(let url) = request.source {
             guard url.scheme?.lowercased() == "https", url.host != nil,
@@ -120,7 +148,15 @@ public actor InstallPipeline {
         // exists: resolve the material now (bundle hints arrive after
         // inspection anyway) so a refused identity never queues a
         // transfer that could not be signed.
-        let admitted = try await material(request)
+        let admitted: SigningMaterial
+        do {
+            admitted = try await material(request)
+        } catch {
+            log.capture(
+                error, category: "install.signing-material",
+                context: "Initial signing material resolution", operationID: operationID)
+            throw error
+        }
         let admission = DownloadAdmission(registering: admitted.identity)
         try admit(admission, candidate: admitted.identity)
         try Task.checkCancellation()
@@ -152,6 +188,7 @@ public actor InstallPipeline {
             } catch let failure as InstallFailure {
                 throw failure
             } catch {
+                log.capture(error, category: "install.download", context: "Package download", operationID: operationID)
                 throw InstallFailure.downloadFailed(error.localizedDescription)
             }
             packageURL = destination
@@ -172,6 +209,7 @@ public actor InstallPipeline {
         do {
             appInfo = try inspector.inspect(contentsOf: packageURL)
         } catch {
+            log.capture(error, category: "install.preflight", context: "Package inspection", operationID: operationID)
             throw InstallFailure.invalidPackage(error.localizedDescription)
         }
         // Preflight before any material is spent: structure,
@@ -209,6 +247,7 @@ public actor InstallPipeline {
         } catch let failure as InstallFailure {
             throw failure
         } catch {
+            log.capture(error, category: "install.signing-material", context: "Signing material selection", operationID: operationID)
             throw InstallFailure.identityUnavailable(error.localizedDescription)
         }
         try admit(admission, candidate: signing.identity)
@@ -232,7 +271,8 @@ public actor InstallPipeline {
                 selected.matches(teamIdentifier: signing.identity.teamIdentifier ?? "")
             else {
                 throw InstallFailure.profileRejected(
-                    "The selected profile is expired, untrusted, mismatched, or does not cover \(expectedIdentifier). Choose a current profile authorized for this identity.")
+                    "The selected profile is expired, untrusted, mismatched, or does not cover \(expectedIdentifier). Choose a current profile authorized for this identity."
+                )
             }
             selectedProfile = selected
         } else if let selected = ProfileProvisioner.bestMatch(
@@ -244,7 +284,8 @@ public actor InstallPipeline {
             selectedProfile = selected
         } else {
             throw InstallFailure.profileRejected(
-                "No unique verified profile for this certificate covers \(expectedIdentifier). Select a matching profile in Signing Studio or import one in Certificates.")
+                "No unique verified profile for this certificate covers \(expectedIdentifier). Select a matching profile in Signing Studio or import one in Certificates."
+            )
         }
         guard candidateProfiles.filter({ $0.uuid == selectedProfile.uuid }).count == 1 else {
             throw InstallFailure.profileRejected(
@@ -286,7 +327,7 @@ public actor InstallPipeline {
             // Signer choice is capability-driven: an injected signer
             // wins; otherwise one compatible backend is selected before
             // execution. Capability fallback never retries a failed signing
-            // or authorization stage with another engine.
+            // or authorization stage with another backend.
             if let signer {
                 outcome = try await signer.sign(signRequest)
             } else {
@@ -299,8 +340,7 @@ public actor InstallPipeline {
             if case .cancelled = failure { throw InstallFailure.cancelled }
             throw InstallFailure.signingFailed(failure.errorDescription ?? "unknown")
         }
-        let certificateFingerprint = CryptoKit.SHA256.hash(
-            data: signing.identity.certificateDER)
+        let certificateFingerprint = SHA256.hash(signing.identity.certificateDER)
             .map { String(format: "%02x", $0) }
             .joined()
         outcome = outcome.withMetadata(
@@ -323,15 +363,27 @@ public actor InstallPipeline {
         report(.delivering, progress: 0, detail: request.channel.rawValue)
         let deliveryResult: InstallDeliveryResult?
         do {
-            deliveryResult = try await deliver(signedURL, request.channel)
+            let deliveryProgressHandler = progressHandler
+            let reporter = InstallProgressReporter { fraction, stage in
+                deliveryProgressHandler?(
+                    InstallProgress(
+                        stage: .delivering,
+                        fraction: InstallProgress.fraction(
+                            for: .delivering, stageProgress: fraction),
+                        detail: stage ?? "Installing on device"))
+            }
+            deliveryResult = try await deliver(signedURL, request, operationID, reporter)
         } catch is CancellationError {
             throw InstallFailure.cancelled
         } catch {
+            log.capture(error, category: "install.delivery", context: "Artifact delivery", operationID: operationID)
             throw InstallFailure.deliveryFailed(error.localizedDescription)
         }
         try Task.checkCancellation()
-        guard Self.hasValidDeliveryReceipt(
-            deliveryResult, for: request.channel, signedArtifactURL: signedURL)
+        guard
+            Self.hasValidDeliveryReceipt(
+                deliveryResult, for: request.channel, signedArtifactURL: signedURL,
+                expectedDeviceUDID: request.deviceUDID)
         else {
             throw InstallFailure.channelUnavailable(
                 "The selected delivery channel did not provide a valid completion receipt. No installation success was recorded.")
@@ -359,7 +411,7 @@ public actor InstallPipeline {
 
     static func hasValidDeliveryReceipt(
         _ receipt: InstallDeliveryResult?, for channel: InstallRequest.Channel,
-        signedArtifactURL: URL
+        signedArtifactURL: URL, expectedDeviceUDID: String? = nil
     ) -> Bool {
         guard let receipt,
             let expectedDigest = try? artifactSHA256(at: signedArtifactURL),
@@ -367,7 +419,8 @@ public actor InstallPipeline {
         else { return false }
 
         switch (channel, receipt) {
-        case (.export, .exported(let exportedURL, let receiptDigest)):
+        case (.export, .exported(let exportedURL, let receiptDigest)),
+            (.ota, .otaFallbackExported(let exportedURL, let receiptDigest, _)):
             guard receiptDigest == expectedDigest,
                 exportedURL.isFileURL,
                 let values = try? exportedURL.resourceValues(
@@ -380,32 +433,27 @@ public actor InstallPipeline {
             return receiptDigest == expectedDigest
                 && handoffURL.scheme?.lowercased() == "itms-services"
                 && handoffURL.host == nil
+        case (.tunnel, .deviceInstalled(let deviceUDID, let receiptDigest)):
+            guard let expectedDeviceUDID, !expectedDeviceUDID.isEmpty else { return false }
+            return deviceUDID.caseInsensitiveCompare(expectedDeviceUDID) == .orderedSame
+                && receiptDigest == expectedDigest
         case (.tunnel, _), (.export, _), (.ota, _):
             return false
         }
     }
 
-    /// Streams an artifact digest so receipt validation does not load a
-    /// potentially multi-gigabyte IPA into memory.
+    /// Compatibility entry point for delivery receipt validation.
+    /// The digest implementation is shared with inspection and signing.
     public static func artifactSHA256(at url: URL) throws -> String {
-        guard url.isFileURL,
-            let values = try? url.resourceValues(
-                forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-            values.isRegularFile == true, values.isSymbolicLink != true
-        else {
+        do {
+            return try ArtifactDigest.sha256(at: url)
+        } catch ArtifactDigestError.notRegularFile {
             throw InstallFailure.deliveryFailed("delivery artifact is not a regular file")
         }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 1_048_576), !chunk.isEmpty {
-            hasher.process(chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public static func artifactSHA256(of data: Data) -> String {
-        SHA256.hash(data).map { String(format: "%02x", $0) }.joined()
+        ArtifactDigest.sha256(of: data)
     }
 
     private func report(_ stage: InstallStage, progress: Double, detail: String?) {
@@ -452,8 +500,8 @@ public actor InstallPipeline {
 
     /// Default delivery routes packages to the workspace for the channel's
     /// own handler; the app-level composition supplies real delivery.
-    public static let defaultDeliver: Deliverer = { url, channel in
-        switch channel {
+    public static let defaultDeliver: Deliverer = { url, request, _, _ in
+        switch request.channel {
         case .export:
             // Export is complete once the file exists where the caller can
             // hand it to Files; nothing else to do here.
@@ -465,7 +513,7 @@ public actor InstallPipeline {
         case .tunnel, .ota:
             // Real transport lives in the device layer; the app wires it in.
             throw InstallFailure.channelUnavailable(
-                "\(channel.rawValue) channel is not configured")
+                "\(request.channel.rawValue) channel is not configured")
         }
     }
 }

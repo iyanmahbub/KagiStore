@@ -30,6 +30,14 @@ struct GitHubInstallSheet: View {
         return link
     }
 
+    /// Fills the repository field from an explicitly pasted link. A package URL
+    /// is accepted too: the sheet's whole job is installing from a URL, so it
+    /// goes straight into the same release lookup.
+    private func pasteLink(_ link: ClipboardLink) {
+        errorMessage = nil
+        linkText = link.url.absoluteString
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -38,6 +46,12 @@ struct GitHubInstallSheet: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    ClipboardPasteButton(
+                        onPaste: pasteLink,
+                        accessibilityIdentifier: "install.url.paste"
+                    ) { message in
+                        errorMessage = message
+                    }
                     Button(isLoading ? "Loading…" : "Load releases") {
                         Task { await load() }
                     }
@@ -174,9 +188,9 @@ struct GitHubInstallSheet: View {
             channel: .export,
             entitlementOverrides: custom.installEntitlementOverrides,
             workspaceDirectory: AppEnvironment.workspaceDirectory,
-            deviceUDID: UserDefaults.standard.string(forKey: "deviceUDID"),
+            deviceUDID: InstallTargetResolver.storedDeviceUDID(),
             edits: custom.installEdits,
-            injections: custom.injections,
+            injections: [],
             injectionOptions: custom.injectionOptions,
             appGroups: custom.installAppGroups,
             expectedChecksum: link.checksum,

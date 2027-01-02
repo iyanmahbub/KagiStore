@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local loopback responder and profile templates — KagiStore</title>
+<meta name="description" content="What the local UDP responder and generated profile templates actually do, and what they do not provide.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KagiStore">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Local loopback responder and profile templates — KagiStore">
+<meta property="og:description" content="What the local UDP responder and generated profile templates actually do, and what they do not provide.">
+<meta property="og:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta property="og:url" content="https://iyanmahbub.github.io/KagiStore/loopback.html">
+<meta property="og:site_name" content="KagiStore">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Local loopback responder and profile templates — KagiStore">
+<meta name="twitter:description" content="What the local UDP responder and generated profile templates actually do, and what they do not provide.">
+<meta name="twitter:image" content="https://iyanmahbub.github.io/KagiStore/assets/banner.png">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https:; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="canonical" href="https://iyanmahbub.github.io/KagiStore/loopback.html">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/app-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- The appearance decision runs before the stylesheet so the first paint is
+     already in the right theme; a deferred script would flash the wrong one. -->
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/qr.js" defer></script>
+<script src="assets/route-plan.js" defer></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header nav-glass">
+  <div class="shell header-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/app-icon.png" alt="" width="28" height="28" decoding="async">
+      <span data-branding-text="displayName">KagiStore</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">
+      <span class="nav-toggle-bar"></span>
+      <span class="visually-hidden">Menu</span>
+    </button>
+    <nav class="site-nav" id="site-nav" aria-label="Primary">
+      <a href="index.html" data-i18n="overview" data-i18n-fallback="Overview">Overview</a>
+      <a href="install.html" data-i18n="install" data-i18n-fallback="Install">Install</a>
+      <a href="loopback.html" aria-current="page" data-i18n="loopback" data-i18n-fallback="Loopback">Loopback</a>
+      <a href="shortcuts.html" data-i18n="shortcuts" data-i18n-fallback="Shortcuts">Shortcuts</a>
+      <a href="help.html" data-i18n="help" data-i18n-fallback="Help">Help</a>
+      <a href="terms.html" data-i18n="terms" data-i18n-fallback="Terms">Terms</a>
+      <a class="nav-version" href="releases.html" data-nav-version><span class="release-chip" id="nav-version-badge" data-nav-release>v1.0.0 (1)</span></a>
+      <div class="nav-tools">
+        <button class="lang-toggle" type="button" data-lang-toggle aria-pressed="false"
+          title="Switch between English and বাংলা" aria-label="Switch between English and বাংলা">
+          <span class="lang-toggle-en" lang="en">EN</span>
+          <span class="lang-toggle-sep" aria-hidden="true">/</span>
+          <span class="lang-toggle-bn" lang="bn">বাংলা</span>
+        </button>
+        <label class="visually-hidden" for="language-select">Language</label>
+        <select id="language-select" class="language-select" data-language-select autocomplete="off">
+          <option value="en" selected>English</option>
+        </select>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false">
+          <span class="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="visually-hidden" data-theme-label>Switch to dark appearance</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+<div class="trust-banner" data-trust-banner>
+  <div class="shell trust-banner-inner">
+    <p class="trust-banner-text" data-i18n="trust" data-i18n-fallback="Direct Apple Authentication · No KagiStore Credential Server">
+      <span class="trust-banner-dot" aria-hidden="true"></span>
+      Direct Apple Authentication · No KagiStore Credential Server
+    </p>
+    <a class="trust-banner-link" href="security.html" data-i18n="trustLink" data-i18n-fallback="How this works">How this works</a>
+  </div>
+</div>
+<nav class="section-nav" aria-label="Install section" data-section="install">
+  <div class="shell section-nav-inner">
+        <a href="install.html">Install centre</a>
+        <a href="wizard.html">Wizard</a>
+        <a href="bootstrapper.html">On-device handoff</a>
+        <a href="assisted.html">Computer-assisted</a>
+        <a href="pairing.html">Pairing</a>
+        <a href="loopback.html" aria-current="page">Loopback</a>
+        <a href="direct-connection.html">Direct Connection</a>
+        <a href="ota-install.html">OTA install</a>
+        <a href="signer.html">OTA signer</a>
+  </div>
+</nav>
+<main id="main">
+<section class="page-head">
+  <p class="eyebrow">Local diagnostics</p>
+  <h1>A local responder is not a device connection</h1>
+  <p class="lead">
+    KagiStore can start a UDP responder on <code>127.0.0.1:51820</code> and run a
+    local Noise handshake/reflection self-test. It does not forward packets to a
+    second iPhone, authenticate RemotePairing/RSD, list device apps or install them.
+  </p>
+</section>
+
+<section class="section" id="compatibility">
+  <div class="shell">
+    <h2>iOS compatibility boundaries</h2>
+    <table class="table">
+      <thead>
+        <tr><th>iOS</th><th>App runtime</th><th>On-device signing</th><th>Remote device transport</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>17.0 – 17.3</td>
+          <td>Supported</td>
+          <td>Unavailable; signing setup requires 17.4+</td>
+          <td>Not connected in this build</td>
+        </tr>
+        <tr>
+          <td>17.4 – 26.x</td>
+          <td>Supported</td>
+          <td>Supported by the on-device signing path</td>
+          <td>Not connected in this build</td>
+        </tr>
+        <tr>
+          <td>27 and later</td>
+          <td>Supported</td>
+          <td>Supported by the on-device signing path</td>
+          <td>The OS exposes remote pairing; KagiStore transport is not connected</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="notice">
+      A pairing record, a VPN interface, and a local UDP listener are three different
+      things. None of them alone is an authenticated device session.
+    </p>
+  </div>
+</section>
+
+<section class="section alt" id="connection">
+  <div class="shell">
+    <h2>Wi-Fi, hotspot and mobile data</h2>
+    <div class="grid two">
+      <article class="card">
+        <h3>Network path</h3>
+        <p>
+          Wi-Fi, a Personal Hotspot or mobile data can provide network access. They
+          cannot create a missing RemotePairing/RSD transport or make an imported
+          pairing record authenticate a device.
+        </p>
+      </article>
+      <article class="card">
+        <h3>What the responder does</h3>
+        <p>
+          The app binds a local UDP socket, answers the Noise handshake and reflects
+          permitted packets to its own loopback target. There is no forwarding or outbound connection
+          to another device.
+        </p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="routes">
+  <div class="shell">
+    <p class="eyebrow">Local profile artifacts</p>
+    <h2>What each route actually provides</h2>
+    <p class="section-lead">
+      These files configure or describe a local responder. They are not remote
+      installation transports and should not be enabled in expectation of device
+      listing or IPA installation.
+    </p>
+    <div class="table-wrap">
+      <table class="table method-table">
+        <caption>Loopback artifacts and their limits</caption>
+        <thead>
+          <tr>
+            <th scope="col">Artifact</th>
+            <th scope="col">File</th>
+            <th scope="col">What it provides</th>
+            <th scope="col">What it does not provide</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">KagiStore local UDP responder</th>
+            <td>Settings › Connectivity</td>
+            <td>Local listener at <code>127.0.0.1:51820</code> and an in-process Noise self-test.</td>
+            <td>No forwarding to <code>10.7.0.1:49152</code>, no remote device session.</td>
+          </tr>
+          <tr>
+            <th scope="row">Clash-style YAML</th>
+            <td><a href="loopback.yaml" download><code>loopback.yaml</code></a></td>
+            <td>A local TUN/profile template that can be imported and inspected.</td>
+            <td>No authenticated RemotePairing/RSD service or second-device access.</td>
+          </tr>
+          <tr>
+            <th scope="row">WireGuard-style profile</th>
+            <td><a href="Loopback.conf" download><code>Loopback.conf</code></a></td>
+            <td>The published template describes a local endpoint and route.</td>
+            <td>The published file has no key material and is not a ready-to-use remote tunnel.</td>
+          </tr>
+          <tr>
+            <th scope="row">Direct connection</th>
+            <td><a href="direct-connection.html">Direct Connection</a></td>
+            <td>Pairing-record import and validation.</td>
+            <td>Live discovery, authenticated services, app listing and direct install are unavailable.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="cta-row">
+      <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml&amp;name=KagiStore%20Loopback&amp;overwrite=false">Import local YAML template</a>
+      <a class="button small ghost" href="Loopback.conf" download>Inspect Loopback.conf</a>
+    </p>
+    <p class="fineprint">
+      Importing a profile does not create a device connection. For the current
+      device transport boundary, see <a href="devices.html">Devices</a>.
+    </p>
+  </div>
+</section>
+
+<section class="section" id="profiles">
+  <div class="shell">
+    <h2>Profile templates</h2>
+    <p class="section-lead">
+      The app can export local profile files from its stored identity. The static
+      website copies are templates for inspection; they do not carry the app's
+      Keychain keys or establish a remote device tunnel.
+    </p>
+    <div class="grid two">
+      <article class="card stack">
+        <h3>Loopback.yaml</h3>
+        <p>Clash-style local TUN template.</p>
+        <pre class="code"><code data-include="profiles/Loopback.yaml"></code></pre>
+        <div class="copy-row">
+          <a class="button small primary" href="clashmi://install-config?url=https%3A%2F%2Fiyanmahbub.github.io%2FKagiStore%2Floopback.yaml">Import local template</a>
+          <a class="button small ghost" href="profiles/Loopback.yaml" download>Download</a>
+          <button class="button small ghost" type="button" data-copy-target="[data-include='profiles/Loopback.yaml']">Copy</button>
+        </div>
+      </article>
+      <article class="card stack">
+        <h3>Loopback.conf</h3>
+        <p>WireGuard-style template; the published file contains no private keys.</p>
+        <pre class="code"><code data-include="profiles/Loopback.conf"></code></pre>
+        <div class="copy-row">
+          <a class="button small ghost" href="profiles/Loopback.conf" download>Download</a>
+          <a class="button small ghost" href="Loopback.conf" download>Root copy</a>
+          <button class="button small ghost" type="button" data-copy-target="[data-include='profiles/Loopback.conf']">Copy</button>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="dns-profile">
+  <div class="shell">
+    <h2>Custom DNS profile</h2>
+    <p class="section-lead">
+      A configuration profile can point the phone's DNS at a resolver you control.
+      It changes DNS settings only; it cannot prevent Apple's certificate revocation
+      checks, make a revoked certificate valid, or replace a signing identity.
+    </p>
+    <form class="tool form-grid" data-dns-form>
+      <label>Resolver address (host or IP)
+        <input type="text" name="resolver" required placeholder="dns.example.com">
+      </label>
+      <label>Profile name
+        <input type="text" name="label" value="KagiStore DNS" required>
+      </label>
+      <div class="form-actions">
+        <button class="button primary" type="submit">Generate profile</button>
+      </div>
+      <p class="form-error" data-dns-error role="alert" hidden></p>
+    </form>
+    <div class="tool-result" data-dns-result hidden>
+      <pre class="code"><code data-dns-text></code></pre>
+      <div class="copy-row">
+        <button class="button small ghost" type="button" data-copy-target="[data-dns-text]">Copy</button>
+        <button class="button small primary" type="button" data-download-dns>Download .mobileconfig</button>
+      </div>
+    </div>
+    <p class="notice">
+      This profile configures DNS only. It does not install a VPN, change certificate
+      status, bypass Apple's revocation checks, or make a revoked certificate valid.
+    </p>
+  </div>
+</section>
+
+<nav class="continue" aria-label="Continue">
+  <div class="shell continue-inner">
+    <p class="continue-label">Next in Install</p>
+    <a class="button primary" href="direct-connection.html">Next: Direct Connection</a>
+    <a class="button ghost" href="install.html">Install centre</a>
+  </div>
+</nav>
+</main>
+<footer class="site-footer">
+  <div class="shell footer-inner">
+    <div class="footer-brand">
+      <img src="assets/app-icon.png" alt="" width="32" height="32" decoding="async">
+      <div>
+        <p class="footer-title" data-branding-text="displayName">KagiStore</p>
+        <p class="footer-note">
+          GPL-3.0. Built from the public repository. Not affiliated with Apple Inc.
+        </p>
+      </div>
+    </div>
+        <div class="footer-group">
+          <h2>Product</h2>
+          <ul>
+          <li><a href="index.html">Overview</a></li>
+          <li><a href="apps.html">Apps</a></li>
+          <li><a href="games.html">Games</a></li>
+          <li><a href="collections.html">Collections</a></li>
+          <li><a href="sources.html">Sources</a></li>
+          <li><a href="releases.html">Release notes</a></li>
+          <li><a href="library.html">Library and refresh</a></li>
+          <li><a href="backup.html">Backup and restore</a></li>
+          <li><a href="capabilities.html">Capabilities</a></li>
+          <li><a href="compatibility.html">Compatibility</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Install</h2>
+          <ul>
+          <li><a href="install.html">Install centre</a></li>
+          <li><a href="wizard.html">Installation wizard</a></li>
+          <li><a href="bootstrapper.html">Computerless</a></li>
+          <li><a href="assisted.html">Computer-assisted</a></li>
+          <li><a href="pairing.html">Pairing</a></li>
+          <li><a href="loopback.html">Pairing and loopback</a></li>
+          <li><a href="direct-connection.html">Direct Connection</a></li>
+          <li><a href="ota-install.html">OTA install</a></li>
+          <li><a href="signer.html">OTA signer</a></li>
+          <li><a href="download.html">Download</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Signing & Developer</h2>
+          <ul>
+          <li><a href="developer.html">Developer centre</a></li>
+          <li><a href="account.html">Apple Account</a></li>
+          <li><a href="signing.html">Signing</a></li>
+          <li><a href="certificates.html">Certificates</a></li>
+          <li><a href="provisioning.html">Profiles</a></li>
+          <li><a href="appids.html">App IDs</a></li>
+          <li><a href="entitlements.html">Entitlements</a></li>
+          <li><a href="devices.html">Devices</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Tools & Help</h2>
+          <ul>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="diagnostics.html">Diagnostics</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="inspector.html">Inspector</a></li>
+          <li><a href="verify.html">Verification</a></li>
+          <li><a href="links.html">Deep links</a></li>
+          <li><a href="shortcuts.html">Shortcuts</a></li>
+          <li><a href="jit.html">JIT</a></li>
+          <li><a href="livecontainer.html">LiveContainer</a></li>
+          <li><a href="docs.html">Documentation</a></li>
+          <li><a href="faq.html">FAQ</a></li>
+          <li><a href="support.html">Support</a></li>
+          <li><a href="security.html">Security</a></li>
+          <li><a href="terms.html">Terms</a></li>
+          </ul>
+        </div>
+        <div class="footer-group">
+          <h2>Project</h2>
+          <ul>
+          <li><a href="https://github.com/iyanmahbub/KagiStore" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/iyanmahbub/KagiStore/blob/main/CHANGELOG.md" rel="noopener">Changelog</a></li>
+          </ul>
+        </div>
+  </div>
+  <div class="shell footer-legal">
+    <p>
+      <span data-branding-text="displayName">KagiStore</span> is an independent
+      project. Apple, iPhone, iPad and TestFlight are trademarks of Apple Inc.
+    </p>
+    <p class="footer-feed">
+      Source feed: <code id="feed-url" data-branding-text="feedURL">source.json</code>
+    </p>
+    <p class="language-note" data-language-note hidden></p>
+  </div>
+</footer>
+</body>
+</html>

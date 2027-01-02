@@ -6,17 +6,22 @@
 //
 import SwiftUI
 
-/// Consistent, low-depth control bar for the five primary tabs. Sources and
-/// Profile stay in the same location on every root screen; tab-specific actions
-/// are supplied by the caller. iOS 26+ uses Liquid Glass, with an opaque or
-/// material fallback for iOS 17 and Reduce Transparency.
-struct StoreRootBar<Trailing: View>: View {
+/// Consistent root header for the five primary tabs: the tab's corner action on
+/// the left, the App Store's large title, the tab's own controls, and the
+/// Profile Hub avatar on the right.
+///
+/// Both slots are supplied by the screen, because they differ: the storefront
+/// tabs put Add Source in the corner, the Library puts its universal importer
+/// there, and each tab keeps its own refresh or download controls. What is shared
+/// is the layout, the spacing and the condensing behaviour, so five tabs read as
+/// one design.
+struct StoreRootBar<Leading: View, Trailing: View>: View {
     let title: String
+    let condenseProgress: CGFloat
+    let leading: Leading
     let trailing: Trailing
 
-    @EnvironmentObject private var environment: AppEnvironment
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var internalSourceSheetPresented = false
     private let sourceSheetPresented: Binding<Bool>?
 
@@ -26,115 +31,64 @@ struct StoreRootBar<Trailing: View>: View {
 
     init(
         title: String,
+        condenseProgress: CGFloat = 0,
         sourceSheetPresented: Binding<Bool>? = nil,
+        @ViewBuilder leading: () -> Leading,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
+        self.condenseProgress = condenseProgress
         self.sourceSheetPresented = sourceSheetPresented
+        self.leading = leading()
         self.trailing = trailing()
     }
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.small) {
-            HStack(spacing: 0) {
-                sourcesButton
-                Spacer(minLength: 0)
-            }
-            .frame(width: 92)
-
-            Text(LocalizedStringKey(title))
-                .font(.title2.weight(.bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("store.root.\(title.lowercased())")
-
-            HStack(spacing: 4) {
-                trailing
-                    .frame(width: 44, height: 44)
-                profileButton
-            }
-            .frame(width: 92)
+        StoreTabHeader(
+            title: title,
+            condenseProgress: condenseProgress
+        ) {
+            leading
+        } trailing: {
+            trailing
         }
-        .buttonStyle(.plain)
-        .font(.title3)
-        .foregroundStyle(Theme.accent)
-        .padding(.horizontal, Theme.Spacing.medium)
-        .padding(.vertical, Theme.Spacing.xSmall)
-        .background(barSurface)
-        .padding(.horizontal, Theme.Spacing.cardPadding)
-        .padding(.top, Theme.Spacing.small)
-        .padding(.bottom, Theme.Spacing.small)
         .sheet(isPresented: isShowingSources) {
             SourcesView()
-                .frame(maxWidth: sizeClass == .regular ? 520 : .infinity)
+                .kagiEnvironment()
+                .frame(maxWidth: sizeClass == .regular ? 560 : .infinity)
         }
     }
+}
 
-    private var sourcesButton: some View {
-        Button {
-            isShowingSources.wrappedValue = true
-        } label: {
-            Image(systemName: "square.stack.3d.up")
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .background { controlSurface }
-        }
-        .accessibilityLabel("Sources")
-        .accessibilityIdentifier("sources.open")
+extension StoreRootBar where Leading == EmptyView {
+    /// A header with no corner action.
+    init(
+        title: String,
+        condenseProgress: CGFloat = 0,
+        sourceSheetPresented: Binding<Bool>? = nil,
+        @ViewBuilder trailing: () -> Trailing
+    ) {
+        self.init(
+            title: title,
+            condenseProgress: condenseProgress,
+            sourceSheetPresented: sourceSheetPresented,
+            leading: { EmptyView() },
+            trailing: trailing)
     }
+}
 
-    private var profileButton: some View {
-        Button {
-            environment.profileRequest = ProfileSheetRequest(target: .hub)
-        } label: {
-            Image(systemName: "person.crop.circle.fill")
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .background { controlSurface }
-        }
-        .accessibilityLabel("Profile")
-        .accessibilityHint("Opens your profile and settings")
-        .accessibilityIdentifier("profile.open")
-    }
-
-    @ViewBuilder
-    private var barSurface: some View {
-        if reduceTransparency {
-            RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
-                .fill(Theme.cardBackground)
-        } else {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
-                    .fill(.clear)
-                    .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.rail))
-            } else {
-                RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
-                    .fill(SurfaceMaterials.bar)
-            }
-            #else
-            RoundedRectangle(cornerRadius: Theme.Radius.rail, style: .continuous)
-                .fill(SurfaceMaterials.bar)
-            #endif
-        }
-    }
-
-    @ViewBuilder
-    private var controlSurface: some View {
-        if reduceTransparency {
-            Circle().fill(Theme.cardBackground)
-        } else {
-            #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                Circle().fill(.clear).glassEffect(.regular, in: .circle)
-            } else {
-                Circle().fill(SurfaceMaterials.bar)
-            }
-            #else
-            Circle().fill(SurfaceMaterials.bar)
-            #endif
-        }
+extension StoreRootBar where Trailing == EmptyView {
+    /// A header whose only control is the avatar.
+    init(
+        title: String,
+        condenseProgress: CGFloat = 0,
+        @ViewBuilder leading: () -> Leading
+    ) {
+        self.init(
+            title: title,
+            condenseProgress: condenseProgress,
+            sourceSheetPresented: nil,
+            leading: leading,
+            trailing: { EmptyView() })
     }
 }

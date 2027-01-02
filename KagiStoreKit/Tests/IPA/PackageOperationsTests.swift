@@ -19,23 +19,25 @@ final class PackageOperationsTests: XCTestCase {
         let manifest = try PackageAnalysisService.manifest(for: url)
 
         XCTAssertEqual(manifest.bundles.count, 3)
-        XCTAssertTrue(manifest.bundles.contains {
-            $0.path == "Payload/Demo.app/PlugIns/Share.appex"
-                && $0.parentPath == "Payload/Demo.app"
-                && $0.kind == .appExtension
-        })
+        XCTAssertTrue(
+            manifest.bundles.contains {
+                $0.path == "Payload/Demo.app/PlugIns/Share.appex"
+                    && $0.parentPath == "Payload/Demo.app"
+                    && $0.kind == .appExtension
+            })
         XCTAssertTrue(manifest.bundles.contains { $0.kind == .framework })
         XCTAssertTrue(manifest.findings.contains { $0.id.hasPrefix("duplicate-bundle-id-") })
         XCTAssertFalse(manifest.exportJSON.contains("application-identifier-value"))
     }
 
     func testManifestReportsProfileKeysWithoutTreatingPlainPlistAsAuthenticated() throws {
-        let profile = try PropertyListSerialization.data(fromPropertyList: [
-            "UUID": UUID().uuidString,
-            "ExpirationDate": Date(timeIntervalSince1970: 2_000_000_000),
-            "Entitlements": ["application-identifier": "TEAM123456.com.example.demo", "get-task-allow": true],
-            "ApplicationIdentifierPrefix": ["TEAM123456"],
-        ], format: .xml, options: 0)
+        let profile = try PropertyListSerialization.data(
+            fromPropertyList: [
+                "UUID": UUID().uuidString,
+                "ExpirationDate": Date(timeIntervalSince1970: 2_000_000_000),
+                "Entitlements": ["application-identifier": "TEAM123456.com.example.demo", "get-task-allow": true],
+                "ApplicationIdentifierPrefix": ["TEAM123456"],
+            ], format: .xml, options: 0)
         let url = try makePackage(profile: profile)
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -52,39 +54,50 @@ final class PackageOperationsTests: XCTestCase {
         let appExecutable = makeMachO(
             load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks")
         let wrongArchitectureLibrary = makeMachO(cpuType: 0x0100_0007, fileType: 6)
-        let url = try makePackage(executable: appExecutable, dylibs: [
-            ("Payload/Demo.app/Frameworks/libThing.dylib", wrongArchitectureLibrary),
-        ])
+        let url = try makePackage(
+            executable: appExecutable,
+            dylibs: [
+                ("Payload/Demo.app/Frameworks/libThing.dylib", wrongArchitectureLibrary)
+            ])
         defer { try? FileManager.default.removeItem(at: url) }
 
         let manifest = try PackageAnalysisService.manifest(for: url)
 
-        XCTAssertTrue(manifest.runPaths.contains {
-            $0.imagePath == "Payload/Demo.app/Demo" && $0.path == "@loader_path/Frameworks"
-        })
-        XCTAssertTrue(manifest.dependencies.contains {
-            $0.loadPath == "@rpath/libThing.dylib"
-                && $0.resolution == .architectureMismatch
-                && $0.resolvedPath == "Payload/Demo.app/Frameworks/libThing.dylib"
-        })
+        XCTAssertTrue(
+            manifest.runPaths.contains {
+                $0.imagePath == "Payload/Demo.app/Demo" && $0.path == "@loader_path/Frameworks"
+            })
+        XCTAssertTrue(
+            manifest.dependencies.contains {
+                $0.loadPath == "@rpath/libThing.dylib"
+                    && $0.resolution == .architectureMismatch
+                    && $0.resolvedPath == "Payload/Demo.app/Frameworks/libThing.dylib"
+            })
     }
 
     func testExecutablePathResolutionUsesNearestNestedAppBundle() throws {
-        let url = try makePackage(nested: [
-            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share",
-                makeMachO(load: "@executable_path/Frameworks/libShare.dylib")),
-        ], dylibs: [
-            ("Payload/Demo.app/PlugIns/Share.appex/Frameworks/libShare.dylib",
-                makeMachO(fileType: 6)),
-        ])
+        let url = try makePackage(
+            nested: [
+                (
+                    "Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share",
+                    makeMachO(load: "@executable_path/Frameworks/libShare.dylib")
+                )
+            ],
+            dylibs: [
+                (
+                    "Payload/Demo.app/PlugIns/Share.appex/Frameworks/libShare.dylib",
+                    makeMachO(fileType: 6)
+                )
+            ])
         defer { try? FileManager.default.removeItem(at: url) }
 
         let manifest = try PackageAnalysisService.manifest(for: url)
-        XCTAssertTrue(manifest.dependencies.contains {
-            $0.sourceImagePath == "Payload/Demo.app/PlugIns/Share.appex/Share"
-                && $0.resolution == .bundled
-                && $0.resolvedPath == "Payload/Demo.app/PlugIns/Share.appex/Frameworks/libShare.dylib"
-        })
+        XCTAssertTrue(
+            manifest.dependencies.contains {
+                $0.sourceImagePath == "Payload/Demo.app/PlugIns/Share.appex/Share"
+                    && $0.resolution == .bundled
+                    && $0.resolvedPath == "Payload/Demo.app/PlugIns/Share.appex/Frameworks/libShare.dylib"
+            })
     }
 
     func testComparisonSeparatesWholePackageAndInspectedExecutableBytes() throws {
@@ -106,7 +119,8 @@ final class PackageOperationsTests: XCTestCase {
 
         let comparison = try PackageComparisonService.compare(
             .init(report: leftReport, packageURL: leftURL, sourceProvenance: leftProvenance),
-            .init(report: rightReport, packageURL: rightURL,
+            .init(
+                report: rightReport, packageURL: rightURL,
                 provenance: "https://user:secret@two.example/feed.json?token=private",
                 sourceProvenance: rightProvenance))
 
@@ -137,13 +151,15 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertEqual(comparison.changedExecutablePaths, ["Payload/Demo.app/Demo"])
 
         try Data("mutated after inspection".utf8).write(to: changedURL)
-        XCTAssertThrowsError(try PackageComparisonService.compare(
-            .init(report: leftReport, packageURL: leftURL),
-            .init(report: changedReport, packageURL: changedURL))) { error in
-                XCTAssertEqual(
-                    error as? PackageComparisonService.ComparisonError,
-                    .packageChangedSinceInspection)
-            }
+        XCTAssertThrowsError(
+            try PackageComparisonService.compare(
+                .init(report: leftReport, packageURL: leftURL),
+                .init(report: changedReport, packageURL: changedURL))
+        ) { error in
+            XCTAssertEqual(
+                error as? PackageComparisonService.ComparisonError,
+                .packageChangedSinceInspection)
+        }
     }
 
     func testComparisonIdenticalPackageBytesAndDeterministicExport() throws {
@@ -176,9 +192,10 @@ final class PackageOperationsTests: XCTestCase {
         let comparison = try comparePackages(left, right)
 
         XCTAssertTrue(comparison.metadataDifferences.contains { $0.field == "Version" })
-        let appChange = try XCTUnwrap(comparison.componentDifferences.first {
-            $0.category == "App bundle" && $0.path == "Payload/Demo.app"
-        })
+        let appChange = try XCTUnwrap(
+            comparison.componentDifferences.first {
+                $0.category == "App bundle" && $0.path == "Payload/Demo.app"
+            })
         XCTAssertEqual(appChange.change, .changed)
         XCTAssertTrue(appChange.leftSummary?.contains("version 1.0") == true)
         XCTAssertTrue(appChange.rightSummary?.contains("version 2.0") == true)
@@ -187,10 +204,10 @@ final class PackageOperationsTests: XCTestCase {
     func testComparisonDetectsAddedRemovedExtensionsAndBundleIdentifierChanges() throws {
         let baseline = try makePackage()
         let added = try makePackage(nested: [
-            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil),
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil)
         ])
         let changedID = try makePackage(nested: [
-            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share.v2", "Share", nil),
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.share.v2", "Share", nil)
         ])
         defer {
             try? FileManager.default.removeItem(at: baseline)
@@ -199,37 +216,41 @@ final class PackageOperationsTests: XCTestCase {
         }
 
         let addition = try comparePackages(baseline, added)
-        XCTAssertTrue(addition.componentDifferences.contains {
-            $0.category == "Extension" && $0.change == .added
-                && $0.path == "Payload/Demo.app/PlugIns/Share.appex"
-        })
+        XCTAssertTrue(
+            addition.componentDifferences.contains {
+                $0.category == "Extension" && $0.change == .added
+                    && $0.path == "Payload/Demo.app/PlugIns/Share.appex"
+            })
         let removal = try comparePackages(added, baseline)
-        XCTAssertTrue(removal.componentDifferences.contains {
-            $0.category == "Extension" && $0.change == .removed
-        })
+        XCTAssertTrue(
+            removal.componentDifferences.contains {
+                $0.category == "Extension" && $0.change == .removed
+            })
         let identifierChange = try comparePackages(added, changedID)
-        XCTAssertTrue(identifierChange.componentDifferences.contains {
-            $0.category == "Extension" && $0.change == .changed
-                && $0.rightSummary?.contains("com.example.share.v2") == true
-        })
+        XCTAssertTrue(
+            identifierChange.componentDifferences.contains {
+                $0.category == "Extension" && $0.change == .changed
+                    && $0.rightSummary?.contains("com.example.share.v2") == true
+            })
     }
 
     func testComparisonDetectsAddedFrameworksAndChangedProfileEntitlementKeys() throws {
         let baseline = try makePackage()
         let framework = try makePackage(nested: [
-            ("Payload/Demo.app/Frameworks/Extra.framework", "com.example.extra", "Extra", nil),
+            ("Payload/Demo.app/Frameworks/Extra.framework", "com.example.extra", "Extra", nil)
         ])
         func profile(extraKeys: [String]) throws -> Data {
             var entitlements: [String: Any] = [
-                "application-identifier": "TEAM123456.com.example.demo",
+                "application-identifier": "TEAM123456.com.example.demo"
             ]
             for key in extraKeys { entitlements[key] = true }
-            return try PropertyListSerialization.data(fromPropertyList: [
-                "UUID": UUID().uuidString,
-                "ExpirationDate": Date(timeIntervalSince1970: 2_000_000_000),
-                "Entitlements": entitlements,
-                "ApplicationIdentifierPrefix": ["TEAM123456"],
-            ], format: .xml, options: 0)
+            return try PropertyListSerialization.data(
+                fromPropertyList: [
+                    "UUID": UUID().uuidString,
+                    "ExpirationDate": Date(timeIntervalSince1970: 2_000_000_000),
+                    "Entitlements": entitlements,
+                    "ApplicationIdentifierPrefix": ["TEAM123456"],
+                ], format: .xml, options: 0)
         }
         let leftProfile = try makePackage(profile: profile(extraKeys: []))
         let rightProfile = try makePackage(profile: profile(extraKeys: ["com.apple.developer.networking.wifi-info"]))
@@ -241,20 +262,22 @@ final class PackageOperationsTests: XCTestCase {
         }
 
         let frameworkComparison = try comparePackages(baseline, framework)
-        XCTAssertTrue(frameworkComparison.componentDifferences.contains {
-            $0.category == "Framework" && $0.change == .added
-        })
+        XCTAssertTrue(
+            frameworkComparison.componentDifferences.contains {
+                $0.category == "Framework" && $0.change == .added
+            })
         let profileComparison = try comparePackages(leftProfile, rightProfile)
-        XCTAssertTrue(profileComparison.componentDifferences.contains {
-            $0.category == "App bundle" && $0.change == .changed
-                && $0.rightSummary?.contains("com.apple.developer.networking.wifi-info") == true
-        })
+        XCTAssertTrue(
+            profileComparison.componentDifferences.contains {
+                $0.category == "App bundle" && $0.change == .changed
+                    && $0.rightSummary?.contains("com.apple.developer.networking.wifi-info") == true
+            })
     }
 
     func testComparisonHighlightsConflictingIdentifiersAndChangedArchitectures() throws {
         let ordinary = try makePackage()
         let duplicateIdentifier = try makePackage(nested: [
-            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.demo", "Share", nil),
+            ("Payload/Demo.app/PlugIns/Share.appex", "com.example.demo", "Share", nil)
         ])
         let differentArchitecture = try makePackage(executable: makeMachO(cpuType: 0x0100_0007))
         defer {
@@ -264,76 +287,87 @@ final class PackageOperationsTests: XCTestCase {
         }
 
         let collision = try comparePackages(ordinary, duplicateIdentifier)
-        XCTAssertTrue(collision.identifierCollisions.contains {
-            $0.side == "Right" && $0.bundleIdentifier == "com.example.demo"
-                && $0.bundlePaths.count == 2
-        })
+        XCTAssertTrue(
+            collision.identifierCollisions.contains {
+                $0.side == "Right" && $0.bundleIdentifier == "com.example.demo"
+                    && $0.bundlePaths.count == 2
+            })
         let architecture = try comparePackages(ordinary, differentArchitecture)
         XCTAssertTrue(architecture.metadataDifferences.contains { $0.field == "Architectures" })
-        XCTAssertTrue(architecture.componentDifferences.contains {
-            $0.category == "App bundle" && $0.change == .changed
-        })
+        XCTAssertTrue(
+            architecture.componentDifferences.contains {
+                $0.category == "App bundle" && $0.change == .changed
+            })
     }
 
     func testComparisonReportsAddedRemovedAndUnresolvedDependencies() throws {
         let noDependency = try makePackage()
-        let unresolved = try makePackage(executable: makeMachO(
-            load: "@rpath/libMissing.dylib", runPath: "@loader_path/Frameworks"))
+        let unresolved = try makePackage(
+            executable: makeMachO(
+                load: "@rpath/libMissing.dylib", runPath: "@loader_path/Frameworks"))
         defer {
             try? FileManager.default.removeItem(at: noDependency)
             try? FileManager.default.removeItem(at: unresolved)
         }
 
         let added = try comparePackages(noDependency, unresolved)
-        XCTAssertTrue(added.componentDifferences.contains {
-            $0.category == "Static dependency" && $0.change == .added
-                && $0.rightSummary?.contains("unresolved") == true
-        })
-        XCTAssertTrue(added.componentDifferences.contains {
-            $0.category == "Run path" && $0.change == .added
-        })
+        XCTAssertTrue(
+            added.componentDifferences.contains {
+                $0.category == "Static dependency" && $0.change == .added
+                    && $0.rightSummary?.contains("unresolved") == true
+            })
+        XCTAssertTrue(
+            added.componentDifferences.contains {
+                $0.category == "Run path" && $0.change == .added
+            })
         let removed = try comparePackages(unresolved, noDependency)
-        XCTAssertTrue(removed.componentDifferences.contains {
-            $0.category == "Static dependency" && $0.change == .removed
-        })
+        XCTAssertTrue(
+            removed.componentDifferences.contains {
+                $0.category == "Static dependency" && $0.change == .removed
+            })
         let report = try IPAInspectionService().inspect(unresolved)
         let manifest = try PackageAnalysisService.manifest(for: unresolved, report: report)
         let graph = PackageGraph(manifest: manifest)
-        XCTAssertTrue(graph.dependencyObservations.contains {
-            $0.loadPath == "@rpath/libMissing.dylib" && $0.resolution == .unresolved
-        })
-        XCTAssertFalse(graph.edges.contains {
-            $0.relationship == .staticDependency && $0.targetPath.contains("libMissing")
-        })
+        XCTAssertTrue(
+            graph.dependencyObservations.contains {
+                $0.loadPath == "@rpath/libMissing.dylib" && $0.resolution == .unresolved
+            })
+        XCTAssertFalse(
+            graph.edges.contains {
+                $0.relationship == .staticDependency && $0.targetPath.contains("libMissing")
+            })
     }
 
     func testGraphBuildsDistinctContainmentAndResolvedStaticEdges() throws {
         let package = try makePackage(
+            executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"),
             nested: [("Payload/Demo.app/PlugIns/Share.appex", "com.example.share", "Share", nil)],
-            dylibs: [("Payload/Demo.app/Frameworks/libThing.dylib", makeMachO(fileType: 6))],
-            executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"))
+            dylibs: [("Payload/Demo.app/Frameworks/libThing.dylib", makeMachO(fileType: 6))])
         defer { try? FileManager.default.removeItem(at: package) }
         let report = try IPAInspectionService().inspect(package)
         let manifest = try PackageAnalysisService.manifest(for: package, report: report)
         let graph = PackageGraph(manifest: manifest)
 
         XCTAssertTrue(graph.nodes.contains { $0.kind == .appExtension })
-        XCTAssertTrue(graph.edges.contains {
-            $0.relationship == .archiveContainment
-                && $0.sourcePath == "Payload/Demo.app"
-                && $0.targetPath == "Payload/Demo.app/PlugIns/Share.appex"
-        })
-        XCTAssertTrue(graph.edges.contains {
-            $0.relationship == .staticDependency
-                && $0.targetPath == "Payload/Demo.app/Frameworks/libThing.dylib"
-        })
+        XCTAssertTrue(
+            graph.edges.contains {
+                $0.relationship == .archiveContainment
+                    && $0.sourcePath == "Payload/Demo.app"
+                    && $0.targetPath == "Payload/Demo.app/PlugIns/Share.appex"
+            })
+        XCTAssertTrue(
+            graph.edges.contains {
+                $0.relationship == .staticDependency
+                    && $0.targetPath == "Payload/Demo.app/Frameworks/libThing.dylib"
+            })
         let repeatedGraph = PackageGraph(manifest: manifest)
         XCTAssertEqual(graph.nodes, repeatedGraph.nodes)
         XCTAssertEqual(graph.edges, repeatedGraph.edges)
         let nodePaths = Set(graph.nodes.map(\.path))
-        XCTAssertTrue(graph.edges.allSatisfy {
-            nodePaths.contains($0.sourcePath) && nodePaths.contains($0.targetPath)
-        })
+        XCTAssertTrue(
+            graph.edges.allSatisfy {
+                nodePaths.contains($0.sourcePath) && nodePaths.contains($0.targetPath)
+            })
         XCTAssertNotEqual(PackageGraph.Relationship.archiveContainment, .staticDependency)
     }
 
@@ -353,20 +387,23 @@ final class PackageOperationsTests: XCTestCase {
         let manifest = try PackageAnalysisService.manifest(for: package, report: report)
         let graph = PackageGraph(manifest: manifest)
 
-        XCTAssertTrue(graph.dependencyObservations.contains {
-            $0.loadPath == "@rpath/libDual.dylib" && $0.resolution == .ambiguous
-        })
-        XCTAssertFalse(graph.edges.contains {
-            $0.relationship == .staticDependency && $0.label.contains("libDual.dylib")
-        })
+        XCTAssertTrue(
+            graph.dependencyObservations.contains {
+                $0.loadPath == "@rpath/libDual.dylib" && $0.resolution == .ambiguous
+            })
+        XCTAssertFalse(
+            graph.edges.contains {
+                $0.relationship == .staticDependency && $0.label.contains("libDual.dylib")
+            })
     }
 
     func testMissingMalformedAndLargeBundleMetadataRemainExplicitlyIncomplete() throws {
         let missing = try makePackage(omitRootInfo: true)
         let malformed = try makePackage(malformedRootInfo: true)
-        let manyBundles = try makePackage(nested: (0..<515).map { index in
-            ("Payload/Demo.app/PlugIns/Ext\(index).appex", "com.example.ext\(index)", "Ext\(index)", nil)
-        })
+        let manyBundles = try makePackage(
+            nested: (0..<515).map { index in
+                ("Payload/Demo.app/PlugIns/Ext\(index).appex", "com.example.ext\(index)", "Ext\(index)", nil)
+            })
         defer {
             try? FileManager.default.removeItem(at: missing)
             try? FileManager.default.removeItem(at: malformed)
@@ -420,15 +457,18 @@ final class PackageOperationsTests: XCTestCase {
         }
         let leftReport = try IPAInspectionService().inspect(left)
         let rightReport = try IPAInspectionService().inspect(right)
-        let gate = DispatchSemaphore(value: 0)
+        // The task has to be held before it reads either package. A semaphore
+        // cannot be waited on from an async context, so the hold is a gate the
+        // task awaits and the test opens.
+        let gate = ComparisonStartGate()
         let task = Task.detached {
-            gate.wait()
+            await gate.wait()
             return try PackageComparisonService.compare(
                 .init(report: leftReport, packageURL: left),
                 .init(report: rightReport, packageURL: right))
         }
         task.cancel()
-        gate.signal()
+        await gate.open()
         do {
             _ = try await task.value
             XCTFail("Cancelled comparison should stop before package analysis.")
@@ -457,10 +497,12 @@ final class PackageOperationsTests: XCTestCase {
     }
 
     func testConflictAnalyzerLabelsVersionsAndStaticDependencyDivergenceWithoutOverclaiming() throws {
-        let bundled = try makePackage(version: "1.0",
+        let bundled = try makePackage(
+            version: "1.0",
             executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"),
             dylibs: [("Payload/Demo.app/Frameworks/libThing.dylib", makeMachO(fileType: 6))])
-        let unresolved = try makePackage(version: "2.0",
+        let unresolved = try makePackage(
+            version: "2.0",
             executable: makeMachO(load: "@rpath/libThing.dylib", runPath: "@loader_path/Frameworks"))
         defer {
             try? FileManager.default.removeItem(at: bundled)
@@ -492,9 +534,10 @@ final class PackageOperationsTests: XCTestCase {
         let currentProvenance = LibraryEntry.SourceProvenance(
             feedID: URL(string: "https://catalog.example/feed.json")!, appRecordID: report.bundleIdentifier,
             version: report.version, linkID: "current")
-        let lineage = try XCTUnwrap(LibraryEntry.PackageLineage(
-            operation: .replaced, packageSHA256: String(repeating: "a", count: 64),
-            sourceProvenance: oldProvenance))
+        let lineage = try XCTUnwrap(
+            LibraryEntry.PackageLineage(
+                operation: .replaced, packageSHA256: String(repeating: "a", count: 64),
+                sourceProvenance: oldProvenance))
         var entry = LibraryEntry(
             bundleIdentifier: report.bundleIdentifier, name: report.displayName,
             versionString: report.version, origin: .file, packageLineage: [lineage])
@@ -507,7 +550,7 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertTrue(findings.contains { $0.kind == .provenanceMismatch })
 
         let unknown = PackageConflictAnalyzer.analyze([
-            PackageConflictAnalyzer.PackageEvidence(entry: entry, report: report, manifest: nil),
+            PackageConflictAnalyzer.PackageEvidence(entry: entry, report: report, manifest: nil)
         ])
         XCTAssertTrue(unknown.contains { $0.severity == .unknown && $0.certainty == .uncertain })
         XCTAssertFalse(unknown.contains { $0.kind == .duplicateBundleIdentifier && $0.certainty == .confirmed })
@@ -558,7 +601,7 @@ final class PackageOperationsTests: XCTestCase {
         let findings = PackageConflictAnalyzer.analyze([
             PackageConflictAnalyzer.PackageEvidence(
                 report: malformedReport, manifest: manifest,
-                verifiedFileSHA256: report.packageSHA256),
+                verifiedFileSHA256: report.packageSHA256)
         ])
 
         XCTAssertTrue(findings.contains { $0.kind == .metadataUnavailable && $0.certainty == .uncertain })
@@ -595,7 +638,8 @@ final class PackageOperationsTests: XCTestCase {
         XCTAssertEqual(result.items[0].status, .valid)
         XCTAssertEqual(result.items[0].outcome, .succeeded)
         let goodReport = try IPAInspectionService().inspect(valid)
-        XCTAssertEqual(result.items[0].packageSHA256, goodReport.packageSHA256.lowercased(),
+        XCTAssertEqual(
+            result.items[0].packageSHA256, goodReport.packageSHA256.lowercased(),
             "Batch validation must bind its result to the package bytes for lifecycle evidence.")
         XCTAssertEqual(result.items[1].status, .unavailable)
         XCTAssertEqual(result.items[1].outcome, .failed)
@@ -657,7 +701,8 @@ final class PackageOperationsTests: XCTestCase {
     ) throws -> URL {
         var writer = ZipArchiveWriter()
         if !omitRootInfo {
-            let rootInfo = malformedRootInfo
+            let rootInfo =
+                malformedRootInfo
                 ? Data("malformed plist".utf8)
                 : try infoPlist(identifier: identifier, executable: "Demo", version: version)
             try writer.addFile(path: "Payload/Demo.app/Info.plist", data: rootInfo)
@@ -669,8 +714,10 @@ final class PackageOperationsTests: XCTestCase {
         }
         for (path, bytes) in dylibs { try writer.addFile(path: path, data: bytes) }
         for (path, identifier, executableName, bytes) in nested {
-            try writer.addFile(path: path + "/Info.plist", data: try infoPlist(
-                identifier: identifier, executable: executableName))
+            try writer.addFile(
+                path: path + "/Info.plist",
+                data: try infoPlist(
+                    identifier: identifier, executable: executableName))
             if let bytes { try writer.addFile(path: path + "/" + executableName, data: bytes) }
         }
         let url = FileManager.default.temporaryDirectory
@@ -682,14 +729,15 @@ final class PackageOperationsTests: XCTestCase {
     private func infoPlist(
         identifier: String, executable: String, version: String = "1.0"
     ) throws -> Data {
-        try PropertyListSerialization.data(fromPropertyList: [
-            "CFBundleIdentifier": identifier,
-            "CFBundleDisplayName": identifier,
-            "CFBundleExecutable": executable,
-            "CFBundleShortVersionString": version,
-            "CFBundleVersion": "1",
-            "MinimumOSVersion": "17.0",
-        ], format: .xml, options: 0)
+        try PropertyListSerialization.data(
+            fromPropertyList: [
+                "CFBundleIdentifier": identifier,
+                "CFBundleDisplayName": identifier,
+                "CFBundleExecutable": executable,
+                "CFBundleShortVersionString": version,
+                "CFBundleVersion": "1",
+                "MinimumOSVersion": "17.0",
+            ], format: .xml, options: 0)
     }
 
     /// Minimal bounded 64-bit Mach-O fixture with selected load commands.
@@ -737,9 +785,9 @@ private extension Data {
         appendLittleEndian(UInt32(size))
         appendLittleEndian(nameOffset)
         if command == 0x0000_000C {
-            appendLittleEndian(1) // timestamp
-            appendLittleEndian(0x0001_0000) // current version
-            appendLittleEndian(0) // compatibility version
+            appendLittleEndian(1)  // timestamp
+            appendLittleEndian(0x0001_0000)  // current version
+            appendLittleEndian(0)  // compatibility version
         }
         append(name)
         while count - start < size { append(0) }
@@ -748,5 +796,27 @@ private extension Data {
     mutating func appendLittleEndian(_ value: UInt32) {
         var little = value.littleEndian
         Swift.withUnsafeBytes(of: &little) { append(contentsOf: $0) }
+    }
+
+}
+
+/// Holds a task at a point until the test lets it go, without blocking a thread.
+private actor ComparisonStartGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func open() {
+        isOpen = true
+        for waiter in waiters {
+            waiter.resume()
+        }
+        waiters.removeAll()
     }
 }

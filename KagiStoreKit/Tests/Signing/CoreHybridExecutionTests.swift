@@ -14,10 +14,19 @@ private let hybridContractResult = SigningResult(
     profileUUID: "test-profile",
     duration: 0)
 
+/// A requirement `SigningCapabilities.baseline` does not satisfy.
+///
+/// `.baseline` already contains `.deepVerification`, so asking for
+/// `[.baseline, .deepVerification]` never opened the capability gap these
+/// tests describe: the Core backend looked capable and ran. `.metadataEdits`
+/// is the part of the full capability set `.baseline` leaves out, so a request
+/// that adds it exercises the real transition.
+private let beyondBaseline: SigningCapabilities = [.baseline, .metadataEdits]
+
 /// These tests exercise only the capability transition/reporting boundary.
 /// Cryptographic acceptance is covered by the production signer and verifier
 /// tests; no test here treats a mock signature as cryptographically valid.
-final class CoreHybridExecutionTests: XCTestCase {
+final class CorePipelineExecutionTests: XCTestCase {
     private actor InvocationCounter {
         private var value = 0
 
@@ -25,52 +34,52 @@ final class CoreHybridExecutionTests: XCTestCase {
         func count() -> Int { value }
     }
 
-    func testNativeIsPreferredAndRuntimeFailureNeverStartsStandard() async {
-        let nativeCalls = InvocationCounter()
+    func testCoreRuntimeFailureNeverStartsStandard() async {
+        let coreCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
         do {
-            _ = try await CoreSigner.runHybrid(
+            _ = try await CoreSigner.runCorePipeline(
                 required: .baseline,
-                nativeCapabilities: .baseline,
+                coreCapabilities: .baseline,
                 standardCapabilities: .baseline,
                 allowStandardFallback: true,
-                nativeOperation: {
-                    await nativeCalls.increment()
-                    throw StoreError.signingFailed("native authorization failed")
+                coreOperation: {
+                    await coreCalls.increment()
+                    throw StoreError.signingFailed("core authorization failed")
                 },
                 standardOperation: {
                     await standardCalls.increment()
                     return hybridContractResult
                 })
-            XCTFail("Native runtime failure must be terminal")
+            XCTFail("Core runtime failure must be terminal")
         } catch let failure as SigningRunFailure {
             XCTAssertEqual(failure.attemptedBackends, [.core])
-            XCTAssertEqual(failure.executedBackend, .native)
+            XCTAssertEqual(failure.executedBackend, .core)
             XCTAssertEqual(failure.failures.count, 1)
-            XCTAssertTrue(failure.failures[0].contains("native authorization failed"))
+            XCTAssertTrue(failure.failures[0].contains("core authorization failed"))
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
-        let nativeCount = await nativeCalls.count()
+        let nativeCount = await coreCalls.count()
         let standardCount = await standardCalls.count()
         XCTAssertEqual(nativeCount, 1)
         XCTAssertEqual(standardCount, 0)
     }
 
     func testCapabilityFallbackRunsStandardAndReportsItsIdentity() async throws {
-        let required: SigningCapabilities = [.baseline, .deepVerification]
-        let nativeCapabilities: SigningCapabilities = .baseline
-        let standardCapabilities: SigningCapabilities = [.baseline, .deepVerification]
-        let nativeCalls = InvocationCounter()
+        let required: SigningCapabilities = beyondBaseline
+        let coreCapabilities: SigningCapabilities = .baseline
+        let standardCapabilities: SigningCapabilities = beyondBaseline
+        let coreCalls = InvocationCounter()
         let standardCalls = InvocationCounter()
 
-        let result = try await CoreSigner.runHybrid(
+        let result = try await CoreSigner.runCorePipeline(
             required: required,
-            nativeCapabilities: nativeCapabilities,
+            coreCapabilities: coreCapabilities,
             standardCapabilities: standardCapabilities,
             allowStandardFallback: true,
-            nativeOperation: {
-                await nativeCalls.increment()
+            coreOperation: {
+                await coreCalls.increment()
                 return hybridContractResult
             },
             standardOperation: {
@@ -80,21 +89,21 @@ final class CoreHybridExecutionTests: XCTestCase {
 
         XCTAssertEqual(result.executedBackendID, SigningBackendSelection.standard.rawValue)
         XCTAssertEqual(result.executedBackendName, SigningBackendSelection.standard.displayName)
-        let nativeCount = await nativeCalls.count()
+        let nativeCount = await coreCalls.count()
         let standardCount = await standardCalls.count()
-        XCTAssertEqual(nativeCount, 0, "Native rejected this request before execution")
+        XCTAssertEqual(nativeCount, 0, "Core rejected this request before execution")
         XCTAssertEqual(standardCount, 1)
     }
 
     func testDisabledFallbackFailsBeforeEitherEngineStarts() async {
         let calls = InvocationCounter()
         do {
-            _ = try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
-                nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+            _ = try await CoreSigner.runCorePipeline(
+                required: beyondBaseline,
+                coreCapabilities: .baseline,
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: false,
-                nativeOperation: {
+                coreOperation: {
                     await calls.increment()
                     return hybridContractResult
                 },
@@ -115,14 +124,14 @@ final class CoreHybridExecutionTests: XCTestCase {
 
     func testUnsupportedByBothBackendsReportsBothCapabilityRejections() async {
         let calls = InvocationCounter()
-        let unsupported: SigningCapabilities = [.baseline, .deepVerification]
+        let unsupported: SigningCapabilities = beyondBaseline
         do {
-            _ = try await CoreSigner.runHybrid(
+            _ = try await CoreSigner.runCorePipeline(
                 required: unsupported,
-                nativeCapabilities: .baseline,
+                coreCapabilities: .baseline,
                 standardCapabilities: .baseline,
                 allowStandardFallback: true,
-                nativeOperation: {
+                coreOperation: {
                     await calls.increment()
                     return hybridContractResult
                 },
@@ -130,11 +139,11 @@ final class CoreHybridExecutionTests: XCTestCase {
                     await calls.increment()
                     return hybridContractResult
                 })
-            XCTFail("No compatible inner backend must fail closed")
+            XCTFail("No compatible Core or Standard backend must fail closed")
         } catch let failure as SigningRunFailure {
             XCTAssertNil(failure.executedBackend)
             XCTAssertEqual(failure.failures.count, 2)
-            XCTAssertTrue(failure.failures[0].contains("Native capability negotiation"))
+            XCTAssertTrue(failure.failures[0].contains("Core capability negotiation"))
             XCTAssertTrue(failure.failures[1].contains("Standard capability negotiation"))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -146,12 +155,12 @@ final class CoreHybridExecutionTests: XCTestCase {
     func testFallbackFailurePreservesNativeAndStandardCauses() async {
         let standardCalls = InvocationCounter()
         do {
-            _ = try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
-                nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+            _ = try await CoreSigner.runCorePipeline(
+                required: beyondBaseline,
+                coreCapabilities: .baseline,
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: true,
-                nativeOperation: { hybridContractResult },
+                coreOperation: { hybridContractResult },
                 standardOperation: {
                     await standardCalls.increment()
                     throw StoreError.profileUnavailable("profile rejected the bundle")
@@ -161,7 +170,7 @@ final class CoreHybridExecutionTests: XCTestCase {
             XCTAssertEqual(failure.attemptedBackends, [.core, .standard])
             XCTAssertEqual(failure.executedBackend, .standard)
             XCTAssertEqual(failure.failures.count, 2)
-            XCTAssertTrue(failure.failures[0].contains("Native capability negotiation"))
+            XCTAssertTrue(failure.failures[0].contains("Core capability negotiation"))
             XCTAssertTrue(failure.failures[1].contains("profile rejected the bundle"))
         } catch {
             XCTFail("Unexpected error: \(error)")
@@ -174,12 +183,12 @@ final class CoreHybridExecutionTests: XCTestCase {
         let standardCalls = InvocationCounter()
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await CoreSigner.runHybrid(
-                required: [.baseline, .deepVerification],
-                nativeCapabilities: .baseline,
-                standardCapabilities: [.baseline, .deepVerification],
+            return try await CoreSigner.runCorePipeline(
+                required: beyondBaseline,
+                coreCapabilities: .baseline,
+                standardCapabilities: beyondBaseline,
                 allowStandardFallback: true,
-                nativeOperation: { hybridContractResult },
+                coreOperation: { hybridContractResult },
                 standardOperation: {
                     await standardCalls.increment()
                     return hybridContractResult

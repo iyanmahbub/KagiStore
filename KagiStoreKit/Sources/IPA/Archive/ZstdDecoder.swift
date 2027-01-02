@@ -76,7 +76,12 @@ enum ZstdDecoder {
                 guard position + 3 <= bytes.count else {
                     throw ZstdError.malformed("truncated zstd block")
                 }
-                let blockHeader = Int(readLE32(bytes, position)) & 0xFF_FFFF
+                // Exactly the three bytes the guard above covers: readLE32 reads
+                // four, so a block header flush against the end of the frame
+                // would trap instead of throwing.
+                let blockHeader =
+                    Int(bytes[position]) | (Int(bytes[position + 1]) << 8)
+                    | (Int(bytes[position + 2]) << 16)
                 position += 3
                 let isLast = blockHeader & 1
                 let type = (blockHeader >> 1) & 3
@@ -264,8 +269,10 @@ enum ZstdDecoder {
                 guard 6 + s1 + s2 + s3 <= section.count else {
                     throw ZstdError.malformed("bad literal streams")
                 }
-                let s4 = section.count - 6 - s1 - s2 - s3
                 let segment = (rawSize + 3) / 4
+                guard segment * 3 <= rawSize else {
+                    throw ZstdError.malformed("literal streams exceed the literal buffer")
+                }
                 let base = 6
                 try huffmanStream(
                     context.huffman,
@@ -429,6 +436,9 @@ enum ZstdDecoder {
                 adding: matchCount, to: out,
                 maximum: maximumOutputBytes)
             let source = out.count - Int(offset)
+            guard source >= 0, source < out.count else {
+                throw ZstdError.malformed("match outside frame")
+            }
             for step in 0..<matchCount {
                 out.append(out[source + step])
             }
@@ -550,7 +560,13 @@ enum ZstdDecoder {
 
         table.log = log
         var rank = [UInt32](repeating: 0, count: 16)
-        for index in 0..<symbolCount { rank[Int(allWeights[index])] += 1 }
+        for index in 0..<symbolCount {
+            let weight = Int(allWeights[index])
+            guard weight < rank.count else {
+                throw ZstdError.malformed("bad Huffman weight")
+            }
+            rank[weight] += 1
+        }
         var start = [UInt32](repeating: 0, count: 16)
         var accumulated: UInt32 = 0
         for weight in 1...log {
@@ -578,6 +594,9 @@ enum ZstdDecoder {
         out: inout [UInt8], count: Int,
         at offset: Int = 0
     ) throws {
+        guard offset >= 0, count >= 0, offset + count <= out.count else {
+            throw ZstdError.malformed("Huffman stream exceeds the literal buffer")
+        }
         guard var reader = BackwardReader(bytes: p) else {
             throw ZstdError.malformed("bad Huffman stream")
         }
@@ -645,6 +664,9 @@ enum ZstdDecoder {
         }
         for index in 0..<size {
             let symbol = Int(table.symbols[index])
+            guard symbol < next.count else {
+                throw ZstdError.malformed("bad FSE table")
+            }
             let ns = next[symbol]
             next[symbol] &+= 1
             guard ns > 0 else { throw ZstdError.malformed("bad FSE table") }

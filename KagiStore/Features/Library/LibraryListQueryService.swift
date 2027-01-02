@@ -9,7 +9,7 @@ import KagiStoreKit
 
 enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
     case all, installed, imported, signed, downloaded, updates, favorites, pinned, smart
-    case unsigned, retained, failed, expiring
+    case unsigned, retained, failed, expiring, offloaded
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .unsigned: "Unsigned"
         case .downloaded: "Downloaded"
         case .retained: "Retained packages"
+        case .offloaded: "Offloaded"
         case .updates: "Updates"
         case .failed: "Failed"
         case .expiring: "Expiring / expired"
@@ -40,6 +41,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .unsigned: "questionmark.circle"
         case .downloaded: "arrow.down.circle"
         case .retained: "externaldrive"
+        case .offloaded: "externaldrive.badge.minus"
         case .updates: "arrow.triangle.2.circlepath"
         case .failed: "exclamationmark.circle"
         case .expiring: "clock.badge.exclamationmark"
@@ -56,6 +58,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .expiring: "No apps need a refresh"
         case .unsigned: "No unsigned apps"
         case .retained: "No retained packages"
+        case .offloaded: "No offloaded packages"
         default: nil
         }
     }
@@ -64,6 +67,7 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .unsigned: "No signing identity was recorded; this does not inspect an embedded signature."
         case .retained: "Shows packages with a recorded local path; unavailable files are flagged in Library."
+        case .offloaded: "Shows Library records whose local IPA was intentionally removed to free storage."
         case .expiring: "Includes expired profiles and profiles expiring within three days."
         case .failed: "Shows failed Library operations or a recorded error. Errors are not retried automatically."
         default: nil
@@ -90,6 +94,8 @@ enum LibraryListFilter: String, CaseIterable, Identifiable, Hashable, Sendable {
             return entry.packageLineage.isEmpty && entry.packageURL?.isFileURL == true
         case .retained:
             return entry.packageURL?.isFileURL == true
+        case .offloaded:
+            return entry.isOffloaded
         case .updates:
             return entry.hasUpdate
         case .failed:
@@ -151,7 +157,8 @@ actor LibraryListQueryService {
         calendar: Calendar = .current
     ) -> [LibraryEntry] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = Key(revision: revision, sort: sort, filter: filter, query: term,
+        let key = Key(
+            revision: revision, sort: sort, filter: filter, query: term,
             day: calendar.startOfDay(for: now))
         if let cached = cache[key] { return cached }
 
@@ -188,9 +195,10 @@ actor LibraryListQueryService {
             }
         }
 
-        let positions = Dictionary(uniqueKeysWithValues: sorted.enumerated().map {
-            ($0.element.bundleIdentifier, $0.offset)
-        })
+        let positions = Dictionary(
+            uniqueKeysWithValues: sorted.enumerated().map {
+                ($0.element.bundleIdentifier, $0.offset)
+            })
         let organized = sorted.sorted { lhs, rhs in
             if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
             if lhs.isFavorite != rhs.isFavorite { return lhs.isFavorite }
@@ -211,7 +219,7 @@ actor LibraryListQueryService {
     /// diagnostics and signing material are deliberately not indexed.
     private func matches(_ entry: LibraryEntry, term: String) -> Bool {
         guard !term.isEmpty else { return true }
-        let values = [
+        let values: [String] = [
             entry.name, entry.bundleIdentifier, entry.versionString,
             entry.installedVersionString, entry.signedWith,
             entry.sourceProvenance?.appRecordID, entry.sourceProvenance?.version,

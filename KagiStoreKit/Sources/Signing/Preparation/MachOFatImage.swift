@@ -100,16 +100,19 @@ public enum MachOFatImage {
             return UInt64(hi) << 32 | UInt64(lo)
         }
         let prefix = Array(data.prefix(4))
-        let is64 = prefix == [0xCA, 0xFE, 0xBA, 0xBF]
+        let is64 =
+            prefix == [0xCA, 0xFE, 0xBA, 0xBF]
             || prefix == [0xBF, 0xBA, 0xFE, 0xCA]
-        let littleEndian = prefix == [0xBE, 0xBA, 0xFE, 0xCA]
+        let littleEndian =
+            prefix == [0xBE, 0xBA, 0xFE, 0xCA]
             || prefix == [0xBF, 0xBA, 0xFE, 0xCA]
-        let format: InspectionFormat = switch (is64, littleEndian) {
-        case (false, false): .fat32BigEndian
-        case (false, true): .fat32LittleEndian
-        case (true, false): .fat64BigEndian
-        case (true, true): .fat64LittleEndian
-        }
+        let format: InspectionFormat =
+            switch (is64, littleEndian) {
+            case (false, false): .fat32BigEndian
+            case (false, true): .fat32LittleEndian
+            case (true, false): .fat64BigEndian
+            case (true, true): .fat64LittleEndian
+            }
         let count = Int(u32(4, littleEndian: littleEndian))
         guard count > 0, count <= maximumSliceCount else { throw FatError.tooManySlices }
         let entrySize = is64 ? 32 : 20
@@ -151,9 +154,10 @@ public enum MachOFatImage {
                 throw FatError.badLayout
             }
             ranges.append(range)
-            slices.append(InspectionSlice(
-                index: index, cputype: cpu, cpusubtype: subtype,
-                align: align, range: range))
+            slices.append(
+                InspectionSlice(
+                    index: index, cputype: cpu, cpusubtype: subtype,
+                    align: align, range: range))
         }
         return InspectionContainer(format: format, slices: slices)
     }
@@ -187,13 +191,14 @@ public enum MachOFatImage {
             throw FatError.notSignable("universal slice alignment exceeds the signing safety limit")
         }
         return container.slices.map { descriptor in
-            Slice(
+            let lower = data.startIndex + descriptor.range.lowerBound
+            let upper = data.startIndex + descriptor.range.upperBound
+            return Slice(
                 cputype: descriptor.cputype,
                 cpusubtype: descriptor.cpusubtype,
                 align: descriptor.align,
                 offset: descriptor.range.lowerBound,
-                data: Data(data[(data.startIndex + descriptor.range.lowerBound)
-                    ..<(data.startIndex + descriptor.range.upperBound)]))
+                data: Data(data[lower..<upper]))
         }
     }
 

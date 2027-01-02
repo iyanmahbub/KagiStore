@@ -88,7 +88,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
     public init(
         appearance: Appearance = .system,
         refreshPolicy: RefreshPolicy = .automatic,
-        preferredChannel: InstallChannel = .tunnel,
+        preferredChannel: InstallChannel = .ota,
         identityPreference: IdentityPreference = .certificate,
         allowsCellularDownloads: Bool = false,
         verifiesDownloads: Bool = true,
@@ -103,7 +103,7 @@ public struct StoreConfiguration: Codable, Equatable, Sendable {
         librarySort: LibrarySort = .added,
         enforcesDownloadLimit: Bool = true,
         expiryRecheckOnActive: Bool = true,
-        signingMode: SigningBackendSelection = .core,
+        signingMode: SigningBackendSelection = .auto,
         allowSigningFallback: Bool = false,
         activeSigningPresetID: UUID? = nil,
         signingPresets: [SigningPreset] = [],
@@ -279,7 +279,8 @@ extension StoreConfiguration {
             ?? defaults.expiryRecheckOnActive
         let storedSigningMode = try? container.decode(
             String.self, forKey: .signingMode)
-        signingMode = SigningBackendSelection.fromStoredValue(storedSigningMode)
+        signingMode =
+            SigningBackendSelection.fromStoredValue(storedSigningMode)
             ?? defaults.signingMode
         allowSigningFallback =
             try container.decodeIfPresent(

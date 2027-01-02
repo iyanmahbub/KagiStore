@@ -10,6 +10,7 @@ import SwiftUI
 /// and users can retry without losing the stale catalog.
 struct SourceRefreshBanner: View {
     @EnvironmentObject private var sourceStore: SourceStore
+    @EnvironmentObject private var libraryStore: LibraryStore
 
     var body: some View {
         if !sourceStore.lastRefreshErrors.isEmpty {
@@ -17,11 +18,16 @@ struct SourceRefreshBanner: View {
                 Image(systemName: "wifi.exclamationmark")
                     .foregroundStyle(Theme.warning)
                     .accessibilityHidden(true)
-                Text("\(sourceStore.lastRefreshErrors.count) source\(sourceStore.lastRefreshErrors.count == 1 ? "" : "s") could not refresh.")
-                    .font(.subheadline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(
+                    "\(sourceStore.lastRefreshErrors.count) source\(sourceStore.lastRefreshErrors.count == 1 ? "" : "s") could not refresh."
+                )
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
-                    Task { await sourceStore.refreshAll() }
+                    Task {
+                        await sourceStore.refreshAll()
+                        libraryStore.checkForUpdates(catalog: sourceStore.catalog)
+                    }
                 } label: {
                     Label("Retry", systemImage: "arrow.clockwise")
                         .labelStyle(.titleAndIcon)

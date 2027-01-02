@@ -90,3 +90,28 @@ private struct AppAnimationModifier<V: Equatable>: ViewModifier {
             value: value)
     }
 }
+
+/// Centralized, preference-aware tactile feedback for discrete app actions.
+/// Native controls retain their platform feedback; custom actions call this
+/// helper so the Profile Hub and Settings respect the same user preference.
+enum AppHaptics {
+    @MainActor
+    static func selection() {
+        let enabled =
+            UserDefaults.standard.object(
+                forKey: AppPreferences.hapticsKey
+            ) as? Bool ?? true
+        guard enabled else { return }
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    @MainActor
+    static func success() {
+        let enabled =
+            UserDefaults.standard.object(
+                forKey: AppPreferences.hapticsKey
+            ) as? Bool ?? true
+        guard enabled else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}

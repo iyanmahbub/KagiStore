@@ -41,13 +41,17 @@ public actor InstallQueue {
         public var signingFailure: SigningRunFailure?
         /// Attempt-scoped diagnostic; never written to the persistent journal.
         public var failureDiagnostic: InstallDiagnostic?
+        /// Where the operation is, what evidence exists, and what to do next.
+        /// This is the queue's own record, not a second scheduler.
+        public var operation: InstallOperation
 
         init(
             id: UUID = UUID(), request: InstallRequest, title: String,
             idempotencyKey: String? = nil, state: JobState = .waiting,
             signingResult: SigningResult? = nil,
             signingFailure: SigningRunFailure? = nil,
-            failureDiagnostic: InstallDiagnostic? = nil
+            failureDiagnostic: InstallDiagnostic? = nil,
+            operation: InstallOperation? = nil
         ) {
             self.id = id
             self.request = request
@@ -57,11 +61,20 @@ public actor InstallQueue {
             self.signingResult = signingResult
             self.signingFailure = signingFailure
             self.failureDiagnostic = failureDiagnostic
+            self.operation =
+                operation
+                ?? InstallOperation(
+                    id: id, title: title,
+                    bundleIdentifier: request.expectedBundleIdentifier,
+                    deviceUDID: request.deviceUDID,
+                    route: request.channel.rawValue)
         }
     }
 
     private let pipeline: InstallPipeline
     private let jobStore: JobQueueStore?
+    /// Bounds automatic retries and decides when a retry may be offered.
+    private let retryPolicy: RetryPolicy
     private let checkpointStore: JobCheckpointStore?
     private var startupPrepared = false
     private var startupReady = true
@@ -82,16 +95,25 @@ public actor InstallQueue {
     /// letting the pipeline run to completion unobserved.
     private var runningTask: Task<Void, Never>?
     private var observers: [UUID: @Sendable (Job) -> Void] = [:]
+    /// Package-and-device pairs currently occupying the queue.
+    private var activeOperationKeys: [UUID: InstallOperationKey] = [:]
+    /// Obstacles that stopped a pair and were not yet cleared by a signing step,
+    /// so a retry of the same pair knows it must redo the sign-in.
+    private var unresolvedObstacles: [InstallOperationKey: InstallObstacle] = [:]
+    /// Pairs whose current attempt resumes a blocked sign-in.
+    private var pendingAuthentication: Set<InstallOperationKey> = []
 
     public init(
         pipeline: InstallPipeline,
         jobStore: JobQueueStore? = nil,
         checkpointStore: JobCheckpointStore? = nil,
-        initializationError: String? = nil
+        initializationError: String? = nil,
+        retryPolicy: RetryPolicy = RetryPolicy()
     ) {
         self.pipeline = pipeline
         self.jobStore = jobStore
         self.checkpointStore = checkpointStore
+        self.retryPolicy = retryPolicy
         if let initializationError {
             self.startupReady = false
             self.persistenceError = initializationError
@@ -131,12 +153,97 @@ public actor InstallQueue {
         recoveredHistory
     }
 
+    /// Reconciles a provider-confirmed installation after the app itself
+    /// crashed before it could commit the queue result. The caller must have
+    /// independently verified the bundle in the live device app listing.
+    public func confirmRecoveredDeviceInstall(
+        operationID: UUID,
+        deviceUDID: String,
+        bundleIdentifier: String,
+        version: String
+    ) async throws -> Bool {
+        await prepareForStartup()
+        guard !deviceUDID.isEmpty, deviceUDID.utf8.count <= 160,
+            !bundleIdentifier.isEmpty, bundleIdentifier.utf8.count <= 255,
+            !version.isEmpty, version.utf8.count <= 128,
+            !version.unicodeScalars.contains(where: {
+                CharacterSet.controlCharacters.contains($0)
+            })
+        else { return false }
+        let jobID = operationID.uuidString
+        guard let index = recoveredHistory.firstIndex(where: { $0.id == jobID }) else {
+            return false
+        }
+        let recovered = recoveredHistory[index]
+        guard let operation = recovered.operation,
+            operation.route == InstallRequest.Channel.tunnel.rawValue,
+            operation.deviceUDID.map({
+                $0.caseInsensitiveCompare(deviceUDID) == .orderedSame
+            }) ?? true,
+            operation.bundleIdentifier?.caseInsensitiveCompare(bundleIdentifier) == .some(.orderedSame)
+        else { return false }
+        if recovered.state == .completed,
+            operation.stage == InstallOperationState.deviceReported.rawValue,
+            operation.deviceReportedVersion == version
+        {
+            return true
+        }
+        guard recovered.state == .interrupted,
+            let jobStore,
+            let checkpointStore,
+            let checkpoint = try await checkpointStore.all().first(where: { $0.jobID == jobID })
+        else { return false }
+
+        let now = Date()
+        let updatedOperation = JobCheckpointStore.Checkpoint.OperationSnapshot(
+            bundleIdentifier: bundleIdentifier,
+            deviceUDID: deviceUDID,
+            route: InstallRequest.Channel.tunnel.rawValue,
+            stage: InstallOperationState.deviceReported.rawValue,
+            startedAt: operation.startedAt,
+            updatedAt: now,
+            obstacle: nil,
+            recoveryAction: nil,
+            recoveryAttempts: operation.recoveryAttempts,
+            deviceReportedVersion: version,
+            outcome: "Confirmed by InstallationProxy and a matching live device app listing.")
+        let updatedCheckpoint = JobCheckpointStore.Checkpoint(
+            jobID: jobID,
+            state: .completed,
+            step: max(checkpoint.step, 5),
+            safeResumeStep: nil,
+            title: checkpoint.title,
+            operation: updatedOperation,
+            updatedAt: now)
+        try await checkpointStore.save(updatedCheckpoint)
+        do {
+            try await jobStore.confirmInterruptedCompletion(id: jobID)
+        } catch {
+            try? await checkpointStore.save(checkpoint)
+            throw error
+        }
+
+        recoveredHistory[index] = JobRecoveryCoordinator.RecoveredJob(
+            id: recovered.id,
+            state: .completed,
+            title: recovered.title,
+            step: max(recovered.step, 5),
+            updatedAt: now,
+            operation: updatedOperation)
+        if !recoveredHistory.contains(where: { $0.state == .interrupted }) {
+            recoveryNotice = nil
+        }
+        return true
+    }
+
     /// Adds a job and starts the queue if it is idle. A supplied
     /// idempotency key deduplicates active submissions from the same flow.
     @discardableResult
     public func submit(
         _ request: InstallRequest, title: String,
-        idempotencyKey: String? = nil
+        idempotencyKey: String? = nil,
+        route: String? = nil,
+        attempt: Int = 1
     ) async -> UUID {
         await prepareForStartup()
         if let idempotencyKey, !idempotencyKey.isEmpty,
@@ -147,7 +254,24 @@ public actor InstallQueue {
             return existing.id
         }
 
+        // One package on one device is installed once at a time. A second
+        // submission — a double tap, two screens, a retry that raced — joins the
+        // operation already running instead of fighting it for the workspace,
+        // the identity and the delivery channel.
+        let operationKey = InstallOperationKey.key(for: request)
+        if let existing = jobs.first(where: {
+            $0.state.isActive && activeOperationKeys[$0.id] == operationKey
+        }) {
+            return existing.id
+        }
+
         let id = UUID()
+        let operation = InstallOperation(
+            id: id, title: title,
+            bundleIdentifier: request.expectedBundleIdentifier,
+            deviceUDID: request.deviceUDID,
+            route: route ?? request.channel.rawValue,
+            attempts: max(1, attempt))
         guard startupReady else {
             let message =
                 persistenceError
@@ -169,7 +293,8 @@ public actor InstallQueue {
                     try await checkpointStore?.save(
                         .init(
                             jobID: id.uuidString, state: .queued, step: 0,
-                            title: safeTitle))
+                            title: safeTitle,
+                            operation: Self.snapshot(of: operation)))
                 } catch {
                     try? await jobStore.remove(id: id.uuidString)
                     throw error
@@ -189,11 +314,20 @@ public actor InstallQueue {
 
         let job = Job(
             id: id, request: request, title: title,
-            idempotencyKey: idempotencyKey)
+            idempotencyKey: idempotencyKey,
+            operation: operation)
         jobs.append(job)
         checkpointSteps[id] = 0
         checkpointTitles[id] = Self.safeJournalTitle(title)
-        notify(job)
+        activeOperationKeys[id] = operationKey
+        if let obstacle = unresolvedObstacles[operationKey], Self.blocksSigningIn(obstacle) {
+            // This attempt exists because the sign-in was refused or ended; it
+            // resumes there rather than pretending the session is still open.
+            pendingAuthentication.insert(operationKey)
+            _ = jobs[jobs.count - 1].operation.advance(
+                to: .authenticating, detail: "Continuing a blocked sign-in")
+        }
+        notify(jobs[jobs.count - 1])
         pump()
         return id
     }
@@ -217,6 +351,8 @@ public actor InstallQueue {
         switch jobs[index].state {
         case .waiting:
             jobs[index].state = .cancelled
+            jobs[index].operation.cancel()
+            activeOperationKeys[id] = nil
             notify(jobs[index])
             do {
                 try await persistTransition(for: id, to: .cancelled, step: 0)
@@ -284,6 +420,7 @@ public actor InstallQueue {
         // stopping worker has unwound.
         defer {
             cancelledIDs.remove(job.id)
+            activeOperationKeys[job.id] = nil
             runningID = nil
             runningTask = nil
             pump()
@@ -326,7 +463,7 @@ public actor InstallQueue {
         }
 
         do {
-            let outcome = try await pipeline.run(job.request)
+            let outcome = try await pipeline.run(job.request, operationID: job.id)
             // Retain the complete, receipt-bearing result for terminal history,
             // including if the journal write below fails ambiguously.
             captureSigningResult(outcome, jobID: id)
@@ -335,6 +472,7 @@ public actor InstallQueue {
             if isRetired() {
                 await finishPersisted(id, as: .cancelled, step: 6)
             } else {
+                recordDelivery(outcome, jobID: id)
                 do {
                     try await persistTransition(for: id, to: .verifying, step: 6)
                     try await persistTransition(for: id, to: .completed, step: 6)
@@ -369,9 +507,7 @@ public actor InstallQueue {
                     id, as: .cancelled,
                     step: checkpointSteps[id] ?? 0)
             } else {
-                setFailureDiagnostic(
-                    failure.diagnostic(at: currentStage(for: id)),
-                    for: id)
+                recordFailure(failure, for: id)
                 await finishPersisted(
                     id,
                     as: .failed(failure.errorDescription ?? "Install failed"),
@@ -398,10 +534,12 @@ public actor InstallQueue {
                         InstallDiagnostic(
                             stage: stage,
                             summary: "The operation failed during \(stage.displayName.lowercased()).",
-                            recovery: "Review the operation status and its prerequisites. Retry only after confirming the prior attempt did not complete.",
+                            recovery:
+                                "Review the operation status and its prerequisites. Retry only after confirming the prior attempt did not complete.",
                             retryDisposition: .manualRetry),
                         for: id)
                 }
+                recordFailure(error, for: id)
                 await finishPersisted(
                     id,
                     as: .failed(error.localizedDescription),
@@ -430,6 +568,7 @@ public actor InstallQueue {
                 try await persistTransition(
                     for: id, to: InstallJournalState.cancelled,
                     step: step)
+                cancelOperation(for: id)
                 setState(.cancelled, for: id)
             }
         } catch {
@@ -451,7 +590,8 @@ public actor InstallQueue {
                 jobID: id.uuidString,
                 state: state, step: step,
                 safeResumeStep: nil,
-                title: checkpointTitles[id]))
+                title: checkpointTitles[id],
+                operation: snapshot(for: id)))
     }
 
     private func captureSigningFailure(_ failure: SigningRunFailure, jobID: UUID) {
@@ -475,6 +615,7 @@ public actor InstallQueue {
             case .running = jobs[index].state
         else { return }
         jobs[index].state = .running(progress)
+        advanceOperation(for: jobID, to: progress)
         notify(jobs[index])
         guard let checkpointStore else { return }
         let step: Int
@@ -494,7 +635,8 @@ public actor InstallQueue {
                     jobID: jobID.uuidString,
                     state: .running, step: step,
                     safeResumeStep: nil,
-                    title: checkpointTitles[jobID]))
+                    title: checkpointTitles[jobID],
+                    operation: snapshot(for: jobID)))
             checkpointSteps[jobID] = step
         } catch {
             persistenceError = "Install progress could not be checkpointed; the operation is stopping safely: \(error.localizedDescription)"
@@ -523,6 +665,200 @@ public actor InstallQueue {
 
     private func notify(_ job: Job) {
         observers[job.id]?(job)
+    }
+
+    // MARK: - Operation lifecycle
+
+    /// Snapshots of every operation the queue knows about, for the screen.
+    public func operations() -> [InstallOperation] { jobs.map(\.operation) }
+
+    /// One operation, including its history.
+    public func operation(for id: UUID) -> InstallOperation? {
+        jobs.first(where: { $0.id == id })?.operation
+    }
+
+    /// Applies a device listing.
+    ///
+    /// This is the only entry point that can move an operation to
+    /// `deviceReported`: the page must have been accepted for the expected device,
+    /// must still be current, must be a complete listing, and must name the
+    /// operation's own bundle identifier with a version. An unavailable,
+    /// incomplete, stale or mismatched listing changes nothing, and an empty
+    /// complete listing establishes absence rather than success.
+    @discardableResult
+    public func applyDeviceListing(
+        _ listing: DeviceAppListing,
+        expectation: DeviceListingExpectation = DeviceListingExpectation(),
+        now: Date = Date()
+    ) async -> [UUID] {
+        guard case .success(let page) = listing.accepted(expectation: expectation, now: now),
+            page.isComplete
+        else { return [] }
+        var updated: [UUID] = []
+        for index in jobs.indices {
+            // One gate, on the operation itself, so every caller agrees about what
+            // a listing may say: the page must name this operation's bundle
+            // identifier with a version, on this operation's device.
+            guard let report = jobs[index].operation.deviceReport(in: page),
+                jobs[index].operation.recordDeviceReport(
+                    bundleIdentifier: report.bundleIdentifier, version: report.version)
+            else { continue }
+            updated.append(jobs[index].id)
+            notify(jobs[index])
+            // The queue's own state is unchanged — the pipeline already ran.
+            // Only the checkpoint's operation snapshot gains the device report,
+            // so a restart explains what the device said last.
+            do {
+                let id = jobs[index].id
+                try await checkpointStore?.save(
+                    .init(
+                        jobID: id.uuidString,
+                        state: journalState(for: id),
+                        step: checkpointSteps[id] ?? 0,
+                        safeResumeStep: nil,
+                        title: checkpointTitles[id],
+                        operation: Self.snapshot(of: jobs[index].operation)))
+            } catch {
+                persistenceError =
+                    "The device report was applied but could not be journalled: \(error.localizedDescription)"
+            }
+        }
+        return updated
+    }
+
+    private func advanceOperation(for id: UUID, to progress: InstallProgress) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let next = InstallOperationState.state(for: progress.stage)
+        if next == .signing, let key = activeOperationKeys[id],
+            pendingAuthentication.contains(key)
+        {
+            // The attempt reached signing, so the sign-in it resumed is done.
+            pendingAuthentication.remove(key)
+            if jobs[index].operation.state == .authenticating {
+                jobs[index].operation.advance(
+                    to: .preparing, detail: "Sign-in completed")
+            }
+        }
+        jobs[index].operation.advance(to: next, detail: progress.detail)
+    }
+
+    /// Keeps the evidence a finished pipeline produced and the state it allows.
+    private func recordDelivery(_ result: SigningResult, jobID: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == jobID }) else { return }
+        jobs[index].operation.adopt(bundleIdentifier: result.bundleIdentifier)
+        let evidence: InstallEvidence
+        switch result.deliveryResult {
+        case .exported(let url, _):
+            evidence = .prepared(url)
+        case .otaHandoffOpened:
+            evidence = .handedOff(.otaLink)
+        case .otaFallbackExported(let url, _, _):
+            evidence = .prepared(url)
+        case .deviceInstalled(let deviceUDID, let sha256):
+            evidence = .installationProxyCompleted(
+                deviceUDID: deviceUDID, sha256: sha256)
+        case .none:
+            evidence = .prepared(result.outputURL)
+        }
+        jobs[index].operation.record(evidence: evidence)
+        jobs[index].operation.advance(
+            to: .awaitingDeviceEvidence,
+            detail: "Waiting for a device report")
+        jobs[index].operation.updateRecovery(
+            InstallRecoveryPlan.plan(
+                for: .awaitingDeviceEvidence,
+                attempts: jobs[index].operation.attempts,
+                policy: retryPolicy))
+        if let key = activeOperationKeys[jobID] {
+            unresolvedObstacles[key] = nil
+            pendingAuthentication.remove(key)
+        }
+        notify(jobs[index])
+    }
+
+    /// Records a failure against the obstacle model, keeping its stage and text.
+    private func recordFailure(_ error: Error, for id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let stage = currentStage(for: id)
+        if let failure = error as? InstallFailure {
+            // The attempt-scoped diagnostic the Downloads row has always shown.
+            jobs[index].failureDiagnostic = failure.diagnostic(at: stage)
+        }
+        let runtimeObstacle = InstallObstacleMapper.map(error, at: stage)
+        let plan = InstallRecoveryPlan.plan(
+            for: runtimeObstacle,
+            attempts: jobs[index].operation.attempts,
+            policy: retryPolicy)
+        jobs[index].operation.fail(runtimeObstacle, recovery: plan)
+        if let key = activeOperationKeys[id], let obstacle = runtimeObstacle.obstacle {
+            unresolvedObstacles[key] = obstacle
+        }
+        notify(jobs[index])
+    }
+
+    private func cancelOperation(for id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        jobs[index].operation.cancel()
+        notify(jobs[index])
+    }
+
+    /// The obstacles that mean "the session must be established again".
+    private static func blocksSigningIn(_ obstacle: InstallObstacle) -> Bool {
+        switch obstacle {
+        case .authenticationRequired, .authenticationFailed, .twoFactorRejected:
+            return true
+        case .missingPairingRecord, .expiredPairingRecord, .transportUnavailable,
+            .deviceDisconnected, .missingSigningIdentity, .missingProfile,
+            .invalidSignature, .unsupportedCapability, .installationRejected,
+            .verificationFailed, .cancelled, .timedOut:
+            return false
+        }
+    }
+
+    /// The journal state that matches what the queue already recorded.
+    private func journalState(for id: UUID) -> KagiStoreKit.JobState {
+        guard let job = jobs.first(where: { $0.id == id }) else { return .failed }
+        switch job.state {
+        case .waiting: return .queued
+        case .running: return .running
+        case .succeeded: return .completed
+        case .failed: return .failed
+        case .cancelled: return .cancelled
+        }
+    }
+
+    private func snapshot(for id: UUID) -> JobCheckpointStore.Checkpoint.OperationSnapshot? {
+        guard let job = jobs.first(where: { $0.id == id }) else { return nil }
+        return Self.snapshot(of: job.operation)
+    }
+
+    /// The journal form of an operation: identity, stage, outcome. No secrets.
+    static func snapshot(
+        of operation: InstallOperation
+    ) -> JobCheckpointStore.Checkpoint.OperationSnapshot {
+        JobCheckpointStore.Checkpoint.OperationSnapshot(
+            bundleIdentifier: operation.bundleIdentifier,
+            deviceUDID: operation.deviceUDID,
+            route: operation.route,
+            stage: operation.state.rawValue,
+            startedAt: operation.startedAt,
+            updatedAt: operation.updatedAt,
+            obstacle: operation.obstacle?.identifier,
+            recoveryAction: operation.recovery?.action.rawValue,
+            recoveryAttempts: max(0, operation.attempts - 1),
+            deviceReportedVersion: operation.deviceReportedVersion,
+            outcome: outcomeText(for: operation.state))
+    }
+
+    private static func outcomeText(for state: InstallOperationState) -> String? {
+        switch state {
+        case .deviceReported: return "installed"
+        case .failed: return "failed"
+        case .cancelled: return "cancelled"
+        case .queued, .preparing, .authenticating, .signing, .verifyingPackage, .prepared,
+            .handingOff, .handedOff, .awaitingDeviceEvidence:
+            return nil
+        }
     }
 
     private static func safeJournalTitle(_ title: String) -> String {

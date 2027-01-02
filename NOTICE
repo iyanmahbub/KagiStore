@@ -1,41 +1,68 @@
 KagiStore
 Copyright (C) 2026 The KagiStore contributors
 
-This product is an independent implementation of an on-device iOS storefront
-and sideloading toolkit. Components reused from third parties are identified
-below and in their included license notices. It is not affiliated with,
-endorsed by, or sponsored by Apple Inc.
+KagiStore is an independent iOS storefront and sideloading application. It is not
+affiliated with, endorsed by, or sponsored by Apple Inc.
+
+The following reused or adapted components retain their original copyright and
+licence terms. The complete applicable licence texts are included beside the
+corresponding component under KagiStoreKit/Dependencies.
+
+1. Encrypted source-key table
 
 The published 5,055-byte XOR table embedded in
-`KagiStoreKit/Sources/Sources/Security/EncryptedSourceCodec.swift` is reused
-from `AltSourceKit/Sources/AltSourceKit/Utilities/Key/EsignSourceKey.swift`
-at `NuzProjects/Quill` commit
-`8c377862f7c1f10dd5657dc31aa3d28f92fc16b0`, Copyright 2025 CLARATION,
-licensed under the MIT License. The license text is included at
-`KagiStoreKit/Dependencies/LICENSE-AltSourceKit`. KagiStore's bounded share
-parser and URL validation are separate adaptations; the upstream
-`ASDecrypt`/`ASDeobfuscator` implementations are not copied.
+KagiStoreKit/Sources/Sources/Security/EncryptedSourceCodec.swift is reused from
+AltSourceKit/Sources/AltSourceKit/Utilities/Key/EsignSourceKey.swift in
+NuzProjects/Quill, commit 8c377862f7c1f10dd5657dc31aa3d28f92fc16b0.
+Copyright 2025 CLARATION. MIT License. Licence text:
+KagiStoreKit/Dependencies/LICENSE-AltSourceKit.
+The bounded share parser and URL validation are separate KagiStore
+implementations; upstream ASDecrypt and ASDeobfuscator implementations are
+not copied.
 
-The prefix-aware provisioning-profile matching rule in
-`KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift` is
-adapted from `Sources/CredentialKit/ProfileFitness.swift` in
-dylldev/wax-signer, Copyright 2026 Local IPA Signer contributors, licensed
-under Apache License 2.0. The adaptations bind App ID prefixes independently
-from team identifiers, match scoped wildcard App IDs, and refuse requested
-entitlement values that exceed a profile's grant. The upstream license text is
-included at `KagiStoreKit/Dependencies/LICENSE-wax-signer`.
+2. OPACK codec
 
-`KagiStoreKit/Sources/IPA/Modification/IPAArchitectureThinner.swift` is
-informed by the Mach-O inspection approach in
-`VexSign/Services/Import/IPA/MachO/MachOInspector.swift` from
-iyanmahbub/VexSign at commit `51902832e32adf22041ee6051d7043c7de65cc5b`,
-licensed under GNU GPL-3.0. The implementation uses KagiStore's existing
-archive and Mach-O parsers, removes stale bundle seals only when a universal image changes, preserves embedded
-profiles as untrusted content, verifies the repacked output, and never signs
-or installs it. The repository's GPL-3.0 `LICENSE` applies.
+KagiStoreKit/Sources/Devices/Pairing/OPACK.swift is adapted from the MIT-licensed
+Python OPACK implementation in BariStore, commit
+2fd0900a4e363a0556179a7af061876d6e8e6f2f. The original copyright line and
+verbatim MIT licence text are retained in
+KagiStoreKit/Dependencies/LICENSE-BariStore. The Swift implementation uses a
+typed value model, rejects negative integers and non-string dictionary keys,
+and orders dictionary keys for deterministic encoding. No other BariStore file
+is included.
 
-The bundled Apple root and intermediate certificates, where referenced by URL
-or embedded for chain validation, are the property of Apple Inc. and are used
-only to validate code-signing chains.
+3. Provisioning-profile matching
 
-See the LICENSE file for the terms under which this software is distributed.
+KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift adapts the
+prefix-aware profile matching rule from Sources/CredentialKit/ProfileFitness.swift
+in dylldev/wax-signer. Copyright 2026 Local IPA Signer contributors.
+Apache License 2.0. Licence text:
+KagiStoreKit/Dependencies/LICENSE-wax-signer.
+The KagiStore implementation matches App ID prefixes independently from team
+identifiers, supports scoped wildcard App IDs, and refuses requested entitlement
+values that exceed a profile's grants.
+
+4. Free developer-profile app-limit guidance
+
+The wording and structure of the device-side free-profile app-limit report in
+KagiStoreKit/Sources/Installation/Diagnostics/FreeDeveloperProfileAppLimit.swift
+were informed by Probe/AppLimit.swift in illixion/Apparition, commit
+85cd669d8b8563bcb2ada927f6950f4737df1460. Copyright 2026 Illixion.
+MIT License. Licence text:
+KagiStoreKit/Dependencies/LICENSE-Apparition.
+The KagiStore parser is an independent standard-library implementation. It
+reports recovered bundle identifiers as guidance and performs no removal,
+retry, or device action.
+
+5. OpenSSL binary package
+
+The OpenSSL XCFramework in KagiStoreKit/Dependencies/OpenSSL is based on
+OpenSSL release package 3.3.3001, source commit
+623c84da314e85363236507ca38a4bde65df21c3. The bundled Apache License 2.0
+text is retained at KagiStoreKit/Dependencies/OpenSSL/LICENSE.txt.
+
+The Apple root and intermediate certificates included or referenced by
+KagiStore are Apple Inc. materials used only for code-signing chain validation.
+
+KagiStore is distributed under the GNU General Public License, version 3.
+See LICENSE for the complete terms.

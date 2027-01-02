@@ -62,14 +62,117 @@ final class AppleIDSessionVaultTests: XCTestCase {
             serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
             sessionHeaders: [:])
         try vault.save(secondSession)
+        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: secondIdentifier)
         try vault.setActive(secondIdentifier)
         XCTAssertEqual(vault.activeIdentifier(), secondIdentifier)
         try vault.remove(for: secondIdentifier)
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: secondIdentifier))
         XCTAssertEqual(vault.activeIdentifier(), identifier, "removing the selected account selects a remaining saved session")
 
         try vault.remove(for: identifier)
         XCTAssertThrowsError(try vault.load(for: identifier))
         XCTAssertNil(vault.activeIdentifier())
         XCTAssertTrue(vault.loadAll().isEmpty)
+    }
+    func testFailedIndexUpdatePreservesPreviouslySavedNativeSession() throws {
+        let backing = InMemoryCredentialVault()
+        let failingVault = IndexWriteFailingCredentialVault(backing: backing)
+        let vault = AppleIDSessionVault(vault: failingVault)
+        let identifier = try AppleIDAccountIdentifier(adsid: "transactional-adsid")
+        let credentials = try AppleIDGrandSlamCredentials(
+            accountIdentifier: identifier,
+            idmsToken: "transactional-idms",
+            sessionKey: Data(repeating: 0x41, count: 32),
+            sessionCookie: Data("transactional-cookie".utf8))
+        let portal = try AppleDeveloperPortalCredentials(
+            accountIdentifier: identifier,
+            developerToken: "transactional-portal-token")
+        let original = try AppleIDNativeSession(
+            email: "transactional@example.test",
+            grandSlamCredentials: credentials,
+            portalCredentials: portal,
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: ["scnt": "original"],
+            updatedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        try vault.save(original)
+
+        let replacement = try AppleIDNativeSession(
+            email: "transactional@example.test",
+            grandSlamCredentials: credentials,
+            portalCredentials: portal,
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: ["scnt": "replacement"],
+            updatedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        failingVault.failIndexWrites = true
+
+        XCTAssertThrowsError(try vault.save(replacement))
+        XCTAssertEqual(try vault.load(for: identifier), original)
+    }
+
+    func testTeamSelectionIsValidatedAndScopedToEachNativeAccount() throws {
+        let vault = AppleIDSessionVault(vault: InMemoryCredentialVault())
+        let first = try Self.nativeSession(adsid: "team-owner-one", email: "first@example.test")
+        let second = try Self.nativeSession(adsid: "team-owner-two", email: "second@example.test")
+        let firstIdentifier = first.grandSlamCredentials.accountIdentifier
+        let secondIdentifier = second.grandSlamCredentials.accountIdentifier
+        try vault.save(first)
+        try vault.save(second)
+
+        try vault.setSelectedTeamIdentifier(" abcdef1234 ", for: firstIdentifier)
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: firstIdentifier), "ABCDEF1234")
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: secondIdentifier))
+        XCTAssertThrowsError(try vault.setSelectedTeamIdentifier("TEAM-123", for: secondIdentifier))
+
+        try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: secondIdentifier)
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: secondIdentifier), "ZXCVBN1234")
+        try vault.setSelectedTeamIdentifier(nil, for: firstIdentifier)
+        XCTAssertNil(try vault.selectedTeamIdentifier(for: firstIdentifier))
+        XCTAssertEqual(try vault.selectedTeamIdentifier(for: secondIdentifier), "ZXCVBN1234")
+        XCTAssertThrowsError(
+            try vault.setSelectedTeamIdentifier("ZXCVBN1234", for: AppleIDAccountIdentifier(adsid: "not-saved")))
+    }
+
+    private static func nativeSession(adsid: String, email: String) throws -> AppleIDNativeSession {
+        let identifier = try AppleIDAccountIdentifier(adsid: adsid)
+        return try AppleIDNativeSession(
+            email: email,
+            grandSlamCredentials: try AppleIDGrandSlamCredentials(
+                accountIdentifier: identifier,
+                idmsToken: "idms-\(adsid)",
+                sessionKey: Data(repeating: 0x5A, count: 32),
+                sessionCookie: Data("cookie-\(adsid)".utf8)),
+            portalCredentials: try AppleDeveloperPortalCredentials(
+                accountIdentifier: identifier,
+                developerToken: "portal-\(adsid)"),
+            serviceURL: URL(string: "https://gsa.apple.com/grandslam/GsService2")!,
+            sessionHeaders: [:])
+    }
+}
+
+private final class IndexWriteFailingCredentialVault: CredentialVault, @unchecked Sendable {
+    private let backing: InMemoryCredentialVault
+    var failIndexWrites = false
+
+    init(backing: InMemoryCredentialVault) {
+        self.backing = backing
+    }
+
+    func store(_ secret: Data, forKey key: String) throws {
+        if failIndexWrites && key == "appleid.native-session.index.v1" {
+            throw VaultError.accessDenied
+        }
+        try backing.store(secret, forKey: key)
+    }
+
+    func read(forKey key: String) throws -> Data {
+        try backing.read(forKey: key)
+    }
+
+    func delete(forKey key: String) throws {
+        try backing.delete(forKey: key)
+    }
+
+    func contains(_ key: String) -> Bool {
+        backing.contains(key)
     }
 }

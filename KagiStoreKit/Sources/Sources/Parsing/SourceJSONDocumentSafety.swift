@@ -8,9 +8,11 @@ import Foundation
 
 /// Bounds untrusted feed JSON before either JSONDecoder or JSONSerialization
 /// allocates a tree for it.
-enum SourceJSONDocumentSafety {
-    static let maximumByteCount = 16 * 1024 * 1024
-    static let maximumNestingDepth = 64
+public enum SourceJSONDocumentSafety {
+    /// The bound a caller inherits when it does not name one. Public because an
+    /// adapter's default argument has to be at least as visible as the adapter.
+    public static let maximumByteCount = 16 * 1024 * 1024
+    public static let maximumNestingDepth = 64
 
     static func validate(
         _ data: Data,

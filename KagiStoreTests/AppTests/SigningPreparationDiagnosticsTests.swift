@@ -62,23 +62,28 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         XCTAssertEqual(assessments.map(\.uuid), ["PROFILE-1"])
         XCTAssertTrue(assessments[0].coversTarget)
         XCTAssertTrue(assessments[0].isSelectable)
-        XCTAssertEqual(assessments[0].state, .warning,
+        XCTAssertEqual(
+            assessments[0].state, .warning,
             "local eligibility must not be displayed as end-to-end signing success")
-        XCTAssertTrue(assessments[0].warnings.contains {
-            $0.message.contains("no readable creation date")
-        }, "missing profile dates must not be mistaken for confirmed validity")
-        XCTAssertTrue(assessments[0].findings.contains {
-            $0.contains("fresh OCSP")
-        }, "candidate status must remain explicitly advisory")
+        XCTAssertTrue(
+            assessments[0].warnings.contains {
+                $0.message.contains("no readable creation date")
+            }, "missing profile dates must not be mistaken for confirmed validity")
+        XCTAssertTrue(
+            assessments[0].findings.contains {
+                $0.contains("fresh OCSP")
+            }, "candidate status must remain explicitly advisory")
     }
 
     func testProfileAssessmentRemainsUnknownUntilIdentityIsSelected() throws {
-        let assessment = try XCTUnwrap(SigningPreparationDiagnostics.assessProfiles(
-            for: bundleIdentifier,
-            profiles: [profile()],
-            identityTeam: nil,
-            identityCertificateDER: nil,
-            identityIsUsable: nil).first)
+        let assessment = try XCTUnwrap(
+            SigningPreparationDiagnostics.assessProfiles(
+                for: bundleIdentifier,
+                profiles: [profile()],
+                identityTeam: nil,
+                identityCertificateDER: nil,
+                identityIsUsable: nil
+            ).first)
         XCTAssertFalse(assessment.isSelectable)
         XCTAssertEqual(assessment.state, .unknown)
     }
@@ -88,9 +93,12 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             try profile(uuid: "UNTRUSTED", signatureVerified: false),
             try profile(uuid: "EXPIRED", expiration: Date().addingTimeInterval(-1)),
             try profile(uuid: "WRONG-CERT", certificate: Data([0x01])),
-            try profile(uuid: "WRONG-TEAM", team: "OTHERTEAM",
-                appIdentifier: "OTHERTEAM.com.example.libraryapp"),
-            try profile(uuid: "WRONG-BUNDLE",
+            try profile(
+                uuid: "WRONG-TEAM",
+                appIdentifier: "OTHERTEAM.com.example.libraryapp",
+                team: "OTHERTEAM"),
+            try profile(
+                uuid: "WRONG-BUNDLE",
                 appIdentifier: "TEAMID.com.example.other"),
         ]
         let assessments = SigningPreparationDiagnostics.assessProfiles(
@@ -110,20 +118,26 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
 
     func testEveryBundleTargetNeedsAnExplicitNonemptyProfileAssignment() {
         let targets = [bundleIdentifier, bundleIdentifier + ".widget"]
-        XCTAssertFalse(SigningPreparationDiagnostics.hasExplicitAssignments(
-            for: targets, assignments: [bundleIdentifier: "PROFILE-MAIN"]))
-        XCTAssertFalse(SigningPreparationDiagnostics.hasExplicitAssignments(
-            for: targets, assignments: [
-                bundleIdentifier: "PROFILE-MAIN",
-                bundleIdentifier + ".widget": "  ",
-            ]))
-        XCTAssertTrue(SigningPreparationDiagnostics.hasExplicitAssignments(
-            for: targets, assignments: [
-                bundleIdentifier: "PROFILE-MAIN",
-                bundleIdentifier + ".widget": "PROFILE-EXT",
-            ]))
-        XCTAssertFalse(SigningPreparationDiagnostics.hasExplicitAssignments(
-            for: [], assignments: [:]))
+        XCTAssertFalse(
+            SigningPreparationDiagnostics.hasExplicitAssignments(
+                for: targets, assignments: [bundleIdentifier: "PROFILE-MAIN"]))
+        XCTAssertFalse(
+            SigningPreparationDiagnostics.hasExplicitAssignments(
+                for: targets,
+                assignments: [
+                    bundleIdentifier: "PROFILE-MAIN",
+                    bundleIdentifier + ".widget": "  ",
+                ]))
+        XCTAssertTrue(
+            SigningPreparationDiagnostics.hasExplicitAssignments(
+                for: targets,
+                assignments: [
+                    bundleIdentifier: "PROFILE-MAIN",
+                    bundleIdentifier + ".widget": "PROFILE-EXT",
+                ]))
+        XCTAssertFalse(
+            SigningPreparationDiagnostics.hasExplicitAssignments(
+                for: [], assignments: [:]))
     }
 
     func testReadinessMapsNestedAssignmentAndEntitlementDenialToActionableStates() {
@@ -197,37 +211,45 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
 
     func testIdentityDiagnosticsReportValidityKeyAndTeamBlockers() {
         let now = Date()
-        let assessments = SigningPreparationDiagnostics.assessIdentities([
-            identityInput(reference: "expired", notAfter: now.addingTimeInterval(-1)),
-            identityInput(reference: "future", notBefore: now.addingTimeInterval(3_600)),
-            identityInput(reference: "unknown-window", notBefore: nil),
-            identityInput(reference: "missing-key", keyStatus: .unavailable),
-            identityInput(reference: "unsupported-key", keyStatus: .unsupported),
-            identityInput(reference: "unverified-pair", associationVerified: false),
-            identityInput(reference: "missing-team", team: nil),
-        ], now: now)
+        let assessments = SigningPreparationDiagnostics.assessIdentities(
+            [
+                identityInput(reference: "expired", notAfter: now.addingTimeInterval(-1)),
+                identityInput(reference: "future", notBefore: now.addingTimeInterval(3_600)),
+                identityInput(reference: "unknown-window", notBefore: nil),
+                identityInput(reference: "missing-key", keyStatus: .unavailable),
+                identityInput(reference: "unsupported-key", keyStatus: .unsupported),
+                identityInput(reference: "unverified-pair", associationVerified: false),
+                identityInput(reference: "missing-team", team: nil),
+            ], now: now)
 
-        XCTAssertTrue(assessments.first { $0.id == "expired" }?.blockers.contains {
-            $0.message.contains("expired")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "future" }?.blockers.contains {
-            $0.message.contains("not valid until")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "unknown-window" }?.blockers.contains {
-            $0.message.contains("validity period")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "missing-key" }?.blockers.contains {
-            $0.message.contains("private signing key")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "unsupported-key" }?.blockers.contains {
-            $0.message.contains("unsupported")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "unverified-pair" }?.blockers.contains {
-            $0.message.contains("not been cryptographically matched")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.id == "missing-team" }?.blockers.contains {
-            $0.message.contains("Team ID")
-        } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "expired" }?.blockers.contains {
+                $0.message.contains("expired")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "future" }?.blockers.contains {
+                $0.message.contains("not valid until")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "unknown-window" }?.blockers.contains {
+                $0.message.contains("validity period")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "missing-key" }?.blockers.contains {
+                $0.message.contains("private signing key")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "unsupported-key" }?.blockers.contains {
+                $0.message.contains("unsupported")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "unverified-pair" }?.blockers.contains {
+                $0.message.contains("not been cryptographically matched")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.id == "missing-team" }?.blockers.contains {
+                $0.message.contains("Team ID")
+            } == true)
     }
 
     func testIdentityDiagnosticsDistinguishDuplicateCertificatesFromAmbiguousLabels() {
@@ -251,8 +273,8 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             uuid: "EXPIRED", expiration: now.addingTimeInterval(-1))
         let deviceScoped = try profile(
             uuid: "DEVICE",
-            provisionsAllDevices: false,
-            provisionedDevices: ["DEVICE-A"])
+            provisionedDevices: ["DEVICE-A"],
+            provisionsAllDevices: false)
         let inputs = [notYetValid, expired, deviceScoped]
 
         let assessments = SigningPreparationDiagnostics.assessProfiles(
@@ -263,15 +285,18 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             identityIsUsable: true,
             deviceUDID: "DEVICE-B",
             now: now)
-        XCTAssertTrue(assessments.first { $0.uuid == "FUTURE" }?.blockers.contains {
-            $0.message.contains("not valid until")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.uuid == "EXPIRED" }?.blockers.contains {
-            $0.message.contains("expired")
-        } == true)
-        XCTAssertTrue(assessments.first { $0.uuid == "DEVICE" }?.blockers.contains {
-            $0.message.contains("does not provision the selected device")
-        } == true)
+        XCTAssertTrue(
+            assessments.first { $0.uuid == "FUTURE" }?.blockers.contains {
+                $0.message.contains("not valid until")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.uuid == "EXPIRED" }?.blockers.contains {
+                $0.message.contains("expired")
+            } == true)
+        XCTAssertTrue(
+            assessments.first { $0.uuid == "DEVICE" }?.blockers.contains {
+                $0.message.contains("does not provision the selected device")
+            } == true)
 
         let matchingDevice = SigningPreparationDiagnostics.assessProfiles(
             for: bundleIdentifier,
@@ -309,15 +334,18 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             ],
             selectedAppGroups: ["group.example.not-granted"])
         XCTAssertFalse(assessment[0].isSelectable)
-        XCTAssertTrue(assessment[0].blockers.contains {
-            $0.message.contains("get-task-allow")
-        })
-        XCTAssertTrue(assessment[0].blockers.contains {
-            $0.message.contains("com.apple.developer.healthkit")
-        })
-        XCTAssertTrue(assessment[0].blockers.contains {
-            $0.message.contains("group.example.not-granted")
-        })
+        XCTAssertTrue(
+            assessment[0].blockers.contains {
+                $0.message.contains("get-task-allow")
+            })
+        XCTAssertTrue(
+            assessment[0].blockers.contains {
+                $0.message.contains("com.apple.developer.healthkit")
+            })
+        XCTAssertTrue(
+            assessment[0].blockers.contains {
+                $0.message.contains("group.example.not-granted")
+            })
     }
 
     func testConflictingProfilesWithDuplicateUUIDsAreNeverSelectable() throws {
@@ -336,9 +364,10 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         XCTAssertEqual(assessments.count, 2)
         XCTAssertTrue(assessments.allSatisfy { !$0.isSelectable })
         XCTAssertEqual(Set(assessments.map(\.id)).count, 2)
-        XCTAssertTrue(assessments.allSatisfy {
-            $0.blockers.contains { $0.message.contains("profile assignment is ambiguous") }
-        })
+        XCTAssertTrue(
+            assessments.allSatisfy {
+                $0.blockers.contains { $0.message.contains("profile assignment is ambiguous") }
+            })
 
         let selectable = SigningPreparationDiagnostics.selectableProfiles(
             for: bundleIdentifier,
@@ -408,16 +437,18 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: package) }
         try Data("inspected package bytes".utf8).write(to: package)
         let inspectedDigest = try InstallPipeline.artifactSHA256(at: package)
-        XCTAssertTrue(SigningPreparationDiagnostics.matchesInspectedBytes(
-            expectedSHA256: inspectedDigest, actualSHA256: inspectedDigest))
+        XCTAssertTrue(
+            SigningPreparationDiagnostics.matchesInspectedBytes(
+                expectedSHA256: inspectedDigest, actualSHA256: inspectedDigest))
 
         let handle = try FileHandle(forWritingTo: package)
         try handle.seekToEnd()
         try handle.write(contentsOf: Data(" changed".utf8))
         try handle.close()
         let modifiedDigest = try InstallPipeline.artifactSHA256(at: package)
-        XCTAssertFalse(SigningPreparationDiagnostics.matchesInspectedBytes(
-            expectedSHA256: inspectedDigest, actualSHA256: modifiedDigest))
+        XCTAssertFalse(
+            SigningPreparationDiagnostics.matchesInspectedBytes(
+                expectedSHA256: inspectedDigest, actualSHA256: modifiedDigest))
     }
 
     func testRequestBuilderPreservesLibrarySourceDigestAssignmentsAndChannel() throws {
@@ -453,8 +484,12 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
         let sourceURL = URL(fileURLWithPath: "/tmp/Library/Example.ipa")
         let assignments = [bundleIdentifier: "PROFILE-1"]
         let sourceOrigin = LibraryEntry.Origin.source(URL(string: "https://feed.example/source.json")!)
+        let integrity = IPAPackageIntegrityValidator.Result(
+            status: .valid, findings: [], inspection: report,
+            archiveMembersVerified: true)
         let context = SigningStudioPackageContext(
-            packageURL: sourceURL, report: report, sourceOrigin: sourceOrigin)
+            packageURL: sourceURL, report: report, integrity: integrity,
+            sourceOrigin: sourceOrigin)
 
         let edits = PackageEditOptions(displayName: "Reviewed Example")
         let injection = URL(fileURLWithPath: "/tmp/Example.dylib")
@@ -470,7 +505,8 @@ final class SigningPreparationDiagnosticsTests: XCTestCase {
             edits: edits,
             injections: [injection],
             injectionOptions: injectionOptions,
-            appGroups: appGroups)
+            appGroups: appGroups,
+            entitlementOverrides: [:])
 
         guard case .local(let retainedURL) = request.source else {
             return XCTFail("Library signing preparation must retain its local package source")

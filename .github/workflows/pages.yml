@@ -1,38 +1,194 @@
 name: Pages
 
+# The site lives in docs/website and is deployed to GitHub Pages from any branch.
+#
+# Two ways in:
+#   * a push to any branch that touches the site, its data or this file;
+#   * `workflow_dispatch`, which deploys whatever ref you name — a feature
+#     branch, a tag, or a commit — so a branch can be previewed, shipped, or a
+#     known-good site restored without merging anything.
+#
+# Validation runs before upload. It can be overridden deliberately, because a
+# check can be wrong: `override_validation` exists for that, and it demands a
+# written reason so the run's own record says what happened and why.
+#
+# There is no branch allowlist here. Any ref that reaches this workflow deploys.
+# One thing is still not ours to set: the `github-pages` environment carries its
+# own deployment branch policy, and GitHub evaluates it against the ref the run
+# was *started from*. If that policy is restricted, a run from a branch it does
+# not list is refused by the environment before the deployment step, with
+# GitHub's own message. To deploy from every branch, set Settings › Environments
+# › github-pages › Deployment branches to "No restriction" (or add the branches
+# you use). This workflow cannot change that setting, and pretending otherwise
+# would hide the refusal rather than explain it.
+
 on:
   push:
-    branches: [main, master]
+    # Any branch, because a deployable branch is a property of the environment,
+    # not of a list in this file.
+    branches: ["**"]
     paths:
-      - "website/**"
+      - "docs/website/**"
+      - "scripts/check_pages_artifacts.py"
+      - "scripts/check_installation_routes.py"
+      - "scripts/check_release_automation.py"
+      - "scripts/publish_release.py"
+      - "scripts/verify_adhoc_ipa.sh"
+      - "scripts/check_repo.py"
+      - "scripts/check_website.py"
+      - "scripts/check_release_metadata.py"
+      - "scripts/check_site_data.py"
+      - "scripts/sync_website_data.py"
+      - "scripts/generate_feed.py"
+      - "scripts/tests/test_route_plan.py"
+      - "scripts/tests/test_check_installation_routes.py"
+      - "scripts/tests/test_onboarding_routes.py"
+      - "scripts/tests/test_site_data.py"
+      - "scripts/tests/test_website_install_contract.py"
+      - "scripts/tests/test_website_build.py"
+      - "scripts/tests/test_check_release_automation.py"
+      - "scripts/tests/test_publish_release.py"
+      - "scripts/tests/test_release_workflow.py"
+      - "scripts/tests/test_pages_workflow.py"
+      - "scripts/tests/test_pages_artifacts.py"
+      - "scripts/tests/test_phase9_website_ecosystem.py"
+      - "scripts/tests/test_check_repo.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to deploy. Leave empty to deploy the ref this run was started from."
+        required: false
+        type: string
+      override_validation:
+        description: "Skip the validation gate. Only when a check is wrong; the failure stays in the run's record."
+        required: false
+        default: false
+        type: boolean
+      override_reason:
+        description: "Why validation is being skipped. Required when override_validation is true."
+        required: false
+        type: string
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# One Pages deployment at a time. Keep the active deploy intact and retain only
+# the newest pending request so an in-flight publication cannot be interrupted.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   validate:
     name: Validate site
     runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Record validated source revision
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
+      - name: Refuse an override without a reason
+        if: ${{ inputs.override_validation && inputs.override_reason == '' }}
+        run: |
+          echo "::error title=Missing reason::override_validation was set without override_reason."
+          exit 1
       - name: Check repository rules
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_repo.py
+      - name: Check the committed pages match the builder
+        id: committed_pages
+        if: ${{ !inputs.override_validation }}
+        continue-on-error: true
+        run: python3 docs/website/build.py --check
+      - name: Upload the committed website snapshot before regeneration
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: committed-website-${{ github.run_id }}
+          path: docs/website
+          retention-days: 1
+      - name: Generate a reconciliation artifact for stale committed pages
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        run: python3 docs/website/build.py
+      - name: Upload the generated website snapshot for reconciliation
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-website-${{ github.run_id }}
+          path: docs/website
+          retention-days: 1
+      - name: Refuse deployment while committed pages are stale
+        if: ${{ !inputs.override_validation && steps.committed_pages.outcome == 'failure' }}
+        run: |
+          echo "::error title=Generated pages are stale::The regenerated website is attached as an artifact. Reconcile and commit it before deployment."
+          exit 1
+      - name: Check the site's feeds match the release record
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/sync_website_data.py --check
       - name: Check website
+        if: ${{ !inputs.override_validation }}
         run: python3 scripts/check_website.py
+      - name: Check release metadata
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/check_release_metadata.py
+      - name: Check shared site data
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/check_site_data.py
+      - name: Run installation, website and release regression tests
+        if: ${{ !inputs.override_validation }}
+        run: |
+          set -euo pipefail
+          for pattern in \
+            test_route_plan.py \
+            test_check_installation_routes.py \
+            test_onboarding_routes.py \
+            test_site_data.py \
+            test_website_install_contract.py \
+            test_website_build.py \
+            test_check_release_automation.py \
+            test_publish_release.py \
+            test_release_workflow.py \
+            test_pages_workflow.py \
+            test_pages_artifacts.py \
+            test_phase9_website_ecosystem.py \
+            test_check_repo.py; do
+            python3 -m unittest discover -s scripts/tests -p "$pattern" -v
+          done
+      # The artifact check is the one that looks at what will actually be served:
+      # links, assets, sitemap coverage and digest shape.
+      - name: Check the built site as an artifact
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/check_pages_artifacts.py
+      # The feeds carry the version, the notes, both package addresses and the
+      # digest. They are regenerated here so a deployment cannot publish a page
+      # that disagrees with the release it describes.
+      - name: Sync the release record into the feeds
+        if: ${{ !inputs.override_validation }}
+        run: python3 scripts/sync_website_data.py
+      - name: Record the override
+        if: ${{ inputs.override_validation }}
+        run: |
+          echo "::warning title=Validation skipped::Deploying ${{ inputs.ref || github.ref }} without the gate. Reason: ${{ inputs.override_reason }}"
+      # The environment policy looks at this ref, not the ref checked out, so say
+      # so plainly on every run instead of letting a rejection arrive unexplained.
+      - name: Say which ref is being deployed
+        run: |
+          echo "::notice title=Deploying::${GITHUB_REF} will be validated and deployed to GitHub Pages."
+          case "${GITHUB_REF}" in
+            refs/heads/dev|refs/heads/main|refs/heads/master) ;;
+            *)
+              echo "::warning title=Environment policy::${GITHUB_REF} is not one of the default branches. The deployment succeeds only if the github-pages environment allows it: Settings › Environments › github-pages › Deployment branches. Set that policy to \"No restriction\" to deploy every branch." ;;
+          esac
 
   deploy:
     name: Deploy to GitHub Pages
@@ -43,9 +199,38 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+      - name: Check deployment revision is current
+        id: latest
+        env:
+          SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          SOURCE_BRANCH="$(git symbolic-ref --quiet --short HEAD || true)"
+          if [[ -z "$SOURCE_BRANCH" ]]; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LATEST_SHA="$(git ls-remote origin "refs/heads/$SOURCE_BRANCH" | awk '{print $1}')"
+          if [[ "$LATEST_SHA" != "$SOURCE_SHA" ]]; then
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping stale Pages artifact: validated $SOURCE_SHA, branch is now $LATEST_SHA."
+          else
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Sync the feeds and rebuild the pages
+        run: |
+          python3 scripts/sync_website_data.py
+          python3 docs/website/build.py
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: website
+          path: docs/website
       - id: deployment
+        if: steps.latest.outputs.stale != 'true'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

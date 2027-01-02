@@ -65,12 +65,19 @@ public actor RefreshEngine {
     /// Refreshes a single profile, choosing the cheap path when possible.
     public func refresh(
         profile: ProvisioningProfile,
+        deviceUDID: String? = nil,
         now: Date = Date()
     ) async -> RefreshOutcome {
-        guard profile.isValid(now: now) else {
-            // An expired profile cannot be renewed in place — installd will
-            // reject it no matter what we do locally.
-            return .reSignRequired(reason: "profile expired \(profile.expirationDate)")
+        // The current profile may already be expired: that is precisely one
+        // of the cases where a profile-only renewal is useful. Its CMS signature
+        // and grant identity must still be verifiable; only the replacement has
+        // to be currently valid. Certificate expiry/revocation is checked by the
+        // caller and by the compatibility gate, not inferred from profile expiry.
+        guard profile.signatureVerified,
+            profile.applicationIdentifier != nil,
+            !profile.developerCertificates.isEmpty
+        else {
+            return .reSignRequired(reason: "the current profile signature or signing grant cannot be verified")
         }
         guard
             ExpiryCalculator.shouldRefresh(
@@ -86,11 +93,10 @@ public actor RefreshEngine {
             guard renewed.isValid(now: now) else {
                 return .reSignRequired(reason: "renewed profile is not valid")
             }
-            guard
-                renewed.uuid == profile.uuid
-                    || renewed.applicationIdentifier == profile.applicationIdentifier
-            else {
-                return .reSignRequired(reason: "renewed profile changed coverage")
+            if let reason = ProfileOnlyRefreshCompatibility.incompatibility(
+                current: profile, renewed: renewed, deviceUDID: deviceUDID, now: now)
+            {
+                return .reSignRequired(reason: reason)
             }
             log.info("refresh", "Renewed profile \(renewed.uuid)")
             return .renewed(expiry: renewed.expirationDate)
@@ -108,6 +114,7 @@ public actor RefreshEngine {
     public func refreshAll(
         entries: [(bundleIdentifier: String, expiry: Date?)],
         profiles: [String: ProvisioningProfile],
+        deviceUDIDs: [String: String] = [:],
         now: Date = Date()
     ) async -> RefreshReport {
         var renewed: [String] = []
@@ -120,7 +127,9 @@ public actor RefreshEngine {
                 reSign[entry.bundleIdentifier] = "no profile on record"
                 continue
             }
-            switch await refresh(profile: profile, now: now) {
+            switch await refresh(
+                profile: profile, deviceUDID: deviceUDIDs[entry.bundleIdentifier], now: now)
+            {
             case .upToDate:
                 continue
             case .renewed:

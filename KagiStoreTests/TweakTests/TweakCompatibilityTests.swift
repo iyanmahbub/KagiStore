@@ -15,6 +15,33 @@ final class TweakCompatibilityTests: XCTestCase {
         XCTAssertFalse(InjectionOptions.Folder.allCases.isEmpty)
     }
 
+    func testCustomPlacementAndPerPayloadPathsRoundTrip() throws {
+        let options = InjectionOptions(
+            loadPath: .executablePath,
+            folder: .custom,
+            customRelativePath: "Frameworks/Injected",
+            customPathsByPayload: [
+                "One.dylib": "Libraries/One",
+                "Two.framework": "Frameworks/Private",
+            ],
+            disabledPayloadNames: ["Disabled.dylib"],
+            extensionTargetsByPayload: ["One.dylib": ["Widget.appex"]],
+            injectIntoExtensions: true)
+        let data = try JSONEncoder().encode(options)
+        let decoded = try JSONDecoder().decode(InjectionOptions.self, from: data)
+        XCTAssertEqual(decoded, options)
+        XCTAssertTrue(InjectionOptions.Folder.allCases.contains(.custom))
+    }
+
+    func testLegacyInjectionOptionsDecodeWithoutCustomPathFields() throws {
+        let data = Data(
+            #"{"loadPath":"@executable_path","folder":"/Frameworks/","injectIntoExtensions":false,"removeLoadCommands":[]}"#.utf8)
+        let decoded = try JSONDecoder().decode(InjectionOptions.self, from: data)
+        XCTAssertEqual(decoded.folder, .frameworks)
+        XCTAssertNil(decoded.customRelativePath)
+        XCTAssertNil(decoded.customPathsByPayload)
+    }
+
     func testLoadPathRawValuesRoundTrip() throws {
         for path in InjectionOptions.LoadPath.allCases {
             let data = try JSONEncoder().encode(path)

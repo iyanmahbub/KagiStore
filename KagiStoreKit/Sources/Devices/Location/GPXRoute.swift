@@ -24,6 +24,12 @@ public struct RoutePoint: Equatable, Sendable {
 /// A GPX track KagiStore can preview locally. This model does not provide
 /// an operating-system location override or inject coordinates into another app.
 public struct GPXRoute: Equatable, Sendable {
+    /// Bounds untrusted route documents before XML parsing.
+    public static let maximumInputBytes = 8 * 1_024 * 1_024
+    /// Prevents a small but pathological route from exhausting memory and UI time.
+    public static let maximumPointCount = 100_000
+    public static let maximumNameCharacters = 256
+
     public let name: String
     public let points: [RoutePoint]
 
@@ -48,10 +54,14 @@ public struct GPXRoute: Equatable, Sendable {
         // XMLDocument/XMLElement are macOS-only; XMLParser (SAX) exists on
         // every platform KagiStore targets, so parsing walks the document
         // with a collector instead of an XPath tree.
+        guard data.count <= maximumInputBytes else {
+            throw StoreError.decodingFailed("route file exceeds the 8 MiB limit")
+        }
         let collector = GPXRouteCollector()
         let parser = XMLParser(data: data)
         parser.delegate = collector
         parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
         let parsedOK = parser.parse()
         // Sever the unowned delegate before local lifetimes end: the parser
         // can outlive the collector through an autorelease pool and trap on
@@ -60,13 +70,19 @@ public struct GPXRoute: Equatable, Sendable {
         guard parsedOK else {
             throw StoreError.decodingFailed("not XML")
         }
-        guard collector.sawRoot else {
-            throw StoreError.decodingFailed("missing root element")
+        guard collector.rootElementName == "gpx" else {
+            throw StoreError.decodingFailed("root element must be gpx")
+        }
+        guard !collector.invalidCoordinate else {
+            throw StoreError.decodingFailed("route contains an invalid latitude or longitude")
+        }
+        guard !collector.exceededPointLimit else {
+            throw StoreError.decodingFailed("route exceeds the 100,000 point limit")
         }
 
         var name = defaultName
         if let routeName = collector.routeName, !routeName.isEmpty {
-            name = routeName
+            name = String(routeName.prefix(maximumNameCharacters))
         }
 
         let rawPoints = collector.rawPoints
@@ -76,7 +92,10 @@ public struct GPXRoute: Equatable, Sendable {
 
         var points: [RoutePoint] = []
         if let firstTime = rawPoints.first?.time, rawPoints.allSatisfy({ $0.time != nil }) {
-            let start = firstTime ?? Date()
+            guard rawPoints.compactMap(\.time).isMonotonicallyNondecreasing else {
+                throw StoreError.decodingFailed("route timestamps must be in document order")
+            }
+            let start = firstTime
             for raw in rawPoints {
                 let offset = raw.time?.timeIntervalSince(start) ?? 0
                 points.append(
@@ -98,7 +117,11 @@ public struct GPXRoute: Equatable, Sendable {
 
     /// Parses a route from disk.
     public static func parse(contentsOf url: URL) throws -> GPXRoute {
-        try parse(Data(contentsOf: url), defaultName: url.deletingPathExtension().lastPathComponent)
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true,
+            let size = values.fileSize, size > 0, size <= maximumInputBytes
+        else { throw StoreError.decodingFailed("route file is not a safe regular file or exceeds the 8 MiB limit") }
+        return try parse(Data(contentsOf: url), defaultName: url.deletingPathExtension().lastPathComponent)
     }
 
     /// The point that should be active at `elapsed` seconds into playback,
@@ -139,10 +162,10 @@ public struct GPXRoute: Equatable, Sendable {
             "  <trk><name>\(escape(name))</name><trkseg>",
         ]
         let start = Date()
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
         for point in points {
             let time = start.addingTimeInterval(point.offset)
-            let formatter = ISO8601DateFormatter()
-            formatter.formatOptions = [.withInternetDateTime]
             lines.append(
                 String(
                     format: "    <trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%@</time></trkpt>",
@@ -189,10 +212,22 @@ public struct LocationPlaybackState: Equatable, Sendable {
     }
 }
 
+private extension Array where Element == Date {
+    var isMonotonicallyNondecreasing: Bool {
+        guard count > 1 else { return true }
+        for index in 1..<count where self[index] < self[index - 1] {
+            return false
+        }
+        return true
+    }
+}
+
 /// SAX walk over a GPX document: keeps the first `<name>` and every
 /// `<trkpt>`/`<wpt>` with its optional first `<time>`, in document order.
 private final class GPXRouteCollector: NSObject, XMLParserDelegate {
-    var sawRoot = false
+    var rootElementName: String?
+    var invalidCoordinate = false
+    var exceededPointLimit = false
     var routeName: String?
     var rawPoints: [(lat: Double, lon: Double, time: Date?)] = []
 
@@ -211,7 +246,7 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
         namespaceURI: String?, qualifiedName qualifiedName: String?,
         attributes attributeDict: [String: String]
     ) {
-        sawRoot = true
+        if rootElementName == nil { rootElementName = elementName }
         switch elementName {
         case "name" where !nameSeen:
             nameSeen = true
@@ -222,6 +257,16 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
             pointLat = attributeDict["lat"].flatMap(Double.init)
             pointLon = attributeDict["lon"].flatMap(Double.init)
             pointTime = nil
+            if let latitude = pointLat, let longitude = pointLon {
+                if !latitude.isFinite || !longitude.isFinite
+                    || !(-90...90).contains(latitude)
+                    || !(-180...180).contains(longitude)
+                {
+                    invalidCoordinate = true
+                }
+            } else {
+                invalidCoordinate = true
+            }
         case "time" where insidePoint && pointTime == nil:
             capturingTime = true
             timeBuffer = ""
@@ -248,8 +293,14 @@ private final class GPXRouteCollector: NSObject, XMLParserDelegate {
         case "trkpt",
             "wpt" where insidePoint:
             insidePoint = false
-            if let lat = pointLat, let lon = pointLon {
-                rawPoints.append((lat: lat, lon: lon, time: pointTime))
+            if let lat = pointLat, let lon = pointLon,
+                !invalidCoordinate, !exceededPointLimit
+            {
+                if rawPoints.count >= GPXRoute.maximumPointCount {
+                    exceededPointLimit = true
+                } else {
+                    rawPoints.append((lat: lat, lon: lon, time: pointTime))
+                }
             }
             pointLat = nil
             pointLon = nil

@@ -16,6 +16,9 @@ struct DeviceDiagnosticsView: View {
     @EnvironmentObject private var signingStore: SigningStore
 
     private let device = DeviceDiagnosticsSnapshot.current()
+    @State private var supportReportURL: URL?
+    @State private var supportReportStatus: String?
+    @State private var isPreparingSupportReport = false
 
     var body: some View {
         List {
@@ -45,10 +48,39 @@ struct DeviceDiagnosticsView: View {
             }
 
             Section {
+                if let supportReportURL {
+                    ShareLink(item: supportReportURL) {
+                        Label("Export developer support report", systemImage: "square.and.arrow.up")
+                    }
+                } else {
+                    Button {
+                        Task { await prepareSupportReport() }
+                    } label: {
+                        Label(
+                            isPreparingSupportReport ? "Preparing report…" : "Prepare developer support report",
+                            systemImage: "doc.badge.gearshape")
+                    }
+                    .disabled(isPreparingSupportReport)
+                }
+                if let supportReportStatus {
+                    Text(supportReportStatus)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Developer support")
+            } footer: {
+                Text(
+                    "The JSON report includes public device/runtime facts and up to 200 redacted diagnostic lines. It excludes UDID, serial number, pairing credentials and Apple account details. Review the file before sharing."
+                )
+            }
+
+            Section {
                 LabeledContent("Local install server", value: environment.installServer.isRunning ? "Running" : "Stopped")
                 LabeledContent("Recent server requests", value: "\(environment.installServer.recentEvents.count)")
                 NavigationLink {
                     AnyView(ActivityView())
+                        .kagiEnvironment()
                 } label: {
                     Label("Activity and redacted logs", systemImage: "list.bullet.rectangle")
                 }
@@ -62,6 +94,29 @@ struct DeviceDiagnosticsView: View {
         }
         .navigationTitle("Device Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func prepareSupportReport() async {
+        guard !isPreparingSupportReport else { return }
+        isPreparingSupportReport = true
+        defer { isPreparingSupportReport = false }
+        do {
+            let records = await AppDiagnosticLogger.shared.snapshot()
+            let report = DeveloperSupportReport(
+                device: device,
+                appVersion: appVersion,
+                bundleIdentifier: Bundle.main.bundleIdentifier ?? "Unavailable",
+                diagnosticLines: records.map(\.line))
+            let data = try report.encodedData()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-support-report-\(UUID().uuidString).json")
+            try data.write(to: url, options: .atomic)
+            supportReportURL = url
+            supportReportStatus = "Report prepared. Review its contents before sharing."
+        } catch {
+            supportReportURL = nil
+            supportReportStatus = "Could not prepare the report: \(error.localizedDescription)"
+        }
     }
 
     private var appVersion: String {

@@ -27,6 +27,7 @@ struct FilesView: View {
     @State private var activeImport: LibraryImportController?
     @State private var folderNameMode: WorkspaceFolderNameMode?
     @State private var statusMessage: String?
+    @State private var showingWebManager = false
 
     private let fileManager = FileManager.default
 
@@ -92,12 +93,18 @@ struct FilesView: View {
                     folderNameMode = .create
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Web Manager", systemImage: "network") {
+                    showingWebManager = true
+                }
                 Button("Refresh", systemImage: "arrow.clockwise", action: reload)
             }
         }
         .task {
             reload()
+        }
+        .sheet(isPresented: $showingWebManager) {
+            WebManagerView(rootDirectory: rootDirectory)
         }
         .fileImporter(
             isPresented: $showingImporter,
@@ -135,6 +142,7 @@ struct FilesView: View {
         ) {
             if let archiveURL {
                 ArchiveContentsSheet(url: archiveURL)
+                    .kagiEnvironment()
             }
         }
         .sheet(
@@ -826,6 +834,7 @@ private struct ArchiveContentsSheet: View {
             PackageEditWorkflowView(sourceURL: url)
                 .environmentObject(downloadStore)
                 .environmentObject(packageOptionsStore)
+                .kagiEnvironment()
         }
         .sheet(
             isPresented: Binding(
@@ -1025,16 +1034,18 @@ struct PackageEditWorkflowView: View {
                 }
             }
             .task { preparePackage() }
-            .sheet(isPresented: Binding(
-                get: { editingPath != nil },
-                set: {
-                    if !$0 {
-                        editingPath = nil
-                        refreshPlistPaths()
-                        invalidatePreviousExport()
+            .sheet(
+                isPresented: Binding(
+                    get: { editingPath != nil },
+                    set: {
+                        if !$0 {
+                            editingPath = nil
+                            refreshPlistPaths()
+                            invalidatePreviousExport()
+                        }
                     }
-                }
-            )) {
+                )
+            ) {
                 if let packageDirectory, let editingPath {
                     WorkspacePropertyListEditor(
                         url: packageDirectory.appendingPathComponent(editingPath),
@@ -1050,18 +1061,21 @@ struct PackageEditWorkflowView: View {
                 NavigationStack {
                     IPAInspectionView(packageURL: exportedURL)
                 }
+                .kagiEnvironment()
             }
-            .sheet(isPresented: Binding(
-                get: { showingFileBrowser },
-                set: {
-                    showingFileBrowser = $0
-                    if !$0, packageWasModified {
-                        refreshPlistPaths()
-                        invalidatePreviousExport()
-                        packageWasModified = false
+            .sheet(
+                isPresented: Binding(
+                    get: { showingFileBrowser },
+                    set: {
+                        showingFileBrowser = $0
+                        if !$0, packageWasModified {
+                            refreshPlistPaths()
+                            invalidatePreviousExport()
+                            packageWasModified = false
+                        }
                     }
-                }
-            )) {
+                )
+            ) {
                 if let packageDirectory, let packageBaseline {
                     PackageFileBrowserSheet(
                         packageDirectory: packageDirectory,
@@ -1074,149 +1088,159 @@ struct PackageEditWorkflowView: View {
 
     @ViewBuilder
     private var sourcePackageSection: some View {
-                Section("Source package") {
-                    LabeledContent("File", value: sourceURL.lastPathComponent)
-                    if isPreparing {
-                        ProgressView("Validating and extracting safely…")
-                        HStack {
-                            Button(extractionControl?.isPaused == true ? "Resume" : "Pause", systemImage: extractionControl?.isPaused == true ? "play.fill" : "pause.fill") {
-                                guard let extractionControl else { return }
-                                if extractionControl.isPaused { extractionControl.resume() }
-                                else { extractionControl.pause() }
-                            }
-                            Button("Cancel extraction", systemImage: "xmark.circle", role: .destructive) {
-                                extractionControl?.cancel()
-                            }
-                        }
-                    } else if packageDirectory == nil {
-                        Button(
-                            "Prepare package for editing",
-                            systemImage: "pencil.and.list.clipboard"
-                        ) {
-                            preparePackage()
-                        }
-                    } else {
-                        Text(
-                            "An isolated workspace copy is ready. "
-                                + "The imported archive remains unchanged.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+        Section("Source package") {
+            LabeledContent("File", value: sourceURL.lastPathComponent)
+            if isPreparing {
+                ProgressView("Validating and extracting safely…")
+                HStack {
+                    Button(
+                        extractionControl?.isPaused == true ? "Resume" : "Pause",
+                        systemImage: extractionControl?.isPaused == true ? "play.fill" : "pause.fill"
+                    ) {
+                        guard let extractionControl else { return }
+                        if extractionControl.isPaused { extractionControl.resume() } else { extractionControl.pause() }
+                    }
+                    Button("Cancel extraction", systemImage: "xmark.circle", role: .destructive) {
+                        extractionControl?.cancel()
                     }
                 }
+            } else if packageDirectory == nil {
+                Button(
+                    "Prepare package for editing",
+                    systemImage: "pencil.and.list.clipboard"
+                ) {
+                    preparePackage()
+                }
+            } else {
+                Text(
+                    "An isolated workspace copy is ready. "
+                        + "The imported archive remains unchanged."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder
     private var packageContentsSection: some View {
-                if packageDirectory != nil {
-                    Section("Package contents") {
-                        Button("Browse and edit files", systemImage: "folder.badge.gearshape") {
-                            showingFileBrowser = true
-                        }
-                        Text("Add, replace, rename, or remove regular resource files. Executables, Info.plists, profiles, entitlements, and signature data remain protected and must use their existing review workflows.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+        if packageDirectory != nil {
+            Section("Package contents") {
+                Button("Browse and edit files", systemImage: "folder.badge.gearshape") {
+                    showingFileBrowser = true
                 }
+                Text(
+                    "Add, replace, rename, or remove regular resource files. Executables, Info.plists, profiles, entitlements, and signature data remain protected and must use their existing review workflows."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+        }
     }
 
     @ViewBuilder
     private var metadataSection: some View {
-                if !plistPaths.isEmpty {
-                    Section("App and nested bundle metadata") {
-                        ForEach(plistPaths, id: \.self) { path in
-                            Button {
-                                editingPath = path
-                            } label: {
-                                Label(path, systemImage: "doc.text")
-                                    .lineLimit(2)
-                            }
-                        }
+        if !plistPaths.isEmpty {
+            Section("App and nested bundle metadata") {
+                ForEach(plistPaths, id: \.self) { path in
+                    Button {
+                        editingPath = path
+                    } label: {
+                        Label(path, systemImage: "doc.text")
+                            .lineLimit(2)
                     }
                 }
+            }
+        }
     }
 
     @ViewBuilder
     private var validationSection: some View {
-                Section {
-                    Text(
-                        "Editing Info.plist changes package bytes and invalidates any existing code "
-                            + "signature. This workflow does not grant entitlements or change the "
-                            + "embedded profile. Resign the exported IPA; the existing signer "
-                            + "rechecks profile authorization.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Button {
-                        repackPackage()
-                    } label: {
-                        if isRepacking {
-                            ProgressView("Validating and repacking…")
-                        } else {
-                            Label("Repack edited IPA", systemImage: "archivebox")
-                        }
-                    }
-                    .disabled(
-                        packageDirectory == nil || isPreparing || isRepacking || plistPaths.isEmpty)
-                } header: {
-                    Text("Validate and export")
+        Section {
+            Text(
+                "Editing Info.plist changes package bytes and invalidates any existing code "
+                    + "signature. This workflow does not grant entitlements or change the "
+                    + "embedded profile. Resign the exported IPA; the existing signer "
+                    + "rechecks profile authorization."
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            Button {
+                repackPackage()
+            } label: {
+                if isRepacking {
+                    ProgressView("Validating and repacking…")
+                } else {
+                    Label("Repack edited IPA", systemImage: "archivebox")
                 }
+            }
+            .disabled(
+                packageDirectory == nil || isPreparing || isRepacking || plistPaths.isEmpty)
+        } header: {
+            Text("Validate and export")
+        }
     }
 
     @ViewBuilder
     private var exportedOutputSection: some View {
-                if let exportedURL, let exportedInfo {
-                    Section("Validated output") {
-                        LabeledContent("App", value: exportedInfo.displayName)
-                        LabeledContent("Bundle ID", value: exportedInfo.bundleIdentifier)
-                        LabeledContent("Extensions", value: "\(exportedInfo.extensions.count)")
-                        Text(exportedURL.lastPathComponent)
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                        Text(
-                            "This output has not been signed by this edit. Any original signature "
-                                + "may be invalid. Signing status is reported only by the signing "
-                                + "workflow after verification.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(
-                            "Signing starts from this exported IPA and applies current Package "
-                                + "Options. Entitlement and app-group requests are rechecked "
-                                + "against the selected provisioning profile.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        LabeledContent("Package edits", value: packageOptionsStore.installEdits == nil ? "None" : "Configured for signing")
-                        LabeledContent("Injection payloads", value: "\(packageOptionsStore.injections.count)")
-                        ForEach(packageOptionsStore.injections, id: \.path) { injection in
-                            Label(injection.lastPathComponent, systemImage: "shippingbox")
-                                .font(.caption)
-                        }
-                        LabeledContent("App-group requests", value: "\(packageOptionsStore.installAppGroups?.count ?? 0)")
-                        LabeledContent("Entitlement override keys", value: "\(packageOptionsStore.installEntitlementOverrides.count)")
-                        ForEach(packageOptionsStore.installEntitlementOverrides.keys.sorted(), id: \.self) { key in
-                            Text(key)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("File editing does not grant entitlements or add injections. These queued signing requests are reviewed and authorized by the existing signing workflow; signing readiness is distinct from an unsigned repack and from installation.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Button("Inspect edited IPA", systemImage: "doc.viewfinder") {
-                            showingExportInspection = true
-                        }
-                        Button("Share / export IPA", systemImage: "square.and.arrow.up") {
-                            showingShare = true
-                        }
-                        Button {
-                            submitFinalPackageForSigning(exportedURL)
-                        } label: {
-                            if isSubmitting {
-                                ProgressView("Submitting final IPA…")
-                            } else {
-                                Label("Send this IPA to signing", systemImage: "signature")
-                            }
-                        }
-                        .disabled(isSubmitting)
+        if let exportedURL, let exportedInfo {
+            Section("Validated output") {
+                LabeledContent("App", value: exportedInfo.displayName)
+                LabeledContent("Bundle ID", value: exportedInfo.bundleIdentifier)
+                LabeledContent("Extensions", value: "\(exportedInfo.extensions.count)")
+                Text(exportedURL.lastPathComponent)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                Text(
+                    "This output has not been signed by this edit. Any original signature "
+                        + "may be invalid. Signing status is reported only by the signing "
+                        + "workflow after verification."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Text(
+                    "Signing starts from this exported IPA and applies current Package "
+                        + "Options. Entitlement and app-group requests are rechecked "
+                        + "against the selected provisioning profile."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                LabeledContent("Package edits", value: packageOptionsStore.installEdits == nil ? "None" : "Configured for signing")
+                LabeledContent("Injection payloads", value: "\(packageOptionsStore.injections.count)")
+                ForEach(packageOptionsStore.injections, id: \.path) { injection in
+                    Label(injection.lastPathComponent, systemImage: "shippingbox")
+                        .font(.caption)
+                }
+                LabeledContent("App-group requests", value: "\(packageOptionsStore.installAppGroups?.count ?? 0)")
+                LabeledContent("Entitlement override keys", value: "\(packageOptionsStore.installEntitlementOverrides.count)")
+                ForEach(packageOptionsStore.installEntitlementOverrides.keys.sorted(), id: \.self) { key in
+                    Text(key)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Text(
+                    "File editing does not grant entitlements or add injections. These queued signing requests are reviewed and authorized by the existing signing workflow; signing readiness is distinct from an unsigned repack and from installation."
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                Button("Inspect edited IPA", systemImage: "doc.viewfinder") {
+                    showingExportInspection = true
+                }
+                Button("Share / export IPA", systemImage: "square.and.arrow.up") {
+                    showingShare = true
+                }
+                Button {
+                    submitFinalPackageForSigning(exportedURL)
+                } label: {
+                    if isSubmitting {
+                        ProgressView("Submitting final IPA…")
+                    } else {
+                        Label("Send this IPA to signing", systemImage: "signature")
                     }
                 }
+                .disabled(isSubmitting)
+            }
+        }
     }
 
     private func preparePackage() {
@@ -1272,7 +1296,8 @@ struct PackageEditWorkflowView: View {
         guard exportedURL != nil else { return }
         exportedURL = nil
         exportedInfo = nil
-        notice = "The editable package changed after the last export. That output was cleared from this session; make a new export, then review and sign that exact IPA."
+        notice =
+            "The editable package changed after the last export. That output was cleared from this session; make a new export, then review and sign that exact IPA."
     }
 
     private func repackPackage() {
@@ -1295,18 +1320,20 @@ struct PackageEditWorkflowView: View {
                 exportedInfo = info
                 notice =
                     "Repacking and structural validation succeeded. The output is unsigned or "
-                        + "signature-invalid until the existing signing workflow completes successfully."
+                    + "signature-invalid until the existing signing workflow completes successfully."
                 if let libraryBundleIdentifier {
                     let recorded = await libraryStore.recordEditedPackage(
                         bundleIdentifier: libraryBundleIdentifier, at: outputURL)
-                    notice = (notice ?? "") + (recorded
-                        ? " Verified parent/output digest lineage was added to the Library."
-                        : " The export remains available, but Library lineage could not be recorded: \(libraryStore.importError ?? "no matching retained package").")
+                    notice =
+                        (notice ?? "")
+                        + (recorded
+                            ? " Verified parent/output digest lineage was added to the Library."
+                            : " The export remains available, but Library lineage could not be recorded: \(libraryStore.importError ?? "no matching retained package").")
                 }
             } catch {
                 notice =
                     "No output IPA was published; the original archive and editable workspace "
-                        + "are unchanged. \(error.localizedDescription)"
+                    + "are unchanged. \(error.localizedDescription)"
             }
         }
     }
@@ -1319,7 +1346,7 @@ struct PackageEditWorkflowView: View {
             await downloadStore.startBatchSigning(
                 from: [finalURL],
                 edits: packageOptionsStore.installEdits,
-                injections: packageOptionsStore.injections,
+                injections: libraryBundleIdentifier.map { packageOptionsStore.injections(forBundleIdentifier: $0) } ?? [],
                 injectionOptions: packageOptionsStore.injectionOptions,
                 appGroups: packageOptionsStore.installAppGroups,
                 entitlementOverrides: packageOptionsStore.installEntitlementOverrides)
@@ -1327,7 +1354,7 @@ struct PackageEditWorkflowView: View {
             let queueResult = downloadStore.signingBatchNotice ?? "No queue result was returned."
             notice =
                 "Signing queue: \(queueResult) Check Downloads for the per-item signing and "
-                    + "verification result; this does not claim installation."
+                + "verification result; this does not claim installation."
         }
     }
 }
@@ -1363,29 +1390,37 @@ private struct PackageFileBrowserSheet: View {
                 } header: {
                     Text("Workspace copy")
                 } footer: {
-                    Text("Changes are local to the extracted copy. Exporting creates a new unsigned or signature-invalid IPA; signing readiness and installation are separate checks.")
+                    Text(
+                        "Changes are local to the extracted copy. Exporting creates a new unsigned or signature-invalid IPA; signing readiness and installation are separate checks."
+                    )
                 }
 
                 Section("Review changes · \(changes.count)") {
-                        if changes.isEmpty {
-                            Text("No package content changes detected.")
+                    if changes.isEmpty {
+                        Text("No package content changes detected.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(changes) { change in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Label(
+                                    change.kind.rawValue.capitalized,
+                                    systemImage: change.kind == .removed ? "minus.circle" : "pencil.circle")
+                                Text(change.previousPath.map { "\($0) → \(change.path)" } ?? change.path)
+                                    .font(.caption.monospaced())
+                                    .textSelection(.enabled)
+                                Text(
+                                    "\(ByteCountFormatter.string(fromByteCount: change.byteCount, countStyle: .file)) · \(change.signingSensitive ? "signing-sensitive; re-review profile and entitlements" : "resource changed; code signature invalidated") · resigning required"
+                                )
+                                .font(.caption2)
                                 .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(changes) { change in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Label(change.kind.rawValue.capitalized, systemImage: change.kind == .removed ? "minus.circle" : "pencil.circle")
-                                    Text(change.previousPath.map { "\($0) → \(change.path)" } ?? change.path)
-                                        .font(.caption.monospaced())
-                                        .textSelection(.enabled)
-                                    Text("\(ByteCountFormatter.string(fromByteCount: change.byteCount, countStyle: .file)) · \(change.signingSensitive ? "signing-sensitive; re-review profile and entitlements" : "resource changed; code signature invalidated") · resigning required")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
                             }
                         }
-                    Text("Baseline captured \(baseline.capturedAt.formatted(date: .abbreviated, time: .shortened)). Reports for the original IPA remain tied to that unchanged archive; they do not describe this edited workspace. Validate and inspect the newly exported IPA before signing.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    }
+                    Text(
+                        "Baseline captured \(baseline.capturedAt.formatted(date: .abbreviated, time: .shortened)). Reports for the original IPA remain tied to that unchanged archive; they do not describe this edited workspace. Validate and inspect the newly exported IPA before signing."
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
 
                 Section("Files") {
@@ -1397,7 +1432,8 @@ private struct PackageFileBrowserSheet: View {
                         .disabled(isLoading)
                     }
                     if entries.isEmpty {
-                        ContentUnavailableView("No files here", systemImage: "folder", description: Text("Select Add file or go to a parent directory."))
+                        ContentUnavailableView(
+                            "No files here", systemImage: "folder", description: Text("Select Add file or go to a parent directory."))
                     }
                     ForEach(entries) { entry in
                         HStack {
@@ -1431,9 +1467,12 @@ private struct PackageFileBrowserSheet: View {
                                 .disabled(isLoading)
                             }
                         }
-                        LabeledContent(entry.isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file), value: entry.isProtected ? "Protected" : (entry.isExecutable ? "Executable · protected" : "Resource"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        LabeledContent(
+                            entry.isDirectory ? "Folder" : ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file),
+                            value: entry.isProtected ? "Protected" : (entry.isExecutable ? "Executable · protected" : "Resource")
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                 }
 
@@ -1461,10 +1500,13 @@ private struct PackageFileBrowserSheet: View {
                 guard case .success(let source) = result else { return }
                 importFile(source)
             }
-            .alert("Rename resource file", isPresented: Binding(
-                get: { renamingEntry != nil },
-                set: { if !$0 { renamingEntry = nil } }
-            )) {
+            .alert(
+                "Rename resource file",
+                isPresented: Binding(
+                    get: { renamingEntry != nil },
+                    set: { if !$0 { renamingEntry = nil } }
+                )
+            ) {
                 TextField("New name", text: $newName)
                 Button("Cancel", role: .cancel) { renamingEntry = nil }
                 Button("Rename") { renameSelectedFile() }
@@ -1504,7 +1546,9 @@ private struct PackageFileBrowserSheet: View {
                 }
             } message: {
                 if pendingImportURL != nil {
-                    Text("The existing regular resource will be moved to a recovery slot until the replacement validates. Protected bundle files cannot be replaced here.")
+                    Text(
+                        "The existing regular resource will be moved to a recovery slot until the replacement validates. Protected bundle files cannot be replaced here."
+                    )
                 } else {
                     Text("The file will be removed from this editable workspace. The source IPA is unchanged.")
                 }
@@ -1525,7 +1569,8 @@ private struct PackageFileBrowserSheet: View {
                 let shouldRecompute = needsDiff
                 let result = try await Task.detached(priority: .userInitiated) {
                     let entries = try IPAPackageWorkspace.files(in: directory, relativeDirectory: path)
-                    let changes = shouldRecompute
+                    let changes =
+                        shouldRecompute
                         ? try IPAPackageWorkspace.changes(from: initialSnapshot, in: directory)
                         : nil
                     return (entries, changes)
@@ -1654,8 +1699,9 @@ private struct WorkspacePropertyListEditor: View {
             path: [WorkspacePlistPathComponent], depth: Int
         ) {
             guard output.count <= Self.maximumVisibleRows else { return }
-            output.append(WorkspacePlistRow(
-                name: name, value: value, path: path, depth: depth))
+            output.append(
+                WorkspacePlistRow(
+                    name: name, value: value, path: path, depth: depth))
             guard expandedPaths.contains(path) else { return }
             switch value {
             case .dictionary(let children):
@@ -1700,16 +1746,21 @@ private struct WorkspacePropertyListEditor: View {
                         Section {
                             NavigationLink {
                                 WorkspaceTextEditor(url: url, root: root)
+                                    .kagiEnvironment()
                             } label: {
                                 Label("Open raw plist text", systemImage: "chevron.left.forwardslash.chevron.right")
                             }
-                            Text("This typed view edits existing values only. Use the raw editor to add or remove keys and collection entries.")
+                            Text(
+                                "This typed view edits existing values only. Use the raw editor to add or remove keys and collection entries."
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            if hasMoreRows {
+                                Text(
+                                    "Showing the first \(Self.maximumVisibleRows.formatted()) visible entries. Collapse a collection or use the raw editor to reach other values."
+                                )
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
-                            if hasMoreRows {
-                                Text("Showing the first \(Self.maximumVisibleRows.formatted()) visible entries. Collapse a collection or use the raw editor to reach other values.")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
                             }
                         } header: {
                             Text("Structured plist")
@@ -1731,18 +1782,21 @@ private struct WorkspacePropertyListEditor: View {
                                             expandedPaths.insert(row.path)
                                         }
                                     } else if case .data = row.value {
-                                        statusMessage = "Data values are read-only in the structured editor; use raw plist text to replace them."
+                                        statusMessage =
+                                            "Data values are read-only in the structured editor; use raw plist text to replace them."
                                     } else {
                                         editingRow = row
                                     }
                                 } label: {
                                     HStack(alignment: .top, spacing: 8) {
-                                        Image(systemName: row.value.isContainer
-                                            ? (expandedPaths.contains(row.path) ? "chevron.down" : "chevron.right")
-                                            : "text.cursor")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(row.value.isContainer ? Theme.accent : .secondary)
-                                            .frame(width: 18)
+                                        Image(
+                                            systemName: row.value.isContainer
+                                                ? (expandedPaths.contains(row.path) ? "chevron.down" : "chevron.right")
+                                                : "text.cursor"
+                                        )
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(row.value.isContainer ? Theme.accent : .secondary)
+                                        .frame(width: 18)
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(row.name)
                                                 .font(.subheadline.weight(.medium))
@@ -1782,22 +1836,24 @@ private struct WorkspacePropertyListEditor: View {
                 }
             }
             .task { await load() }
-            .sheet(isPresented: Binding(
-                get: { editingRow != nil },
-                set: { if !$0 { editingRow = nil } })) {
-                    if let editingRow {
-                        WorkspacePropertyListValueEditor(row: editingRow) { newValue in
-                            guard let document else { return }
-                            do {
-                                self.document = try document.replacingLeaf(
-                                    at: editingRow.path, with: newValue)
-                                statusMessage = nil
-                            } catch {
-                                statusMessage = "The value was not changed: \(error.localizedDescription)"
-                            }
+            .sheet(
+                isPresented: Binding(
+                    get: { editingRow != nil },
+                    set: { if !$0 { editingRow = nil } })
+            ) {
+                if let editingRow {
+                    WorkspacePropertyListValueEditor(row: editingRow) { newValue in
+                        guard let document else { return }
+                        do {
+                            self.document = try document.replacingLeaf(
+                                at: editingRow.path, with: newValue)
+                            statusMessage = nil
+                        } catch {
+                            statusMessage = "The value was not changed: \(error.localizedDescription)"
                         }
                     }
                 }
+            }
             .alert("Unsaved plist edits", isPresented: $showingUnsavedAlert) {
                 Button("Save") { save() }
                 Button("Discard", role: .destructive) { dismiss() }

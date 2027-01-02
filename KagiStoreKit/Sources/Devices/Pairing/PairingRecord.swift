@@ -50,6 +50,46 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
     public let createdAt: Date
     /// The record payload as imported, kept byte-for-byte.
     public let payload: Data
+    /// The paired peer's authenticated discovery key, when the source supplied
+    /// it. This is distinct from alt_irk, which belongs to this record's host.
+    public var remotePairingPeerAltIRK: Data? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_alt_irk"] as? Data,
+            value.count == 16
+        else { return nil }
+        return value
+    }
+
+    /// The peer's Ed25519 public key authenticated by the Pair-Setup M5
+    /// signature. It is retained locally and excluded from portable host exports.
+    public var remotePairingPeerPublicKey: Data? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_public_key"] as? Data,
+            value.count == 32,
+            (try? Curve25519.Signing.PublicKey(rawRepresentation: value)) != nil
+        else { return nil }
+        return value
+    }
+
+    /// The peer's RemotePairing account identifier. It is not the opaque
+    /// identifier published in the peer's Bonjour TXT record.
+    public var remotePairingPeerIdentifier: String? {
+        guard format == .remotePairing,
+            let plist = try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil),
+            let root = plist as? [String: Any],
+            let value = root["peer_identifier"] as? String,
+            !value.isEmpty, value.utf8.count <= 160
+        else { return nil }
+        return value
+    }
+
     /// Maximum accepted serialized pairing plist size, shared with the import UI.
     /// Pairing records contain a small set of credentials; larger files are
     /// rejected before plist parsing to bound memory and parser work.
@@ -183,8 +223,9 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             else {
                 throw PairingError.missingField("32-byte public_key and private_key")
             }
-            guard let signingKey = try? Curve25519.Signing.PrivateKey(
-                rawRepresentation: privateKey),
+            guard
+                let signingKey = try? Curve25519.Signing.PrivateKey(
+                    rawRepresentation: privateKey),
                 signingKey.publicKey.rawRepresentation == publicKey
             else {
                 throw PairingError.wrongType("public_key does not match private_key")
@@ -192,6 +233,30 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             if let rawIRK = root["alt_irk"] {
                 guard let altIRK = rawIRK as? Data, altIRK.count == 16 else {
                     throw PairingError.wrongType("alt_irk must be 16 bytes")
+                }
+            }
+            if let rawPeerIRK = root["peer_alt_irk"] {
+                guard let peerIRK = rawPeerIRK as? Data, peerIRK.count == 16 else {
+                    throw PairingError.wrongType("peer_alt_irk must be 16 bytes")
+                }
+            }
+            for key in ["peer_identifier", "peer_name", "peer_model"] {
+                if let raw = root[key] {
+                    guard let value = raw as? String,
+                        !value.isEmpty, value.utf8.count <= 160
+                    else {
+                        throw PairingError.wrongType(key)
+                    }
+                }
+            }
+
+            if let rawPeerPublicKey = root["peer_public_key"] {
+                guard let peerPublicKey = rawPeerPublicKey as? Data,
+                    peerPublicKey.count == 32,
+                    (try? Curve25519.Signing.PublicKey(
+                        rawRepresentation: peerPublicKey)) != nil
+                else {
+                    throw PairingError.wrongType("peer_public_key must be a 32-byte Ed25519 public key")
                 }
             }
 
@@ -210,9 +275,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             }
             let deviceID = deviceIDs.first
             let identity = deviceID ?? identifier
-            let identityKind: IdentityKind = deviceID == nil
+            let identityKind: IdentityKind =
+                deviceID == nil
                 ? .remotePairingHostIdentifier : .deviceIdentifier
-            let name = root["peer_name"] as? String
+            let name =
+                root["peer_name"] as? String
                 ?? root["DeviceName"] as? String
                 ?? (deviceID == nil ? "RemotePairing identity" : "iPhone")
             return PairingRecord(
@@ -271,9 +338,11 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
         let storedTag = Self.safeLabel(
             try values.decode(String.self, forKey: .tag),
             limit: 32, fallback: "default")
-        let root = try? PropertyListSerialization.propertyList(
-            from: payload, options: [], format: nil) as? [String: Any]
-        let sourceIdentity = format == .remotePairing
+        let root =
+            try? PropertyListSerialization.propertyList(
+                from: payload, options: [], format: nil) as? [String: Any]
+        let sourceIdentity =
+            format == .remotePairing
             ? (root?["identifier"] as? String ?? root?["Identifier"] as? String)
             : root?["HostID"] as? String
         if let sourceIdentity, !sourceIdentity.isEmpty, sourceIdentity.utf8.count <= 160 {
@@ -285,8 +354,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
 
     /// Serializes the record back to a plist for export.
     public func exportPlist() throws -> Data {
-        try PropertyListSerialization.data(
-            fromPropertyList: payloadAsDictionary(),
+        var dictionary = payloadAsDictionary()
+        if format == .remotePairing {
+            // A portable RemotePairing file is the host credential itself.
+            // Peer metadata is local catalogue/trust context and is not part
+            // of the four-key host identity file consumed by other clients.
+            for key in [
+                "peer_udid", "peer_identifier", "peer_name",
+                "peer_model", "peer_alt_irk", "peer_public_key",
+            ] {
+                dictionary.removeValue(forKey: key)
+            }
+        }
+        return try PropertyListSerialization.data(
+            fromPropertyList: dictionary,
             format: .binary, options: 0)
     }
 
@@ -304,8 +385,9 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
             String.UnicodeScalarView(
                 value.unicodeScalars.filter {
                     !CharacterSet.controlCharacters.contains($0) && $0 != "/" && $0 != backslash
-                }.prefix(limit)))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+                }.prefix(limit))
+        )
+        .trimmingCharacters(in: .whitespacesAndNewlines)
         return visible.isEmpty ? fallback : visible
     }
 

@@ -27,6 +27,16 @@ struct SourceEditorSheet: View {
             initialValue: record.hasCustomDisplayName ? record.displayName : "")
     }
 
+    private func pasteRepository(_ link: ClipboardLink) {
+        localError = nil
+        switch link {
+        case .repository(let url), .deepLink(let url):
+            urlText = url.absoluteString
+        case .package:
+            localError = "That link is an app package, not a source."
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -35,6 +45,12 @@ struct SourceEditorSheet: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    ClipboardPasteButton(
+                        onPaste: pasteRepository,
+                        accessibilityIdentifier: "source.edit.paste"
+                    ) { message in
+                        localError = message
+                    }
                     TextField("Display name (optional)", text: $nameText)
                         .textInputAutocapitalization(.words)
                 } header: {

@@ -47,6 +47,32 @@ void kagi_srp_data_free(uint8_t *bytes, size_t length);
 /// Clears caller-owned sensitive memory with OpenSSL's non-optimizable cleanse.
 void kagi_srp_secure_clear(uint8_t *bytes, size_t length);
 
+
+typedef struct kagi_pair_setup_context kagi_pair_setup_context;
+
+/// Starts the accessory/server side of Apple Pair-Setup SRP-6a (RFC 5054
+/// 3072-bit group, generator 5, SHA-512). The setup code is consumed only
+/// inside the native boundary; it is never returned or retained by Swift.
+int32_t kagi_pair_setup_begin(
+    const uint8_t *salt, size_t salt_length,
+    const uint8_t *setup_code, size_t setup_code_length,
+    kagi_pair_setup_context **context,
+    uint8_t **server_public, size_t *server_public_length
+);
+
+/// Verifies the controller M3 proof with a constant-time comparison and
+/// returns K and the accessory M4 proof.
+int32_t kagi_pair_setup_finish(
+    kagi_pair_setup_context *context,
+    const uint8_t *client_public, size_t client_public_length,
+    const uint8_t *client_proof, size_t client_proof_length,
+    uint8_t *session_key, size_t session_key_capacity,
+    uint8_t *server_proof, size_t server_proof_capacity,
+    size_t *proof_length
+);
+
+void kagi_pair_setup_context_free(kagi_pair_setup_context *context);
+
 #ifdef __cplusplus
 }
 #endif

@@ -16,7 +16,8 @@ struct ChartsView: View {
 
     var body: some View {
         List {
-            let entries = category.map { Array(sourceStore.catalog.editorial(category: $0).recent.prefix(50)) }
+            let entries =
+                category.map { Array(sourceStore.catalog.editorial(category: $0).recent.prefix(50)) }
                 ?? sourceStore.catalog.recentlyUpdatedEntries()
             if entries.isEmpty {
                 ContentUnavailableView(
@@ -43,7 +44,8 @@ struct ChartsView: View {
                         selectedApp = entry.app
                     }
                     .accessibilityLabel(
-                        "\(index + 1). \(entry.app.name), updated \(entry.newestVersion?.date?.formatted(date: .abbreviated, time: .omitted) ?? "date unavailable")")
+                        "\(index + 1). \(entry.app.name), updated \(entry.newestVersion?.date?.formatted(date: .abbreviated, time: .omitted) ?? "date unavailable")"
+                    )
                 }
             }
         }
@@ -52,6 +54,7 @@ struct ChartsView: View {
         .background(Theme.backdrop)
         .sheet(item: $selectedApp) { app in
             AppDetailsView(app: app)
+                .kagiEnvironment()
         }
     }
 }

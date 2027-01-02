@@ -1,0 +1,44 @@
+{
+  "apps": [
+    {
+      "bundleIdentifier": "app.kagistore.ios",
+      "category": "utilities",
+      "description": "Merge source feeds into one catalog, sign with certificates you control, and install packages over a loopback tunnel, OTA manifests, or file export.",
+      "developerName": "KagiStore Contributors",
+      "downloadURL": "https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.ipa",
+      "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+      "name": "KagiStore",
+      "releaseNotes": [
+        "Installation target selection: OTA handoff and signed export are the working channels; direct device installation is refused with its reason.",
+        "Package manifest viewer and nested-bundle dependency graph in the IPA inspector.",
+        "Signing treats a .bundle without an Info.plist as resources rather than failing the walk.",
+        "Release artifacts are produced from this repository with Xcode and an Apple signing identity."
+      ],
+      "sha256": "",
+      "size": 0,
+      "subtitle": "On-device app store with merged sources",
+      "tipaURL": "https://github.com/iyanmahbub/KagiStore/releases/latest/download/KagiStore.tipa",
+      "version": "1.0.0",
+      "versionDate": "2026-12-26",
+      "website": "https://github.com/iyanmahbub/KagiStore"
+    }
+  ],
+  "channel": "source",
+  "description": "The canonical feed for KagiStore. KagiStore adds this address on a first launch; it is the same release record the site renders.",
+  "format": "kagistore-source-v1",
+  "generatedAt": "2026-12-27T22:34:58Z",
+  "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+  "identifier": "app.kagistore.ios.feed",
+  "name": "KagiStore",
+  "news": [
+    {
+      "caption": "Release notes for KagiStore 1.0.0.",
+      "date": "2026-12-26",
+      "identifier": "news-1.0.0",
+      "title": "KagiStore 1.0.0 is available",
+      "url": "https://github.com/iyanmahbub/KagiStore/releases"
+    }
+  ],
+  "repository": "https://github.com/iyanmahbub/KagiStore",
+  "website": "https://iyanmahbub.github.io/KagiStore/"
+}

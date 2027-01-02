@@ -43,10 +43,10 @@ class FixtureTree(unittest.TestCase):
 class LayoutTests(FixtureTree):
     def test_clean_layout_passes(self) -> None:
         for required in check_repo.REQUIRED_LAYOUT if hasattr(check_repo, "REQUIRED_LAYOUT") else [
-            "website/index.html",
-            "website/install.html",
-            "website/source.json",
-            "website/assets/styles.css",
+            "docs/website/index.html",
+            "docs/website/install.html",
+            "docs/website/source.json",
+            "docs/website/assets/site.css",
             "KagiStoreKit/Package.swift",
             "project.yml",
             "README.md",
@@ -57,6 +57,9 @@ class LayoutTests(FixtureTree):
             self.write(required, "placeholder")
         for required_dir in getattr(check_repo, "REQUIRED_DIRS", []):
             (self.root / required_dir).mkdir(parents=True, exist_ok=True)
+        # The real docs/ tree holds the site beside its own README, engineering
+        # and signing records, so its layout rule sees more than one entry.
+        self.write("docs/README.md", "placeholder")
         # The single-sub-folder rule needs a realistic tree: a second
         # feature module beside Store, and more than one entry inside
         # Store itself (the real tree has both).
@@ -71,17 +74,18 @@ class LayoutTests(FixtureTree):
         problems = check_repo.check_layout()
         self.assertTrue(any("retired nested content directory" in problem for problem in problems))
 
-    def test_engineering_docs_directory_is_allowed(self) -> None:
+    def test_engineering_provenance_docs_are_allowed(self) -> None:
         (self.root / "docs/engineering").mkdir(parents=True)
-        (self.root / "docs/README.md").write_text("Engineering notes.", encoding="utf-8")
         problems = check_repo.check_layout()
-        self.assertFalse(any("retired nested content directory" in problem
-                             for problem in problems))
-        self.assertFalse(any("docs/ holds exactly one sub-folder" in problem
-                             for problem in problems))
+        self.assertFalse(any("docs/engineering" in problem for problem in problems))
 
-    def test_local_hook_folder_is_rejected(self) -> None:
+    def test_tracked_root_hook_folder_is_allowed(self) -> None:
         (self.root / check_repo.LOCAL_HOOK_DIR).mkdir()
+        problems = check_repo.check_layout()
+        self.assertFalse(any("local hook directory is prohibited" in problem for problem in problems))
+
+    def test_nested_local_hook_folder_is_rejected(self) -> None:
+        (self.root / "nested" / check_repo.LOCAL_HOOK_DIR).mkdir(parents=True)
         problems = check_repo.check_layout()
         self.assertTrue(any("local hook directory is prohibited" in problem for problem in problems))
 
@@ -116,6 +120,12 @@ class LayoutTests(FixtureTree):
         (self.root / ".github/workflows/extra.yml").write_text("name: x")
         problems = check_repo.check_layout()
         self.assertTrue(any("only ci.yml" in problem for problem in problems))
+
+    def test_signed_anisette_catalog_workflow_is_allowed(self) -> None:
+        (self.root / ".github/workflows").mkdir(parents=True)
+        (self.root / ".github/workflows/sign-anisette-catalog.yml").write_text("name: x")
+        problems = check_repo.check_layout()
+        self.assertFalse(any("may hold only" in problem for problem in problems))
 
     def test_loose_file_under_sources_is_rejected(self) -> None:
         (self.root / "KagiStoreKit/Sources").mkdir(parents=True)
@@ -155,14 +165,32 @@ class TokenTests(FixtureTree):
         self.write("readme.md", "KagiStore merges sources and signs packages.")
         self.assertEqual(check_repo.check_tokens(), [])
 
-    def test_audit_evidence_can_quote_source_identity(self) -> None:
+    def test_legal_notice_can_record_required_source_attribution(self) -> None:
         original = check_repo.FORBIDDEN_TOKEN_HASHES
         token = "neutral-marker"
         check_repo.FORBIDDEN_TOKEN_HASHES = {
             (len(token), hashlib.sha256(token.encode("utf-8")).hexdigest())
         }
         try:
-            self.write("docs/engineering/source-audit.md", f"source: {token}")
+            self.write("NOTICE", f"Required attribution: {token}")
+            self.assertEqual(check_repo.check_tokens(), [])
+            self.write("KagiStore/source.swift", f"let value = {token}")
+            self.assertEqual(len(check_repo.check_tokens()), 1)
+        finally:
+            check_repo.FORBIDDEN_TOKEN_HASHES = original
+
+    def test_provenance_documents_can_record_retired_identifiers(self) -> None:
+        original = check_repo.FORBIDDEN_TOKEN_HASHES
+        token = "neutral-marker"
+        check_repo.FORBIDDEN_TOKEN_HASHES = {
+            (len(token), hashlib.sha256(token.encode("utf-8")).hexdigest())
+        }
+        try:
+            self.write("docs/engineering/phase-2-reference-evidence.md", token)
+            self.write("docs/installation/phase-4-reference-evidence.md", token)
+            self.write("docs/research/apple-account-anisette-lifecycle.md", token)
+            self.write("docs/signing/phase-3-reference-evidence.md", token)
+            self.write("docs/engineering/implementation/reference-parity.md", token)
             self.assertEqual(check_repo.check_tokens(), [])
             self.write("KagiStore/source.swift", f"let value = {token}")
             self.assertEqual(len(check_repo.check_tokens()), 1)
@@ -193,16 +221,11 @@ class CommitMarkerTests(FixtureTree):
     def test_normal_commit_body_is_allowed(self) -> None:
         self.assertEqual(check_repo.check_commit_message("fix: preserve state\n\nValidate before writing."), [])
 
-    def test_only_exact_arena_generated_coauthor_is_allowed(self) -> None:
+    def test_all_coauthor_trailers_are_rejected(self) -> None:
+        marker = "Co-authored-by: Example <example@example.invalid>"
         self.assertEqual(
-            check_repo.check_commit_message(
-                "fix: preserve state\n\n" + check_repo.AUTOMATION_COAUTHOR),
-            [],
-        )
-        self.assertEqual(
-            check_repo.check_commit_message(
-                "fix: preserve state\n\nCo-authored-by: Other <other@example.invalid>"),
-            ["Co-authored-by: Other <other@example.invalid>"],
+            check_repo.check_commit_message("fix: preserve state\n\n" + marker),
+            [marker],
         )
 
 
@@ -282,6 +305,7 @@ class ImportTests(FixtureTree):
     def test_apple_and_first_party_imports_pass(self) -> None:
         self.write("Kit/Thing.swift", "import Darwin\nimport SwiftUI\nimport KagiStoreKit")
         self.write("AppTests/T.swift", "@testable import KagiStore")
+        self.write("KagiStoreKit/Sources/Devices/Network.swift", "import NetworkExtension")
         self.assertEqual(check_repo.check_imports(), [])
 
     def test_swiftui_is_rejected_in_kit_sources(self) -> None:
@@ -459,3 +483,24 @@ class RealRepositoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CMSObjectIdentifierTests(unittest.TestCase):
+    """The SignedData identifier is spelled once, in its constant."""
+
+    def test_the_literal_appears_only_in_its_own_constant(self) -> None:
+        for path in (REPO_ROOT / "KagiStoreKit" / "Sources").rglob("*.swift"):
+            if path.name == "DER.swift":
+                continue
+            self.assertNotIn(
+                "1.2.840.113549.1.7.2", path.read_text(encoding="utf-8"),
+                f"{path} spells the CMS SignedData identifier instead of the constant")
+
+    def test_the_three_cms_files_use_the_constant(self) -> None:
+        for relative in (
+            "KagiStoreKit/Sources/Provisioning/Profiles/ProvisioningProfile.swift",
+            "KagiStoreKit/Sources/Provisioning/Profiles/CMS/ProfileCMSVerifier.swift",
+            "KagiStoreKit/Sources/Signing/Preparation/CMSSigner.swift",
+        ):
+            self.assertIn("CMSObjectIdentifier.signedData",
+                          (REPO_ROOT / relative).read_text(encoding="utf-8"), relative)

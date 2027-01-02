@@ -98,7 +98,8 @@ public struct DownloadRequest: Identifiable, Hashable, Sendable, Codable {
         destination = try values.decode(URL.self, forKey: .destination)
         expectedChecksum = try values.decodeIfPresent(String.self, forKey: .expectedChecksum)
         expectedSize = try values.decodeIfPresent(Int64.self, forKey: .expectedSize)
-        suggestedName = try values.decodeIfPresent(String.self, forKey: .suggestedName)
+        suggestedName =
+            try values.decodeIfPresent(String.self, forKey: .suggestedName)
             ?? url.lastPathComponent
         displayTitle = try values.decodeIfPresent(String.self, forKey: .displayTitle)
         libraryOrigin = try values.decodeIfPresent(LibraryEntry.Origin.self, forKey: .libraryOrigin)
@@ -214,19 +215,23 @@ public actor DownloadManager {
                 continue
             }
             guard jobs[request.id] == nil else { continue }
-            guard !jobs.values.contains(where: {
-                Self.hasSameAdmissionIdentity($0.request, request)
-            }) else { continue }
+            guard
+                !jobs.values.contains(where: {
+                    Self.hasSameAdmissionIdentity($0.request, request)
+                })
+            else { continue }
             let partial = partialFile(for: request)
-            do { try validateOutputPaths(for: request, partialURL: partial) }
-            catch { continue }
+            do { try validateOutputPaths(for: request, partialURL: partial) } catch { continue }
             let validator = ResumeValidator(kind: record.validatorKind, value: record.validatorValue)
             let values = try? partial.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             let exactLength = Int64(values?.fileSize ?? -1) == record.receivedBytes
-            let digestMatches = exactLength && (record.partialDigest.map { saved in
-                (try? Self.partialDigest(at: partial)) == saved
-            } ?? false)
-            let safePartial = record.receivedBytes > 0 && validator != nil && digestMatches
+            let digestMatches =
+                exactLength
+                && (record.partialDigest.map { saved in
+                    (try? Self.partialDigest(at: partial)) == saved
+                } ?? false)
+            let safePartial =
+                record.receivedBytes > 0 && validator != nil && digestMatches
                 && values?.isRegularFile == true && values?.isSymbolicLink != true
             let restored = PersistentDownloadQueue.Record(
                 request: request, createdAt: record.createdAt, updatedAt: Date(),
@@ -332,6 +337,23 @@ public actor DownloadManager {
             Self.hasSameAdmissionIdentity($0.request, request)
         }) {
             return duplicate.request.id
+        }
+        // Refuse before a single byte moves. The row is still created so the
+        // reason is visible where the user started the download, but it lands
+        // in `.failed` rather than `.queued`: an unverified package is never
+        // reported as a completed one.
+        switch DownloadIntegrityPolicy.standard.verdict(for: request) {
+        case .refused(let refusal):
+            jobs[request.id] = Job(
+                request: request, state: .failed(refusal.detail), task: nil,
+                generation: UUID(), attempts: 1, resumeValidator: nil,
+                canResumePartial: false, persistedPartialSize: nil)
+            if !order.contains(request.id) {
+                order.append(request.id)
+            }
+            return request.id
+        case .admitted:
+            break
         }
         jobs[request.id] = Job(
             request: request, state: .queued, task: nil, generation: UUID(),
@@ -576,9 +598,10 @@ public actor DownloadManager {
                 // the prefix and make one clean request; never append it to a
                 // possibly changed representation.
                 let validatorWasUsed = jobs[request.id]?.resumeValidator != nil
-                guard Self.shouldRestartWithoutPartial(
-                    after: error, hadPartial: existing > 0,
-                    hadValidator: validatorWasUsed)
+                guard
+                    Self.shouldRestartWithoutPartial(
+                        after: error, hadPartial: existing > 0,
+                        hadValidator: validatorWasUsed)
                 else { throw error }
                 try removePartialFile(at: partialURL)
                 if var job = jobs[request.id] {
@@ -592,10 +615,12 @@ public actor DownloadManager {
                     resumeFrom: 0, validator: nil, generation: generation)
                 existing = 0
             }
-            var resumed = existing > 0 && Self.isValidRangeResponse(
-                transfer.response, startingAt: existing,
-                received: transfer.received, expectedSize: request.expectedSize,
-                validator: jobs[request.id]?.resumeValidator)
+            var resumed =
+                existing > 0
+                && Self.isValidRangeResponse(
+                    transfer.response, startingAt: existing,
+                    received: transfer.received, expectedSize: request.expectedSize,
+                    validator: jobs[request.id]?.resumeValidator)
             if existing > 0, !resumed {
                 // A partial response is usable only when its range and body
                 // length describe exactly the requested continuation.
@@ -688,8 +713,10 @@ public actor DownloadManager {
             sink.write(chunk)
             let received = sink.receivedBytes
             let total = request.expectedSize ?? responseTotal.map { $0 + resumeFrom }
-            Task { await self?.reportProgress(
-                request.id, generation: generation, received: received, total: total) }
+            Task {
+                await self?.reportProgress(
+                    request.id, generation: generation, received: received, total: total)
+            }
         }
         try sink.close()
         try sink.throwIfWriteFailed()
@@ -698,7 +725,8 @@ public actor DownloadManager {
 
     private func discoverResumeValidator(for request: DownloadRequest, generation: UUID) async {
         guard jobs[request.id]?.generation == generation,
-            jobs[request.id]?.resumeValidator == nil else { return }
+            jobs[request.id]?.resumeValidator == nil
+        else { return }
         do {
             var head = URLRequest(url: request.url)
             head.httpMethod = "HEAD"
@@ -795,14 +823,16 @@ public actor DownloadManager {
                 case 404, 410:
                     return "This package link is missing or expired. Refresh the source or release details, then retry."
                 case 412, 416:
-                    return "The package changed or the server rejected its byte range. The partial was discarded; refresh the package link and retry."
+                    return
+                        "The package changed or the server rejected its byte range. The partial was discarded; refresh the package link and retry."
                 case 500...:
                     return "The package server is temporarily unavailable (HTTP \(code)). Check the source and retry shortly."
                 default:
                     return "The package server returned HTTP \(code). Check the source link and retry."
                 }
             case .checksumMismatch:
-                return "The downloaded bytes failed integrity validation. The incomplete package was discarded; refresh the source and retry."
+                return
+                    "The downloaded bytes failed integrity validation. The incomplete package was discarded; refresh the source and retry."
             case .downloadTooLarge, .responseTooLarge:
                 return "The package exceeded the configured download size limit. Choose a smaller package or review the size guard."
             case .networkUnavailable:
@@ -930,7 +960,8 @@ public actor DownloadManager {
         lastPersistenceAt = now
         for (id, job) in jobs {
             guard job.request.url.query == nil, job.request.url.fragment == nil,
-                  job.request.url.user == nil, job.request.url.password == nil else {
+                job.request.url.user == nil, job.request.url.password == nil
+            else {
                 persistedRecords[id] = nil
                 continue
             }
@@ -943,13 +974,16 @@ public actor DownloadManager {
             case .paused(let bytes, let value): received = bytes; total = value; stateName = "paused"
             case .verifying: received = 0; total = job.request.expectedSize; stateName = "verifying"
             case .finished(let url): received = Self.fileSize(at: url); total = received; stateName = "completed"
-            case .failed: received = persistedRecords[id]?.receivedBytes ?? 0; total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "failed"
-            case .cancelled: received = persistedRecords[id]?.receivedBytes ?? 0; total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "cancelled"
+            case .failed:
+                received = persistedRecords[id]?.receivedBytes ?? 0;
+                total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "failed"
+            case .cancelled:
+                received = persistedRecords[id]?.receivedBytes ?? 0;
+                total = persistedRecords[id]?.expectedBytes ?? job.request.expectedSize; stateName = "cancelled"
             }
             let validator = job.resumeValidator
             let validatorKind: String?
-            if let validator { validatorKind = validator.kind == .entityTag ? "etag" : "last-modified" }
-            else { validatorKind = nil }
+            if let validator { validatorKind = validator.kind == .entityTag ? "etag" : "last-modified" } else { validatorKind = nil }
             let old = persistedRecords[id]
             let partialDigest: String?
             if received > 0, stateName != "completed",
@@ -976,8 +1010,9 @@ public actor DownloadManager {
                 state: stateName, failureClassification: failureClass,
                 retries: max(0, job.attempts - 1))
         }
-        do { try persistence.save(Array(persistedRecords.values)) }
-        catch { log.error("downloads", "Could not atomically save download queue metadata.") }
+        do { try persistence.save(Array(persistedRecords.values)) } catch {
+            log.error("downloads", "Could not atomically save download queue metadata.")
+        }
     }
 
     private func validateOutputPaths(

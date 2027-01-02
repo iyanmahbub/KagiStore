@@ -77,6 +77,17 @@ final class ArchiveEdgeTests: XCTestCase {
         XCTAssertEqual(decoded, Self.compressedPayload)
     }
 
+    /// A frame that ends exactly on a block header. The header is three bytes
+    /// and the decoder reads it through a four-byte helper, so this used to run
+    /// off the end of the frame and trap instead of failing the decode.
+    func testFrameEndingOnABlockHeaderIsRejected() {
+        var frame = Data([0x28, 0xB5, 0x2F, 0xFD])
+        frame.append(0x20)  // FHD: single segment
+        frame.append(5)  // content size
+        frame.append(contentsOf: [0x00, 0x00, 0x00])  // block header, no block
+        XCTAssertThrowsError(try ZstdDecoder.decode(frame))
+    }
+
     /// Frame + raw block, assembled by hand: single-segment header with
     /// a one-byte content size, then a raw block carrying "hello".
     func testDecodesRawBlock() throws {
@@ -272,12 +283,13 @@ final class ArchiveEdgeTests: XCTestCase {
         let payload = Data(repeating: 0x41, count: 256 * 1024)
         try payload.write(to: executable)
         var randomState: UInt32 = 0x1234_5678
-        let noisyPayload = Data((0..<128 * 1024).map { _ in
-            randomState ^= randomState << 13
-            randomState ^= randomState >> 17
-            randomState ^= randomState << 5
-            return UInt8(truncatingIfNeeded: randomState)
-        })
+        let noisyPayload = Data(
+            (0..<128 * 1024).map { _ in
+                randomState ^= randomState << 13
+                randomState ^= randomState >> 17
+                randomState ^= randomState << 5
+                return UInt8(truncatingIfNeeded: randomState)
+            })
         try noisyPayload.write(to: input.appendingPathComponent("opaque.bin"))
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755], ofItemAtPath: executable.path)
@@ -291,7 +303,7 @@ final class ArchiveEdgeTests: XCTestCase {
         let outputURL = root.appendingPathComponent("result.ipa")
         try writer.write(to: outputURL)
         let reader = try ZipArchiveReader(contentsOf: outputURL)
-        XCTAssertEqual(try reader.extract(name: "run.sh"), payload)
+        assertBytesEqual(try reader.extract(name: "run.sh"), payload)
         XCTAssertEqual(try reader.extract(name: "Info.plist"), Data("metadata".utf8))
         let compressedEntry = try XCTUnwrap(reader.entry(named: "run.sh"))
         XCTAssertEqual(compressedEntry.uncompressedSize, Int64(payload.count))
@@ -299,10 +311,73 @@ final class ArchiveEdgeTests: XCTestCase {
         let storedEntry = try XCTUnwrap(reader.entry(named: "opaque.bin"))
         XCTAssertEqual(storedEntry.method, 0)
         XCTAssertEqual(storedEntry.compressedSize, Int64(noisyPayload.count))
-        XCTAssertEqual(try reader.extract(storedEntry), noisyPayload)
+        assertBytesEqual(try reader.extract(storedEntry), noisyPayload)
         XCTAssertTrue(compressedEntry.isExecutable)
         XCTAssertTrue(reader.entry(named: "alias")?.isSymlink ?? false)
         XCTAssertEqual(try reader.extract(name: "alias"), Data("run.sh".utf8))
+    }
+
+    /// Compares two `Data` payloads without handing multi-hundred-kilobyte
+    /// values to `XCTAssertEqual`'s collection diff, which traps instead of
+    /// reporting when the two sides differ in length. Equality and reporting
+    /// are unchanged: a mismatch still fails, now naming the first bad offset.
+    private func assertBytesEqual(
+        _ actual: Data, _ expected: Data,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        if actual == expected { return }
+        XCTAssertEqual(
+            actual.count, expected.count, "byte count", file: file, line: line)
+        let firstDifference = zip(actual, expected).enumerated()
+            .first { $0.element.0 != $0.element.1 }?.offset
+        XCTFail(
+            "bytes differ at offset "
+                + (firstDifference.map(String.init) ?? "none"),
+            file: file, line: line)
+    }
+
+    /// zlib's dynamic block for this content declares eighteen code-length
+    /// code lengths (`HCLEN` = 18, so the tail of the transmission order is
+    /// in play) and a 282-symbol literal alphabet. Decoding it requires the
+    /// real RFC 1951 §3.2.7 order: the table this repository used to carry
+    /// was both truncated and mis-ordered, and either fault turns the
+    /// literal alphabet into an over-subscribed tree.
+    private static let dynamicBlock = Data(
+        base64Encoded:
+            "zcEBj0JQAADgvxKTatdcLK4LIUVKG3cdL1SKrNbb3pClXH57f6Pv2+/fEferrn0SQwOu"
+            + "NtEyoILMTnbkCQh4ZsZ5dJvCeZl3uv3K8AVrorhuEZZpvftMq8KJ+sjhybRuQ43izxnh"
+            + "EbGUP61abAGc0dYUkYlVoS7sDfjz7tYs5oR/e4XpLuYFTd8MlSjBm2H1tQCjsagCQT3j"
+            + "zlFkIUcbh85IQkbakzbXOfvxw0BED2EA5S5/+ZZ1XbtRjXv+NB4lm6Ctzcss+QI=")!
+    private static let dynamicBlockPayload = Data(
+        base64Encoded:
+            "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"
+            + "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh"
+            + "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhNlND"
+            + "WVsmIW84Nn5Mb01cLlxyUWZfJmhYPCJyTGRzY3dFbEp4cyksNHtJWzxQREFXV3VgeHF+"
+            + "Xy9xe3VWYzRvVjsmcX4obEYuO2lyJFokZD9zfVB+PSdYIjJGWS4kcj17dUNLUV1YVVp5"
+            + "UEhkNjx8UVQhR1chWlwlW0xgQWNmIiVgezdLWD5CPUNYPENpIlZlPTVsNjFJYik+P29J"
+            + "cTA/XXRKNStSMmxvMTpsXGxALDtrOUBHR0Z3LiB5c31Jeng1Zm9eUTtANSY=")!
+
+    func testInflatesDynamicBlockUsingTheWholeCodeLengthOrder() throws {
+        let inflated = try DeflateDecoder.inflate(
+            Self.dynamicBlock, expectedSize: Self.dynamicBlockPayload.count,
+            maximumOutputBytes: Self.dynamicBlockPayload.count)
+        assertBytesEqual(inflated, Self.dynamicBlockPayload)
+    }
+
+    /// A fixed-Huffman block spends its nine-bit codes on literals 144...255.
+    /// Dropping the two unused symbols (286, 287) from the fixed table pulls
+    /// every nine-bit code down by four, so bytes at or above 0x90 decode as
+    /// the wrong symbol and the stream fails with `invalidHuffmanCode`. The
+    /// payload here is all high-half literals, and repeating it exercises the
+    /// match/back-reference path at the same time.
+    func testInflatesFixedBlockThatUsesTheNineBitLiterals() throws {
+        let payload = Data((0..<1024).map { UInt8(truncatingIfNeeded: 0x90 + $0) })
+        let compressed = DeflateEncoder.compress(payload)
+        let inflated = try DeflateDecoder.inflate(
+            compressed, expectedSize: payload.count,
+            maximumOutputBytes: payload.count)
+        assertBytesEqual(inflated, payload)
     }
 
     func testWriterRejectsUnsafeAndDuplicatePaths() throws {

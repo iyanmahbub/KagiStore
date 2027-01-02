@@ -1,37 +1,185 @@
 name: Unsigned IPA
 
-# Builds an unsigned testing IPA only when explicitly dispatched. One job,
-# no test duplication (CI owns tests). Use the widely available macOS 15 Intel
-# runner with its latest stable Xcode 26 image while macOS 26 arm64 capacity is constrained.
+# Builds an unsigned IPA for the newest relevant implementation commit.
+# Older in-flight builds are cancelled when a newer commit arrives.
+# CI owns the test suites; this workflow owns packaging.
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - arena/a12cfe26-kagistore
+    paths:
+      - "KagiStore/**"
+      - "Extensions/**"
+      - "KagiStoreKit/Sources/**"
+      - "KagiStoreKit/Package.swift"
+      - "KagiStoreKit/Package.resolved"
+      - "config/**"
+      - "docs/release-notes/unreleased.json"
+      - "Package.swift"
+      - "Package.resolved"
+      - "scripts/preflight.sh"
+      - "scripts/render_release_notes.py"
+      - "scripts/rebrand.sh"
+      - "scripts/rebrand.py"
+      - "scripts/check_swift_toolchain.sh"
+      - "scripts/check_latest_build_revision.py"
+      - "scripts/check_repo.py"
+      - "scripts/check_staged.py"
+      - "scripts/tests/test_check_staged.py"
+      - "scripts/check_signer_handoff.py"
+      - "scripts/check_bringup.py"
+      - "project.yml"
 
+# Keep only the newest build request for this branch, including manual retries.
 concurrency:
-  group: unsigned-ipa-${{ github.ref }}
+  group: unsigned-ipa-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build unsigned IPA
-    runs-on: macos-15
-    timeout-minutes: 30
+  preflight:
+    name: Pre-build quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      stale: ${{ steps.latest.outputs.stale }}
+      build_sha: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Install pinned preflight dependency
+        run: python -m pip install --disable-pip-version-check cryptography==46.0.3
+      - name: Check whether newer commits affect preflight or IPA inputs
+        id: latest
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          echo "stale=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "push" ]; then
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            LATEST_SHA=$(git rev-parse FETCH_HEAD)
+            set +e
+            python3 scripts/check_latest_build_revision.py --base "$BUILD_SHA" --latest "$LATEST_SHA"
+            CHECK_STATUS=$?
+            set -e
+            if [ "$CHECK_STATUS" -eq 10 ]; then
+              echo "stale=true" >> "$GITHUB_OUTPUT"
+              echo "::notice title=Superseded preflight::Newer commits change build or preflight inputs."
+            elif [ "$CHECK_STATUS" -ne 0 ]; then
+              exit "$CHECK_STATUS"
+            fi
+          fi
+      - name: Regenerate deterministic branding outputs
+        if: steps.latest.outputs.stale != 'true'
+        id: generated
+        run: |
+          set -euo pipefail
+          scripts/rebrand.sh
+          if git diff --quiet && git ls-files --error-unmatch docs/engineering/page-audit.md >/dev/null 2>&1; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Deterministic app branding outputs are already current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Deterministic app branding outputs were refreshed; this run will validate and commit them before building."
+          fi
+      - name: Run repository preflight
+        if: steps.latest.outputs.stale != 'true'
+        run: scripts/preflight.sh --fast
+      - name: Commit regenerated project outputs
+        if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type == 'branch'
+        run: |
+          set -euo pipefail
+          git config user.name "KagiStore Automation"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          git add -A docs/engineering/page-audit.md
+          git commit -m "chore(generated): refresh derived project outputs" \
+            -m "Regenerate app branding settings, asset metadata and eligible source headers from canonical configuration."
+          # The source branch can move while the generators run. Rebase the
+          # generated commit onto the newest remote tip and retry one rejected
+          # push; never force-push or overwrite a concurrent implementation.
+          for attempt in 1 2; do
+            git fetch origin "${GITHUB_REF_NAME}"
+            if ! git rebase "origin/${GITHUB_REF_NAME}"; then
+              git rebase --abort || true
+              echo "::error::Generated outputs conflict with a newer branch revision; refusing to overwrite it."
+              exit 1
+            fi
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            echo "Generated-output push raced with another commit (attempt ${attempt}/2)."
+          done
+          echo "::error::Could not publish generated outputs after two safe push attempts."
+          exit 1
+      - name: Select exact revision for this build
+        id: revision
+        if: steps.latest.outputs.stale != 'true'
+        run: |
+          set -euo pipefail
+          BUILD_SHA=$(git rev-parse HEAD)
+          echo "sha=$BUILD_SHA" >> "$GITHUB_OUTPUT"
+          echo "This run will build $BUILD_SHA."
+      - name: Refuse tag builds with stale generated outputs
+        if: steps.latest.outputs.stale != 'true' && steps.generated.outputs.changed == 'true' && github.ref_type != 'branch'
+        run: |
+          echo "::error title=Generated outputs are stale::Refresh and commit branding outputs on a branch before building a release tag."
+          exit 1
 
-      - name: Verify checkout revision
+  build:
+    name: Build unsigned IPA
+    needs: preflight
+    if: needs.preflight.outputs.stale != 'true'
+    permissions:
+      contents: read
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.preflight.outputs.build_sha }}
+
+      - name: Verify checkout and build-relevant revision
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          SOURCE_BRANCH: ${{ github.ref_name }}
+          BUILD_SHA: ${{ needs.preflight.outputs.build_sha }}
         run: |
           set -euo pipefail
           ACTUAL_SHA=$(git rev-parse HEAD)
-          if [ "$ACTUAL_SHA" != "$GITHUB_SHA" ]; then
-            echo "checkout revision $ACTUAL_SHA does not match workflow revision $GITHUB_SHA" >&2
+          if [ "$ACTUAL_SHA" != "$BUILD_SHA" ]; then
+            echo "checkout revision $ACTUAL_SHA does not match preflight-selected revision $BUILD_SHA" >&2
             exit 1
           fi
-          echo "Building commit $ACTUAL_SHA"
-          echo "::notice title=Unsigned IPA source::Building commit $ACTUAL_SHA"
+          if [ "$REF_TYPE" = "branch" ]; then
+            git fetch --no-tags origin "refs/heads/$SOURCE_BRANCH"
+            LATEST_SHA=$(git rev-parse FETCH_HEAD)
+            set +e
+            python3 scripts/check_latest_build_revision.py --base "$BUILD_SHA" --latest "$LATEST_SHA"
+            CHECK_STATUS=$?
+            set -e
+            if [ "$CHECK_STATUS" -eq 10 ]; then
+              echo "A newer build-relevant revision superseded $GITHUB_SHA. Skipping IPA build."
+              exit 0
+            elif [ "$CHECK_STATUS" -ne 0 ]; then
+              exit "$CHECK_STATUS"
+            fi
+          fi
+          echo "Building app source from $ACTUAL_SHA"
+          echo "::notice title=Unsigned IPA source::Building app source from $ACTUAL_SHA"
 
       - name: Select latest stable Xcode on macOS 15
         run: sudo xcode-select --switch /Applications/Xcode_26.3.app
@@ -45,11 +193,16 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      - name: Cache compatible Xcode DerivedData
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: build/DerivedData
+          key: xcode-deriveddata-macos15-xcode26.3-${{ hashFiles('project.yml', 'KagiStoreKit/Package.swift', 'Package.resolved', 'KagiStore.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
       - name: Build without signing
         run: |
-          rm -rf build/DerivedData
           set +e
-          xcodebuild clean build \
+          xcodebuild build \
             -project KagiStore.xcodeproj \
             -scheme KagiStore \
             -configuration Release \
@@ -69,6 +222,8 @@ jobs:
           fi
 
       - name: Package IPA
+        env:
+          BUILD_SHA: ${{ needs.preflight.outputs.build_sha }}
         run: |
           APP=$(find build/DerivedData/Build/Products/Release-iphoneos \
             -maxdepth 1 -name '*.app' | head -n 1)
@@ -265,4 +420,5 @@ jobs:
             build/KagiStore-unsigned.ipa
             build/KagiStore-unsigned.slice-uuid.txt
           if-no-files-found: error
-          retention-days: 14
+          compression-level: 0
+          retention-days: 30

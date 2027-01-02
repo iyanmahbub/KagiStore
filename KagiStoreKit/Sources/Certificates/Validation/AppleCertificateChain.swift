@@ -11,7 +11,7 @@ import Foundation
 ///
 /// The set covers the Worldwide Developer Relations intermediates
 /// and the Apple roots they chain to. Matching is name-based —
-/// the same rule the signing engine uses — so a leaf issued by
+/// the same rule the signing backend uses — so a leaf issued by
 /// any of these authorities resolves to its full chain locally.
 public enum AppleCertificateChain {
     /// The embedded certificates, intermediates first, roots last.

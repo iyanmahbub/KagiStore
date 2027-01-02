@@ -18,16 +18,26 @@ struct AnisetteV3Context {
 }
 
 extension AnisetteGenerator {
+    /// A stable virtual Mac serial used in the Anisette client identity. Recent
+    /// Apple GrandSlam checks reject identities that omit a serial number.
+    /// Keep this value consistent across the Anisette header and cpd payload.
+    static let defaultClientSerialNumber = "C02000000000"
+
     func headersFromCandidates(
         selection: String,
-        existingRecord: AnisetteProvisioningRecord?,
-        deviceName: String?
+        deviceName: String?,
+        existingRecordsByServer: [String: AnisetteProvisioningRecord] = [:]
     ) async throws -> Output {
         var lastError: (any Error)?
         let breaker = AnisetteServerCircuitBreaker.shared
         var attemptedCandidate = false
         var latestCooldownDeadline: Date?
-        for candidate in await rankedServerCandidates(forSelection: selection) {
+        let candidates = await rankedServerCandidates(
+            forSelection: selection,
+            additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints()
+        )
+        let verifiedCatalog = await AnisetteVerifiedCatalogCache.shared.value()
+        for candidate in candidates {
             guard await breaker.canAttempt(candidate) else {
                 let remaining = await breaker.cooldownRemaining(for: candidate)
                 latestCooldownDeadline = max(latestCooldownDeadline ?? .distantPast, .now.addingTimeInterval(remaining))
@@ -35,9 +45,14 @@ extension AnisetteGenerator {
             }
             attemptedCandidate = true
             do {
+                let candidateRecord = AnisetteIdentityRecordSelection.record(
+                    for: candidate,
+                    from: existingRecordsByServer,
+                    verifiedCatalog: verifiedCatalog
+                )
                 let output = try await headers(
                     serverURL: candidate,
-                    existingRecord: existingRecord,
+                    existingRecord: candidateRecord,
                     deviceName: deviceName
                 )
                 await breaker.recordSuccess(for: candidate)
@@ -74,7 +89,8 @@ extension AnisetteGenerator {
             throw AppleIDAuthenticationError(
                 httpStatusCode: statusCode,
                 grandSlamCode: code,
-                reason: reason
+                reason: reason,
+                origin: .anisetteServer
             )
         }
         guard let info = Self.jsonObject(from: response.data),
@@ -105,12 +121,14 @@ extension AnisetteGenerator {
             bundle: AnisetteHeaderBundle(
                 clientInfo: context.clientInfo.clientInfo,
                 userAgent: context.clientInfo.userAgent,
-                headers: values
+                headers: values,
+                serverURL: context.baseURL
             ),
             record: AnisetteProvisioningRecord(
                 identifierBase64: context.identifier.base64EncodedString(),
                 adiPBBase64: adiPB.base64EncodedString()
-            )
+            ),
+            serverURL: context.baseURL
         )
     }
 
@@ -176,7 +194,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0",
+            "X-Apple-I-SRL-NO": defaultClientSerialNumber,
         ]
     }
 
@@ -207,12 +225,14 @@ extension AnisetteGenerator {
             bundle: AnisetteHeaderBundle(
                 clientInfo: values["X-MMe-Client-Info"] as? String ?? Self.fallbackClientInfo,
                 userAgent: values["User-Agent"] as? String ?? Self.fallbackUserAgent,
-                headers: headers
+                headers: headers,
+                serverURL: baseURL
             ),
             record: AnisetteProvisioningRecord(
                 identifierBase64: identifier.base64EncodedString(),
                 adiPBBase64: nil
-            )
+            ),
+            serverURL: baseURL
         )
     }
 
@@ -231,7 +251,7 @@ extension AnisetteGenerator {
             "X-Apple-I-Client-Time": clientTime,
             "X-Apple-I-TimeZone": "UTC",
             "X-Apple-Locale": "en_US",
-            "X-Apple-I-SRL-NO": "0",
+            "X-Apple-I-SRL-NO": defaultClientSerialNumber,
         ]
     }
 
@@ -247,7 +267,8 @@ extension AnisetteGenerator {
             throw AppleIDAuthenticationError(
                 httpStatusCode: response.statusCode,
                 grandSlamCode: code,
-                reason: reason
+                reason: reason,
+                origin: .anisetteServer
             )
         }
     }

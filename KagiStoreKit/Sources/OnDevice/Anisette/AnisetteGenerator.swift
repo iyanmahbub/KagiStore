@@ -19,10 +19,18 @@ public struct AnisetteGenerator: Sendable {
     public struct Output: Sendable, Equatable {
         public var bundle: AnisetteHeaderBundle
         public var record: AnisetteProvisioningRecord
+        /// The endpoint that actually produced this identity and header bundle.
+        /// This differs from the user's "Auto" selection when failover succeeds.
+        public var serverURL: URL?
 
-        public init(bundle: AnisetteHeaderBundle, record: AnisetteProvisioningRecord) {
+        public init(
+            bundle: AnisetteHeaderBundle,
+            record: AnisetteProvisioningRecord,
+            serverURL: URL? = nil
+        ) {
             self.bundle = bundle
             self.record = record
+            self.serverURL = serverURL
         }
     }
 
@@ -42,9 +50,32 @@ public struct AnisetteGenerator: Sendable {
     }
 
     public static let defaultServerURL = AnisetteServerCatalog.defaultURL
-    /// The migrated app configuration has no repository-feed endpoint contract. Callers may
-    /// inject an explicitly configured manifest URL; automatic manifest discovery stays off.
-    public static let serverManifestURL: URL? = nil
+    /// The release catalog URL is owner-configured in the signed app Info.plist.
+    /// It is unavailable unless at least one valid owner-pinned Ed25519 key is
+    /// also present. No endpoint or trust key is supplied by downloaded data.
+    public static let serverManifestInfoPlistKey = "KagiStoreAnisetteCatalogURL"
+    public static var serverManifestURL: URL? {
+        serverManifestURL(
+            from: Bundle.main.infoDictionary,
+            trustedPublicKeys: AnisetteCatalogTrust.trustedPublicKeys)
+    }
+
+    public static func serverManifestURL(
+        from infoDictionary: [String: Any]?,
+        trustedPublicKeys: [String: Data]
+    ) -> URL? {
+        guard !trustedPublicKeys.isEmpty,
+            let raw = infoDictionary?[serverManifestInfoPlistKey] as? String,
+            let components = URLComponents(string: raw),
+            components.scheme?.lowercased() == "https",
+            components.host?.isEmpty == false,
+            components.user == nil,
+            components.password == nil,
+            components.query == nil,
+            components.fragment == nil
+        else { return nil }
+        return components.url
+    }
     public static let defaultRoutingInfo = "17106176"
     public static let fallbackClientInfo =
         "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> "
@@ -110,15 +141,16 @@ public struct AnisetteGenerator: Sendable {
     public func headers(
         serverURL: URL,
         existingRecord: AnisetteProvisioningRecord? = nil,
-        deviceName: String? = nil
+        deviceName: String? = nil,
+        existingRecordsByServer: [String: AnisetteProvisioningRecord] = [:]
     ) async throws -> Output {
         let selection = serverURL.absoluteString.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = AnisetteServerCatalog.canonicalServerURL(selection) ?? serverURL
         if ["", "auto", "default"].contains(selection.lowercased()) {
             return try await headersFromCandidates(
                 selection: selection,
-                existingRecord: existingRecord,
-                deviceName: deviceName
+                deviceName: deviceName,
+                existingRecordsByServer: existingRecordsByServer
             )
         }
         guard let baseURL = Self.normalizedBaseURL(endpoint) else {
@@ -277,6 +309,11 @@ public struct AnisetteGenerator: Sendable {
         return "legacy"
     }
 
+    static func isAppleServiceHost(_ host: String) -> Bool {
+        let normalized = host.lowercased()
+        return normalized == "apple.com" || normalized.hasSuffix(".apple.com")
+    }
+
     func request(
         url: URL,
         method: String,
@@ -308,6 +345,11 @@ public struct AnisetteGenerator: Sendable {
         } catch {
             let nsError = error as NSError
             NSLog("Anisette \(route) request failed: \(nsError.domain) (\(nsError.code)).")
+            if let urlError = error as? URLError,
+                !Self.isAppleServiceHost(host)
+            {
+                throw AnisetteServerTransportError(urlErrorCode: urlError.code.rawValue)
+            }
             throw error
         }
     }

@@ -143,4 +143,54 @@ final class PairingStoreRecoveryTests: XCTestCase {
         try data.write(to: url)
         return url
     }
+
+    func testEachNewSettingsPairSetupRotatesHostIdentityButRetainsInstallIRK() async throws {
+        let vault = InMemoryCredentialVault()
+        let store = PairingStore(vault: vault)
+        await store.reload()
+
+        let first = try await store.makeSelfPairingHostIdentity(
+            name: "KagiStore",
+            model: "iPhone17,1")
+        let second = try await store.makeSelfPairingHostIdentity(
+            name: "KagiStore",
+            model: "iPhone17,1")
+
+        func fields(_ identity: RemotePairingPairSetupHostIdentity) throws -> [String: Any] {
+            let plist = try PropertyListSerialization.propertyList(
+                from: identity.persistentRepresentation(),
+                options: [],
+                format: nil)
+            return try XCTUnwrap(plist as? [String: Any])
+        }
+        let firstFields = try fields(first)
+        let secondFields = try fields(second)
+
+        XCTAssertNotEqual(first.identifier, second.identifier)
+        XCTAssertNotEqual(firstFields["private_key"] as? Data, secondFields["private_key"] as? Data)
+        XCTAssertEqual(first.altIRK, second.altIRK)
+    }
+
+    func testFreshPairSetupMigratesOnlyTheLegacyAdvertisementIRK() async throws {
+        let vault = InMemoryCredentialVault()
+        let legacy = try RemotePairingPairSetupHostIdentity(
+            name: "KagiStore",
+            model: "iPhone17,1")
+        try vault.store(
+            legacy.persistentRepresentation(),
+            forKey: "pairing.self-host-identity.v1")
+        let store = PairingStore(vault: vault)
+        await store.reload()
+
+        let fresh = try await store.makeSelfPairingHostIdentity(
+            name: "KagiStore",
+            model: "iPhone17,1")
+
+        XCTAssertEqual(fresh.altIRK, legacy.altIRK)
+        XCTAssertNotEqual(fresh.identifier, legacy.identifier)
+        XCTAssertThrowsError(try vault.read(forKey: "pairing.self-host-identity.v1"))
+        XCTAssertEqual(
+            try vault.read(forKey: "pairing.self-host-alt-irk.v1"),
+            legacy.altIRK)
+    }
 }

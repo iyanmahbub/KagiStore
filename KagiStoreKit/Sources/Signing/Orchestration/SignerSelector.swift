@@ -8,13 +8,13 @@ import Foundation
 
 /// Resolves a signing configuration to one concrete signer before execution.
 ///
-/// Core is the default. An unsupported explicit choice may use the
+/// Auto is the default. An unsupported explicit choice may use the
 /// Core, Standard, Native preference order only when capability fallback
 /// is explicitly enabled. Runtime fallback is disabled: once signing starts,
 /// every failure is terminal so authorization and verification errors cannot
 /// be masked by a second backend.
 public struct SignerSelector: Sendable {
-    /// Preference order used by the automatic walk.
+    /// Preference order used only for opt-in fallback from an explicit engine.
     public static let preferenceOrder: [SigningBackendSelection] = [.core, .standard, .native]
 
     public init() {}
@@ -74,17 +74,19 @@ public struct SignerSelector: Sendable {
             throw StoreError.noCompatibleSigner(
                 "\(requested.displayName) does not satisfy \(Self.describe(required))")
         }
-        guard let selected = Self.preferenceOrder.first(where: {
-            SigningCompatibility.supports(
-                $0, required: required, allowFallback: configuration.allowFallback)
-        }) else {
+        guard
+            let selected = Self.preferenceOrder.first(where: {
+                SigningCompatibility.supports(
+                    $0, required: required, allowFallback: configuration.allowFallback)
+            })
+        else {
             throw StoreError.noCompatibleSigner(Self.describe(required))
         }
         return [selected]
     }
 
     /// Runs `request` through the one backend resolved before execution.
-    /// A runtime failure is reported with its attempted and concrete engine;
+    /// A runtime failure is reported with its attempted and concrete backend;
     /// it is never retried through another signer.
     public func run(
         for request: SigningRequest,
@@ -136,7 +138,7 @@ public struct SignerSelector: Sendable {
                 throw CancellationError()
             }
             if let failure = error as? SigningRunFailure {
-                // Core reports its actual inner engine and preserves both
+                // Core reports its actual inner backend and preserves both
                 // capability-transition diagnostics and terminal causes.
                 throw failure
             }
@@ -163,6 +165,8 @@ public struct SignerSelector: Sendable {
             (.multiImageSigning, "multi-image signing"),
             (.structuralVerification, "structural verification"),
             (.deepVerification, "deep verification"),
+            (.deterministicPlanning, "deterministic planning"),
+            (.artifactBoundaryValidation, "artifact boundary validation"),
         ]
         let described = names.filter { capabilities.contains($0.0) }.map(\.1)
         let known = names.reduce(into: SigningCapabilities(rawValue: 0)) {

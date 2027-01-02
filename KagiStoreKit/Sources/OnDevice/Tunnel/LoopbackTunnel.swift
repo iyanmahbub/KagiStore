@@ -10,8 +10,9 @@ import Foundation
 #endif
 
 /// Observes the optional loopback interface used by external VPN software.
-/// KagiStore does not create a WireGuard responder or an authenticated
-/// RemotePairing/RSD session; seeing this address is never proof of either.
+/// This observer does not start the app's separate local UDP responder, and neither
+/// component creates an authenticated RemotePairing/RSD session. Seeing this
+/// address is never proof of a connected device.
 public enum LoopbackTunnel {
     /// Interface address used by the external loopback setup documented by
     /// the inspected installers.

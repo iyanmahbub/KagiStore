@@ -27,7 +27,7 @@ notes.
 In scope:
 
 - The KagiStore app, its signing and install pipelines, and everything
-  published from this repository's `website/` directory.
+  published from this repository's `docs/website/` directory.
 - CI and release workflows that produce published artifacts.
 
 Out of scope:

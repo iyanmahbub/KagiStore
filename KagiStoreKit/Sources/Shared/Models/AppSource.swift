@@ -127,8 +127,19 @@ public struct AppSource: Codable, Identifiable, Hashable, Sendable {
         } else {
             self.iconURL = nil
         }
-        self.apps = try container.decodeIfPresent([StoreApp].self, forKey: .apps) ?? []
+        // A malformed app record should not hide every valid app in the
+        // same publisher feed. Keep the array shape strict, but isolate each
+        // element's decoding failure.
+        let appRecords = try container.decodeIfPresent([Lenient<StoreApp>].self, forKey: .apps) ?? []
+        self.apps = appRecords.compactMap(\.value)
         self.news = try container.decodeIfPresent([SourceNewsItem].self, forKey: .news) ?? []
+    }
+
+    private struct Lenient<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws {
+            value = try? Value(from: decoder)
+        }
     }
 }
 
@@ -166,6 +177,8 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     public var lastChange: SourceChangeSummary?
     /// Pinned to the top of the source list; favorites sort first.
     public var isFavorite: Bool
+    /// Whether stories from this feed appear in the aggregated news surface.
+    public var showsNews: Bool
     /// Where this record entered the catalog; old records migrate as user-added.
     public var origin: Origin
     /// Discovery provider and publisher URL are informational provenance only.
@@ -177,7 +190,7 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
         isEnabled: Bool = true, sortOrder: Int = 0, lastRefreshed: Date? = nil,
         lastChecked: Date? = nil, lastError: String? = nil,
         failureStreak: Int = 0, lastChange: SourceChangeSummary? = nil,
-        isFavorite: Bool = false, origin: Origin = .userAdded,
+        isFavorite: Bool = false, showsNews: Bool = true, origin: Origin = .userAdded,
         discoveryProvider: String? = nil, discoveryReference: URL? = nil
     ) {
         self.feedURL = feedURL
@@ -191,6 +204,7 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
         self.failureStreak = failureStreak
         self.lastChange = lastChange
         self.isFavorite = isFavorite
+        self.showsNews = showsNews
         self.origin = origin
         self.discoveryProvider = discoveryProvider
         self.discoveryReference = discoveryReference
@@ -199,7 +213,7 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case feedURL, displayName, hasCustomDisplayName, isEnabled, sortOrder,
             lastRefreshed, lastChecked, lastError, failureStreak, lastChange, isFavorite,
-            origin, discoveryProvider, discoveryReference
+            showsNews, origin, discoveryProvider, discoveryReference
     }
 
     /// Reads records saved before the provenance fields existed.
@@ -228,6 +242,7 @@ public struct SourceRecord: Codable, Identifiable, Hashable, Sendable {
             SourceChangeSummary.self,
             forKey: .lastChange)
         isFavorite = try container.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        showsNews = try container.decodeIfPresent(Bool.self, forKey: .showsNews) ?? true
         origin = try container.decodeIfPresent(Origin.self, forKey: .origin) ?? .userAdded
         discoveryProvider = try container.decodeIfPresent(String.self, forKey: .discoveryProvider)
         discoveryReference = try container.decodeIfPresent(URL.self, forKey: .discoveryReference)

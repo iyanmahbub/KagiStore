@@ -1,0 +1,22 @@
+{
+  "name": "KagiStore source",
+  "identifier": "app.kagistore.ios.source",
+  "subtitle": "Packages, signing and installation for KagiStore.",
+  "description": "The repository's own source. It lists a version only when a signed, verified package with a SHA-256 digest is published.",
+  "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+  "website": "https://iyanmahbub.github.io/KagiStore",
+  "tintColor": "#4A5CF2",
+  "apps": [
+    {
+      "name": "KagiStore",
+      "bundleIdentifier": "app.kagistore.ios",
+      "developerName": "KagiStore",
+      "subtitle": "Sources, signing and installation on the iPhone itself.",
+      "localizedDescription": "KagiStore merges the feeds you choose, signs packages with the certificates you control, and installs on the device itself.",
+      "iconURL": "https://iyanmahbub.github.io/KagiStore/assets/app-icon.png",
+      "tintColor": "#4A5CF2",
+      "versions": []
+    }
+  ],
+  "news": []
+}

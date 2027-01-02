@@ -23,6 +23,11 @@ struct AnisetteServerSheet: View {
     @State private var deviceIdentifier: String?
     @State private var errorMessage: String?
     @State private var isChecking = false
+    @State private var poolProbeSummary: String?
+    /// What is known about this endpoint right now. The status is computed from
+    /// the checks above rather than assumed, so a stale or plain-HTTP address is
+    /// named before a sign-in fails on it.
+    @State private var health = AnisetteHealthReport(serverURL: nil)
     @State private var showingScanner = false
 
     private var savedServerURLs: [String] {
@@ -37,6 +42,21 @@ struct AnisetteServerSheet: View {
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         .autocorrectionDisabled()
+                    Button {
+                        guard !savedServerURLs.isEmpty else {
+                            errorMessage = "Save at least one trusted endpoint before selecting Auto."
+                            return
+                        }
+                        serverURLString = "auto"
+                        errorMessage = nil
+                        poolProbeSummary = "Sign-in will try your saved endpoints and fail over when one is unavailable."
+                    } label: {
+                        Label("Use saved endpoint pool (Auto)", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .disabled(savedServerURLs.isEmpty)
+                    Text("Auto uses only endpoints you saved. KagiStore does not silently trust a public server.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     Button("Save endpoint to pool", systemImage: "plus.circle") {
                         saveCurrentEndpoint()
                     }
@@ -64,6 +84,18 @@ struct AnisetteServerSheet: View {
 
                 if !savedServerURLs.isEmpty {
                     Section {
+                        Button {
+                            Task { await checkSavedServerPool() }
+                        } label: {
+                            HStack {
+                                Label("Find fastest healthy server", systemImage: "speedometer")
+                                Spacer()
+                                if isChecking { ProgressView().controlSize(.small) }
+                            }
+                        }
+                        .disabled(isChecking)
+                    }
+                    Section {
                         ForEach(savedServerURLs, id: \.self) { endpoint in
                             HStack {
                                 Button(title(for: endpoint)) {
@@ -84,6 +116,13 @@ struct AnisetteServerSheet: View {
                         Text("Saved endpoints")
                     }
                 }
+                if let poolProbeSummary {
+                    Section("Server pool") {
+                        Text(poolProbeSummary)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 if let latencyMilliseconds, let headerCount {
                     Section {
                         LabeledContent("Latency", value: "\(latencyMilliseconds) ms")
@@ -96,6 +135,10 @@ struct AnisetteServerSheet: View {
                                 .font(.caption2.monospaced())
                                 .textSelection(.enabled)
                         }
+                        LabeledContent("Health", value: health.status().title)
+                        Text(health.status().detail)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     } header: {
                         Text("Connection diagnostics")
                     }
@@ -103,6 +146,9 @@ struct AnisetteServerSheet: View {
                 if let errorMessage {
                     Section {
                         Text(errorMessage).font(.footnote).foregroundStyle(Theme.danger)
+                        if let remedy = AccountFailureRemedy.guidance(for: errorMessage) {
+                            Text(remedy).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Section {
@@ -177,13 +223,112 @@ struct AnisetteServerSheet: View {
             let headers = try await provider.headers()
             latencyMilliseconds = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
             headerCount = headers.count
+            health = AnisetteHealthReport(
+                serverURL: serverURL,
+                lastSuccessAt: Date.now,
+                lastAttemptReachedServer: true)
             let record = AnisetteRecordVault.load(
                 serverURL: serverURL,
                 vault: environment.credentialVault)
             deviceIdentifier = record?.identifierBase64
         } catch {
+            StoreLog.shared.capture(
+                error, category: "anisette", context: "Anisette endpoint validation")
             errorMessage = error.localizedDescription
+            let reached = !(error is URLError)
+            health = AnisetteHealthReport(
+                serverURL: serverURL,
+                lastSuccessAt: health.lastSuccessAt,
+                lastFailure: error.localizedDescription,
+                lastAttemptReachedServer: reached)
         }
+    }
+
+    @MainActor
+    private func checkSavedServerPool() async {
+        guard !isChecking else { return }
+        let candidates =
+            ([validServerURL].compactMap { $0 }
+                + savedServerURLs.compactMap { AnisetteServerURL.validatedServerURL($0) })
+        let pool = AnisetteServerPool()
+        var seen = Set<String>()
+        let endpoints = Array(
+            candidates.filter {
+                seen.insert($0.absoluteString).inserted
+            }.prefix(pool.maximumCandidateCount))
+        guard !endpoints.isEmpty else {
+            errorMessage = "Add at least one valid Anisette endpoint before testing the pool."
+            return
+        }
+
+        isChecking = true
+        errorMessage = nil
+        poolProbeSummary = nil
+        defer { isChecking = false }
+
+        // Provision sequentially: parallel requests could race while a server
+        // creates or renews this device's machine-identity record.
+        var results: [AnisetteServerProbeResult] = []
+        var headerCounts: [URL: Int] = [:]
+        var failures = 0
+        for endpoint in endpoints {
+            let started = Date.now
+            do {
+                let provider = ProvisionedAnisetteProvider(
+                    serverURL: endpoint,
+                    vault: environment.credentialVault,
+                    deviceName: UIDevice.current.name)
+                let headers = try await provider.headers()
+                let latency = max(0, Int(Date.now.timeIntervalSince(started) * 1_000))
+                let outcome: AnisetteServerProbeResult.Outcome =
+                    latency <= pool.maximumProbeLatencyMilliseconds ? .healthy : .tooSlow
+                results.append(
+                    AnisetteServerProbeResult(
+                        endpoint: endpoint,
+                        latencyMilliseconds: latency,
+                        outcome: outcome))
+                headerCounts[endpoint] = headers.count
+            } catch {
+                StoreLog.shared.capture(
+                    error, category: "anisette", context: "Anisette endpoint pool probe")
+                failures += 1
+                results.append(
+                    AnisetteServerProbeResult(
+                        endpoint: endpoint,
+                        latencyMilliseconds: nil,
+                        outcome: .unhealthy))
+            }
+        }
+
+        let ordered = pool.orderedHealthyEndpoints(from: results)
+        guard let fastest = ordered.first,
+            let result = results.first(where: { $0.endpoint == fastest })
+        else {
+            latencyMilliseconds = nil
+            headerCount = nil
+            deviceIdentifier = nil
+            poolProbeSummary =
+                "No saved endpoint returned a complete Anisette identity within the \(pool.maximumProbeLatencyMilliseconds)-ms latency limit."
+            errorMessage =
+                failures == endpoints.count
+                ? "Every saved Anisette endpoint failed. Check the URLs and server availability."
+                : "The saved endpoints responded, but none met the health and latency requirements."
+            return
+        }
+
+        serverURLString = fastest.absoluteString
+        latencyMilliseconds = result.latencyMilliseconds
+        headerCount = headerCounts[fastest]
+        let record = AnisetteRecordVault.load(
+            serverURL: fastest,
+            vault: environment.credentialVault)
+        deviceIdentifier = record?.identifierBase64
+        health = AnisetteHealthReport(
+            serverURL: fastest,
+            lastSuccessAt: Date.now,
+            lastAttemptReachedServer: true)
+        poolProbeSummary =
+            "Selected \(fastest.host ?? "the fastest endpoint") at \(result.latencyMilliseconds ?? 0) ms. \(ordered.count) healthy; \(failures) failed; \(endpoints.count - ordered.count - failures) too slow."
     }
 
     @MainActor

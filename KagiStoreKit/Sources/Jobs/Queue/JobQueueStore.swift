@@ -168,6 +168,25 @@ public actor JobQueueStore {
         return interrupted
     }
 
+    /// Completes an interrupted job only after an explicit external
+    /// confirmation has verified its side effect. This is intentionally not
+    /// part of the generic transition graph.
+    public func confirmInterruptedCompletion(id: String) throws {
+        guard let current = states[id] else {
+            throw QueueError.unknownJob(id)
+        }
+        guard current == .interrupted else {
+            throw QueueError.illegalTransition(from: current, to: .completed)
+        }
+        states[id] = .completed
+        do {
+            try persist()
+        } catch {
+            states[id] = current
+            throw error
+        }
+    }
+
     /// Removes one retained job from the durable ledger transactionally.
     public func remove(id: String) throws {
         guard let previous = states.removeValue(forKey: id) else { return }

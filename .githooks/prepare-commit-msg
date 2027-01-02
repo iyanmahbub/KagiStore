@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message_file="${1:?commit message file is required}"
+source="${2:-}"
+if [[ "$source" == "message" || "$source" == "merge" || "$source" == "squash" ]] || [[ -s "$message_file" ]]; then
+  exit 0
+fi
+
+repo_root="$(git rev-parse --show-toplevel)"
+python3 "$repo_root/scripts/generate_commit_message.py" > "$message_file"

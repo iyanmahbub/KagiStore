@@ -44,7 +44,18 @@ struct AppleIDGrandSlamSRPExchange {
         self.requestTimeout = max(1, requestTimeout)
         self.transport =
             transport ?? { request in
-                let (data, response) = try await URLSession.shared.data(for: request)
+                // GrandSlam requests are isolated from shared cookie/cache state.
+                // Session continuity is carried explicitly by validated Apple headers.
+                let configuration = URLSessionConfiguration.ephemeral
+                configuration.httpCookieStorage = nil
+                configuration.httpShouldSetCookies = false
+                configuration.urlCache = nil
+                configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+                configuration.timeoutIntervalForRequest = max(1, request.timeoutInterval)
+                configuration.timeoutIntervalForResource = max(1, request.timeoutInterval)
+                let session = URLSession(configuration: configuration)
+                defer { session.invalidateAndCancel() }
+                let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse else {
                     throw AppleIDServiceError.unavailable("Apple GrandSlam returned a non-HTTP response.")
                 }
@@ -56,8 +67,10 @@ struct AppleIDGrandSlamSRPExchange {
         guard let serviceURL = AnisetteGenerator.secureHTTPSURL(request.serviceURL.absoluteString) else {
             throw AppleIDServiceError.invalidInput("Apple GrandSlam endpoint must be an Apple HTTPS URL.")
         }
-        guard !request.email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !request.password.isEmpty
+        let normalizedEmail = request.email
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !normalizedEmail.isEmpty, !request.password.isEmpty
         else {
             throw AppleIDServiceError.invalidInput("Apple ID email and password are required.")
         }
@@ -68,7 +81,7 @@ struct AppleIDGrandSlamSRPExchange {
         let clientPublic = cryptoSession.clientPublic
         let clientParameters = Self.clientParameters(for: request.anisette)
         let initPayload = GrandSlamSRPFrame.initial(
-            email: request.email,
+            email: normalizedEmail,
             publicKey: clientPublic,
             clientParameters: clientParameters)
         let initResult = try await send(
@@ -115,12 +128,12 @@ struct AppleIDGrandSlamSRPExchange {
         let hashN = [UInt8](CryptoKit.SHA256.hash(data: modulus))
         let hashG = [UInt8](CryptoKit.SHA256.hash(data: generator))
         let xorNG = Data(zip(hashN, hashG).map { $0.0 ^ $0.1 })
-        let hashUser = Data(CryptoKit.SHA256.hash(data: Data(request.email.utf8)))
+        let hashUser = Data(CryptoKit.SHA256.hash(data: Data(normalizedEmail.utf8)))
         let clientProof = Data(
             CryptoKit.SHA256.hash(
                 data: xorNG + hashUser + salt + clientPublic + serverPublic + sessionKey))
         let completePayload = GrandSlamSRPFrame.completion(
-            email: request.email,
+            email: normalizedEmail,
             proof: clientProof,
             cookie: cookie,
             clientParameters: clientParameters)
@@ -191,7 +204,27 @@ struct AppleIDGrandSlamSRPExchange {
         urlRequest.httpBody = body
         for (name, value) in headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
 
-        let (data, response) = try await transport(urlRequest)
+        var data = Data()
+        var response: HTTPURLResponse?
+        for attempt in 0..<Self.maximumTransientHTTPAttempts {
+            do {
+                let result = try await transport(urlRequest)
+                data = result.0
+                response = result.1
+            } catch {
+                // Transport errors are not blindly retried: only explicit
+                // gateway/service HTTP responses have a bounded retry policy.
+                throw error
+            }
+            guard let statusCode = response?.statusCode,
+                Self.shouldRetryTransientHTTPStatus(statusCode),
+                attempt + 1 < Self.maximumTransientHTTPAttempts
+            else { break }
+            try await Task.sleep(for: .milliseconds(250 * (1 << attempt)))
+        }
+        guard let response else {
+            throw AppleIDServiceError.unavailable("Apple GrandSlam did not return an HTTP response.")
+        }
         let responseSessionHeaders = AppleGrandSlamResponse.sessionHeaders(from: response)
         let availableSessionHeaders = AppleGrandSlamResponse.merging(
             sessionHeaders,
@@ -214,6 +247,14 @@ struct AppleIDGrandSlamSRPExchange {
         return GrandSlamHTTPResult(
             payload: payloadResponse,
             sessionHeaders: AppleGrandSlamResponse.sessionHeaders(from: response))
+    }
+
+    static let maximumTransientHTTPAttempts = 3
+
+    /// Only retry temporary gateway/service failures. Authentication failures,
+    /// rate limits, malformed replies and transport errors remain non-retryable.
+    static func shouldRetryTransientHTTPStatus(_ statusCode: Int) -> Bool {
+        [502, 503, 504].contains(statusCode)
     }
 
     private static func validateResponse(

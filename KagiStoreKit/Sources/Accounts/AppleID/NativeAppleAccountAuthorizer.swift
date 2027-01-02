@@ -27,6 +27,27 @@ public struct AppleIDAccountIdentifier: Codable, Equatable, Hashable, Sendable, 
     }
 }
 
+/// A Developer Program team identifier supplied by the account owner or
+/// recovered from an imported signing artifact. Apple team IDs are ten
+/// uppercase ASCII letters/digits; this type rejects anything else before it
+/// reaches a portal request or the Keychain.
+public struct AppleDeveloperTeamIdentifier: Equatable, Hashable, Sendable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init(_ value: String) throws {
+        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard normalized.count == 10,
+            normalized.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) })
+        else {
+            throw AppleIDServiceError.invalidInput(
+                "Enter a valid 10-character Apple Developer Team ID.")
+        }
+        rawValue = normalized
+    }
+
+    public var description: String { rawValue }
+}
+
 /// Short-lived GrandSlam identity material. Keep distinct from relay-backed
 /// `AccountSession`; never persist or log these values through that model.
 public struct AppleIDGrandSlamCredentials: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -63,15 +84,45 @@ public struct AppleIDGrandSlamCredentials: Codable, Equatable, Sendable, CustomS
 public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public let accountIdentifier: AppleIDAccountIdentifier
     public let developerToken: String
-    /// Apple does not include a stable token expiry field in every GrandSlam
-    /// response. Nil means refresh must be attempted before use; it is never
-    /// replaced with a guessed lifetime.
+    /// JWT expiry, when the token itself carries a parseable exp claim.
     public let expiresAt: Date?
+    /// Apple app-token response metadata. Apple has returned expiry in both
+    /// seconds and milliseconds; duration is the fallback when expiry is absent.
+    /// Optional fields preserve decoding of sessions saved by earlier builds.
+    public let appleExpiry: UInt64?
+    public let duration: UInt64?
+    public let savedAt: Date?
+
+    /// Resolves Apple's stated expiry first, then its duration from the time the
+    /// token was saved. If Apple supplied neither, the token is tried until the
+    /// Developer Portal explicitly refuses it, as in the source session flows.
+    public var effectiveExpiry: Date? {
+        if let appleExpiry {
+            if appleExpiry >= 100_000_000_000 {
+                return Date(timeIntervalSince1970: TimeInterval(appleExpiry / 1000))
+            }
+            if appleExpiry >= 1_000_000_000 {
+                return Date(timeIntervalSince1970: TimeInterval(appleExpiry))
+            }
+        }
+        if let duration, duration > 0, let savedAt {
+            return savedAt.addingTimeInterval(TimeInterval(duration))
+        }
+        return expiresAt
+    }
+
+    public func isExpired(at date: Date = .now, margin: TimeInterval = 0) -> Bool {
+        guard let expiry = effectiveExpiry else { return false }
+        return expiry.timeIntervalSince(date) <= margin
+    }
 
     public init(
         accountIdentifier: AppleIDAccountIdentifier,
         developerToken: String,
-        expiresAt: Date? = nil
+        expiresAt: Date? = nil,
+        appleExpiry: UInt64? = nil,
+        duration: UInt64? = nil,
+        savedAt: Date? = .now
     ) throws {
         guard !developerToken.isEmpty,
             developerToken.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil
@@ -81,6 +132,9 @@ public struct AppleDeveloperPortalCredentials: Codable, Equatable, Sendable, Cus
         self.accountIdentifier = accountIdentifier
         self.developerToken = developerToken
         self.expiresAt = expiresAt
+        self.appleExpiry = appleExpiry
+        self.duration = duration
+        self.savedAt = savedAt
     }
 
     public var description: String { "AppleDeveloperPortalCredentials([redacted])" }
@@ -95,17 +149,22 @@ public struct AppleIDNativeSession: Codable, Equatable, Sendable, CustomStringCo
     public let grandSlamCredentials: AppleIDGrandSlamCredentials
     public let portalCredentials: AppleDeveloperPortalCredentials
     public let serviceURL: URL
+    /// The Anisette identity endpoint used at sign-in. Optional for sessions
+    /// created by older app versions; never inferred from the GrandSlam URL.
+    public let anisetteServerURL: URL?
     public let sessionHeaders: [String: String]
     public let updatedAt: Date
 
     public init(
         email: String, grandSlamCredentials: AppleIDGrandSlamCredentials,
         portalCredentials: AppleDeveloperPortalCredentials, serviceURL: URL,
+        anisetteServerURL: URL? = nil,
         sessionHeaders: [String: String], updatedAt: Date = .now
     ) throws {
         guard email.contains("@"),
             portalCredentials.accountIdentifier == grandSlamCredentials.accountIdentifier,
-            AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil
+            AnisetteGenerator.secureHTTPSURL(serviceURL.absoluteString) != nil,
+            anisetteServerURL.map({ AnisetteServerURL.validatedServerURL($0.absoluteString) != nil }) ?? true
         else {
             throw AppleIDServiceError.invalidInput("Apple session identity or service endpoint was invalid.")
         }
@@ -113,6 +172,7 @@ public struct AppleIDNativeSession: Codable, Equatable, Sendable, CustomStringCo
         self.grandSlamCredentials = grandSlamCredentials
         self.portalCredentials = portalCredentials
         self.serviceURL = serviceURL
+        self.anisetteServerURL = anisetteServerURL
         self.sessionHeaders = AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders)
         self.updatedAt = updatedAt
     }
@@ -139,13 +199,17 @@ public protocol NativeAppleAccountAuthorizing: Sendable {
         _ code: String,
         for challenge: NativeAppleTwoFactorChallenge
     ) async throws -> NativeAppleAccountAuthorization
+
+    /// Drops transient credentials and session headers for an abandoned challenge.
+    func cancelVerification(for challenge: NativeAppleTwoFactorChallenge) async
 }
 
 /// Session lifecycle operations are deliberately separate from relay
 /// `AppleAccountAuthorizer` refresh and sign-out operations.
 public protocol NativeAppleAccountSessionManaging: Sendable {
-    /// Refresh is explicitly unavailable until full Apple session refresh is
-    /// backed by a verified authenticated contract.
+    /// Refreshes the Developer Portal app token while saved GrandSlam
+    /// credentials remain valid. It does not renew an expired Apple Account
+    /// session; that still requires interactive sign-in.
     func refreshSession(
         _ session: AppleIDNativeSession,
         anisette: AnisetteHeaderBundle
@@ -185,10 +249,32 @@ public struct NativeAppleAccountCapabilities: OptionSet, Equatable, Sendable {
     }
 }
 
+/// Bounds the lifetime and number of in-memory challenges. A pending 2FA
+/// exchange retains a password only until the user completes or abandons it.
+enum AppleIDTwoFactorChallengePolicy {
+    static let lifetime: TimeInterval = 5 * 60
+    static let maximumPendingCount = 4
+
+    static func isExpired(createdAt: Date, now: Date) -> Bool {
+        now.timeIntervalSince(createdAt) >= lifetime
+    }
+}
+
 /// A native authorization result is deliberately separate from `AccountSession`.
 public enum NativeAppleAccountAuthorization: Sendable {
     case verificationRequired(NativeAppleTwoFactorChallenge)
     case authorized(AppleIDNativeSession)
+}
+
+/// A trusted phone destination advertised by Apple's two-factor endpoint.
+public struct AppleIDTrustedPhoneNumber: Equatable, Sendable, Identifiable {
+    public let id: Int
+    public let numberWithDialCode: String
+
+    public init(id: Int, numberWithDialCode: String) {
+        self.id = id
+        self.numberWithDialCode = numberWithDialCode
+    }
 }
 
 /// In-memory challenge context. Apple identifiers and session headers are
@@ -201,6 +287,8 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
     public let urlBag: [String: String]
     public let anisette: AnisetteHeaderBundle
     public let sessionHeaders: [String: String]
+    public let trustedPhoneNumbers: [AppleIDTrustedPhoneNumber]
+    public let selectedPhoneNumberID: Int?
     let credentials: AppleIDGrandSlamCredentials
 
     public init(
@@ -211,7 +299,9 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
         urlBag: [String: String],
         anisette: AnisetteHeaderBundle,
         sessionHeaders: [String: String],
-        credentials: AppleIDGrandSlamCredentials
+        credentials: AppleIDGrandSlamCredentials,
+        trustedPhoneNumbers: [AppleIDTrustedPhoneNumber] = [],
+        selectedPhoneNumberID: Int? = nil
     ) {
         self.id = id
         self.email = email
@@ -220,19 +310,22 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
         self.urlBag = urlBag
         self.anisette = anisette
         self.sessionHeaders = AppleGrandSlamResponse.sessionHeadersOnly(from: sessionHeaders)
+        self.trustedPhoneNumbers = trustedPhoneNumbers
+        self.selectedPhoneNumberID = selectedPhoneNumberID
         self.credentials = credentials
     }
 
     /// Produce the existing challenge request plan with the separately typed
     /// Apple `adsid` and IDMS token. This does not send requests or own retries.
-    public func requestPlan() throws -> AppleIDTwoFactorChallengePlan {
+    public func requestPlan(phoneNumberID: Int? = nil) throws -> AppleIDTwoFactorChallengePlan {
         try AppleIDTwoFactorChallenge.plan(
             delivery: delivery,
             urlBag: urlBag,
             adsid: credentials.accountIdentifier.adsid,
             idmsToken: credentials.idmsToken,
             anisette: anisette,
-            sessionHeaders: sessionHeaders)
+            sessionHeaders: sessionHeaders,
+            phoneNumberID: phoneNumberID ?? selectedPhoneNumberID ?? 1)
     }
 
     public var description: String { "NativeAppleTwoFactorChallenge([redacted])" }
@@ -249,6 +342,7 @@ public struct NativeAppleTwoFactorChallenge: Sendable, CustomStringConvertible, 
             idmsToken: credentials.idmsToken,
             verificationURL: verificationURL,
             anisette: anisette,
-            sessionHeaders: sessionHeaders ?? self.sessionHeaders)
+            sessionHeaders: sessionHeaders ?? self.sessionHeaders,
+            phoneNumberID: selectedPhoneNumberID ?? 1)
     }
 }

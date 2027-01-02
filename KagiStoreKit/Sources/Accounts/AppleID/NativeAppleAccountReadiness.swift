@@ -35,14 +35,26 @@ public enum NativeAppleAccountReadiness: Equatable, Sendable {
     /// `true` flag. RelayAccountAuthorizer does not conform to this protocol.
     public static func evaluate(
         authorizer: (any NativeAppleAccountAuthorizing)?,
-        anisetteServerURL: URL?
+        anisetteServerURL: URL?,
+        savedAnisetteEndpoints: [URL] = []
     ) -> NativeAppleAccountReadiness {
         guard let authorizer, authorizer.capabilities.supportsCompleteSignIn else {
             return .nativeAuthorizerUnavailable
         }
-        guard let anisetteServerURL,
-            AnisetteServerURL.validatedServerURL(anisetteServerURL.absoluteString) != nil
-        else {
+
+        let selection =
+            anisetteServerURL?.absoluteString
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        let usesSavedPool = selection.isEmpty || selection == "auto" || selection == "default"
+        if usesSavedPool {
+            let hasUsableSavedEndpoint = savedAnisetteEndpoints.contains {
+                AnisetteServerURL.validatedServerURL($0.absoluteString) != nil
+            }
+            guard hasUsableSavedEndpoint else {
+                return .anisetteEndpointMissing
+            }
+        } else if AnisetteServerURL.validatedServerURL(anisetteServerURL?.absoluteString ?? "") == nil {
             return .anisetteEndpointMissing
         }
         return .ready

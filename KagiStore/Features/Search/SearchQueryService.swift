@@ -4,6 +4,7 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import CryptoKit
 import Foundation
 import KagiStoreKit
 
@@ -107,10 +108,18 @@ struct SearchResult: Identifiable, Hashable, Sendable {
         case .app(let bundleIdentifier): "app:\(bundleIdentifier)"
         case .game(let bundleIdentifier): "game:\(bundleIdentifier)"
         case .library(let bundleIdentifier): "library:\(bundleIdentifier)"
-        case .source(let url): "source:\(url.absoluteString)"
+        case .source(let url): "source:\(Self.sourceIdentity(url))"
         case .certificate(let name): "certificate:\(name)"
         case .activity(let activityID): "activity:\(activityID)"
         }
+    }
+
+    /// Feed URLs may contain private query parameters. Keep those values out
+    /// of accessibility identifiers and SwiftUI row identity.
+    private static func sourceIdentity(_ url: URL) -> String {
+        SHA256.hash(data: Data(url.absoluteString.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 }
 
@@ -137,6 +146,8 @@ actor SearchQueryService {
         let installedOnly: Bool
         let sourceFilter: URL?
         let categoryFilter: AppCategory?
+        let developerFilter: String?
+        let releaseTrackFilter: String?
         let compatibilityFilter: SearchCompatibilityFilter
         let currentOSVersion: String
         let catalogRevision: UInt64
@@ -164,24 +175,38 @@ actor SearchQueryService {
         identityRevision: UInt64,
         sourceFilter: URL? = nil,
         categoryFilter: AppCategory? = nil,
+        developerFilter: String? = nil,
+        releaseTrackFilter: String? = nil,
         compatibilityFilter: SearchCompatibilityFilter = .all,
         currentOSVersion: String = "",
         activityRecords: [SearchActivityRecord] = [],
         activityRevision: String = ""
     ) -> [SearchResult] {
         let term = rawTerm.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return [] }
+        let hasCatalogConstraints =
+            scope.supportsCatalogFilters
+            && (installedOnly || sourceFilter != nil || categoryFilter != nil
+                || developerFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                || releaseTrackFilter?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                || compatibilityFilter != .all)
+        guard !term.isEmpty || hasCatalogConstraints else { return [] }
 
         let key = Key(
             term: term, scope: scope, sortOrder: sortOrder,
             installedOnly: installedOnly, sourceFilter: sourceFilter,
             categoryFilter: categoryFilter,
+            developerFilter: developerFilter.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
+            releaseTrackFilter: releaseTrackFilter,
             compatibilityFilter: compatibilityFilter,
             currentOSVersion: currentOSVersion,
             catalogRevision: catalogRevision, recordsRevision: recordsRevision,
             libraryRevision: libraryRevision, identityRevision: identityRevision,
             activityRevision: activityRevision)
-        if let cached = cache[key] { return cached }
+        if let cached = cache[key] {
+            cacheOrder.removeAll { $0 == key }
+            cacheOrder.append(key)
+            return cached
+        }
 
         let installedByBundle = Dictionary(
             library.map { ($0.bundleIdentifier, $0) },
@@ -194,12 +219,16 @@ actor SearchQueryService {
         if scope == .apps || scope == .games || scope == .all {
             let query = AppsScopeQuery(term)
             let matchingCategories = Set(AppCategory.allCases.filter { $0.matchesSearchTerm(term) })
-            for entry in catalog.entries {
-                guard scope != .games || entry.app.category == .games,
-                    categoryFilter == nil || entry.app.category == categoryFilter,
+            let candidates = catalog.filteredEntries(
+                category: categoryFilter,
+                developer: developerFilter,
+                releaseTrack: releaseTrackFilter)
+            for entry in candidates {
+                let catalogCategory = CatalogCategoryHeuristic.category(for: entry.app)
+                guard scope != .games || catalogCategory == .games,
                     sourceFilter == nil || entry.sources.contains(sourceFilter!),
                     compatibilityMatches(
-                        entry.newestVersion?.minOSVersion,
+                        catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.minOSVersion,
                         filter: compatibilityFilter,
                         currentOSVersion: currentOSVersion),
                     (query.matches(
@@ -207,7 +236,7 @@ actor SearchQueryService {
                         bundleIdentifier: entry.app.bundleIdentifier,
                         developerName: entry.app.developerName,
                         subtitle: entry.app.subtitle)
-                        || matchingCategories.contains(entry.app.category))
+                        || matchingCategories.contains(catalogCategory))
                 else { continue }
 
                 let installed = installedByBundle[entry.app.bundleIdentifier]
@@ -218,12 +247,14 @@ actor SearchQueryService {
                 let selectedSource = sourceFilter
                 let sourceName = selectedSource.flatMap { sourceNames[$0] }
                 let sourceLabel = sourceName.map { " · \($0)" } ?? ""
-                let status = installed == nil
+                let status =
+                    installed == nil
                     ? "App · \(entry.app.bundleIdentifier)\(sourceLabel)"
                     : "In Library · \(entry.app.bundleIdentifier)\(sourceLabel)"
                 let subtitleKey = installed == nil ? "App · %@" : "In Library · %@"
-                let destination: SearchResultDestination = scope == .games
-                    || (scope == .all && entry.app.category == .games)
+                let destination: SearchResultDestination =
+                    scope == .games
+                        || (scope == .all && catalogCategory == .games)
                     ? .game(bundleIdentifier: entry.app.bundleIdentifier)
                     : .app(bundleIdentifier: entry.app.bundleIdentifier)
                 let relevance = relevanceScore(
@@ -231,93 +262,102 @@ actor SearchQueryService {
                     searchable: [entry.app.bundleIdentifier, entry.app.developerName, entry.app.subtitle]
                         .compactMap { $0 }.joined(separator: " "),
                     term: term)
-                matches.append(SearchResult(
-                    title: entry.app.name,
-                    subtitle: status,
-                    destination: destination,
-                    sourceID: selectedSource,
-                    sortDate: entry.newestVersion?.date,
-                    relevance: relevance == 0 && matchingCategories.contains(entry.app.category) ? 10 : relevance,
-                    subtitleKey: subtitleKey,
-                    subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
+                matches.append(
+                    SearchResult(
+                        title: entry.app.name,
+                        subtitle: status,
+                        destination: destination,
+                        sourceID: selectedSource,
+                        sortDate: catalog.releaseVersion(for: entry, track: releaseTrackFilter)?.date,
+                        relevance: relevance == 0 && matchingCategories.contains(catalogCategory) ? 10 : relevance,
+                        subtitleKey: subtitleKey,
+                        subtitleArguments: [entry.app.bundleIdentifier + sourceLabel]))
             }
         }
 
-        if scope == .library || scope == .all {
+        if !term.isEmpty && (scope == .library || scope == .all) {
             let query = LibraryScopeQuery(term)
-            let matchedCatalogBundles = Set(matches.compactMap { result -> String? in
-                switch result.destination {
-                case .app(let identifier), .game(let identifier): return identifier
-                default: return nil
-                }
-            })
-            for entry in library where query.matches(entryName: entry.name)
+            let matchedCatalogBundles = Set(
+                matches.compactMap { result -> String? in
+                    switch result.destination {
+                    case .app(let identifier), .game(let identifier): return identifier
+                    default: return nil
+                    }
+                })
+            for entry in library
+            where query.matches(entryName: entry.name)
                 || entry.bundleIdentifier.localizedCaseInsensitiveContains(term)
             {
                 // Prefer the Store detail when the same app already matched;
                 // a distinct Library name must still be searchable when it did not.
                 if scope == .all && matchedCatalogBundles.contains(entry.bundleIdentifier) { continue }
-                matches.append(SearchResult(
-                    title: entry.name,
-                    subtitle: "Library · \(entry.bundleIdentifier) · \(entry.versionString)",
-                    destination: .library(bundleIdentifier: entry.bundleIdentifier),
-                    sourceID: originURL(entry.origin),
-                    sortDate: entry.importedAt,
-                    relevance: relevanceScore(
-                        title: entry.name, searchable: entry.bundleIdentifier, term: term),
-                    subtitleKey: "Library · %@ · %@",
-                    subtitleArguments: [entry.bundleIdentifier, entry.versionString]))
+                matches.append(
+                    SearchResult(
+                        title: entry.name,
+                        subtitle: "Library · \(entry.bundleIdentifier) · \(entry.versionString)",
+                        destination: .library(bundleIdentifier: entry.bundleIdentifier),
+                        sourceID: originURL(entry.origin),
+                        sortDate: entry.importedAt,
+                        relevance: relevanceScore(
+                            title: entry.name, searchable: entry.bundleIdentifier, term: term),
+                        subtitleKey: "Library · %@ · %@",
+                        subtitleArguments: [entry.bundleIdentifier, entry.versionString]))
             }
         }
 
-        if scope == .sources || scope == .all {
+        if !term.isEmpty && (scope == .sources || scope == .all) {
             let query = SourcesScopeQuery(term)
-            for source in sources where query.matches(
+            for source in sources
+            where query.matches(
                 sourceName: source.displayName, feedURL: source.feedURL)
             {
-                matches.append(SearchResult(
-                    title: source.displayName,
-                    subtitle: source.lastError == nil ? "Source" : "Source · refresh issue",
-                    destination: .source(source.feedURL),
-                    sourceID: source.feedURL,
-                    sortDate: source.lastChecked,
-                    relevance: relevanceScore(
+                matches.append(
+                    SearchResult(
                         title: source.displayName,
-                        searchable: [source.feedURL.host, source.feedURL.path]
-                            .compactMap { $0 }.joined(separator: " "),
-                        term: term),
-                    subtitleKey: source.lastError == nil ? "Source" : "Source · refresh issue"))
+                        subtitle: source.lastError == nil ? "Source" : "Source · refresh issue",
+                        destination: .source(source.feedURL),
+                        sourceID: source.feedURL,
+                        sortDate: source.lastChecked,
+                        relevance: relevanceScore(
+                            title: source.displayName,
+                            searchable: [source.feedURL.host, source.feedURL.path]
+                                .compactMap { $0 }.joined(separator: " "),
+                            term: term),
+                        subtitleKey: source.lastError == nil ? "Source" : "Source · refresh issue"))
             }
         }
 
-        if scope == .certificates || scope == .all {
+        if !term.isEmpty && (scope == .certificates || scope == .all) {
             let query = CertificatesScopeQuery(term)
             for name in certificateNames where query.matches(commonName: name) {
-                matches.append(SearchResult(
-                    title: name,
-                    subtitle: "Signing identity",
-                    destination: .certificate(name),
-                    relevance: relevanceScore(title: name, searchable: name, term: term),
-                    subtitleKey: "Signing identity"))
+                matches.append(
+                    SearchResult(
+                        title: name,
+                        subtitle: "Signing identity",
+                        destination: .certificate(name),
+                        relevance: relevanceScore(title: name, searchable: name, term: term),
+                        subtitleKey: "Signing identity"))
             }
         }
 
-        if scope == .activity || scope == .all {
-            for activity in activityRecords where
+        if !term.isEmpty && (scope == .activity || scope == .all) {
+            for activity in activityRecords
+            where
                 activity.title.localizedCaseInsensitiveContains(term)
-                    || activity.searchableText.localizedCaseInsensitiveContains(term)
-                    || activity.status.localizedCaseInsensitiveContains(term)
+                || activity.searchableText.localizedCaseInsensitiveContains(term)
+                || activity.status.localizedCaseInsensitiveContains(term)
             {
-                matches.append(SearchResult(
-                    title: activity.title,
-                    subtitle: activity.status,
-                    destination: .activity(activity.id),
-                    sortDate: activity.updatedAt,
-                    relevance: relevanceScore(
+                matches.append(
+                    SearchResult(
                         title: activity.title,
-                        searchable: "\(activity.searchableText) \(activity.status)",
-                        term: term),
-                    subtitleKey: activity.status))
+                        subtitle: activity.status,
+                        destination: .activity(activity.id),
+                        sortDate: activity.updatedAt,
+                        relevance: relevanceScore(
+                            title: activity.title,
+                            searchable: "\(activity.searchableText) \(activity.status)",
+                            term: term),
+                        subtitleKey: activity.status))
             }
         }
 
@@ -370,12 +410,11 @@ actor SearchQueryService {
             append(term)
             if values.count >= limit { return values }
         }
-        for entry in catalog.entries {
-            for candidate in [entry.app.name, entry.app.developerName].compactMap({ $0 }) {
-                append(candidate)
-                if values.count >= limit { return values }
-            }
-        }
+        let indexedSuggestions = catalog.searchSuggestions(
+            matching: prefix,
+            limit: max(0, limit - values.count),
+            excluding: seen)
+        values.append(contentsOf: indexedSuggestions)
         return values
     }
 

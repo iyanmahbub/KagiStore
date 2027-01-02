@@ -48,12 +48,11 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         var malformed = false
-        do { id = try container.decode(UUID.self, forKey: .id) }
-        catch { id = UUID(); malformed = true }
-        do { name = try container.decode(String.self, forKey: .name) }
-        catch { name = ""; malformed = true }
-        do { options = try container.decode(PackageEditOptions.self, forKey: .options) }
-        catch { options = PackageEditOptions(); malformed = true }
+        do { id = try container.decode(UUID.self, forKey: .id) } catch { id = UUID(); malformed = true }
+        do { name = try container.decode(String.self, forKey: .name) } catch { name = ""; malformed = true }
+        do { options = try container.decode(PackageEditOptions.self, forKey: .options) } catch {
+            options = PackageEditOptions(); malformed = true
+        }
         if container.contains(.injectionOptions) {
             do {
                 injectionOptions = try container.decode(InjectionOptions.self, forKey: .injectionOptions)
@@ -65,8 +64,7 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
             // Presets saved before tweak-link settings were added remain readable.
             injectionOptions = InjectionOptions()
         }
-        do { appGroups = try container.decode(Set<String>.self, forKey: .appGroups) }
-        catch { appGroups = []; malformed = true }
+        do { appGroups = try container.decode(Set<String>.self, forKey: .appGroups) } catch { appGroups = []; malformed = true }
         do {
             entitlementOverrides = try container.decodeIfPresent(Data.self, forKey: .entitlementOverrides)
         } catch {
@@ -97,12 +95,45 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
             && injectionOptions.removeLoadCommands.allSatisfy {
                 !$0.isEmpty && $0.utf8.count <= 1_024
             }
+            && (injectionOptions.customRelativePath.map(Self.isSafeRelativeInjectionPath) ?? true)
+            && (injectionOptions.customPathsByPayload?.count ?? 0) <= 100
+            && (injectionOptions.customPathsByPayload?.allSatisfy {
+                !$0.key.isEmpty && $0.key.utf8.count <= 255
+                    && Self.isSafeRelativeInjectionPath($0.value)
+            } ?? true)
+            && (injectionOptions.disabledPayloadNames?.count ?? 0) <= 100
+            && (injectionOptions.disabledPayloadNames?.allSatisfy {
+                !$0.isEmpty && $0.utf8.count <= 255
+            } ?? true)
+            && (injectionOptions.extensionTargetsByPayload?.count ?? 0) <= 100
+            && (injectionOptions.extensionTargetsByPayload?.allSatisfy {
+                !$0.key.isEmpty && $0.key.utf8.count <= 255
+                    && $0.value.count <= 100
+                    && $0.value.allSatisfy {
+                        !$0.isEmpty && $0.utf8.count <= 255
+                            && $0.hasSuffix(".appex")
+                            && !$0.contains("/")
+                    }
+            } ?? true)
             && appGroups.count <= 100
             && appGroups.allSatisfy { !$0.isEmpty && $0.utf8.count <= 255 }
             && (entitlementOverrides.map {
                 $0.count <= EntitlementOverrides.maximumImportedPropertyListBytes
                     && (try? EntitlementOverrides(propertyListData: $0)) != nil
             } ?? true)
+    }
+
+    private static func isSafeRelativeInjectionPath(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 512,
+            !value.hasPrefix("/"), !value.hasSuffix("/"),
+            !value.contains("\\"),
+            !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return false }
+        let components = value.split(separator: "/", omittingEmptySubsequences: false)
+        return !components.isEmpty
+            && components.allSatisfy {
+                !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
+            }
     }
 }
 
@@ -253,7 +284,7 @@ final class PackageOptionsStore: ObservableObject {
 
     /// True when an install would carry anything custom.
     var isCustomized: Bool {
-        installEdits != nil || !injections.isEmpty || installAppGroups != nil
+        installEdits != nil || !injections.isEmpty || !persistentTweakEntries.isEmpty || installAppGroups != nil
             || !entitlementOverrideValues.isEmpty
     }
 
@@ -389,19 +420,42 @@ final class PackageOptionsStore: ObservableObject {
     }
 
     func removeInjections(at offsets: IndexSet) {
+        let removedNames = Set(
+            offsets.compactMap { index in
+                injections.indices.contains(index) ? injections[index].lastPathComponent : nil
+            })
         for index in offsets where injections.indices.contains(index) {
             try? FileManager.default.removeItem(at: injections[index].deletingLastPathComponent())
         }
         injections.remove(atOffsets: offsets)
+
+        // Do not let stale per-file controls silently affect a later import
+        // that happens to reuse a removed payload's filename.
+        let remainingNames = Set(injections.map(\.lastPathComponent))
+        var updated = injectionOptions
+        var customPaths = updated.customPathsByPayload ?? [:]
+        var extensionTargets = updated.extensionTargetsByPayload ?? [:]
+        var disabled = updated.disabledPayloadNames ?? []
+        for name in removedNames where !remainingNames.contains(name) {
+            customPaths.removeValue(forKey: name)
+            extensionTargets.removeValue(forKey: name)
+            disabled.remove(name)
+        }
+        updated.customPathsByPayload = customPaths.isEmpty ? nil : customPaths
+        updated.extensionTargetsByPayload = extensionTargets.isEmpty ? nil : extensionTargets
+        updated.disabledPayloadNames = disabled.isEmpty ? nil : disabled
+        injectionOptions = updated
     }
 
     private func validateInjectionSource(_ url: URL) throws {
         let fileManager = FileManager.default
         let ext = url.pathExtension.lowercased()
-        guard ["dylib", "deb", "framework"].contains(ext),
+        guard ["dylib", "deb", "framework", "bundle", "appex"].contains(ext),
             let root = try? url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
             root.isSymbolicLink != true
-        else { throw StoreError.preconditionFailed("Choose a .dylib, .deb, or dynamic .framework payload.") }
+        else {
+            throw StoreError.preconditionFailed("Choose a .dylib, .deb, dynamic .framework, resource .bundle, or validated .appex payload.")
+        }
 
         if ext == "dylib" || ext == "deb" {
             let maximum = ext == "deb" ? 256 * 1_024 * 1_024 : 512 * 1_024 * 1_024
@@ -419,7 +473,7 @@ final class PackageOptionsStore: ObservableObject {
                 at: url,
                 includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey],
                 options: [])
-        else { throw StoreError.preconditionFailed("The selected framework folder could not be inspected.") }
+        else { throw StoreError.preconditionFailed("The selected bundle folder could not be inspected.") }
         var count = 0
         var total: Int64 = 0
         for case let item as URL in enumerator {
@@ -428,20 +482,46 @@ final class PackageOptionsStore: ObservableObject {
             count += 1
             guard count <= 10_000, values.isSymbolicLink != true,
                 values.isDirectory == true || values.isRegularFile == true
-            else { throw StoreError.preconditionFailed("Framework contains an unsafe file or symbolic link.") }
+            else { throw StoreError.preconditionFailed("Bundle contains an unsafe file or symbolic link.") }
             if values.isRegularFile == true {
                 let size = Int64(values.fileSize ?? -1)
                 let (nextTotal, overflow) = total.addingReportingOverflow(size)
                 guard !overflow, size >= 0, size <= 536_870_912, nextTotal <= 1_073_741_824 else {
-                    throw StoreError.preconditionFailed("Framework exceeds the safe import size limits.")
+                    throw StoreError.preconditionFailed("Bundle exceeds the safe import size limits.")
                 }
                 total = nextTotal
             }
         }
-        guard let executable = Bundle(url: url)?.executableURL else {
-            throw StoreError.preconditionFailed("The selected framework has no declared executable.")
+        let infoURL = url.appendingPathComponent("Info.plist")
+        guard let infoData = try? Data(contentsOf: infoURL),
+            let info = try? PropertyListSerialization.propertyList(
+                from: infoData, options: [], format: nil) as? [String: Any],
+            let packageType = info["CFBundlePackageType"] as? String
+        else {
+            throw StoreError.preconditionFailed("The selected bundle has no readable Info.plist.")
         }
-        try validateDylib(at: executable)
+        if ext == "bundle" {
+            guard packageType == "BNDL" else {
+                throw StoreError.preconditionFailed("The selected resource bundle is not a BNDL package.")
+            }
+        } else if ext == "appex" {
+            guard packageType == "XPC!",
+                let extensionIdentifier = info["CFBundleIdentifier"] as? String,
+                Self.isValidExtensionBundleIdentifier(extensionIdentifier),
+                let extensionPoint = (info["NSExtension"] as? [String: Any])?["NSExtensionPointIdentifier"] as? String,
+                !extensionPoint.isEmpty,
+                let executable = Bundle(url: url)?.executableURL
+            else {
+                throw StoreError.preconditionFailed(
+                    "The selected .appex has invalid XPC! metadata, bundle identifier, extension point, or executable.")
+            }
+            try validateAppExtensionExecutable(at: executable)
+        } else {
+            guard let executable = Bundle(url: url)?.executableURL else {
+                throw StoreError.preconditionFailed("The selected framework has no declared executable.")
+            }
+            try validateDylib(at: executable)
+        }
     }
 
     private func validateDylib(at url: URL) throws {
@@ -455,6 +535,28 @@ final class PackageOptionsStore: ObservableObject {
         } catch {
             throw StoreError.preconditionFailed("The selected payload is not a supported thin 64-bit Mach-O library.")
         }
+    }
+
+    private func validateAppExtensionExecutable(at url: URL) throws {
+        do {
+            let image = try MachOImage(data: Data(contentsOf: url, options: [.mappedIfSafe]))
+            guard image.fileType == 2 else {
+                throw StoreError.preconditionFailed("The .appex executable is not a Mach-O app executable.")
+            }
+        } catch let error as StoreError {
+            throw error
+        } catch {
+            throw StoreError.preconditionFailed("The .appex executable is not a supported thin 64-bit Mach-O app executable.")
+        }
+    }
+
+    private static func isValidExtensionBundleIdentifier(_ value: String) -> Bool {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        return parts.count >= 3
+            && parts.allSatisfy { part in
+                !part.isEmpty && part.first!.isLetter
+                    && part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+            } && value.utf8.count <= 255
     }
 
     /// Every app group any imported profile grants, for the picker.

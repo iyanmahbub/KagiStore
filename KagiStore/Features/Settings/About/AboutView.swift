@@ -14,6 +14,10 @@ struct AboutView: View {
     let onExportDiagnostics: () -> Void
     let onReset: () -> Void
 
+    /// Measured off the body: walking the workspace on every render is disk
+    /// enumeration during layout, which is the lag this screen used to have.
+    @State private var storageDescription = "—"
+
     var body: some View {
         Section("About") {
             LabeledContent(
@@ -30,16 +34,23 @@ struct AboutView: View {
                 .tint(Theme.accent)
             }
             LabeledContent("Storage used") {
-                Text(Self.storageSize())
+                Text(storageDescription)
                     .font(.subheadline)
+            }
+            .task {
+                // Read on the main actor, measured off it: the workspace path comes
+                // from a main-actor-isolated environment type.
+                let workspace = AppEnvironment.workspaceDirectory
+                storageDescription = await Task.detached(priority: .utility) {
+                    Self.storageSize(workspace: workspace)
+                }.value
             }
             Button("Export diagnostics", action: onExportDiagnostics)
             Button("Reset settings", role: .destructive, action: onReset)
         }
     }
 
-    private static func storageSize() -> String {
-        let url = AppEnvironment.workspaceDirectory
+    nonisolated private static func storageSize(workspace url: URL) -> String {
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey]
         guard
             let enumerator = FileManager.default.enumerator(

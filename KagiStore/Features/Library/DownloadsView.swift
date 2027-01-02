@@ -130,24 +130,34 @@ struct DownloadsView: View {
         } message: {
             Text("This activity is no longer in the retained history. It may have been cleared or aged out.")
         }
-        .alert("Replacement review unavailable", isPresented: Binding(
-            get: { replacementReviewError != nil },
-            set: { if !$0 { replacementReviewError = nil } })) {
-                Button("OK", role: .cancel) { replacementReviewError = nil }
-            } message: {
-                Text(replacementReviewError ?? "")
-            }
-        .sheet(isPresented: Binding(
-            get: { replacementReviewURLs != nil },
-            set: { isPresented in
-                guard !isPresented else { return }
-                replacementReviewURLs = nil
-                if proceedingFromReplacementReview {
-                    proceedingFromReplacementReview = false
-                } else {
-                    cancelReplacementReview()
-                }
-            })) {
+        .alert(
+            "Replacement review unavailable",
+            isPresented: Binding(
+                get: { replacementReviewError != nil },
+                set: { if !$0 { replacementReviewError = nil } })
+        ) {
+            Button("OK", role: .cancel) { replacementReviewError = nil }
+        } message: {
+            Text(replacementReviewError ?? "")
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { replacementReviewURLs != nil },
+                set: { isPresented in
+                    guard !isPresented else { return }
+                    replacementReviewURLs = nil
+                    if proceedingFromReplacementReview {
+                        proceedingFromReplacementReview = false
+                    } else {
+                        cancelReplacementReview()
+                    }
+                })
+        ) {
+            // The stores go on the presented view, so the branch is wrapped
+            // in a `Group`: `.kagiEnvironment()` after an `if` statement
+            // would apply to the statement, and the type checker reports
+            // that much later as "unable to type-check in reasonable time".
+            Group {
                 if let replacementReviewURLs {
                     NavigationStack {
                         IPAInspectionView(packageURLs: replacementReviewURLs)
@@ -167,6 +177,8 @@ struct DownloadsView: View {
                     }
                 }
             }
+            .kagiEnvironment()
+        }
         .confirmationDialog(
             "Replace the existing Library package?",
             isPresented: $showingReplacementConfirmation,
@@ -191,7 +203,10 @@ struct DownloadsView: View {
             .disabled(!replacementReviewEligible)
             Button("Cancel", role: .cancel) { cancelReplacementReview() }
         } message: {
-            Text(replacementReviewText + "\n\nThe candidate will be validated again, its digest and the current retained digest will be rechecked, and the previous archive and provenance remain in lineage. This does not assert device compatibility or signing authorization.")
+            Text(
+                replacementReviewText
+                    + "\n\nThe candidate will be validated again, its digest and the current retained digest will be rechecked, and the previous archive and provenance remain in lineage. This does not assert device compatibility or signing authorization."
+            )
         }
 
     }
@@ -256,7 +271,8 @@ struct DownloadsView: View {
             !(await environment.libraryStore.hasIdenticalPackage(
                 bundleIdentifier: info.bundleIdentifier, to: url))
         {
-            await prepareReplacementReview(item: item, candidateURL: url,
+            await prepareReplacementReview(
+                item: item, candidateURL: url,
                 candidateInfo: info, currentEntry: existing)
         } else {
             Task { await environment.storeCompletedDownloadInLibrary(id: item.id, at: url) }
@@ -275,7 +291,8 @@ struct DownloadsView: View {
             currentURL.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(
                 AppEnvironment.workspaceDirectory.standardizedFileURL.resolvingSymlinksInPath().path + "/")
         else {
-            failReplacementReview(item: item, candidateURL: candidateURL,
+            failReplacementReview(
+                item: item, candidateURL: candidateURL,
                 message: "The current Library archive is missing or outside managed storage. No replacement was attempted.")
             return
         }
@@ -287,7 +304,8 @@ struct DownloadsView: View {
             candidateReport.bundleIdentifier == candidateInfo.bundleIdentifier,
             candidateReport.packageSHA256.count == 64
         else {
-            failReplacementReview(item: item, candidateURL: candidateURL,
+            failReplacementReview(
+                item: item, candidateURL: candidateURL,
                 message: "The update candidate did not pass full IPA integrity and identity validation. The current package was preserved.")
             return
         }
@@ -308,16 +326,19 @@ struct DownloadsView: View {
             let candidateManifest = candidateDetails.1,
             let currentManifest = currentDetails.2
         else {
-            failReplacementReview(item: item, candidateURL: candidateURL,
+            failReplacementReview(
+                item: item, candidateURL: candidateURL,
                 message: "Package contents or manifests changed or could not be fully inspected. Reinspect both files before updating.")
             return
         }
 
         do {
             let comparison = try await PackageComparisonService.compareInBackground(
-                .init(report: currentDetails.0, packageURL: currentURL,
+                .init(
+                    report: currentDetails.0, packageURL: currentURL,
                     sourceProvenance: currentEntry.sourceProvenance, manifest: currentManifest),
-                .init(report: candidateReport, packageURL: candidateURL,
+                .init(
+                    report: candidateReport, packageURL: candidateURL,
                     sourceProvenance: item.librarySourceProvenance, manifest: candidateManifest))
             let currentEvidence = PackageConflictAnalyzer.PackageEvidence(
                 entry: currentEntry, report: currentDetails.0, manifest: currentManifest,
@@ -330,7 +351,8 @@ struct DownloadsView: View {
                 integrityStatus: candidateValidation.status, comparison: comparison)
             guard assessment.canContinueToConfirmation else {
                 let guidance = assessment.findings.prefix(4).map(\.recommendedAction).joined(separator: " ")
-                failReplacementReview(item: item, candidateURL: candidateURL,
+                failReplacementReview(
+                    item: item, candidateURL: candidateURL,
                     message: guidance.isEmpty
                         ? "The candidate is blocked by replacement safety review."
                         : guidance)
@@ -339,7 +361,8 @@ struct DownloadsView: View {
             replacementItem = item
             replacementCandidateSHA256 = candidateDetails.0
             replacementCurrentSHA256 = currentDetails.1
-            replacementReviewEligible = comparison.metadataDifferences.count < 4_096
+            replacementReviewEligible =
+                comparison.metadataDifferences.count < 4_096
                 && !comparison.graphAnalysisIncomplete
             let metadata = comparison.metadataDifferences.prefix(8).map(\.field)
             let components = comparison.componentDifferences.prefix(8).map {
@@ -358,9 +381,11 @@ struct DownloadsView: View {
                 "\(findings.joined(separator: "\\n"))",
             ].joined(separator: "\\n")
             guard replacementReviewEligible else {
-                replacementReviewError = "The package graph comparison is incomplete. The existing archive remains unchanged; retry after reviewing complete package inputs."
+                replacementReviewError =
+                    "The package graph comparison is incomplete. The existing archive remains unchanged; retry after reviewing complete package inputs."
                 replacementItem = nil
-                environment.libraryManagementStore.record(.replacePackage, outcome: .failed,
+                environment.libraryManagementStore.record(
+                    .replacePackage, outcome: .failed,
                     packageIdentifier: currentEntry.bundleIdentifier, packageSHA256: candidateDetails.0,
                     sourceName: candidateURL.lastPathComponent,
                     detail: "Replacement review requires a complete bounded comparison.", retryEligible: true)
@@ -368,7 +393,8 @@ struct DownloadsView: View {
             }
             replacementReviewURLs = [currentURL, candidateURL]
         } catch {
-            failReplacementReview(item: item, candidateURL: candidateURL,
+            failReplacementReview(
+                item: item, candidateURL: candidateURL,
                 message: "Package comparison failed: \(error.localizedDescription)")
         }
     }
@@ -379,7 +405,8 @@ struct DownloadsView: View {
         replacementReviewEligible = false
         replacementReviewError = message
         environment.downloadStore.recordLibraryImportFailure(message, id: item.id)
-        environment.libraryManagementStore.record(.replacePackage, outcome: .failed,
+        environment.libraryManagementStore.record(
+            .replacePackage, outcome: .failed,
             packageIdentifier: item.expectedBundleIdentifier,
             sourceName: candidateURL.lastPathComponent,
             detail: message, retryEligible: true)
@@ -398,7 +425,8 @@ struct DownloadsView: View {
 
     private func cancelReplacementReview() {
         if let item = replacementItem {
-            environment.libraryManagementStore.record(.replacePackage,
+            environment.libraryManagementStore.record(
+                .replacePackage,
                 outcome: .cancelled, packageIdentifier: item.expectedBundleIdentifier,
                 packageSHA256: replacementCandidateSHA256,
                 sourceName: item.title,
@@ -620,18 +648,46 @@ private struct DownloadRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if let operation = item.installOperation {
+                LabeledContent("Stage", value: operation.state.title)
+                    .font(.caption)
+                LabeledContent("Evidence", value: operation.report.detail)
+                    .font(.caption)
+                if let obstacle = operation.obstacle {
+                    Text(obstacle.title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Theme.warning)
+                    ForEach(obstacle.guidance.prefix(2), id: \.self) { step in
+                        Text(step)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if let recovery = operation.recovery {
+                    Text(recovery.action.title)
+                        .font(.caption.weight(.medium))
+                }
+                if let recovery = operation.recovery, operation.state == .failed {
+                    Text(recovery.retryNote)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
             if let expectedBundleIdentifier = item.expectedBundleIdentifier,
                 let expectedVersion = item.expectedVersion
             {
                 Label(
                     "Update candidate · \(expectedVersion) · \(item.releaseChannel ?? "stable")",
-                    systemImage: "arrow.up.circle")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Theme.accent)
-                Text("Expected bundle: \(expectedBundleIdentifier). This source claim is checked against the inspected IPA before Library publication.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                    systemImage: "arrow.up.circle"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                Text(
+                    "Expected bundle: \(expectedBundleIdentifier). This source claim is checked against the inspected IPA before Library publication."
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
                 if let provenance = item.librarySourceProvenance {
                     Text("Release \(provenance.version) · source \(provenance.feedID.host ?? "publisher feed")")
                         .font(.caption2)
@@ -662,9 +718,10 @@ private struct DownloadRow: View {
                         item.libraryPackageWasAlreadyPresent
                             ? "Exact package already stored in Library"
                             : "Stored in Library",
-                        systemImage: "checkmark.folder.fill")
-                        .font(.caption)
-                        .foregroundStyle(Theme.success)
+                        systemImage: "checkmark.folder.fill"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(Theme.success)
                     Button("Open in Library", systemImage: "books.vertical") {
                         onAction(.openLibraryEntry)
                     }
@@ -774,7 +831,11 @@ private struct DownloadRow: View {
                 case .some(.export):
                     StatusPill(text: "exported", color: Theme.success)
                 case .some(.tunnel):
-                    StatusPill(text: "verify device", color: Theme.warning)
+                    if item.completionNotice?.hasPrefix("InstallationProxy confirmed") == true {
+                        StatusPill(text: "installed on device", color: Theme.success)
+                    } else {
+                        StatusPill(text: "verify device", color: Theme.warning)
+                    }
                 case .none:
                     StatusPill(text: "verify result", color: Theme.warning)
                 }
