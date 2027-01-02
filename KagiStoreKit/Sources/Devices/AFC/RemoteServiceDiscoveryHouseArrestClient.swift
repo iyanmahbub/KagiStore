@@ -68,6 +68,7 @@ import Foundation
             try await session.validateRoute()
             let stream = try await vend(bundleIdentifier: bundleIdentifier, session: session, escrowBag: escrowBag)
             defer { stream.close() }
+            let afc = ExchangeSession(stream: stream)
 
             let staging = FileManager.default.temporaryDirectory
                 .appendingPathComponent("KagiStore-AppData-\(UUID().uuidString)", isDirectory: true)
@@ -80,7 +81,7 @@ import Foundation
                 let localRoot = staging.appendingPathComponent(root, isDirectory: true)
                 try FileManager.default.createDirectory(at: localRoot, withIntermediateDirectories: true)
                 try await copyRemoteDirectory(
-                    root, to: localRoot, prefix: root, stream: stream,
+                    "/" + root, to: localRoot, access: access, afc: afc,
                     paths: &paths, total: &total)
             }
             guard !paths.isEmpty else { throw ClientError.invalidArchive }
@@ -166,10 +167,11 @@ import Foundation
             let stream = try await vend(
                 bundleIdentifier: bundleIdentifier, session: session, escrowBag: escrowBag)
             defer { stream.close() }
+            let afc = ExchangeSession(stream: stream)
             for path in manifest.includedPaths.sorted() {
                 let local = staging.appendingPathComponent(path)
-                try await createRemoteParents(for: path, stream: stream)
-                try await writeRemoteFile(local, to: path, stream: stream)
+                try await createRemoteParents(for: path, afc: afc)
+                try await writeRemoteFile(local, to: "/" + path, afc: afc)
             }
             try await session.validateRoute()
             return manifest.includedPaths.sorted()
@@ -207,33 +209,37 @@ import Foundation
         private static func copyRemoteDirectory(
             _ remotePath: String,
             to localDirectory: URL,
-            prefix: String,
-            stream: any AFCStreamConnection,
+            access: AppDataAccess,
+            afc: ExchangeSession,
             paths: inout [String],
             total: inout UInt64
         ) async throws {
-            let names = try await readDirectory(remotePath, stream: stream)
+            let names = try await readDirectory(remotePath, afc: afc)
             for name in names where name != "." && name != ".." {
                 let remote = remotePath == "/" ? "/\(name)" : "\(remotePath)/\(name)"
                 let relative = remote.hasPrefix("/") ? String(remote.dropFirst()) : remote
-                guard let safe = AppDataBackupRules.normalise(relative),
-                    AppDataBackupRules.includes(safe, access: .full)
-                else { throw ClientError.unsafePath(relative) }
-                let info = try await fileInfo(remote, stream: stream)
+                guard let safe = AppDataBackupRules.normalise(relative) else {
+                    throw ClientError.unsafePath(relative)
+                }
+                if AppDataBackupRules.isSkipped(safe) { continue }
+                guard AppDataBackupRules.includes(safe, access: access) else {
+                    throw ClientError.unsafePath(relative)
+                }
+                let info = try await fileInfo(remote, afc: afc)
                 switch info.kind {
                 case "S_IFDIR":
                     let child = localDirectory.appendingPathComponent(name, isDirectory: true)
                     try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
                     try await copyRemoteDirectory(
-                        remote, to: child, prefix: prefix,
-                        stream: stream, paths: &paths, total: &total)
+                        remote, to: child, access: access,
+                        afc: afc, paths: &paths, total: &total)
                 case "S_IFREG":
                     guard info.size <= maximumFileBytes else { throw ClientError.fileTooLarge(safe) }
                     guard paths.count < maximumFiles else { throw ClientError.tooManyFiles }
                     let (next, overflow) = total.addingReportingOverflow(info.size)
                     guard !overflow, next <= maximumTotalBytes else { throw ClientError.totalTooLarge }
                     let destination = localDirectory.appendingPathComponent(name)
-                    try await readRemoteFile(remote, size: info.size, to: destination, stream: stream)
+                    try await readRemoteFile(remote, size: info.size, to: destination, afc: afc)
                     paths.append(safe)
                     total = next
                 default:
@@ -245,9 +251,9 @@ import Foundation
         private struct FileInfo { let kind: String; let size: UInt64 }
 
         private static func fileInfo(
-            _ path: String, stream: any AFCStreamConnection
+            _ path: String, afc: ExchangeSession
         ) async throws -> FileInfo {
-            let packet = try await exchange(.getFileInfo, payload: AFCPacketCodec.nullTerminatedString(path), stream: stream)
+            let packet = try await afc.exchange(.getFileInfo, payload: AFCPacketCodec.nullTerminatedString(path))
             guard packet.operation == AFCPacketOperation.data.rawValue else {
                 throw ClientError.malformedResponse
             }
@@ -265,9 +271,9 @@ import Foundation
         }
 
         private static func readDirectory(
-            _ path: String, stream: any AFCStreamConnection
+            _ path: String, afc: ExchangeSession
         ) async throws -> [String] {
-            let packet = try await exchange(.readDirectory, payload: AFCPacketCodec.nullTerminatedString(path), stream: stream)
+            let packet = try await afc.exchange(.readDirectory, payload: AFCPacketCodec.nullTerminatedString(path))
             guard packet.operation == AFCPacketOperation.data.rawValue else {
                 throw ClientError.malformedResponse
             }
@@ -278,11 +284,11 @@ import Foundation
 
         private static func readRemoteFile(
             _ path: String, size: UInt64, to destination: URL,
-            stream: any AFCStreamConnection
+            afc: ExchangeSession
         ) async throws {
             var openPayload = AFCPacketCodec.littleEndian(1)
             openPayload.append(AFCPacketCodec.nullTerminatedString(path))
-            let opened = try await exchange(.fileOpen, payload: openPayload, stream: stream)
+            let opened = try await afc.exchange(.fileOpen, payload: openPayload)
             guard opened.operation == AFCPacketOperation.fileOpenResponse.rawValue,
                 let handle = AFCPacketCodec.uint64(in: opened.payload)
             else { throw ClientError.malformedResponse }
@@ -294,7 +300,7 @@ import Foundation
                     let amount = min(UInt64(transferChunkSize), remaining)
                     var payload = AFCPacketCodec.littleEndian(handle)
                     payload.append(AFCPacketCodec.littleEndian(amount))
-                    let response = try await exchange(.fileRead, payload: payload, stream: stream)
+                    let response = try await afc.exchange(.fileRead, payload: payload)
                     guard response.operation == AFCPacketOperation.data.rawValue,
                         !response.payload.isEmpty,
                         UInt64(response.payload.count) <= remaining
@@ -302,9 +308,9 @@ import Foundation
                     try output.write(contentsOf: response.payload)
                     remaining -= UInt64(response.payload.count)
                 }
-                try await closeRemoteFile(handle, stream: stream)
+                try await closeRemoteFile(handle, afc: afc)
             } catch {
-                try? await closeRemoteFile(handle, stream: stream)
+                try? await closeRemoteFile(handle, afc: afc)
                 try? FileManager.default.removeItem(at: destination)
                 throw error
             }
@@ -312,11 +318,11 @@ import Foundation
 
         private static func writeRemoteFile(
             _ source: URL, to path: String,
-            stream: any AFCStreamConnection
+            afc: ExchangeSession
         ) async throws {
             var openPayload = AFCPacketCodec.littleEndian(4)
             openPayload.append(AFCPacketCodec.nullTerminatedString(path))
-            let opened = try await exchange(.fileOpen, payload: openPayload, stream: stream)
+            let opened = try await afc.exchange(.fileOpen, payload: openPayload)
             guard opened.operation == AFCPacketOperation.fileOpenResponse.rawValue,
                 let handle = AFCPacketCodec.uint64(in: opened.payload)
             else { throw ClientError.malformedResponse }
@@ -327,7 +333,7 @@ import Foundation
                     var payload = AFCPacketCodec.littleEndian(handle)
                     payload.append(chunk)
                     try validateStatus(
-                        try await exchange(.fileWrite, payload: payload, stream: stream))
+                        try await afc.exchange(.fileWrite, payload: payload))
                 }
                 try await closeRemoteFile(handle, stream: stream)
             } catch {
@@ -340,13 +346,14 @@ import Foundation
             for path: String, stream: any AFCStreamConnection
         ) async throws {
             for parent in AppDataBackupRules.parents(of: path) {
-                var payload = AFCPacketCodec.nullTerminatedString(parent)
+                let remoteParent = "/" + parent
+                let payload = AFCPacketCodec.nullTerminatedString(remoteParent)
                 do {
-                    try validateStatus(try await exchange(.makeDirectory, payload: payload, stream: stream))
+                    try validateStatus(try await afc.exchange(.makeDirectory, payload: payload))
                 } catch {
                     // AFC reports an existing directory as a non-zero status;
                     // verify its type rather than treating every failure as success.
-                    let info = try await fileInfo(parent, stream: stream)
+                    let info = try await fileInfo(remoteParent, afc: afc)
                     guard info.kind == "S_IFDIR" else { throw error }
                 }
             }
@@ -365,10 +372,10 @@ import Foundation
         }
 
         private static func closeRemoteFile(
-            _ handle: UInt64, stream: any AFCStreamConnection
+            _ handle: UInt64, afc: ExchangeSession
         ) async throws {
             try validateStatus(
-                try await exchange(.fileClose, payload: AFCPacketCodec.littleEndian(handle), stream: stream))
+                try await afc.exchange(.fileClose, payload: AFCPacketCodec.littleEndian(handle)))
         }
 
         private static func validateStatus(_ packet: AFCPacket) throws {
@@ -378,24 +385,30 @@ import Foundation
             guard status == 0 else { throw ClientError.deviceRejected("AFC status \(status).") }
         }
 
-        private static func exchange(
-            _ operation: AFCPacketOperation,
-            payload: Data,
-            stream: any AFCStreamConnection
-        ) async throws -> AFCPacket {
-            let number = UInt64.random(in: 1...UInt64.max - 1)
-            let request = try AFCPacketCodec.encode(
-                AFCPacket(packetNumber: number, operation: operation.rawValue, payload: payload))
-            try await stream.send(request)
-            let header = try await stream.receive(count: AFCPacketCodec.headerLength)
-            let length = try AFCPacketCodec.packetLength(inHeader: header)
-            var bytes = header
-            if length > AFCPacketCodec.headerLength {
-                bytes.append(try await stream.receive(count: length - AFCPacketCodec.headerLength))
+        private actor ExchangeSession {
+            private let stream: any AFCStreamConnection
+            private var packetNumber: UInt64 = 0
+
+            init(stream: any AFCStreamConnection) {
+                self.stream = stream
             }
-            let response = try AFCPacketCodec.decode(bytes)
-            guard response.packetNumber == number else { throw ClientError.malformedResponse }
-            return response
+
+            func exchange(_ operation: AFCPacketOperation, payload: Data) async throws -> AFCPacket {
+                let number = packetNumber
+                packetNumber &+= 1
+                let request = try AFCPacketCodec.encode(
+                    AFCPacket(packetNumber: number, operation: operation.rawValue, payload: payload))
+                try await stream.send(request)
+                let header = try await stream.receive(count: AFCPacketCodec.headerLength)
+                let length = try AFCPacketCodec.packetLength(inHeader: header)
+                var bytes = header
+                if length > AFCPacketCodec.headerLength {
+                    bytes.append(try await stream.receive(count: length - AFCPacketCodec.headerLength))
+                }
+                let response = try AFCPacketCodec.decode(bytes)
+                guard response.packetNumber == number else { throw ClientError.malformedResponse }
+                return response
+            }
         }
 
         private static func validateBundleIdentifier(_ value: String) throws {
