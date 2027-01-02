@@ -62,6 +62,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
     private var password = ""
     private var onUpload: (@Sendable (URL) -> Void)?
     private var events: [Event] = []
+    private var pendingUploads: [String: DispatchWorkItem] = [:]
     private var lastFailure: String?
 
     public init() {}
@@ -134,6 +135,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             rootURL = nil
             username = ""
             password = ""
+            pendingUploads.values.forEach { $0.cancel() }
+            pendingUploads.removeAll()
             onUpload = nil
         }
     }
@@ -303,7 +306,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 else { throw ServerError.unsafeRoot }
                 try request.body.write(to: target, options: .atomic)
                 record(method: request.method, path: path, status: 201, bytes: request.body.count)
-                onUpload?(target)
+                if !request.body.isEmpty { scheduleUpload(target) }
                 respond(connection, method: request.method, path: path, status: 201, body: Data())
                 return
             case "MKCOL":
@@ -341,6 +344,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 } else {
                     try fm.copyItem(at: source, to: destination)
                 }
+                if isDirectory(destination) == false { scheduleUpload(destination) }
                 respond(connection, method: request.method, path: path, status: existed ? 204 : 201, body: Data())
             case "PROPPATCH":
                 let xml = "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response><D:href>\(Self.xmlEscape(path))</D:href><D:propstat><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>"
@@ -360,6 +364,26 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             let status = (error as? CocoaError)?.code == .fileWriteFileExists ? 409 : 400
             respond(connection, method: request.method, path: path, status: status, body: Data("Request rejected".utf8))
         }
+    }
+
+    /// Coalesces staged/zero-byte writes and MOVE-based uploads. Import only
+    /// the final regular file after the client has finished its write sequence.
+    private func scheduleUpload(_ url: URL) {
+        let key = url.standardizedFileURL.path
+        pendingUploads[key]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingUploads[key] = nil
+            guard let values = try? url.resourceValues(
+                forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                values.isRegularFile == true, values.isSymbolicLink != true,
+                let size = values.fileSize, size > 0,
+                size <= Self.maximumBodyBytes
+            else { return }
+            self.onUpload?(url)
+        }
+        pendingUploads[key] = work
+        queue.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     private func authorized(_ value: String?) -> Bool {
