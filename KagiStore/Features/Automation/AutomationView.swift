@@ -334,7 +334,8 @@ struct AutomationView: View {
                         Text("When profiles need renewal").tag(AutomationTrigger.profileExpiry)
                     }
                     Picker("Action", selection: $newRuleAction) {
-                        Text("Refresh enabled sources").tag(AutomationAction.refreshSources)
+                        Text("Refresh all enabled sources").tag(AutomationAction.refreshSources)
+                        Text("Refresh due sources").tag(AutomationAction.refreshDueSources)
                         Text("Renew expiring profiles only").tag(AutomationAction.refreshProfiles)
                         Text("Full re-sign and reinstall").tag(AutomationAction.refreshApps)
                     }
@@ -424,7 +425,8 @@ struct AutomationView: View {
 
     private static func actionLabel(_ action: AutomationAction) -> String {
         switch action {
-        case .refreshSources: "Source refresh"
+        case .refreshSources: "Refresh all enabled sources"
+        case .refreshDueSources: "Refresh due sources"
         case .refreshProfiles: "Profile-only renewal"
         case .refreshApps: "Full re-sign and reinstall"
         }
