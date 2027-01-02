@@ -156,6 +156,19 @@ final class AppleIDGrandSlamProtocolTests: XCTestCase {
         XCTAssertEqual(anisette.kind, .anisetteRejected)
         XCTAssertTrue(anisette.shouldFailoverAnisetteServer)
 
+        let rejectedMachineIdentity = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-29004",
+            reason: nil)
+        let rejectedClientHeaders = AppleIDAuthenticationError(
+            httpStatusCode: 200,
+            grandSlamCode: "-20970",
+            reason: nil)
+        XCTAssertEqual(rejectedMachineIdentity.kind, .anisetteRejected)
+        XCTAssertTrue(rejectedMachineIdentity.shouldFailoverAnisetteServer)
+        XCTAssertEqual(rejectedClientHeaders.kind, .serverRejected)
+        XCTAssertFalse(rejectedClientHeaders.shouldFailoverAnisetteServer)
+
         let genericAppleFailure = AppleIDAuthenticationError(
             httpStatusCode: 500,
             grandSlamCode: "42",
