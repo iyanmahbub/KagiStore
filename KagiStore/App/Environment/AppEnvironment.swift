@@ -564,28 +564,52 @@ final class AppEnvironment: ObservableObject {
 
         let embedded: [(bundleIdentifier: String, displayName: String, profile: ProvisioningProfile)]
         do {
-            let reader = try ZipArchiveReader(contentsOf: packageURL)
-            let profileEntries = reader.allEntries.filter {
-                !$0.isDirectory && $0.name.hasSuffix("/embedded.mobileprovision")
+            let reader = try FileBackedZipArchiveReader(contentsOf: packageURL)
+            let profileEntries = reader.entries.filter {
+                !$0.isDirectory && !$0.isSymbolicLink
+                    && $0.name.hasSuffix("/embedded.mobileprovision")
                     && $0.name.hasPrefix("Payload/")
                     && ($0.name.contains(".app/") || $0.name.contains(".appex/"))
             }
             guard !profileEntries.isEmpty, profileEntries.count <= 32 else {
                 return "The retained IPA has no bounded embedded profile set to renew."
             }
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("KagiStore-ProfileRefresh-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: staging, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: staging) }
+            try reader.extract(
+                prefix: "Payload/", to: staging,
+                limits: ArchiveExtractionLimits(
+                    maximumEntryCount: 100_000,
+                    maximumEntryBytes: 2 * 1_024 * 1_024 * 1_024,
+                    maximumTotalBytes: 2 * 1_024 * 1_024 * 1_024,
+                    minimumFreeBytes: 64 * 1_024 * 1_024))
             var results: [(String, String, ProvisioningProfile)] = []
             var seen = Set<String>()
             for profileEntry in profileEntries {
-                let root = String(profileEntry.name.dropLast("/embedded.mobileprovision".count))
-                let infoPath = root + "/Info.plist"
-                guard let infoData = try? reader.extract(name: infoPath),
+                let relativeProfilePath = String(profileEntry.name.dropFirst("Payload/".count))
+                let profileURL = staging.appendingPathComponent(relativeProfilePath)
+                let root = profileURL.deletingLastPathComponent()
+                let infoURL = root.appendingPathComponent("Info.plist")
+                let infoValues = try infoURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                let profileValues = try profileURL.resourceValues(
+                    forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard infoValues.isRegularFile == true, infoValues.isSymbolicLink != true,
+                    let infoSize = infoValues.fileSize, infoSize > 0, infoSize <= 4 * 1_024 * 1_024,
+                    profileValues.isRegularFile == true, profileValues.isSymbolicLink != true,
+                    let profileSize = profileValues.fileSize,
+                    profileSize > 0, profileSize <= ProvisioningProfile.maximumImportSize,
+                    let infoData = try? Data(contentsOf: infoURL),
                     let info = try? PropertyListSerialization.propertyList(
                         from: infoData, options: [], format: nil) as? [String: Any],
                     let rawBundleID = info["CFBundleIdentifier"] as? String,
                     BundleIdentifierPolicy.isValid(rawBundleID),
                     seen.insert(rawBundleID).inserted
                 else { return "An embedded app or extension has invalid or duplicate bundle metadata." }
-                let profileData = try reader.extract(profileEntry)
+                let profileData = try Data(contentsOf: profileURL)
                 let profile = try ProvisioningProfile.parse(profileData)
                 guard profile.signatureVerified, profile.isValid(),
                     profile.covers(bundleIdentifier: rawBundleID),
