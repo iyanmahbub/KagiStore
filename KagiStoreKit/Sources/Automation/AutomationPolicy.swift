@@ -193,7 +193,21 @@ public final class AutomationStore: @unchecked Sendable {
                         decoded.jobs.count <= Self.maximumJobs,
                         decoded.history.count <= Self.maximumHistory,
                         Set(decoded.rules.map(\.id)).count == decoded.rules.count,
-                        Set(decoded.jobs.map(\.id)).count == decoded.jobs.count
+                        Set(decoded.jobs.map(\.id)).count == decoded.jobs.count,
+                        decoded.rules.allSatisfy({
+                            !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                && $0.name.utf8.count <= 80
+                                && (900...30 * 24 * 60 * 60).contains($0.minimumInterval)
+                                && (0...16).contains($0.failureCount)
+                        }),
+                        decoded.jobs.allSatisfy({
+                            (0...100).contains($0.priority)
+                                && (0...Self.maximumAttempts).contains($0.attempt)
+                        }),
+                        decoded.history.allSatisfy({
+                            $0.ruleName.utf8.count <= 80 && $0.detail.utf8.count <= 1_000
+                                && (1...Self.maximumAttempts).contains($0.attempt)
+                        })
                     else { throw StoreError.invalidState }
                     state = decoded
                 } catch let error as StoreError {
@@ -209,9 +223,24 @@ public final class AutomationStore: @unchecked Sendable {
             }
             // A process may have ended while a job was running. Requeue it with
             // a bounded retry delay instead of replaying it immediately.
+            let exhausted = state.jobs.filter {
+                $0.state == .running && $0.attempt >= Self.maximumAttempts
+            }
+            for job in exhausted {
+                if let rule = state.rules.first(where: { $0.id == job.ruleID }) {
+                    state.history.append(AutomationRunRecord(
+                        ruleID: rule.id, ruleName: rule.name, action: job.action,
+                        outcome: .failed, startedAt: job.createdAt, finishedAt: now,
+                        attempt: job.attempt,
+                        detail: "The previous process ended during this job and its retry budget was exhausted."))
+                }
+            }
+            let exhaustedIDs = Set(exhausted.map(\.id))
+            state.jobs.removeAll { exhaustedIDs.contains($0.id) }
+            state.history = Array(state.history.suffix(Self.maximumHistory))
             for index in state.jobs.indices where state.jobs[index].state == .running {
                 state.jobs[index].state = .retryWaiting
-                state.jobs[index].attempt = min(state.jobs[index].attempt + 1, Self.maximumAttempts)
+                state.jobs[index].attempt += 1
                 state.jobs[index].nextAttemptAt = now.addingTimeInterval(Self.backoff(for: state.jobs[index].attempt))
             }
             try persistLocked()
