@@ -91,6 +91,33 @@ final class AppEnvironment: ObservableObject {
                 return .failure(
                     "Some sources failed: \(failures.joined(separator: " | "))",
                     retryable: true)
+            case .refreshDueSources:
+                guard !self.sourceStore.isRefreshing else {
+                    return .failure(
+                        "A source refresh is already in progress; due-source automation will retry.",
+                        retryable: true)
+                }
+                let due = self.sourceStore.records.filter {
+                    $0.isEnabled && SourceRefreshSchedule.isDue(
+                        policy: self.settingsStore.refreshPolicy,
+                        lastChecked: $0.lastChecked)
+                }
+                guard !due.isEmpty else {
+                    return .success("No enabled source is due for refresh.")
+                }
+                await self.sourceStore.refreshIfDue(policy: self.settingsStore.refreshPolicy)
+                let failures = due.compactMap { record -> String? in
+                    guard let message = self.sourceStore.lastRefreshErrors[
+                        record.feedURL.absoluteString]
+                    else { return nil }
+                    return "\(record.feedURL.host ?? "Source"): \(message)"
+                }
+                if failures.isEmpty {
+                    return .success("Refreshed \(due.count) due source(s).")
+                }
+                return .failure(
+                    "Some due sources failed: \(failures.joined(separator: " | "))",
+                    retryable: true)
             case .refreshProfiles:
                 let record = await BackgroundRefresh.refreshExpiring(
                     environment: self, now: Date())
