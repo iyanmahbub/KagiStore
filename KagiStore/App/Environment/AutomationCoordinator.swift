@@ -82,7 +82,7 @@ final class AutomationCoordinator: ObservableObject {
         }
         return await run(
             trigger: .appLaunch,
-            excluding: [.refreshSources, .refreshProfiles, .refreshApps])
+            excluding: [.refreshSources, .refreshDueSources, .refreshProfiles, .refreshApps])
     }
 
     func run(
