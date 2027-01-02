@@ -25,6 +25,12 @@ public struct AnisetteServerProbeResult: Sendable, Equatable {
     }
 }
 
+/// Bounds provider/identity failover during one native Apple sign-in.
+public enum AnisetteServerFailoverPolicy {
+    public static let maximumIdentityAttempts = 6
+    public static let maximumDuration: Duration = .seconds(75)
+}
+
 public struct AnisetteServerPool: Sendable {
     public let maximumProbeLatencyMilliseconds: Int
     public let maximumCandidateCount: Int
