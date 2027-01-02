@@ -4,8 +4,10 @@
 //
 //  Copyright © 2026 KagiStore. All rights reserved.
 //
+import Combine
 import Foundation
 import SwiftUI
+import WidgetKit
 import KagiStoreKit
 
 /// Composition root: builds every service and store once, wires them
@@ -208,6 +210,7 @@ final class AppEnvironment: ObservableObject {
     /// The most recent OTA install link, offered as a copy/QR fallback.
     @Published var lastInstallLink: URL?
 
+    private var expiryLifecycleCancellable: AnyCancellable?
     private var bootstrapped = false
     private var durableExtractionControls: [UUID: ArchiveExtractionControl] = [:]
     private var durableExtractionTasks: [UUID: Task<DurableArchiveExtractionStore.Result, Error>] = [:]
@@ -329,6 +332,51 @@ final class AppEnvironment: ObservableObject {
         let automaticSigningCoordinator = self.automaticSigningCoordinator
         downloadStore.onCompletedDownload = { [weak automaticSigningCoordinator] url, title in
             automaticSigningCoordinator?.enqueueIfEnabled(url, title: title)
+        }
+
+        // Keep local reminders and the expiry widget derived from the same
+        // persisted Library entries. A changed profile expiry automatically
+        // replaces stale notification requests and refreshes the widget snapshot.
+        expiryLifecycleCancellable = libraryStore.$entries
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] entries in
+                self?.publishExpiryLifecycle(entries)
+            }
+    }
+
+    private func publishExpiryLifecycle(_ entries: [LibraryEntry]) {
+        let now = Date()
+        let expiryEntries = entries.compactMap { entry -> ExpirySnapshot.Entry? in
+            guard let expiry = entry.profileExpiry, entry.hasRecordedSigningIdentity else {
+                return nil
+            }
+            return ExpirySnapshot.Entry(
+                bundleIdentifier: entry.bundleIdentifier,
+                name: entry.name,
+                expiresAt: expiry)
+        }
+        let snapshot = ExpirySnapshot(
+            entries: expiryEntries,
+            writtenAt: now,
+            appCount: entries.count)
+
+        if let group = BrandingConfiguration.applicationGroupIdentifier,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        {
+            do {
+                try ExpirySnapshotFile.write(
+                    snapshot,
+                    to: container.appendingPathComponent(ExpirySnapshotFile.name))
+                WidgetCenter.shared.reloadTimelines(ofKind: "AppExpiry")
+            } catch {
+                log.error("expiry", "The widget expiry snapshot could not be written atomically.")
+            }
+        }
+
+        Task { @MainActor in
+            _ = await ExpiryNotificationScheduler.shared.reschedule(
+                entries: expiryEntries, now: now)
         }
     }
 
