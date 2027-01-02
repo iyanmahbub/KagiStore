@@ -339,10 +339,16 @@ struct PairingView: View {
             if !pendingRemovals.isEmpty {
                 Text(removalConfirmationMessage)
             } else if let candidate = store.pendingReplacement {
-                Text(
-                    "A different credential for this same imported identity is already stored for "
-                        + "\(candidate.deviceName). Replacement affects only this credential; "
-                        + "it does not verify or revoke device trust.")
+                if candidate.originDescription == "Computer-free RemotePairing Pair-Setup" {
+                    Text(
+                        "A new authenticated Pair-Setup credential is available for "
+                            + "\(candidate.deviceName). Confirming replaces its saved host record and the peer trust pin derived from the new signed M5 identity.")
+                } else {
+                    Text(
+                        "A different credential for this same imported identity is already stored for "
+                            + "\(candidate.deviceName). Replacement affects only this credential; "
+                            + "it does not verify or revoke device trust.")
+                }
             } else {
                 Text("The existing credential will remain unchanged unless replacement is confirmed.")
             }
