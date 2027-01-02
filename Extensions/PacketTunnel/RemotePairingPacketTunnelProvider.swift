@@ -121,7 +121,9 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     startInProgress = false
                     startTask = nil
                 }
-                completion.handler(error)
+                // Preserve the typed Pair-Verify rejection/identity result
+                // across the Network Extension process boundary.
+                completion.handler(RemotePairingTransportFailure.bridge(error))
             }
         }
         startTask = task
