@@ -419,10 +419,30 @@ final class PackageOptionsStore: ObservableObject {
     }
 
     func removeInjections(at offsets: IndexSet) {
+        let removedNames = Set(offsets.compactMap { index in
+            injections.indices.contains(index) ? injections[index].lastPathComponent : nil
+        })
         for index in offsets where injections.indices.contains(index) {
             try? FileManager.default.removeItem(at: injections[index].deletingLastPathComponent())
         }
         injections.remove(atOffsets: offsets)
+
+        // Do not let stale per-file controls silently affect a later import
+        // that happens to reuse a removed payload's filename.
+        let remainingNames = Set(injections.map(\.lastPathComponent))
+        var updated = injectionOptions
+        var customPaths = updated.customPathsByPayload ?? [:]
+        var extensionTargets = updated.extensionTargetsByPayload ?? [:]
+        var disabled = updated.disabledPayloadNames ?? []
+        for name in removedNames where !remainingNames.contains(name) {
+            customPaths.removeValue(forKey: name)
+            extensionTargets.removeValue(forKey: name)
+            disabled.remove(name)
+        }
+        updated.customPathsByPayload = customPaths.isEmpty ? nil : customPaths
+        updated.extensionTargetsByPayload = extensionTargets.isEmpty ? nil : extensionTargets
+        updated.disabledPayloadNames = disabled.isEmpty ? nil : disabled
+        injectionOptions = updated
     }
 
     private func validateInjectionSource(_ url: URL) throws {
