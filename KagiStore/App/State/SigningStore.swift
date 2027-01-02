@@ -1687,6 +1687,46 @@ final class SigningStore: ObservableObject {
         }
     }
 
+    /// Persists an Apple-issued profile only after the caller has completed
+    /// compatibility checks and the device accepted the replacement grant.
+    @discardableResult
+    func persistVerifiedRenewedProfile(_ profile: ProvisioningProfile) -> Bool {
+        guard profile.signatureVerified, profile.isValid(),
+            !profile.uuid.isEmpty, profile.rawData.count <= ProvisioningProfile.maximumImportSize
+        else { return false }
+        do {
+            try FileManager.default.createDirectory(
+                at: profilesDirectory, withIntermediateDirectories: true)
+            let directoryValues = try profilesDirectory.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard directoryValues.isDirectory == true,
+                directoryValues.isSymbolicLink != true
+            else { throw StoreError.preconditionFailed("The profile directory is not safe.") }
+            let destination = profilesDirectory
+                .appendingPathComponent("\(profile.uuid).mobileprovision")
+            if let existing = profiles.first(where: {
+                $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+            }), FileManager.default.fileExists(atPath: destination.path) {
+                guard try readBoundedProfileData(from: destination) == existing.rawData else {
+                    throw StoreError.preconditionFailed(
+                        "The saved profile bytes changed before renewal could be committed.")
+                }
+            }
+            try profile.rawData.write(to: destination, options: .atomic)
+            profiles.removeAll {
+                $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+            }
+            profiles.append(profile)
+            profiles.sort { $0.expirationDate < $1.expirationDate }
+            identityRevision &+= 1
+            lastError = nil
+            return true
+        } catch {
+            lastError = "The renewed profile was accepted by the device but could not be persisted locally: \(error.localizedDescription)"
+            return false
+        }
+    }
+
     func importProfile(data: Data) {
         // Authenticity is checked separately from extraction: a
         // readable payload says nothing about who signed the envelope.
@@ -2828,7 +2868,7 @@ final class SigningStore: ObservableObject {
         bundleIdentifier: String,
         displayName: String,
         teamIdentifier: String,
-        deviceUDIDs: [String]
+        deviceUDID: String
     ) async -> ProvisioningProfile? {
         guard !isRefreshingPortalUsage else {
             lastError = "Another Developer Portal operation is already running."
@@ -2850,7 +2890,7 @@ final class SigningStore: ObservableObject {
                     .init(
                         bundleIdentifier: bundleIdentifier,
                         displayName: displayName,
-                        deviceUDIDs: deviceUDIDs,
+                        deviceUDIDs: [],
                         wildcard: false),
                     session: session,
                     anisette: anisette,
@@ -2860,15 +2900,10 @@ final class SigningStore: ObservableObject {
             guard profile.isValid(), profile.signatureVerified,
                 profile.matches(teamIdentifier: teamIdentifier),
                 profile.covers(bundleIdentifier: bundleIdentifier),
-                deviceUDIDs.allSatisfy({ profile.isEligible(forDeviceUDID: $0) })
+                profile.isEligible(forDeviceUDID: deviceUDID)
             else {
                 throw StoreError.profileUnavailable(
                     "Apple returned a profile that is expired, unverified, or does not cover the requested app, team and device.")
-            }
-            importProfile(data: profile.rawData)
-            guard profiles.contains(where: { $0.uuid == profile.uuid }) else {
-                throw StoreError.preconditionFailed(
-                    "Apple returned a profile, but KagiStore could not persist it.")
             }
             lastError = nil
             return profile
