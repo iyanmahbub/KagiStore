@@ -291,7 +291,8 @@ public final class AutomationStore: @unchecked Sendable {
     /// durable and never hide a user-action-required sign-in/2FA condition.
     public func finish(
         jobID: UUID, rule: AutomationRule, succeeded: Bool,
-        detail: String, now: Date = Date(), retryable: Bool = true
+        detail: String, now: Date = Date(), retryable: Bool = true,
+        cancelled: Bool = false
     ) throws {
         try lock.withLock {
             try ensureLoaded()
@@ -299,8 +300,9 @@ public final class AutomationStore: @unchecked Sendable {
                 throw StoreError.missingJob
             }
             let job = state.jobs[index]
-            let retry = !succeeded && retryable && job.attempt < Self.maximumAttempts
-            let outcome: AutomationRunOutcome = succeeded ? .succeeded : (retry ? .retryScheduled : .failed)
+            let retry = !cancelled && !succeeded && retryable && job.attempt < Self.maximumAttempts
+            let outcome: AutomationRunOutcome = cancelled
+                ? .cancelled : succeeded ? .succeeded : (retry ? .retryScheduled : .failed)
             let finished = now
             state.history.append(AutomationRunRecord(
                 ruleID: rule.id, ruleName: rule.name, action: rule.action,
