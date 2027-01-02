@@ -42,6 +42,24 @@ Excluded user-owned repositories (SofuTest, IyanZign, VexSign, KlyxSign) are not
 - Automatic Anisette identity rotation for errors that indicate invalid client headers or invalid credentials.
 - Claims of complete GrandSlam session renewal: portal-token reuse/refresh is not equivalent to refreshing an expired GrandSlam session.
 
+## Additional Unit 2 source cross-check
+
+The following source families were checked against the existing source inventory and their pinned/reviewed repository evidence. This is a Unit 2 scope check, not a claim that every file in each repository has been audited.
+
+| Source | Unit 2-relevant evidence | Disposition |
+|---|---|---|
+| Ksign (Nyasami/Ksign, GPL-3.0) | Certificate and provisioning-file import, certificate service, signing options and Feather-derived source/download UI. The sampled project does not provide an independent GrandSlam/Anisette account-authentication implementation. | No new Apple Account feature to port. Keep its certificate-import/signing observations in the relevant later units; no code or dependency reuse. |
+| Feather (claration/feather, GPL-3.0) | Source/download/Library and signing flows; sampled Apple Account references are explanatory UI copy, not a native GrandSlam/Anisette implementation. | No additional Unit 2 authentication behavior identified in the reviewed paths. |
+| KorSign (korboybeats/KorSign, GPL-3.0) | Explicitly describes itself as a Feather/RyukSign-derived fork; features sampled here center on imported .p12/.mobileprovision, signing, sources and install/download workflows. | Treat as family-derived evidence, not an independent Apple Account implementation. No reuse. |
+| SignOs (ihateios/SignOs, GPL-3.0) | Inventory pins it as a Feather-family source/signing/update/auto-sign variant; sampled paths did not identify an independent GrandSlam/Anisette implementation. | No distinct Unit 2 auth feature established. Its unique deltas remain a broader source-audit item. |
+| DefianceSign (Ventspew/DefianceSign, GPL-3.0) | Reviewed paths focus on imported certificate/profile signing and a web/bootstrap signing service; its documented setup requires a developer certificate and provisioning profile. | No native Apple Account/GrandSlam/Anisette flow identified in the reviewed paths. Keep its computerless web installer/signing ideas for the relevant installation unit; no reuse. |
+
+## Quill bounded-failover gap
+
+KagiStore already has endpoint health probing, endpoint-scoped ADI records, a circuit breaker, and a maximum candidate pool. The current pool default is 12 candidates, while the Quill review documented a stricter ceiling of six identity/provider attempts within a 75-second total budget. The current sign-in failover loop does not yet enforce that exact combined ceiling. This remains a concrete Unit 2 implementation item; it must not be described as complete merely because endpoint failover is bounded by the existing pool.
+
+KagiStore intentionally does not rotate ADI state across unrelated endpoints: each endpoint's identity remains isolated unless a verified compatibility group explicitly permits reuse. Any bounded retry must preserve that invariant and must not retry invalid credentials, rate limits, or bad client headers as if they were endpoint failures.
+
 ## Remaining verification boundary
 
-This source synthesis does not establish that every source repository has received a complete repository-wide audit. It records the Unit 2-relevant findings available from the previous reports and the SayoSign/Quill deep review. The project-wide native build, XCTest and device validation remain deferred until the planned final validation stage.
+The source inventory still marks several repositories as partial-path reviews, and these checks do not establish that every source repository has received a complete repository-wide audit. The remaining Unit 2 work is to enforce Quill's six-attempt/75-second failover budget without weakening endpoint identity isolation, then complete the relevant code-path cross-checks against the pinned source revisions. The project-wide native build, XCTest and device validation remain deferred until the planned final validation stage.
