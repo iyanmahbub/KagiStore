@@ -388,12 +388,10 @@ struct AutomationView: View {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        await environment.sourceStore.refreshAll()
-        if environment.sourceStore.lastRefreshErrors.isEmpty {
-            refreshResult = "Catalog now contains \(environment.sourceStore.catalog.appCount) apps."
-        } else {
-            refreshResult = "\(environment.sourceStore.lastRefreshErrors.count) source(s) failed. Last accepted catalog was retained."
-        }
+        _ = await environment.automationCoordinator.runManual(
+            action: .refreshSources, title: "Refresh enabled sources")
+        viewRevision &+= 1
+        refreshResult = environment.automationCoordinator.lastSummary
     }
 
     @MainActor
