@@ -136,6 +136,20 @@ final class LibraryLifecycleTests: XCTestCase {
 
 @MainActor
 extension LibraryLifecycleTests {
+    func testOffloadedLibraryFilterShowsOnlyIntentionallyOffloadedEntries() async {
+        let offloaded = LibraryEntry(
+            bundleIdentifier: "org.example.offloaded-filter", name: "Offloaded",
+            versionString: "1.0", origin: .file, isOffloaded: true)
+        let retained = LibraryEntry(
+            bundleIdentifier: "org.example.retained-filter", name: "Retained",
+            versionString: "1.0", origin: .file,
+            packageURL: URL(fileURLWithPath: "/tmp/retained.ipa"))
+        let results = await LibraryListQueryService.shared.sortedEntries(
+            [offloaded, retained], revision: 9_991,
+            sort: .name, filter: .offloaded)
+        XCTAssertEqual(results.map(\.bundleIdentifier), [offloaded.bundleIdentifier])
+    }
+
     func testOffloadRemovesManagedIPAButPreservesInstalledLibraryState() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("library-offload-\(UUID().uuidString)", isDirectory: true)
