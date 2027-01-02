@@ -67,7 +67,7 @@ struct PairingView: View {
             if #available(iOS 27.0, *) {
                 if selfPairingHost == nil {
                     Button {
-                        startSelfPairing()
+                        Task { await startSelfPairing() }
                     } label: {
                         Label("Start pairing with this iPhone", systemImage: "iphone.and.arrow.forward")
                     }
@@ -356,14 +356,14 @@ struct PairingView: View {
     }
 
     @MainActor
-    private func startSelfPairing() {
+    private func startSelfPairing() async {
         guard selfPairingHost == nil else { return }
         selfPairingStatus = nil
         selfPairingCode = nil
         do {
             // Reuse the same host key, identifier and altIRK after every
             // launch so peers can rediscover this host and Pair-Verify it.
-            let identity = try store.loadOrCreateSelfPairingHostIdentity(
+            let identity = try await store.loadOrCreateSelfPairingHostIdentity(
                 name: "KagiStore",
                 model: PairingHardwareModel.identifier)
             let host = RemotePairingSelfPairingHost(
