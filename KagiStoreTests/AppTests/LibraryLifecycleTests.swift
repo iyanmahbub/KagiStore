@@ -195,6 +195,32 @@ extension LibraryLifecycleTests {
         XCTAssertTrue(reopened.entries.first?.isOffloaded == true)
     }
 
+    func testActivePackageUsePreventsOffloadUntilDeliveryReleasesLease() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("library-offload-lease-\(UUID().uuidString)", isDirectory: true)
+        let imports = root.appendingPathComponent("Imports", isDirectory: true)
+        try FileManager.default.createDirectory(at: imports, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let archive = imports.appendingPathComponent("Leased.ipa")
+        try Data("leased package bytes".utf8).write(to: archive)
+        let entry = LibraryEntry(
+            bundleIdentifier: "org.example.leased", name: "Leased",
+            versionString: "1.0", origin: .file, packageURL: archive)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let indexURL = root.appendingPathComponent("library.json")
+        try encoder.encode([entry]).write(to: indexURL)
+        let store = LibraryStore(
+            inspector: IPAInspector(), fileURL: indexURL, workspaceDirectory: root)
+        store.load()
+
+        XCTAssertTrue(store.beginPackageUse(bundleIdentifier: entry.bundleIdentifier))
+        XCTAssertFalse(store.offloadPackage(bundleIdentifier: entry.bundleIdentifier))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+        store.endPackageUse(bundleIdentifier: entry.bundleIdentifier)
+        XCTAssertTrue(store.offloadPackage(bundleIdentifier: entry.bundleIdentifier))
+    }
+
     func testOffloadRefusesPackageSharedByAnotherLibraryEntry() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("library-offload-shared-\(UUID().uuidString)", isDirectory: true)
