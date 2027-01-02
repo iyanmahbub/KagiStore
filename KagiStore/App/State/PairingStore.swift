@@ -260,7 +260,7 @@ final class PairingStore: ObservableObject {
                 records.append(record)
                 guard persist() else {
                     records = previousRecords
-                    throw VaultError.unavailable
+                    throw VaultError.platformUnavailable
                 }
             } catch {
                 do {
