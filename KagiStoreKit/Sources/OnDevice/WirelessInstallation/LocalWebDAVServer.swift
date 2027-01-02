@@ -707,8 +707,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 respond(connection, method: request.method, path: path, status: 201, body: Data())
             case "DELETE":
                 let target = try resolve(path, root: rootURL, allowRoot: false)
-                guard !isLocked(target, request: request) else {
-                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                guard !isLocked(target, request: request),
+                    !hasActiveUpload(under: target)
+                else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked or upload in progress".utf8))
                     return
                 }
                 guard FileManager.default.fileExists(atPath: target.path) else {
@@ -726,8 +728,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                     return
                 }
                 let destination = try resolve(destinationPath, root: rootURL, allowRoot: false)
-                guard !isLocked(source, request: request), !isLocked(destination, request: request) else {
-                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked".utf8))
+                guard !isLocked(source, request: request), !isLocked(destination, request: request),
+                    !hasActiveUpload(under: source), !hasActiveUpload(under: destination)
+                else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Locked or upload in progress".utf8))
                     return
                 }
                 guard source != destination,
@@ -789,6 +793,10 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             case "LOCK":
                 let target = try resolve(path, root: rootURL, allowRoot: true)
                 locks = locks.filter { $0.value.expiresAt > Date() }
+                guard !hasActiveUpload(under: target) else {
+                    respond(connection, method: request.method, path: path, status: 423, body: Data("Upload in progress".utf8))
+                    return
+                }
                 guard locks.count < Self.maximumLocks || locks[target.path] != nil else {
                     respond(connection, method: request.method, path: path, status: 503, body: Data("Lock capacity reached".utf8))
                     return
@@ -832,6 +840,13 @@ public final class LocalWebDAVServer: @unchecked Sendable {
                 status = 400
             }
             respond(connection, method: request.method, path: path, status: status, body: Data("Request rejected".utf8))
+        }
+    }
+
+    private func hasActiveUpload(under url: URL) -> Bool {
+        uploadTargets.contains { target in
+            target == url.path || target.hasPrefix(url.path + "/")
+                || url.path.hasPrefix(target + "/")
         }
     }
 
