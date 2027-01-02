@@ -385,7 +385,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
 
     private func resolve(_ path: String, root: URL, allowRoot: Bool) throws -> URL {
         guard let decoded = path.removingPercentEncoding,
-            !decoded.contains("\\0"), !decoded.contains("\\"),
+            !decoded.contains("\0"), !decoded.contains("\\"),
             !decoded.split(separator: "/").contains("..")
         else { throw ServerError.unsafeRoot }
         let components = decoded.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
