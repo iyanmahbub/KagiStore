@@ -384,5 +384,18 @@ class RemotePairingSharedEntitlementsTests(unittest.TestCase):
         self.assertIn("configuredPeerUUID == rsdPeerIdentifier", provider)
         self.assertIn("peerIdentifier: configuredPeerIdentifier", provider)
 
+    def test_packet_tunnel_clears_partial_network_settings_on_failure_and_stop(self):
+        provider = (
+            ROOT / "Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift"
+        ).read_text(encoding="utf-8")
+        startup = provider.split("override func startTunnel(", 1)[1].split(
+            "override func stopTunnel(", 1
+        )[0]
+        shutdown = provider.split("override func stopTunnel(", 1)[1].split(
+            "override func handleAppMessage(", 1
+        )[0]
+        self.assertIn("await clearTunnelNetworkSettings()", startup)
+        self.assertIn("await clearTunnelNetworkSettings()", shutdown)
+        self.assertIn("setTunnelNetworkSettings(nil)", provider)
 if __name__ == "__main__":
     unittest.main()
