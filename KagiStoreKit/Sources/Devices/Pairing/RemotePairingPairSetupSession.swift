@@ -243,6 +243,7 @@ public final class RemotePairingPairSetupSession {
         let peerName = peerInfo["name"]?.stringValue ?? "iPhone"
 
         guard let hostIdentity else { throw SessionError.invalidState }
+        let hostIdentifier = hostMaterial.identifier
         let hostPublicKey = hostIdentity.publicKey.rawRepresentation
         let hostPrivateKey = hostIdentity.rawRepresentation
         let hostSignKey = try deriveKey(
@@ -255,8 +256,7 @@ public final class RemotePairingPairSetupSession {
         let hostSignature = try hostIdentity.signature(for: hostTranscript)
 
         let hostIRK = hostMaterial.altIRK
-        let hostIdentifier = hostMaterial.identifier
-        var hostInfo: [String: OPACK.Value] = [
+        let hostInfo: [String: OPACK.Value] = [
             "altIRK": .data(Array(hostIRK)),
             "btAddr": .string("11:22:33:44:55:66"),
             "mac": .data([0x11, 0x22, 0x33, 0x44, 0x55, 0x66]),
