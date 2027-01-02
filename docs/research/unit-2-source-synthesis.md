@@ -23,7 +23,9 @@ Excluded user-owned repositories (SofuTest, IyanZign, VexSign, KlyxSign) are not
 - GrandSlam SRP requests now use a fresh ephemeral URLSession with cookie storage and URL cache disabled. Session continuity remains explicit in validated Apple response headers, not implicit shared cookie state.
 - GrandSlam requests retry only HTTP 502, 503 and 504, with a hard maximum of three attempts and bounded backoff.
 - Authentication failures, rate limits, other HTTP statuses and transport errors are not retried by this policy.
-- Added a regression test for the retry allowlist and attempt ceiling.
+- Anisette v3 WebSocket provisioning now bounds each receive, send and Apple finish-provisioning callback to at most 15 seconds; a timed-out step cancels the WebSocket.
+- Native Apple sign-in now uses one six-total-identity/75-second failover budget, with at most five alternate endpoints and cancellation of an attempt when the shared deadline expires.
+- Added regression coverage for the transient HTTP retry allowlist/attempt ceiling, WebSocket deadline cancellation and the failover policy constants.
 
 ## Existing KagiStore protections retained
 
