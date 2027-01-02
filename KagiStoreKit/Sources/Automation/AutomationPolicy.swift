@@ -402,7 +402,7 @@ public final class AutomationStore: @unchecked Sendable {
                 minimumInterval: 6 * 60 * 60),
             AutomationRule(
                 name: "Refresh enabled sources", trigger: .scheduled,
-                action: .refreshSources, isEnabled: false,
+                action: .refreshSources, isEnabled: true,
                 minimumInterval: 12 * 60 * 60),
         ]
     }
