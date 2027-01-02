@@ -1704,12 +1704,12 @@ final class SigningStore: ObservableObject {
             else { throw StoreError.preconditionFailed("The profile directory is not safe.") }
             let destination = profilesDirectory
                 .appendingPathComponent("\(profile.uuid).mobileprovision")
-            if let existing = profiles.first(where: {
-                $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
-            }), FileManager.default.fileExists(atPath: destination.path) {
-                guard try readBoundedProfileData(from: destination) == existing.rawData else {
+            if FileManager.default.fileExists(atPath: destination.path) {
+                guard let existing = profiles.first(where: {
+                    $0.uuid.caseInsensitiveCompare(profile.uuid) == .orderedSame
+                }), try readBoundedProfileData(from: destination) == existing.rawData else {
                     throw StoreError.preconditionFailed(
-                        "The saved profile bytes changed before renewal could be committed.")
+                        "An untracked or changed profile file already uses the renewed profile UUID.")
                 }
             }
             try profile.rawData.write(to: destination, options: .atomic)
