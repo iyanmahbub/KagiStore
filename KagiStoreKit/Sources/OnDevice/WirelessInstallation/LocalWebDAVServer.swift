@@ -390,8 +390,8 @@ public final class LocalWebDAVServer: @unchecked Sendable {
             let target = try resolve(path, root: rootURL, allowRoot: false)
             let request = Request(method: head.method, target: head.target, headers: head.headers, body: Data())
             guard !isLocked(target, request: request),
-                target.deletingLastPathComponent().standardizedFileURL == rootURL
-                    || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL)
+                (target.deletingLastPathComponent().standardizedFileURL == rootURL
+                    || isSafeDirectory(target.deletingLastPathComponent(), root: rootURL))
             else {
                 respond(connection, method: head.method, path: path, status: 423, body: Data("Locked or unsafe destination".utf8))
                 return false
@@ -504,6 +504,7 @@ public final class LocalWebDAVServer: @unchecked Sendable {
         while let item = enumerator.nextObject() as? URL {
             inspected += 1
             if inspected > 10_000 { return Self.maximumInboxBytes }
+            if item.lastPathComponent.hasPrefix(".webdav-") { continue }
             guard let values = try? item.resourceValues(
                 forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
             else { continue }
