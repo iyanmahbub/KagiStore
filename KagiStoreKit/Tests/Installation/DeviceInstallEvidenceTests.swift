@@ -20,6 +20,28 @@ final class DeviceInstallEvidenceTests: XCTestCase {
         XCTAssertEqual(report.state, .installed)
     }
 
+    func testANonSideloadedRecordIsNotInstallationEvidence() {
+        let appStoreRecord = DeviceAppRecord(
+            bundleIdentifier: "com.example.app", name: "Example",
+            versionString: "8.0", isSideloaded: false)
+        XCTAssertNil(DeviceInstallEvidence.evidence(for: appStoreRecord))
+        XCTAssertFalse(
+            DeviceInstallEvidence.report(
+                for: "com.example.app", in: [appStoreRecord]).isInstalled)
+    }
+
+    func testANonSideloadedDuplicateDoesNotMaskSideloadedEvidence() {
+        let appStoreRecord = DeviceAppRecord(
+            bundleIdentifier: "com.example.app", name: "Example",
+            versionString: "8.0", isSideloaded: false)
+        let sideloaded = record(version: "2.0")
+        let evidence = DeviceInstallEvidence.evidence(in: [appStoreRecord, sideloaded])
+        guard case .deviceReported(_, let version)? = evidence["com.example.app"] else {
+            return XCTFail("the sideloaded record should establish presence")
+        }
+        XCTAssertEqual(version, "2.0")
+    }
+
     func testAnAbsentRecordIsNotEvidenceOfAbsence() {
         let report = DeviceInstallEvidence.report(for: "com.other.app", in: [record()])
         XCTAssertFalse(report.isInstalled)
