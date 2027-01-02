@@ -204,4 +204,23 @@ final class PairingRecordTests: XCTestCase {
         XCTAssertEqual(restored.identityKind, .deviceIdentifier)
         XCTAssertEqual(restored.payload, Data([1, 2, 3]))
     }
+
+    func testRejectsMalformedRetainedPeerPublicKey() throws {
+        let host = Curve25519.Signing.PrivateKey()
+        for invalid in [
+            Data(repeating: 0x01, count: 31),
+            Data(repeating: 0x02, count: 33),
+        ] {
+            let plist: [String: Any] = [
+                "identifier": "HOST-IDENTITY",
+                "public_key": host.publicKey.rawRepresentation,
+                "private_key": host.rawRepresentation,
+                "peer_udid": "DEVICE-UDID",
+                "peer_public_key": invalid,
+            ]
+            let bytes = try PropertyListSerialization.data(
+                fromPropertyList: plist, format: .binary, options: 0)
+            XCTAssertThrowsError(try PairingRecord.importPlist(bytes))
+        }
+    }
 }
