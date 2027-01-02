@@ -314,6 +314,11 @@ public final class AutomationStore: @unchecked Sendable {
     ) throws -> UUID {
         try lock.withLock {
             try ensureLoaded()
+            if let existing = state.jobs.first(where: {
+                $0.action == action && $0.state != .running
+            }) {
+                return existing.id
+            }
             guard state.rules.count < Self.maximumRules,
                 state.jobs.count < Self.maximumJobs
             else { throw StoreError.invalidState }
