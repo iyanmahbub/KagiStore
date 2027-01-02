@@ -662,14 +662,14 @@ final class AppEnvironment: ObservableObject {
                 new: renewed))
         }
 
-        var installedPairs: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
+        var attemptedPairs: [(old: ProvisioningProfile, new: ProvisioningProfile)] = []
         do {
             for pair in replacements {
+                attemptedPairs.append((pair.old, pair.new))
                 try await deviceLink.installProvisioningProfile(pair.new.rawData)
-                installedPairs.append((pair.old, pair.new))
             }
         } catch {
-            for pair in installedPairs.reversed() {
+            for pair in attemptedPairs.reversed() {
                 if pair.old.uuid.caseInsensitiveCompare(pair.new.uuid) == .orderedSame {
                     try? await deviceLink.installProvisioningProfile(pair.old.rawData)
                 } else {
