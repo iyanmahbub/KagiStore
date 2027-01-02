@@ -29,6 +29,7 @@ struct PairingView: View {
     @State private var selfPairingHost: RemotePairingSelfPairingHost?
     @State private var selfPairingCode: String?
     @State private var selfPairingStatus: String?
+    @State private var pairingPictureInPicture: RemotePairingPairingPictureInPicture?
 
     private var pairingGuideSection: some View {
         Section("Pairing guide") {
@@ -86,6 +87,12 @@ struct PairingView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                    Button {
+                        pairingPictureInPicture?.requestStart()
+                    } label: {
+                        Label("Show pairing code over Settings", systemImage: "pip")
+                    }
+                    .disabled(pairingPictureInPicture == nil)
                     Button("Stop pairing", role: .cancel) {
                         stopSelfPairing()
                     }
@@ -95,7 +102,7 @@ struct PairingView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Text("Preview limitation: iOS may suspend KagiStore after you switch to Settings. Picture-in-Picture code presentation and background host liveness are not complete yet; use an imported pairing file for a reliable setup.")
+                Text("Picture-in-Picture can keep the pairing code visible over Settings. iOS still controls background network scheduling; keep both devices awake and treat automatic hand-off as unverified until tested on a physical iOS 27 device.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -351,9 +358,11 @@ struct PairingView: View {
                         if code.isEmpty {
                             selfPairingCode = nil
                             selfPairingStatus = "That code was not accepted. Start pairing again in Settings to request a new code."
+                            pairingPictureInPicture?.update(detail: "The previous code was rejected. Request a new code in Settings.", code: nil)
                         } else {
                             selfPairingCode = code
                             selfPairingStatus = "Enter the six-digit code in the device's Settings pairing prompt."
+                            pairingPictureInPicture?.update(detail: "Enter this six-digit code in Settings.", code: code)
                         }
                     }
                 },
@@ -361,6 +370,8 @@ struct PairingView: View {
                     Task { @MainActor in
                         selfPairingHost?.stop()
                         selfPairingHost = nil
+                        pairingPictureInPicture?.stop()
+                        pairingPictureInPicture = nil
                         selfPairingCode = nil
                         switch result {
                         case .success(let pairingResult):
@@ -379,7 +390,10 @@ struct PairingView: View {
                 })
             try host.start()
             selfPairingHost = host
-            selfPairingStatus = "Pairable host started. Waiting for the device to connect…"
+            let pictureInPicture = RemotePairingPairingPictureInPicture()
+            pictureInPicture.start()
+            pairingPictureInPicture = pictureInPicture
+            selfPairingStatus = "Pairable host started. Waiting for the device to connect. You can show the pairing card over Settings with Picture-in-Picture."
         } catch {
             selfPairingStatus = error.localizedDescription
         }
@@ -413,6 +427,8 @@ struct PairingView: View {
     private func stopSelfPairing() {
         selfPairingHost?.stop()
         selfPairingHost = nil
+        pairingPictureInPicture?.stop()
+        pairingPictureInPicture = nil
         selfPairingCode = nil
     }
 
