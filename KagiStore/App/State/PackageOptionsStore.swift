@@ -95,12 +95,30 @@ struct PackageOptionsPreset: Codable, Equatable, Identifiable {
             && injectionOptions.removeLoadCommands.allSatisfy {
                 !$0.isEmpty && $0.utf8.count <= 1_024
             }
+            && (injectionOptions.customRelativePath.map(Self.isSafeRelativeInjectionPath) ?? true)
+            && (injectionOptions.customPathsByPayload?.count ?? 0) <= 100
+            && (injectionOptions.customPathsByPayload?.allSatisfy {
+                !$0.key.isEmpty && $0.key.utf8.count <= 255
+                    && Self.isSafeRelativeInjectionPath($0.value)
+            } ?? true)
             && appGroups.count <= 100
             && appGroups.allSatisfy { !$0.isEmpty && $0.utf8.count <= 255 }
             && (entitlementOverrides.map {
                 $0.count <= EntitlementOverrides.maximumImportedPropertyListBytes
                     && (try? EntitlementOverrides(propertyListData: $0)) != nil
             } ?? true)
+    }
+
+    private static func isSafeRelativeInjectionPath(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= 512,
+            !value.hasPrefix("/"), !value.hasSuffix("/"),
+            !value.contains("\\"),
+            !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+        else { return false }
+        let components = value.split(separator: "/", omittingEmptySubsequences: false)
+        return !components.isEmpty && components.allSatisfy {
+            !$0.isEmpty && $0 != "." && $0 != ".." && $0 != "_CodeSignature"
+        }
     }
 }
 
