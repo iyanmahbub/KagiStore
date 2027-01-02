@@ -1826,6 +1826,7 @@ struct LibraryRow: View {
         case .replacementCandidate: "candidate"
         case .supersededArchived: "has history"
         case .missingUnavailable: "unavailable"
+        case .offloaded: "offloaded"
         case .duplicateContent: "duplicate"
         case .updateAvailable: "update"
         }
@@ -1834,7 +1835,7 @@ struct LibraryRow: View {
     private func lifecycleColor(_ flag: LibraryManagementStore.LifecycleFlag) -> Color {
         switch flag {
         case .invalid, .modifiedOrRepacked, .missingUnavailable: Theme.warning
-        case .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
+        case .offloaded, .duplicateContent, .replacementCandidate, .updateAvailable: Theme.accent
         case .retained, .validated, .supersededArchived: Theme.success
         }
     }
