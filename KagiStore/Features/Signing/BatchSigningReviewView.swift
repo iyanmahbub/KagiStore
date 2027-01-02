@@ -339,7 +339,43 @@ struct BatchSigningReviewView: View {
         Group {
             Picker("Injection folder", selection: injectionOptionsBinding(package, keyPath: \.folder)) {
                 ForEach(InjectionOptions.Folder.allCases, id: \.self) { folder in
-                    Text(folder.rawValue).tag(folder)
+                    Text(folder == .custom ? "Custom app-relative path" : folder.rawValue).tag(folder)
+                }
+            }
+            if package.injectionOptions.folder == .custom {
+                TextField(
+                    "Default folder (e.g. Frameworks/Injected)",
+                    text: Binding(
+                        get: { package.injectionOptions.customRelativePath ?? "Frameworks/Injected" },
+                        set: { value in
+                            var options = package.injectionOptions
+                            options.customRelativePath = value
+                            update(package.id) { $0.replacing(injectionOptions: options) }
+                        }))
+                ForEach(package.injections, id: \.self) { url in
+                    TextField(
+                        "Path for \(url.lastPathComponent)",
+                        text: Binding(
+                            get: {
+                                package.injectionOptions.customPathsByPayload?[url.lastPathComponent]
+                                    ?? package.injectionOptions.customRelativePath
+                                    ?? "Frameworks/Injected"
+                            },
+                            set: { value in
+                                var options = package.injectionOptions
+                                var paths = options.customPathsByPayload ?? [:]
+                                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                                if trimmed.isEmpty {
+                                    paths.removeValue(forKey: url.lastPathComponent)
+                                } else {
+                                    paths[url.lastPathComponent] = trimmed
+                                }
+                                options.customPathsByPayload = paths.isEmpty ? nil : paths
+                                update(package.id) { $0.replacing(injectionOptions: options) }
+                            }))
+                    .font(.caption.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 }
             }
             Picker("Injection load path", selection: injectionOptionsBinding(package, keyPath: \.loadPath)) {
