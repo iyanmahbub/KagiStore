@@ -88,6 +88,14 @@ final class AppDataBackupRulesTests: XCTestCase {
         XCTAssertEqual(AppDataBackupRules.sanitisedName("A — B"), "A-B")
     }
 
+    func testBackingUpAndFailedStatesKeepTheInstalledSlotCount() {
+        XCTAssertTrue(AppDataArchive.State.backingUp.isUsingASlot)
+        XCTAssertTrue(AppDataArchive.State.failed.isUsingASlot)
+        XCTAssertFalse(AppDataArchive.State.offloaded.isUsingASlot)
+        XCTAssertTrue(AppDataArchive.State.reactivating.isUsingASlot)
+        XCTAssertTrue(AppDataArchive.State.restored.isUsingASlot)
+    }
+
     func testManagerRefusesAnArchiveThatNamesAnUnsafePath() {
         var manager = AppDataArchiveManager(installedCount: 3)
         let archive = AppDataArchive(
