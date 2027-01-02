@@ -138,7 +138,7 @@ final class AppDiagnosticLoggerTests: XCTestCase {
         await current.record(.info, "runtime", "early in-memory line")
         await current.configure(storageURL: file)
 
-        let messages = Set(await current.snapshot().map(\\.message))
+        let messages = Set(await current.snapshot().map(\.message))
         XCTAssertEqual(messages, Set(["previous launch line", "early in-memory line"]))
     }
 
