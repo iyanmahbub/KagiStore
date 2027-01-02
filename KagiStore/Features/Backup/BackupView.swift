@@ -95,7 +95,7 @@ struct BackupView: View {
                 Text("Backup & Restore")
             } footer: {
                 Text(
-                    "The backup includes sources, settings, provisioning profiles, and signing identities. It is encrypted with AES-GCM and a passphrase-derived key. KagiStore never stores that passphrase. Keep it somewhere safe; a forgotten passphrase cannot be recovered."
+                    "The encrypted vault includes sources, settings, provisioning profiles, signing identities, pairing records, appearance preferences and persistent per-app tweak payloads with their assignments. It is encrypted with AES-GCM and a passphrase-derived key. KagiStore never stores that passphrase. Keep it somewhere safe; a forgotten passphrase cannot be recovered."
                 )
             }
 
@@ -404,14 +404,6 @@ struct BackupView: View {
             }
             guard restorePendingContents(allowExistingWork: true) else { return }
         }
-        if let tweakArchive = payload.tweakVaultArchive {
-            do {
-                try environment.packageOptionsStore.restorePersistentTweakVaultArchive(tweakArchive)
-            } catch {
-                statusMessage = "The backup bundle and configuration were restored, but persistent tweak payloads could not be restored: \(error.localizedDescription)"
-                return
-            }
-        }
         do {
             try applyVaultConfiguration(payload.preferences)
         } catch {
@@ -419,6 +411,14 @@ struct BackupView: View {
                 ? "Vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
                 : "The backup bundle was restored, but the vault configuration could not be saved; pairing records and appearance were not changed: \(error.localizedDescription)"
             return
+        }
+        if let tweakArchive = payload.tweakVaultArchive {
+            do {
+                try environment.packageOptionsStore.restorePersistentTweakVaultArchive(tweakArchive)
+            } catch {
+                statusMessage = "The backup bundle and configuration were restored, but persistent tweak payloads could not be restored: \(error.localizedDescription)"
+                return
+            }
         }
         do {
             let restoredPairings = try pairingStore.restoreVaultRecords(
@@ -431,7 +431,7 @@ struct BackupView: View {
         } catch {
             statusMessage = payload.backupBundle.isEmpty
                 ? "Vault pairing restore failed; no pairing records or appearance changes were applied: \(error.localizedDescription)"
-                : "The backup bundle and configuration were restored, but pairing records and appearance were not applied: \(error.localizedDescription)"
+                : "The backup bundle, configuration and tweak archive were restored, but pairing records and appearance were not applied: \(error.localizedDescription)"
         }
     }
 
