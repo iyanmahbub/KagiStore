@@ -660,3 +660,41 @@ A follow-up inspection of the current branch confirms that the post-pairing tran
 **PiP/background boundary:** the current project has no sample-buffer PiP implementation. iOS may suspend the app after Settings takes foreground; the existing NWListener has no OS-granted indefinite background execution entitlement. A fake video, silent-audio keepalive, or long-running background task is not an acceptable substitute. A real user-visible PiP implementation can be attempted, but its sample-buffer lifecycle, PiP transition and Settings hand-off must be validated on a supported physical iOS 27 device before computer-free pairing can be called reliable.
 
 **Verification boundary:** independent deterministic SRP known-answer vectors and a complete simulated client-side M1–M6 exchange are still absent. The existing test suite covers server challenge width, malformed/incorrect proof handling and M1→M2, but it does not independently validate the full transcript or M5/M6 interoperability. No Xcode/XCTest/CI/device validation was run for this audit. Unit 4 remains incomplete.
+
+
+## Unit 4 source-pool continuation — pairing and transport integration
+
+The Unit 4 source pool was rechecked against the current KagiStore implementation. This is a behavioral/protocol audit; it does not authorize importing restricted code or UI.
+
+| Source | Unit 4 evidence reviewed | KagiStore decision |
+|---|---|---|
+| [BariStore](https://github.com/barismd/BariStore) | Pairable-host handshake, SRP Pair-Setup M1–M6, OPACK identity exchange, Pair-Verify, tunnel listener and device transport. Its M6 host-info fields and identity layout were compared with KagiStore. | MIT protocol reference. Keep the independent native Swift/C implementation; no source copied. |
+| [SideInstaller](https://github.com/FrizzleM/SideInstaller) | PairingController, PairingManager, PairingView, DeviceConnection, pairing host, pairing Live Activity/notification and Rust pairing core. | Custom non-commercial restrictions: behavioral reference only. Its Live Activity/notification is not proof of indefinite listener execution. |
+| [iLoaderX](https://github.com/iamgasgass/iLoaderX) | Matching pairing controller/manager/view and device-connection lineage; same own-device and side-by-side pairing model. | Custom non-commercial restrictions. Shared SideInstaller lineage counted once, not as an independent protocol implementation. |
+| [AltLoad](https://github.com/mirazbakis/AltLoad) | RemotePairingPort and device/tunnel path: discover _remotepairing._tcp, prefer advertised port, retain last known port, and use bounded fallback probing before RSD/device operations. | Restricted custom terms: behavior reference only. KagiStore must keep endpoint discovery separate from the Pair-Setup listener endpoint and authenticate through Pair-Verify. |
+| [Quill](https://github.com/NuzProjects/Quill) | OnDevicePairing, PairingHost usage, Wi-Fi gate, notification code surface, bounded background task, pairing health and Loopback VPN hand-off. | GPL-3.0: no code/UI reuse. Do not copy its background-audio keepalive approach; KagiStore must not fake audio or claim that a background task guarantees listener liveness. |
+| [SideStore](https://github.com/SideStore/SideStore) | Bonjour discovery/resolution, local-network permission checks, pairing-file management and wireless pairing UI. | AGPL-3.0: reference-only for this clean-room implementation. Keep discovery metadata untrusted and Pair-Verify mandatory. |
+| [AltStore](https://github.com/altstoreio/AltStore) | Desktop device discovery and pairing/install service integration. | AGPL-3.0: reference-only. Its computer-hosted flow does not solve computer-free iOS Pair-Setup. |
+| [SayoSign](https://github.com/Asuka4scape-team/SayoSign) | Pairing-file import and tunnel-backed device check/install path. | GPL-3.0: reference-only. It assumes an existing RPPairing file; it is not a Pair-Setup host. |
+| [RyukSign](https://github.com/iyanmahbub/RyukSign), [Ksign](https://github.com/Nyasami/Ksign), [Feather](https://github.com/claration/feather), [KorSign](https://github.com/korboybeats/KorSign), [SignOs](https://github.com/ihateios/SignOs), [DefianceSign](https://github.com/Ventspew/DefianceSign), [NexStore](https://github.com/NexSideloading/NexStore) | Pairing/tunnel settings and imported pairing-file flows were inspected. The Feather/IDeviceKitten-derived family shares substantial lineage; these are not seven independent Pair-Setup implementations. | GPL-3.0 family: no code/UI reuse in KagiStore. Preserve only the high-level requirement to distinguish imported credentials, VPN/tunnel availability and authenticated device state. |
+| [Odysseus](https://github.com/odysseus-dev/odysseus) | Repository tree did not expose an iOS RemotePairing/Pair-Setup implementation in the inspected branch. | No Unit 4 feature selected from this repository. |
+
+The remaining selected source pool contains no additional independent Pair-Setup host protocol beyond the BariStore/SideInstaller lineage and Quill's related own-device flow. The sources above also reinforce that pairing-file import, RemotePairing Pair-Setup, Pair-Verify and the later RSD tunnel are distinct lifecycle stages.
+
+### New KagiStore integration defect fixed
+
+Extensions/PacketTunnel/RemotePairingPacketTunnelProvider.swift previously loaded the peer trust pin but discarded it, then called RemotePairingDeviceSessionBootstrap.open(..., rsdPeerIdentifier: UUID()). That supplied a newly generated, unrelated UUID to the RSD connection even though the verified Pair-Setup/peer-trust record already carried the peer identifier.
+
+The provider now retains the loaded RemotePairingPeerTrustPin; checks that the pairing record and pin both belong to the requested device UDID; parses the authenticated trustPin.peerIdentifier as the RSD UUID; refuses tunnel startup with a typed invalidPeerIdentifier error if the value is not a valid UUID; and passes that exact verified identifier to the bootstrap rather than generating a random UUID.
+
+A source-contract regression test was added to scripts/tests/test_remote_pairing_shared_entitlements.py. The test suite was not run, in accordance with the project instruction to defer validation until all 12 units are implemented.
+
+### Remaining Unit 4 gates
+
+1. Independent deterministic SRP known-answer vectors and a complete simulated client M1–M6 transcript still need to be authored and executed.
+2. Pair-Setup completion still does not automatically resolve the peer's _remotepairing._tcp endpoint and initiate the authenticated bootstrap from the saved record. The incoming _remotepairing-pairable-host._tcp listener endpoint must never be reused as the outgoing peer service endpoint.
+3. Background listener liveness during the Settings hand-off is not guaranteed by iOS. A genuine user-visible PiP design, if pursued, requires a real sample-buffer PiP lifecycle; fake media/audio keepalive is excluded.
+4. Supported physical iOS 27 device verification is still required for Bonjour discovery, Settings hand-off, Pair-Setup M1–M6, pairing-record importability, Pair-Verify, CDTunnel/QUIC and RSD continuation.
+5. Xcode build, XCTest and CI validation remain deferred by the user's project-wide instruction until all 12 units are implemented.
+
+**Status:** the source audit and one concrete RSD identity integration defect are addressed in this continuation. Unit 4 is not marked complete because endpoint auto-discovery/bootstrap, background liveness and physical-device interoperability remain unresolved.
