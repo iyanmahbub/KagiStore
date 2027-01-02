@@ -52,9 +52,8 @@ public struct RemotePairingPairSetupHostIdentity: Equatable, Sendable {
         altIRK = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
     }
 
-    var signingKey: Curve25519.Signing.PrivateKey {
-        // The bytes were created by CryptoKit in this process and are immutable.
-        try! Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
+    func makeSigningKey() throws -> Curve25519.Signing.PrivateKey {
+        try Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
     }
 
     public var authTag: RemotePairingAuthTag? {
@@ -132,7 +131,7 @@ public final class RemotePairingPairSetupSession {
     ) throws {
         self.hostMaterial = hostIdentity
         srpServer = try RemotePairingPairSetupSRPServer(setupCode: setupCode)
-        self.hostIdentity = hostIdentity.signingKey
+        self.hostIdentity = try hostIdentity.makeSigningKey()
     }
 
     public var state: State { storedState }
