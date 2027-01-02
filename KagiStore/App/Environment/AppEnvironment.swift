@@ -571,7 +571,12 @@ final class AppEnvironment: ObservableObject {
                     && $0.name.hasPrefix("Payload/")
                     && ($0.name.contains(".app/") || $0.name.contains(".appex/"))
             }
-            guard !profileEntries.isEmpty, profileEntries.count <= 32 else {
+            guard !profileEntries.isEmpty, profileEntries.count <= 32,
+                profileEntries.allSatisfy({
+                    $0.uncompressedSize > 0
+                        && $0.uncompressedSize <= Int64(ProvisioningProfile.maximumImportSize)
+                })
+            else {
                 return "The retained IPA has no bounded embedded profile set to renew."
             }
             let staging = FileManager.default.temporaryDirectory
