@@ -285,8 +285,20 @@ public struct PairingRecord: Codable, Identifiable, Hashable, Sendable {
 
     /// Serializes the record back to a plist for export.
     public func exportPlist() throws -> Data {
-        try PropertyListSerialization.data(
-            fromPropertyList: payloadAsDictionary(),
+        var dictionary = payloadAsDictionary()
+        if format == .remotePairing {
+            // A portable RemotePairing file is the host credential itself.
+            // Peer metadata is local catalogue/trust context and is not part
+            // of the four-key host identity file consumed by other clients.
+            for key in [
+                "peer_udid", "peer_identifier", "peer_name",
+                "peer_model", "peer_alt_irk", "peer_public_key",
+            ] {
+                dictionary.removeValue(forKey: key)
+            }
+        }
+        return try PropertyListSerialization.data(
+            fromPropertyList: dictionary,
             format: .binary, options: 0)
     }
 
