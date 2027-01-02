@@ -260,7 +260,10 @@ import Foundation
 
         private func handle(_ envelope: RemotePairingEnvelope) throws {
             try sequenceMonitor.accept(envelope)
-            guard envelope.origin == .device else {
+            // The connecting Settings device sends frames with origin "host";
+            // this app is the accessory/device role and answers as "device".
+            // The sequence monitor is configured for that same remote host role.
+            guard envelope.origin == .host else {
                 throw RemotePairingSelfPairingHost.HostError.invalidHandshake
             }
             if let handshake = envelope.handshake {
