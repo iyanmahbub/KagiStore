@@ -361,9 +361,9 @@ struct PairingView: View {
         selfPairingStatus = nil
         selfPairingCode = nil
         do {
-            // Reuse the same host key, identifier and altIRK after every
-            // launch so peers can rediscover this host and Pair-Verify it.
-            let identity = try await store.loadOrCreateSelfPairingHostIdentity(
+            // Each new Settings Pair-Setup gets a fresh host key and
+            // identifier; only the install-scoped advertisement IRK is retained.
+            let identity = try await store.makeSelfPairingHostIdentity(
                 name: "KagiStore",
                 model: PairingHardwareModel.identifier)
             let host = RemotePairingSelfPairingHost(
