@@ -2247,6 +2247,16 @@ private struct LibraryDetailView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            if let entry, !entry.embeddedProfileExpiries.isEmpty {
+                ForEach(entry.embeddedProfileExpiries.sorted {
+                    $0.bundleIdentifier.localizedStandardCompare($1.bundleIdentifier)
+                        == .orderedAscending
+                }) { profile in
+                    LabeledContent(
+                        profile.bundleIdentifier,
+                        value: profile.expiresAt.formatted(date: .abbreviated, time: .omitted))
+                }
+            }
             if let entry, entry.status == .installed {
                 Button {
                     guard !isRefreshingProfiles else { return }
