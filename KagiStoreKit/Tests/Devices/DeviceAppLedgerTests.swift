@@ -39,6 +39,21 @@ final class DeviceAppLedgerTests: XCTestCase {
         XCTAssertTrue(records.allSatisfy(\.isPresent))
     }
 
+    func testLedgerRetainsBuildVersionSeparately() throws {
+        var ledger = DeviceAppLedger()
+        _ = try ledger.apply(page: page(
+            device: "device-a", date: Date(timeIntervalSince1970: 1_000),
+            apps: [DeviceAppRecord(
+                bundleIdentifier: "com.example.reader",
+                name: "Reader",
+                versionString: "2.4",
+                buildVersion: "204")]))
+        let observed = ledger.installations(for: "com.example.reader").first
+        XCTAssertEqual(observed?.versionString, "2.4")
+        XCTAssertEqual(observed?.buildVersion, "204")
+        XCTAssertTrue(ledger.isStructurallyValid)
+    }
+
     func testCompleteListingMarksMissingAppsAbsentOnlyOnThatDevice() throws {
         var ledger = DeviceAppLedger()
         let date = Date(timeIntervalSince1970: 1_000)
