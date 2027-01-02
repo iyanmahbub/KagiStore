@@ -2946,13 +2946,13 @@ final class SigningStore: ObservableObject {
             let initialEndpoint = initialAnisette.serverURL.flatMap {
                 AnisetteServerCatalog.canonicalServerURL($0.absoluteString)?.absoluteString
             }
+            let clock = ContinuousClock()
+            let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
             let alternatives = await AnisetteGenerator().rankedServerCandidates(
                 forSelection: "auto",
                 additionalEndpoints: AnisetteServerCatalog.savedUserEndpoints())
-            let clock = ContinuousClock()
-            let deadline = clock.now.advanced(by: AnisetteServerFailoverPolicy.maximumDuration)
             var attempted = Set<String>()
-            for endpoint in alternatives.prefix(AnisetteServerFailoverPolicy.maximumIdentityAttempts) {
+            for endpoint in alternatives.prefix(AnisetteServerFailoverPolicy.maximumAlternateAttempts) {
                 try Task.checkCancellation()
                 let remaining = clock.now.duration(to: deadline)
                 guard remaining > .zero else {
