@@ -141,6 +141,11 @@ struct ToolsView: View {
                 subtitle: "Metadata, profiles, entitlements, and archive checks",
                 destination: .ipaInspector)
             toolLink(
+                icon: "slider.horizontal.3",
+                title: "IPA Editor",
+                subtitle: "Edit metadata and trim package components",
+                destination: .ipaEditor)
+            toolLink(
                 icon: "bolt.horizontal.circle",
                 title: "Automation",
                 subtitle: "Review App Intents and refresh sources",
@@ -188,6 +193,7 @@ struct ToolsView: View {
         case .diagnostics: AnyView(DeviceDiagnosticsView())
         case .selfTest: AnyView(SelfTestRunnerView())
         case .ipaInspector: AnyView(IPAInspectionView())
+        case .ipaEditor: AnyView(IPAEditorView())
         case .automation: AnyView(AutomationView())
         case .urlScheme: AnyView(URLSchemeTesterView())
         case .batchClone: AnyView(BatchCloneView())
@@ -232,6 +238,7 @@ enum ToolDestination: Hashable {
     case diagnostics
     case selfTest
     case ipaInspector
+    case ipaEditor
     case automation
     case urlScheme
     case batchClone
