@@ -370,6 +370,38 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                     state: "profile-removed",
                     message: identifier
                 )
+            case .archiveAppData:
+                guard let identifier = request.bundleIdentifier,
+                    Self.isValidBundleIdentifier(identifier),
+                    let rawAccess = request.appDataAccess,
+                    let access = AppDataAccess(rawValue: rawAccess),
+                    let fileName = request.fileName,
+                    let fileURL = try transferOutputFileURL(
+                        named: fileName, expectedExtension: "zip")
+                else { throw ProviderError.invalidConfiguration }
+                _ = try await session.archiveAppData(
+                    bundleIdentifier: identifier, access: access, to: fileURL)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "app-data-archived",
+                    message: fileName)
+            case .restoreAppData:
+                guard let identifier = request.bundleIdentifier,
+                    Self.isValidBundleIdentifier(identifier),
+                    let fileName = request.fileName,
+                    let expectedDigest = request.sha256,
+                    let fileURL = try transferFileURL(
+                        named: fileName, expectedExtension: "zip"),
+                    try Self.matchesSHA256(fileURL, expected: expectedDigest)
+                else { throw ProviderError.invalidConfiguration }
+                _ = try await session.restoreAppData(
+                    bundleIdentifier: identifier, from: fileURL)
+                return RemotePairingProviderResponse(
+                    requestID: request.requestID,
+                    succeeded: true,
+                    state: "app-data-restored",
+                    message: fileName)
             case .uninstallApplication:
                 guard let identifier = request.bundleIdentifier,
                     Self.isValidBundleIdentifier(identifier)
@@ -389,6 +421,31 @@ final class RemotePairingPacketTunnelProvider: NEPacketTunnelProvider, @unchecke
                 message: error.localizedDescription
             )
         }
+    }
+
+    private func transferOutputFileURL(
+        named fileName: String,
+        expectedExtension: String
+    ) throws -> URL? {
+        let suffix = "." + expectedExtension
+        guard fileName.lowercased().hasSuffix(suffix),
+            let identifier = UUID(uuidString: String(fileName.dropLast(suffix.count))),
+            let group = Bundle.main.object(
+                forInfoDictionaryKey: "KagiApplicationGroupIdentifier"
+            ) as? String, !group.isEmpty,
+            let container = FileManager.default.containerURL(
+                forSecurityApplicationGroupIdentifier: group)
+        else { return nil }
+        let directory = container.appendingPathComponent("Transfers", isDirectory: true)
+        let values = try directory.resourceValues(
+            forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else { return nil }
+        let fileURL = directory.appendingPathComponent(identifier.uuidString + suffix)
+        guard fileURL.standardizedFileURL.deletingLastPathComponent()
+                == directory.standardizedFileURL,
+            !FileManager.default.fileExists(atPath: fileURL.path)
+        else { return nil }
+        return fileURL
     }
 
     private func transferFileURL(
