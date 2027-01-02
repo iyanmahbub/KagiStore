@@ -219,7 +219,9 @@ final class PairingStore: ObservableObject {
     func loadOrCreateSelfPairingHostIdentity(
         name: String,
         model: String
-    ) throws -> RemotePairingPairSetupHostIdentity {
+    ) async throws -> RemotePairingPairSetupHostIdentity {
+        if !didLoad { await reload() }
+        guard didLoad else { throw VaultError.platformUnavailable }
         let identityKey = "pairing.self-host-identity.v1"
         do {
             let stored = try vault.read(forKey: identityKey)
