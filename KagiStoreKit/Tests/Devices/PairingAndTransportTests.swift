@@ -479,3 +479,47 @@ final class RemotePairingPairSetupSRPServerTests: XCTestCase {
         XCTAssertThrowsError(try RemotePairingPairSetupSRPServer(setupCode: "123\\n456"))
     }
 }
+
+
+final class RemotePairingPairSetupSessionTests: XCTestCase {
+    func testM1ProducesM2AndAdvancesToM3() throws {
+        let identity = try RemotePairingPairSetupHostIdentity(
+            name: "KagiStore", model: "iPhone")
+        let session = try RemotePairingPairSetupSession(
+            setupCode: "482731", hostIdentity: identity)
+        let m1 = Data(TLV8.encode([
+            TLV8.Item(type: 0x00, value: [0x00]),
+            TLV8.Item(type: 0x06, value: [0x01]),
+        ]))
+
+        let m2 = try session.receive(m1)
+        let fields = try TLV8.decode(Array(m2))
+
+        XCTAssertEqual(session.state, .awaitingM3)
+        XCTAssertEqual(TLV8.value(of: 0x06, in: fields), [0x02])
+        XCTAssertEqual(TLV8.value(of: 0x02, in: fields)?.count, 16)
+        XCTAssertEqual(TLV8.value(of: 0x03, in: fields)?.count, 384)
+    }
+
+    func testPairSetupRejectsWrongInitialMethodAndFailsClosed() throws {
+        let identity = try RemotePairingPairSetupHostIdentity(
+            name: "KagiStore", model: "iPhone")
+        let session = try RemotePairingPairSetupSession(
+            setupCode: "482731", hostIdentity: identity)
+        let invalidM1 = Data(TLV8.encode([
+            TLV8.Item(type: 0x00, value: [0x01]),
+            TLV8.Item(type: 0x06, value: [0x01]),
+        ]))
+
+        XCTAssertThrowsError(try session.receive(invalidM1))
+        XCTAssertEqual(session.state, .failed)
+        XCTAssertThrowsError(try session.receive(invalidM1))
+    }
+
+    func testPairableHostIdentityPublishesSixByteBase64Tag() throws {
+        let identity = try RemotePairingPairSetupHostIdentity(
+            name: "KagiStore", model: "iPhone")
+        let tag = try XCTUnwrap(identity.pairableHostAuthTag)
+        XCTAssertEqual(Data(base64Encoded: tag)?.count, 6)
+    }
+}
