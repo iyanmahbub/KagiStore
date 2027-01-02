@@ -18,7 +18,7 @@ import Foundation
         public static let serviceType = "_remotepairing-pairable-host._tcp"
         public static let wireProtocolVersion = 26
 
-        public enum HostError: Error, Equatable, Sendable {
+        public enum HostError: Error, LocalizedError, Equatable, Sendable {
             case unsupportedOperatingSystem
             case alreadyStarted
             case listenerFailed
@@ -29,6 +29,31 @@ import Foundation
             case timedOut
             case connectionClosed
             case tooManyInvalidCodes
+
+            public var errorDescription: String? {
+                switch self {
+                case .unsupportedOperatingSystem:
+                    return "Computer-free Settings pairing requires iOS 27 or later."
+                case .alreadyStarted:
+                    return "The pairable host is already running."
+                case .listenerFailed:
+                    return "The local Wi-Fi pairing listener could not start. Check Local Network permission and try again."
+                case .invalidAdvertisement:
+                    return "The pairable host identity could not produce a valid Bonjour authentication tag."
+                case .busy:
+                    return "Another device is already using the pairing listener."
+                case .invalidHandshake:
+                    return "The connecting device sent an unsupported RemotePairing handshake."
+                case .invalidPairingEvent:
+                    return "The connecting device sent an invalid Pair-Setup message."
+                case .timedOut:
+                    return "Pair-Setup timed out. Keep both devices awake and start pairing again."
+                case .connectionClosed:
+                    return "The Settings pairing connection closed before Pair-Setup completed."
+                case .tooManyInvalidCodes:
+                    return "Pair-Setup stopped after three incorrect codes. Start a new pairing attempt to generate a fresh code."
+                }
+            }
         }
 
         public typealias CodeHandler = @Sendable (String) -> Void
